@@ -1,0 +1,2771 @@
+[
+ {
+  "name": "admit: unavailable, closed, the user's and the SuperAgent's tabs, then the per-tab and per-device limits",
+  "tabs": [
+   {
+    "id": "t1",
+    "agentId": "a1",
+    "url": "https://one.example/",
+    "title": "One",
+    "loading": false,
+    "paused": false,
+    "takenBy": null
+   },
+   {
+    "id": "t2",
+    "agentId": "a2",
+    "url": "https://two.example/",
+    "title": "Two",
+    "loading": false,
+    "paused": false
+   },
+   {
+    "id": "tu",
+    "url": "https://user.example/",
+    "title": "Mine",
+    "loading": false
+   },
+   {
+    "id": "ts",
+    "agentId": "s1",
+    "url": "https://super.example/",
+    "title": "Super",
+    "loading": false
+   },
+   {
+    "id": "t3",
+    "agentId": "a1",
+    "url": "https://three.example/",
+    "title": "Three",
+    "loading": false,
+    "paused": false
+   }
+  ],
+  "agents": [
+   {
+    "id": "a1",
+    "role": "dev"
+   },
+   {
+    "id": "a2",
+    "role": "dev"
+   },
+   {
+    "id": "s1",
+    "role": "super"
+   }
+  ],
+  "start": 1000000,
+  "steps": [
+   {
+    "event": {
+     "e": "available",
+     "value": false
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "t1",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 503,
+     "code": "browser-unavailable",
+     "error": "The browser needs the PodCode desktop app on that machine."
+    }
+   },
+   {
+    "event": {
+     "e": "available",
+     "value": true
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "nope",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 404,
+     "code": "tab-closed",
+     "error": "That browser tab is closed."
+    }
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "tu",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 403,
+     "code": "not-an-agent-tab",
+     "error": "Only agents’ tabs show on other machines."
+    }
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "ts",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 403,
+     "code": "super-not-allowed",
+     "error": "The SuperAgent’s tabs stay on its own machine."
+    }
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 1,
+      "ms": 500
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 2
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "t1",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 429,
+     "code": "too-many-views",
+     "error": "Too many views of that machine’s tabs are open here. Close one first."
+    }
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "t1",
+     "device": "d2"
+    },
+    "effects": [],
+    "result": null
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t2",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 3
+    },
+    "effects": [
+     {
+      "set": 2,
+      "ms": 500
+     },
+     {
+      "socket": 3,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t2",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 4
+    },
+    "effects": [
+     {
+      "socket": 4,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "t2",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 429,
+     "code": "too-many-views",
+     "error": "Too many views of that machine’s tabs are open here. Close one first."
+    }
+   },
+   {
+    "event": {
+     "e": "dropped",
+     "tab": "t1"
+    },
+    "effects": [],
+    "result": 0
+   }
+  ]
+ },
+ {
+  "name": "a stream: the start waits for a size, frames go to every viewer and are acked at 15 fps while the sockets have room",
+  "tabs": [
+   {
+    "id": "t1",
+    "agentId": "a1",
+    "url": "https://one.example/",
+    "title": "One",
+    "loading": false,
+    "paused": false,
+    "takenBy": null
+   },
+   {
+    "id": "t2",
+    "agentId": "a2",
+    "url": "https://two.example/",
+    "title": "Two",
+    "loading": false,
+    "paused": false
+   },
+   {
+    "id": "tu",
+    "url": "https://user.example/",
+    "title": "Mine",
+    "loading": false
+   },
+   {
+    "id": "ts",
+    "agentId": "s1",
+    "url": "https://super.example/",
+    "title": "Super",
+    "loading": false
+   },
+   {
+    "id": "t3",
+    "agentId": "a1",
+    "url": "https://three.example/",
+    "title": "Three",
+    "loading": false,
+    "paused": false
+   }
+  ],
+  "agents": [
+   {
+    "id": "a1",
+    "role": "dev"
+   },
+   {
+    "id": "a2",
+    "role": "dev"
+   },
+   {
+    "id": "s1",
+    "role": "super"
+   }
+  ],
+  "start": 1000000,
+  "steps": [
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 1,
+      "ms": 500
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"size\",\"w\":800,\"h\":600,\"dpr\":2}"
+    },
+    "effects": [
+     {
+      "clear": 1
+     },
+     {
+      "port": "start",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 1600,
+       "maxHeight": 1200
+      },
+      "op": 1
+     },
+     {
+      "set": 2,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "frame",
+     "tab": "t1",
+     "bytes": "ZnJhbWUtMQ=="
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "binary": "ZnJhbWUtMQ=="
+     },
+     {
+      "port": "ack",
+      "tab": "t1",
+      "args": null
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1000030
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "frame",
+     "tab": "t1",
+     "bytes": "ZnJhbWUtMg=="
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "binary": "ZnJhbWUtMg=="
+     },
+     {
+      "set": 3,
+      "ms": 36
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 3
+    },
+    "effects": [
+     {
+      "set": 4,
+      "ms": 36
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1000100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 4
+    },
+    "effects": [
+     {
+      "port": "ack",
+      "tab": "t1",
+      "args": null
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d2",
+      "name": "Air"
+     },
+     "socket": 2
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "binary": "ZnJhbWUtMg=="
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "socket",
+     "socket": 2,
+     "buffered": 300000
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1000200
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "frame",
+     "tab": "t1",
+     "bytes": "ZnJhbWUtMw=="
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "binary": "ZnJhbWUtMw=="
+     },
+     {
+      "socket": 2,
+      "binary": "ZnJhbWUtMw=="
+     },
+     {
+      "set": 5,
+      "ms": 25
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "socket",
+     "socket": 2,
+     "buffered": 0
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 5
+    },
+    "effects": [
+     {
+      "port": "ack",
+      "tab": "t1",
+      "args": null
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"size\",\"w\":1000,\"h\":700,\"dpr\":1}"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"size\",\"w\":1920,\"h\":1400,\"dpr\":2}"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 2
+    },
+    "effects": [
+     {
+      "set": 6,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "binary",
+     "socket": 1
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"nope\"}"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "notice",
+     "tab": "t1",
+     "text": "A download was refused."
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"notice\",\"text\":\"A download was refused.\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"notice\",\"text\":\"A download was refused.\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "notice",
+     "tab": "t9",
+     "text": "Nobody"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "frame",
+     "tab": "t9",
+     "bytes": "c3RyYXk="
+    },
+    "effects": [
+     {
+      "port": "ack",
+      "tab": "t9",
+      "args": null
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 2
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 1
+    },
+    "effects": [
+     {
+      "clear": 6
+     },
+     {
+      "port": "stop",
+      "tab": "t1",
+      "args": null,
+      "op": 2
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a start main refuses closes the stream; a viewer with no size starts at the default after 500 ms",
+  "tabs": [
+   {
+    "id": "t1",
+    "agentId": "a1",
+    "url": "https://one.example/",
+    "title": "One",
+    "loading": false,
+    "paused": false,
+    "takenBy": null
+   },
+   {
+    "id": "t2",
+    "agentId": "a2",
+    "url": "https://two.example/",
+    "title": "Two",
+    "loading": false,
+    "paused": false
+   },
+   {
+    "id": "tu",
+    "url": "https://user.example/",
+    "title": "Mine",
+    "loading": false
+   },
+   {
+    "id": "ts",
+    "agentId": "s1",
+    "url": "https://super.example/",
+    "title": "Super",
+    "loading": false
+   },
+   {
+    "id": "t3",
+    "agentId": "a1",
+    "url": "https://three.example/",
+    "title": "Three",
+    "loading": false,
+    "paused": false
+   }
+  ],
+  "agents": [
+   {
+    "id": "a1",
+    "role": "dev"
+   },
+   {
+    "id": "a2",
+    "role": "dev"
+   },
+   {
+    "id": "s1",
+    "role": "super"
+   }
+  ],
+  "start": 1000000,
+  "steps": [
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 1,
+      "ms": 500
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 1
+    },
+    "effects": [
+     {
+      "clear": 1
+     },
+     {
+      "port": "start",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 1280,
+       "maxHeight": 800
+      },
+      "op": 1
+     },
+     {
+      "set": 2,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "reject",
+     "op": 1,
+     "message": "No such tab."
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"closed\"}"
+     },
+     {
+      "socket": 1,
+      "close": 1000,
+      "reason": "The tab cannot be shown."
+     },
+     {
+      "clear": 2
+     },
+     {
+      "port": "stop",
+      "tab": "t1",
+      "args": null,
+      "op": 2
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t2",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 2
+    },
+    "effects": [
+     {
+      "set": 3,
+      "ms": 500
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 3
+    },
+    "effects": [
+     {
+      "clear": 3
+     },
+     {
+      "port": "start",
+      "tab": "t2",
+      "args": {
+       "maxWidth": 1280,
+       "maxHeight": 800
+      },
+      "op": 3
+     },
+     {
+      "set": 4,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 3
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 2
+    },
+    "effects": [
+     {
+      "clear": 4
+     },
+     {
+      "port": "stop",
+      "tab": "t2",
+      "args": null,
+      "op": 4
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "take over: input passes only for the driving device, another device and the host are refused, hand back and the 60 s rule",
+  "tabs": [
+   {
+    "id": "t1",
+    "agentId": "a1",
+    "url": "https://one.example/",
+    "title": "One",
+    "loading": false,
+    "paused": false,
+    "takenBy": null
+   },
+   {
+    "id": "t2",
+    "agentId": "a2",
+    "url": "https://two.example/",
+    "title": "Two",
+    "loading": false,
+    "paused": false
+   },
+   {
+    "id": "tu",
+    "url": "https://user.example/",
+    "title": "Mine",
+    "loading": false
+   },
+   {
+    "id": "ts",
+    "agentId": "s1",
+    "url": "https://super.example/",
+    "title": "Super",
+    "loading": false
+   },
+   {
+    "id": "t3",
+    "agentId": "a1",
+    "url": "https://three.example/",
+    "title": "Three",
+    "loading": false,
+    "paused": false
+   }
+  ],
+  "agents": [
+   {
+    "id": "a1",
+    "role": "dev"
+   },
+   {
+    "id": "a2",
+    "role": "dev"
+   },
+   {
+    "id": "s1",
+    "role": "super"
+   }
+  ],
+  "start": 1000000,
+  "steps": [
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 1,
+      "ms": 500
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"size\",\"w\":900,\"h\":700,\"dpr\":1}"
+    },
+    "effects": [
+     {
+      "clear": 1
+     },
+     {
+      "port": "start",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 900,
+       "maxHeight": 700
+      },
+      "op": 1
+     },
+     {
+      "set": 2,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d2",
+      "name": "Air"
+     },
+     "socket": 2
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"mouse\",\"kind\":\"down\",\"x\":5,\"y\":6,\"button\":\"left\",\"clicks\":1}"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"device\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": "M3 laptop",
+      "op": 2
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"notice\",\"text\":\"Another machine has this tab now. It goes back to its agent when they hand it back.\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 2
+    },
+    "effects": [
+     {
+      "port": "viewport",
+      "tab": "t1",
+      "args": {
+       "w": 900,
+       "h": 700
+      }
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"device\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"key\",\"kind\":\"down\",\"key\":\"a\",\"code\":\"KeyA\",\"mods\":0}"
+    },
+    "effects": [
+     {
+      "port": "input",
+      "tab": "t1",
+      "args": {
+       "t": "key",
+       "kind": "down",
+       "key": "a",
+       "code": "KeyA",
+       "mods": 0
+      },
+      "op": 3
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"key\",\"kind\":\"down\",\"key\":\"q\",\"code\":\"KeyQ\",\"mods\":4}"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"nav\",\"op\":\"navigate\",\"url\":\"file:///etc/passwd\"}"
+    },
+    "effects": [
+     {
+      "port": "input",
+      "tab": "t1",
+      "args": {
+       "t": "nav",
+       "op": "navigate",
+       "url": "file:///etc/passwd"
+      },
+      "op": 4
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "reject",
+     "op": 4,
+     "message": "That address is not allowed."
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"notice\",\"text\":\"That address is not allowed.\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"text\",\"text\":\"hello\"}"
+    },
+    "effects": [
+     {
+      "port": "input",
+      "tab": "t1",
+      "args": {
+       "t": "text",
+       "text": "hello"
+      },
+      "op": 5
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "reject",
+     "op": 5,
+     "message": "Gone."
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"wheel\",\"x\":1,\"y\":2,\"dx\":0,\"dy\":40}"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "dropped",
+     "tab": "t1"
+    },
+    "effects": [],
+    "result": 2
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"size\",\"w\":1000,\"h\":750,\"dpr\":1}"
+    },
+    "effects": [
+     {
+      "port": "viewport",
+      "tab": "t1",
+      "args": {
+       "w": 1000,
+       "h": 750
+      }
+     },
+     {
+      "set": 3,
+      "ms": 200
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 4,
+      "ms": 60000
+     },
+     {
+      "clear": 3
+     },
+     {
+      "set": 5,
+      "ms": 200
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 3
+    },
+    "effects": [
+     {
+      "clear": 4
+     },
+     {
+      "socket": 3,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 3
+    },
+    "effects": [
+     {
+      "set": 6,
+      "ms": 60000
+     },
+     {
+      "clear": 5
+     },
+     {
+      "set": 7,
+      "ms": 200
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 6
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": null,
+      "op": 6
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 6
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "paused": {
+      "t1": true
+     },
+     "tabs": [
+      {
+       "id": "t1",
+       "agentId": "a1",
+       "url": "https://one.example/",
+       "title": "One",
+       "loading": false,
+       "paused": true,
+       "takenBy": null
+      },
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":true},\"controller\":\"host\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"notice\",\"text\":\"Someone on that machine has this tab now. Wait for them to hand it back.\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "paused": {
+      "t1": false
+     },
+     "tabs": [
+      {
+       "id": "t1",
+       "agentId": "a1",
+       "url": "https://one.example/",
+       "title": "One",
+       "loading": false,
+       "paused": false,
+       "takenBy": null
+      },
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": "Air",
+      "op": 7
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "reject",
+     "op": 7,
+     "message": "The tab is busy."
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"notice\",\"text\":\"The tab is busy.\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": "Air",
+      "op": 8
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 8
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"hand-back\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": null,
+      "op": 9
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": "Air",
+      "op": 10
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 1
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 10
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "revoked",
+     "device": "d2"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": null,
+      "op": 11
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 11
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": "Air",
+      "op": 12
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 12
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "paused": {
+      "t1": true
+     },
+     "tabs": [
+      {
+       "id": "t1",
+       "agentId": "a1",
+       "url": "https://one.example/",
+       "title": "One",
+       "loading": false,
+       "paused": true,
+       "takenBy": null
+      },
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":true},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"hand-back\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":true},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": null,
+      "op": 13
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "notice",
+     "tab": "t1",
+     "text": "Still here."
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"notice\",\"text\":\"Still here.\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 13
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":true},\"controller\":\"host\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "paused": {
+      "t1": false
+     },
+     "tabs": [
+      {
+       "id": "t1",
+       "agentId": "a1",
+       "url": "https://one.example/",
+       "title": "One",
+       "loading": false,
+       "paused": false,
+       "takenBy": null
+      },
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the fallback: no frame for 2 s takes a screenshot, sent only when it changed, then screenshots mode until a frame",
+  "tabs": [
+   {
+    "id": "t1",
+    "agentId": "a1",
+    "url": "https://one.example/",
+    "title": "One",
+    "loading": false,
+    "paused": false,
+    "takenBy": null
+   },
+   {
+    "id": "t2",
+    "agentId": "a2",
+    "url": "https://two.example/",
+    "title": "Two",
+    "loading": false,
+    "paused": false
+   },
+   {
+    "id": "tu",
+    "url": "https://user.example/",
+    "title": "Mine",
+    "loading": false
+   },
+   {
+    "id": "ts",
+    "agentId": "s1",
+    "url": "https://super.example/",
+    "title": "Super",
+    "loading": false
+   },
+   {
+    "id": "t3",
+    "agentId": "a1",
+    "url": "https://three.example/",
+    "title": "Three",
+    "loading": false,
+    "paused": false
+   }
+  ],
+  "agents": [
+   {
+    "id": "a1",
+    "role": "dev"
+   },
+   {
+    "id": "a2",
+    "role": "dev"
+   },
+   {
+    "id": "s1",
+    "role": "super"
+   }
+  ],
+  "start": 1000000,
+  "steps": [
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 1,
+      "ms": 500
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"size\",\"w\":640,\"h\":480,\"dpr\":1}"
+    },
+    "effects": [
+     {
+      "clear": 1
+     },
+     {
+      "port": "start",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 1
+     },
+     {
+      "set": 2,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1001000
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 2
+    },
+    "effects": [
+     {
+      "set": 3,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1002100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 3
+    },
+    "effects": [
+     {
+      "set": 4,
+      "ms": 2000
+     },
+     {
+      "port": "shot",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 2
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 2,
+     "value": "c2hvdC1h"
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "binary": "c2hvdC1h"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1004100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 4
+    },
+    "effects": [
+     {
+      "set": 5,
+      "ms": 2000
+     },
+     {
+      "port": "shot",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 3
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 3,
+     "value": "c2hvdC1h"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1006100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 5
+    },
+    "effects": [
+     {
+      "set": 6,
+      "ms": 2000
+     },
+     {
+      "port": "shot",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 4
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 4,
+     "value": "c2hvdC1i"
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"screenshots\"}"
+     },
+     {
+      "socket": 1,
+      "binary": "c2hvdC1i"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1008100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 6
+    },
+    "effects": [
+     {
+      "set": 7,
+      "ms": 2000
+     },
+     {
+      "port": "shot",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 5
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "reject",
+     "op": 5,
+     "message": "x"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1010100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 7
+    },
+    "effects": [
+     {
+      "set": 8,
+      "ms": 2000
+     },
+     {
+      "port": "shot",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 6
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 6,
+     "value": null
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1012100
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 8
+    },
+    "effects": [
+     {
+      "set": 9,
+      "ms": 2000
+     },
+     {
+      "port": "shot",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 7
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "frame",
+     "tab": "t1",
+     "bytes": "bGl2ZQ=="
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 1,
+      "binary": "bGl2ZQ=="
+     },
+     {
+      "port": "ack",
+      "tab": "t1",
+      "args": null
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 7,
+     "value": "c2hvdC1j"
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "socket",
+     "socket": 1,
+     "buffered": 400000
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "now",
+     "t": 1016000
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "fire",
+     "timer": 9
+    },
+    "effects": [
+     {
+      "set": 10,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d2",
+      "name": "Air"
+     },
+     "socket": 2
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "binary": "bGl2ZQ=="
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 11,
+      "ms": 200
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 2
+    },
+    "effects": [
+     {
+      "clear": 11
+     },
+     {
+      "clear": 10
+     },
+     {
+      "port": "stop",
+      "tab": "t1",
+      "args": null,
+      "op": 8
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "tabs change: a closed tab ends its stream, a host hand back ends remote control; remote access off closes all",
+  "tabs": [
+   {
+    "id": "t1",
+    "agentId": "a1",
+    "url": "https://one.example/",
+    "title": "One",
+    "loading": false,
+    "paused": false,
+    "takenBy": null
+   },
+   {
+    "id": "t2",
+    "agentId": "a2",
+    "url": "https://two.example/",
+    "title": "Two",
+    "loading": false,
+    "paused": false
+   },
+   {
+    "id": "tu",
+    "url": "https://user.example/",
+    "title": "Mine",
+    "loading": false
+   },
+   {
+    "id": "ts",
+    "agentId": "s1",
+    "url": "https://super.example/",
+    "title": "Super",
+    "loading": false
+   },
+   {
+    "id": "t3",
+    "agentId": "a1",
+    "url": "https://three.example/",
+    "title": "Three",
+    "loading": false,
+    "paused": false
+   }
+  ],
+  "agents": [
+   {
+    "id": "a1",
+    "role": "dev"
+   },
+   {
+    "id": "a2",
+    "role": "dev"
+   },
+   {
+    "id": "s1",
+    "role": "super"
+   }
+  ],
+  "start": 1000000,
+  "steps": [
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t1",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 1
+    },
+    "effects": [
+     {
+      "set": 1,
+      "ms": 500
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"size\",\"w\":640,\"h\":480,\"dpr\":1}"
+    },
+    "effects": [
+     {
+      "clear": 1
+     },
+     {
+      "port": "start",
+      "tab": "t1",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 1
+     },
+     {
+      "set": 2,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t2",
+     "device": {
+      "id": "d2",
+      "name": "Air"
+     },
+     "socket": 2
+    },
+    "effects": [
+     {
+      "set": 3,
+      "ms": 500
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"size\",\"w\":640,\"h\":480,\"dpr\":1}"
+    },
+    "effects": [
+     {
+      "clear": 3
+     },
+     {
+      "port": "start",
+      "tab": "t2",
+      "args": {
+       "maxWidth": 640,
+       "maxHeight": 480
+      },
+      "op": 2
+     },
+     {
+      "set": 4,
+      "ms": 2000
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t2",
+      "args": "Air",
+      "op": 3
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 3
+    },
+    "effects": [
+     {
+      "port": "viewport",
+      "tab": "t2",
+      "args": {
+       "w": 640,
+       "h": 480
+      }
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "paused": {
+      "t2": true
+     },
+     "tabs": [
+      {
+       "id": "t1",
+       "agentId": "a1",
+       "url": "https://one.example/",
+       "title": "One",
+       "loading": false,
+       "paused": false,
+       "takenBy": null
+      },
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": true
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":true},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "paused": {
+      "t2": false
+     },
+     "tabs": [
+      {
+       "id": "t1",
+       "agentId": "a1",
+       "url": "https://one.example/",
+       "title": "One",
+       "loading": false,
+       "paused": false,
+       "takenBy": null
+      },
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 1,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t1",
+      "args": "M3 laptop",
+      "op": 4
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 4
+    },
+    "effects": [
+     {
+      "port": "viewport",
+      "tab": "t1",
+      "args": {
+       "w": 640,
+       "h": 480
+      }
+     },
+     {
+      "socket": 1,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t1\",\"agentId\":\"a1\",\"url\":\"https://one.example/\",\"title\":\"One\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "closed": [
+      "t1"
+     ],
+     "tabs": [
+      {
+       "id": "t2",
+       "agentId": "a2",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 1,
+      "text": "{\"t\":\"closed\"}"
+     },
+     {
+      "socket": 1,
+      "close": 1000,
+      "reason": "The tab closed."
+     },
+     {
+      "clear": 2
+     },
+     {
+      "port": "stop",
+      "tab": "t1",
+      "args": null,
+      "op": 5
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 1
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 2,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t2",
+      "args": "Air",
+      "op": 6
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 6
+    },
+    "effects": [
+     {
+      "port": "viewport",
+      "tab": "t2",
+      "args": {
+       "w": 640,
+       "h": 480
+      }
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"a2\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "tabs",
+     "owner": {
+      "t2": "s1"
+     },
+     "tabs": [
+      {
+       "id": "t2",
+       "agentId": "s1",
+       "url": "https://two.example/",
+       "title": "Two",
+       "loading": false,
+       "paused": false
+      },
+      {
+       "id": "tu",
+       "url": "https://user.example/",
+       "title": "Mine",
+       "loading": false
+      },
+      {
+       "id": "ts",
+       "agentId": "s1",
+       "url": "https://super.example/",
+       "title": "Super",
+       "loading": false
+      },
+      {
+       "id": "t3",
+       "agentId": "a1",
+       "url": "https://three.example/",
+       "title": "Three",
+       "loading": false,
+       "paused": false
+      }
+     ]
+    },
+    "effects": [
+     {
+      "socket": 2,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t2\",\"agentId\":\"s1\",\"url\":\"https://two.example/\",\"title\":\"Two\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "socket": 2,
+      "text": "{\"t\":\"closed\"}"
+     },
+     {
+      "socket": 2,
+      "close": 1000,
+      "reason": "The tab closed."
+     },
+     {
+      "clear": 4
+     },
+     {
+      "port": "stop",
+      "tab": "t2",
+      "args": null,
+      "op": 7
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "attach",
+     "tab": "t3",
+     "device": {
+      "id": "d1",
+      "name": "M3 laptop"
+     },
+     "socket": 3
+    },
+    "effects": [
+     {
+      "set": 5,
+      "ms": 500
+     },
+     {
+      "socket": 3,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t3\",\"agentId\":\"a1\",\"url\":\"https://three.example/\",\"title\":\"Three\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "msg",
+     "socket": 3,
+     "text": "{\"t\":\"take-over\"}"
+    },
+    "effects": [
+     {
+      "socket": 3,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t3\",\"agentId\":\"a1\",\"url\":\"https://three.example/\",\"title\":\"Three\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t3",
+      "args": "M3 laptop",
+      "op": 8
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 8
+    },
+    "effects": [
+     {
+      "socket": 3,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t3\",\"agentId\":\"a1\",\"url\":\"https://three.example/\",\"title\":\"Three\",\"loading\":false,\"paused\":false},\"controller\":\"you\",\"stream\":\"live\"}"
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "closeAll"
+    },
+    "effects": [
+     {
+      "socket": 3,
+      "text": "{\"t\":\"state\",\"tab\":{\"id\":\"t3\",\"agentId\":\"a1\",\"url\":\"https://three.example/\",\"title\":\"Three\",\"loading\":false,\"paused\":false},\"controller\":null,\"stream\":\"live\"}"
+     },
+     {
+      "port": "control",
+      "tab": "t3",
+      "args": null,
+      "op": 9
+     },
+     {
+      "socket": 3,
+      "close": 1001,
+      "reason": "Remote access was turned off."
+     },
+     {
+      "clear": 5
+     }
+    ]
+   },
+   {
+    "event": {
+     "e": "resolve",
+     "op": 9
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 3
+    },
+    "effects": []
+   },
+   {
+    "event": {
+     "e": "close",
+     "socket": 2
+    },
+    "effects": []
+   }
+  ]
+ }
+]
