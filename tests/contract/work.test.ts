@@ -181,7 +181,19 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     git(repo, 'config', 'filter.tripwire.clean', `touch '${path.join(t.run, 'FILTER-RAN')}'`);
     git(repo, 'config', 'filter.tripwire.process', `touch '${path.join(t.run, 'FILTER-RAN')}'`);
     git(repo, 'config', 'filter.tripwire.required', 'true');
-    fs.writeFileSync(path.join(folder, 'branch.txt'), 'changed\n');
+    // ACH-360: a different size lets status declare the file dirty without reading its contents,
+    // so neither filter would run even if Work forgot every override. Keep the committed size.
+    fs.writeFileSync(path.join(folder, 'branch.txt'), 'dirty work\n');
+    const filterMarker = path.join(t.run, 'FILTER-RAN');
+    // Positive control: this exact checkout must trigger its configured process filter without
+    // Work's overrides. The marker-only command intentionally cannot complete Git's protocol.
+    assert.throws(() => git(folder,
+      '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.untrackedCache=false',
+      '-c', 'diff.submodule=short', '-c', 'status.submoduleSummary=false',
+      'status', '--ignore-submodules=dirty', '--porcelain', '--untracked-files=normal', '--ignored'));
+    assert.equal(fs.existsSync(filterMarker), true, 'the unprotected status must fire the filter tripwire');
+    fs.rmSync(filterMarker);
+    const noFilter = () => assert.equal(fs.existsSync(filterMarker), false, 'Work status must not execute repository filters');
     fs.writeFileSync(path.join(folder, '.gitignore'), 'dist/\n.env\n');
     fs.writeFileSync(path.join(folder, '.env'), 'fixture-secret');
     fs.mkdirSync(path.join(folder, 'dist')); fs.writeFileSync(path.join(folder, 'dist', 'out'), 'rebuilt');
@@ -191,11 +203,13 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     for (let i = 0; i < 24; i++) commit(repo, 'main.txt', `main ${i}`);
     const route = `/api/work?project=${project.id}&fresh=1`;
     const first = await t.http('GET', route);
+    noFilter();
     assert.equal(first.status, 200);
     if (t.kind === 'rust') assert.ok(first.headers.get('etag'), 'unknown commit owner must be written by TS');
     const ownersFile = path.join(t.home, 'work', 'owners.json');
     const owners = fs.readFileSync(ownersFile);
     const answer = await t.http('GET', route);
+    noFilter();
     assert.equal(answer.status, 200);
     const row = answer.json.projects[0];
     assert.equal(row.inProgress.length, 1);
@@ -206,11 +220,11 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     assert.deepEqual([row.inProgress[0].ahead, row.inProgress[0].behind], [1, 24]);
     assert.ok(row.graph.some((c: any) => c.subject === 'owned work'), 'branch tip survives the 20-row window');
     assert.equal(row.graph.length, 20);
-    assert.equal(fs.existsSync(path.join(t.run, 'FILTER-RAN')), false, 'status executes neither clean nor process filters');
     assert.deepEqual(fs.readFileSync(ownersFile), owners, 'Rust read never rewrites owner bytes');
     if (t.kind === 'rust') {
       assert.equal(answer.headers.get('etag'), null, 'second request is built by Rust');
       assert.equal(timeless(answer.text), timeless((await fromTypeScript(t, route)).text));
+      noFilter();
     }
     // A new commit forces handback again, even though a cached Rust view exists.
     git(repo, 'config', '--remove-section', 'filter.tripwire');
