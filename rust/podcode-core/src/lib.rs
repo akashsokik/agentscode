@@ -22,3 +22,5 @@ pub mod js;
 // R11c (ACH-272): the manager's turn loop, library-first behind core=ts until R11 (ACH-276).
 pub mod turns;
 pub mod localtime;
+// R11c2 (ACH-335): a user message prepared for its turn (mentions, skills, images).
+pub mod prompts;
