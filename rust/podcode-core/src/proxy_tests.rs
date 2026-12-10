@@ -439,3 +439,38 @@ impl crate::family::Family for BothHeaders {
         })
     }
 }
+
+fn push_guard(path: &str, host: &str, key: Option<&str>, body: &str) -> String {
+    let key = key.map(|k| format!("x-podcode-user: {k}\r\n")).unwrap_or_default();
+    format!("POST {path} HTTP/1.1\r\nHost: {host}\r\n{key}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
+/// ACH-268: the process family's keyed /__core/ routes. Without the key, or with a wrong one, the core
+/// refuses (403) and TypeScript never sees the call; with it, a token. A foreign Host or a core with no
+/// key yet stops at the front door's own gate, as for every family (ACH-312), where TypeScript answers.
+#[tokio::test]
+async fn the_push_guards_keyed_core_routes_are_refused_in_the_core_without_the_key() {
+    let process = || -> Vec<Arc<dyn crate::family::Family>> { vec![Arc::new(crate::families::process::ProcessFamily::default())] };
+    let (front, _) = start_front_with(process(), Some(KEY)).await;
+    let override_body = r#"{"branch":"feature","remotes":["/tmp/r.git"]}"#;
+    for key in [None, Some("f".repeat(64))] {
+        let (status, head, body) = raw(front, &push_guard("/__core/push-guard/override", "127.0.0.1:4320", key.as_deref(), override_body)).await;
+        assert_eq!(status, 403, "{key:?}: {body}");
+        assert!(!head.to_ascii_lowercase().contains("x-upstream: ts"), "never reaches TypeScript");
+        assert!(!body.contains(KEY));
+    }
+    let (status, head, body) = raw(front, &push_guard("/__core/push-guard/override", "127.0.0.1:4320", Some(KEY), override_body)).await;
+    assert_eq!(status, 200);
+    assert!(!head.to_ascii_lowercase().contains("x-upstream: ts"));
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["token"].as_str().map(str::len), Some(24));
+    // The hooks' open redeem route, keyless on a local Host: the core answers it.
+    let (status, head, _) = raw(front, &push_guard("/api/push-guard/redeem", "127.0.0.1:4320", None, r#"{"token":"x","refs":""}"#)).await;
+    assert_eq!(status, 403);
+    assert!(!head.to_ascii_lowercase().contains("x-upstream: ts"));
+    // The front door's gate: a foreign Host, or a core without the key yet, goes to TypeScript.
+    let (_, head, _) = raw(front, &push_guard("/__core/push-guard/override", "evil.example:4320", Some(KEY), override_body)).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+    let (unkeyed, _) = start_front_with(process(), None).await;
+    let (_, head, _) = raw(unkeyed, &push_guard("/__core/push-guard/override", "127.0.0.1:4320", None, override_body)).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+}

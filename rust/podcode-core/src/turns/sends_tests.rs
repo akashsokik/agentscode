@@ -141,11 +141,10 @@ fn reads_the_transcript_tail_as_typescript_does() {
         let found = entry_near_end(&file, ask["id"].as_str().unwrap_or_default(), bytes).expect("a readable transcript");
         assert_eq!(Value::Bool(found), ask["found"], "{ask}");
     }
-    // A folder where the transcript should be opens but cannot be read: an error, as in TypeScript.
-    #[cfg(unix)]
-    {
-        assert_eq!(tails["directory"], "EISDIR");
-        std::fs::create_dir(dir.path().join("dir.jsonl")).expect("a folder");
-        assert!(entry_near_end(&dir.path().join("dir.jsonl"), &uuid(1), TAIL_BYTES).is_err());
-    }
+    // A folder where the transcript should be never holds the entry. As in TypeScript, whether reading it
+    // fails or reads nothing depends on the filesystem (EISDIR on APFS and ext4, 0 bytes on overlayfs
+    // and tmpfs), so only "never found" is compared (ACH-369).
+    assert_eq!(tails["directory"], json!({ "found": false }));
+    std::fs::create_dir(dir.path().join("dir.jsonl")).expect("a folder");
+    assert!(!matches!(entry_near_end(&dir.path().join("dir.jsonl"), &uuid(1), TAIL_BYTES), Ok(true)));
 }

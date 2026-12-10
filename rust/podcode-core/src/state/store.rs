@@ -221,6 +221,8 @@ impl Store {
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 
     pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
+    /// An agent to change in place; the caller saves (ACH-347: a soul proposal accepted sets its instructions).
+    pub fn agent_mut(&mut self, id: &str) -> Option<&mut Value> { self.agents.get_mut(id) }
     pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }
     pub fn project(&self, id: &str) -> Option<&Value> { self.projects.get(id) }
     pub fn settings(&self) -> &Map<String, Value> { &self.settings }
