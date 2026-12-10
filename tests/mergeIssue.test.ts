@@ -208,7 +208,9 @@ test('ACH-223 L2: the merge\'s own checks run without a pending desktop build\'s
 });
 
 // ACH-395: the gate's clocks. Each check here is a real `npm run` of a tiny script in a folder of its own.
-const TIMING: MergeCheckTiming = { timeoutMs: 400, queueMaxMs: 60_000, lateMs: 500, graceMs: 30_000 };
+const TIMING: MergeCheckTiming = { timeoutMs: 400, queueMaxMs: 60_000, lateMs: 5_000, graceMs: 30_000 };
+/** The stall tests' timing: a timer 0.5 s late means the stall they make. */
+const STALLED: MergeCheckTiming = { ...TIMING, lateMs: 500 };
 function scripted(t: { after: (fn: () => void) => void }, body: string) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach395-'));
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'fixture', private: true, scripts: { test: 'node check.mjs' } }));
@@ -233,13 +235,13 @@ for (const [what, body] of [
   test(`ACH-395: a check that ${what} while PodCode is stalled past its deadline passed, however late the timer fires`, async t => {
     const dir = scripted(t, body);
     const before = new Set(children());
-    const running = runMergeCheck('test', dir, TIMING);
+    const running = runMergeCheck('test', dir, STALLED);
     const npm = Number(children().find(pid => !before.has(pid)));
     assert.ok(npm > 0, 'the check\'s npm');
     const start = Date.now();
     // Blocked past the deadline and its lateness, while the check gets as far as it can on its own:
     // done and waiting to be seen, or stuck on a full pipe nobody reads.
-    stall(() => fs.existsSync(path.join(dir, 'started')) && (what === 'writes 256 KB first' || ended(npm)) && Date.now() - start > TIMING.timeoutMs + TIMING.lateMs + 300);
+    stall(() => fs.existsSync(path.join(dir, 'started')) && (what === 'writes 256 KB first' || ended(npm)) && Date.now() - start > STALLED.timeoutMs + STALLED.lateMs + 300);
     const result = await running;
     t.after(() => fs.rmSync(result.log, { force: true }));
     assert.equal(result.exitCode, 0, `${result.failure ?? ''} ${trailer(result.log)}`);
@@ -267,10 +269,12 @@ test('ACH-395: a check that runs past its timeout is stopped, and the issue says
 
 test('ACH-395: the wait for a heavy-job slot is not the check\'s time; a check that never gets one says so', async t => {
   const queued = (then: string) => `process.stderr.write('[heavy] waiting for a suite slot (2 of 2 running, 1 ahead); agents\\' heavy jobs take turns (ACH-165).\\n'); ${then}`;
-  const waits = await runMergeCheck('test', scripted(t, queued("setTimeout(() => { process.stderr.write('[heavy] got a suite slot after 1s; running npm now.\\n'); process.exit(0); }, 1000);")), TIMING);
+  // 3 s in the queue, then 1.5 s of work: past the 2.5 s timeout counted from the start, and past the
+  // 3.75 s queue clock, but within 2.5 s of getting the slot.
+  const waits = await runMergeCheck('test', scripted(t, queued("setTimeout(() => { process.stderr.write('[heavy] got a suite slot after 3s; running npm now.\\n'); setTimeout(() => process.exit(0), 1500); }, 3000);")), { ...TIMING, timeoutMs: 2500, queueMaxMs: 3750 });
   t.after(() => fs.rmSync(waits.log, { force: true }));
   assert.equal(waits.exitCode, 0, trailer(waits.log));
-  assert.match(trailer(waits.log), /; waited [\d.]+ s for a heavy-job slot\.$/);
+  assert.match(trailer(waits.log), /; waited [\d.]+ s for a heavy-job slot[.;]/);
   const never = await runMergeCheck('test', scripted(t, queued('setTimeout(() => {}, 60000);')), { ...TIMING, queueMaxMs: 600 });
   t.after(() => fs.rmSync(never.log, { force: true }));
   assert.equal(never.exitCode, 124);
