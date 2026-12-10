@@ -9,6 +9,7 @@
 
 pub mod files;
 pub mod lease;
+pub mod native;
 pub mod pure;
 
 use files::{atomic, private_dir, read_json};

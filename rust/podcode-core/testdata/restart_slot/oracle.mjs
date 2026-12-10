@@ -13,13 +13,16 @@
 //   node rust/podcode-core/testdata/restart_slot/oracle.mjs --check   fails if it is stale (npm test)
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
+// The grants check stamps its `log show` window in local time: the same zone on both sides.
+process.env.TZ = 'UTC';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const root = path.resolve(here, '../../../..');
 const slot = await import(`${root}/server/restartSlot.ts`);
-const { screenUnlocked, readinessProblem, snapshotRestartMail, compareRestartMail, tccFailures, grantsVerdict, restartSlotLeftovers, RestartSlot, beforeRestartQuit } = slot;
+const { screenUnlocked, readinessProblem, snapshotRestartMail, compareRestartMail, tccFailures, grantsVerdict, restartSlotLeftovers, RestartSlot, beforeRestartQuit, nativeRestartDependencies } = slot;
 
 const T0 = 1_796_000_000_000;
 const A = 'a'.repeat(40), B = 'b'.repeat(40), C = 'c'.repeat(39) + 'd';
@@ -373,13 +376,121 @@ function leftovers() {
   }
 }
 
-const cases = { T0, pure, requests: await requests(), barriers: await barriers(), leftovers: leftovers(), scenarios: [] };
+// ---- (c) the native dependencies, with a recording executor and a stand-in app ---------------------------
+//
+// nativeRestartDependencies(options, execute): each method is called with the executor answering from a
+// script (per program, the last answer repeating) and the app's origin a stand-in server. Recorded: the
+// answer or the refusal, every command (program, arguments, folder, timeout, extra environment, output
+// cap), every request to the origin, and the files left in the scratch root.
+
+const ok0 = (stdout = '', stderr = '') => ({ code: 0, stdout, stderr });
+const DETAIL = 'Executable=/x\nIdentifier=com.agentscode.app\nAuthority=PodCode Dev\nAuthority=Apple Root CA\n';
+const REQ = 'Executable=/x\ndesignated => identifier "com.agentscode.app" and certificate leaf = H"abc"\n';
+const STAMP = (commit) => JSON.stringify({ commit, version: '0.4.3' });
+const app = 'Applications/PodCode.app';
+const dist = (appPath) => `${appPath}/Contents/Resources/app/out/dist`;
+const candidate = `data/restart-slot/run/build-${A}`;
+const HOOKS = '#!/bin/sh\nslot_hook --before-quit\nslot_hook --after-start\n';
+const IOREG = ioreg([['IOConsoleLocked', 'false'], ['kCGSSessionOnConsoleKey', 'true']]);
+const HTML = (root) => `<html><head><style>x{}</style></head><body><div id="root">${root}</div><script>var a=1</script></body></html>`;
+const nativeCases = [
+  { name: 'latest main', call: ['latestMain'], exec: { git: [ok0(`${A}\n`)] } },
+  { name: 'latest main, git failing', call: ['latestMain'], exec: { git: [{ code: 128, stdout: '', stderr: 'fatal: not a git repository' }] } },
+  { name: 'a signature', call: ['signature', `$BASE/${app}`], exec: { codesign: [ok0(), ok0('', DETAIL), ok0(REQ)] } },
+  { name: 'a signature that does not verify', call: ['signature', `$BASE/${app}`], exec: { codesign: [{ code: 1, stdout: '', stderr: 'a sealed resource is missing or invalid' }] } },
+  { name: 'a signature with no authority', call: ['signature', `$BASE/${app}`], exec: { codesign: [ok0(), ok0('', 'Executable=/x\n'), ok0(REQ)] } },
+  { name: 'a build', call: ['build', A, '$BASE/data/restart-slot/run'], fixture: [{ write: `${dist(`${candidate}/release/mac-arm64/PodCode.app`)}/build.json`, text: STAMP(A.slice(0, 9)) }], exec: { git: [ok0()], node: [ok0('guard ok')], npm: [ok0('built')], codesign: [ok0(), ok0('', DETAIL), ok0(REQ)] } },
+  { name: 'a build whose stamp is another commit', call: ['build', A, '$BASE/data/restart-slot/run'], fixture: [{ write: `${dist(`${candidate}/release/mac-arm64/PodCode.app`)}/build.json`, text: STAMP(B) }], exec: { git: [ok0()], node: [ok0()], npm: [ok0()] } },
+  { name: 'a build that npm fails', call: ['build', A, '$BASE/data/restart-slot/run'], fixture: [{ mkdir: `${candidate}/node_modules` }], exec: { git: [ok0()], node: [ok0()], npm: [{ code: 1, stdout: 'out', stderr: '' }] } },
+  { name: 'the bundle guard', call: ['bundle', { commit: A, appPath: `$BASE/${candidate}/release/mac-arm64/PodCode.app`, sourcePath: `$BASE/${candidate}`, signature: SIG }], fixture: [{ write: `${dist(`${candidate}/release/mac-arm64/PodCode.app`)}/build.json`, text: STAMP(A) }], exec: { node: [ok0('ok')] } },
+  { name: 'the bundle guard, stamp changed', call: ['bundle', { commit: A, appPath: `$BASE/${candidate}/release/mac-arm64/PodCode.app`, sourcePath: `$BASE/${candidate}`, signature: SIG }], fixture: [{ write: `${dist(`${candidate}/release/mac-arm64/PodCode.app`)}/build.json`, text: STAMP(C) }], exec: {} },
+  { name: 'ready: idle, unlocked, no build', call: ['ready'], origin: { '/api/health': [{ status: 200, body: JSON.stringify(HEALTHY) }] }, exec: { ioreg: [ok0(IOREG)], ps: [ok0('/usr/bin/login\nnode server/restartSlot.ts electron-builder\n/bin/zsh\n')] } },
+  { name: 'ready: a build running, health refused', call: ['ready'], origin: { '/api/health': [{ status: 200, body: JSON.stringify({ ok: false }) }] }, exec: { ioreg: [{ code: 1, stdout: '', stderr: '' }], ps: [ok0('node scripts/dist-mac.mjs\n')] } },
+  { name: 'ready: the server down', call: ['ready'], origin: { '/api/health': ['down'] }, exec: { ioreg: [ok0(IOREG)], ps: [ok0('vite build --outDir out/dist\n')] } },
+  { name: 'ready: no process list', call: ['ready'], origin: { '/api/health': [{ status: 200, body: JSON.stringify(HEALTHY) }] }, exec: { ioreg: [ok0(IOREG)], ps: [{ code: 1, stdout: '', stderr: 'ps: not permitted' }] } },
+  { name: 'a backup', call: ['backup', `$BASE/${app}`, '$BASE/data/restart-slot/run/previous.app'], exec: { ditto: [ok0()] } },
+  { name: 'a backup that fails', call: ['backup', `$BASE/${app}`, '$BASE/data/restart-slot/run/previous.app'], exec: { ditto: [{ code: 1, stdout: '', stderr: 'ditto: No space left on device' }] } },
+  { name: 'a build worktree removed by git', call: ['removeWorktree', `$BASE/${candidate}`], fixture: [{ write: `${candidate}/x` }], exec: { git: [ok0()] } },
+  { name: 'a build worktree git cannot remove: deleted, then pruned', call: ['removeWorktree', `$BASE/${candidate}`], fixture: [{ write: `${candidate}/x` }], exec: { git: [{ code: 128, stdout: '', stderr: 'fatal: not a working tree' }, ok0()] } },
+  { name: 'a restart with the managed hooks', call: ['restart', { target: A, artifact: { commit: A, appPath: `$BASE/${candidate}/release/mac-arm64/PodCode.app`, sourcePath: `$BASE/${candidate}`, signature: SIG }, previous: SIG, backupPath: '$BASE/data/restart-slot/run/previous.app', beforePath: '$BASE/data/restart-slot/run/before.json', afterPath: '$BASE/data/restart-slot/run/after.json', startedAt: T0 }, '$BASE/data/restart-slot/run'], fixture: [{ write: `${candidate}/scripts/restart-desktop.sh`, text: HOOKS }], exec: { sh: [{ code: 0, stdout: 'Restarted PodCode.\n', stderr: 'x'.repeat(4100) }] } },
+  { name: 'a restart without the hooks is refused', call: ['restart', { target: A, artifact: { commit: A, appPath: '/x', sourcePath: `$BASE/${candidate}`, signature: SIG }, previous: SIG, backupPath: '/b', beforePath: '/b1', afterPath: '/a1', startedAt: T0 }, '$BASE/data/restart-slot/run'], fixture: [{ write: `${candidate}/scripts/restart-desktop.sh`, text: '#!/bin/sh\nslot_hook --before-quit\n' }], exec: {} },
+  { name: 'served', call: ['served'], origin: { '/build.json': [{ status: 200, body: JSON.stringify({ commit: A, built: 'x' }) }], '/api/health': [{ status: 200, body: JSON.stringify(HEALTHY) }] }, exec: {} },
+  { name: 'served, no commit', call: ['served'], origin: { '/build.json': [{ status: 200, body: JSON.stringify({ commit: 7 }) }], '/api/health': ['down'] }, exec: {} },
+  { name: 'served, the server down', call: ['served'], origin: { '/build.json': ['down'] }, exec: {} },
+  { name: 'the mail', call: ['mail'], fixture: [{ write: 'data/state.json', text: JSON.stringify({ messages: [{ id: 'm1', status: 'queued', text: 'hi' }, { id: 'm2', status: 'delivered' }], conversations: [{ id: 'c1', stopped: false }] }) }], exec: {} },
+  { name: 'a render', call: ['render'], exec: { 'Google Chrome': [ok0(HTML('<main><h1>PodCode</h1>  <p>Agents</p></main>'))] } },
+  { name: 'a blank render', call: ['render'], exec: { 'Google Chrome': [ok0(HTML('   '))] } },
+  { name: 'a render that shows an error', call: ['render'], exec: { 'Google Chrome': [ok0(HTML('<p>An Application Error occurred</p>'))] } },
+  { name: 'a render that exits', call: ['render'], exec: { 'Google Chrome': [{ code: 1, stdout: HTML('<p>PodCode</p>'), stderr: '' }] } },
+  { name: 'grants: none refused', call: ['grants', T0], exec: { log: [ok0(''), ok0('')] } },
+  { name: 'grants: refused after, and before', call: ['grants', T0], exec: { log: [ok0('Failed to match existing code requirement for subject com.agentscode.app and service kTCCServiceScreenCapture\n'), ok0('Failed to match existing code requirement for subject com.agentscode.app and service kTCCServiceScreenCapture\n')] } },
+  { name: 'grants: no baseline', call: ['grants', T0], exec: { log: [ok0('Failed to match existing code requirement for subject com.agentscode.app and service kTCCServiceCamera\n'), { code: 1, stdout: '', stderr: 'log: must be root' }] } },
+  { name: 'grants: unreadable', call: ['grants', T0], exec: { log: [{ code: 0, stdout: '', stderr: 'log: Operation not permitted' }] } },
+];
+
+/** A stand-in for the app's origin: each path answers from its queue (the last repeating); 'down' drops it. */
+async function origin(script) {
+  const queues = structuredClone(script ?? {});
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    seen.push(req.url);
+    const queue = queues[req.url] ?? [{ status: 404, body: '{}' }];
+    const a = queue.length > 1 ? queue.shift() : queue[0];
+    if (a === 'down') { res.socket.destroy(); return; }
+    res.writeHead(a.status, { 'content-type': 'application/json' }).end(a.body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, seen, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
+}
+
+async function nativeCase(c) {
+  const base = scratch();
+  const mask = text => masker(base)(text).replaceAll(os.tmpdir(), '$TMP').replace(/podcode-restart-render-[A-Za-z0-9]{6}/g, 'podcode-restart-render-<random>');
+  build(base, c.fixture ?? []);
+  const site = await origin(c.origin);
+  const opts = options(base, { origin: `${site.url}/` .slice(0, -1) });
+  const commands = [];
+  const queues = structuredClone(c.exec);
+  const execute = async (bin, args, cwd, timeout, extraEnv = {}, outputCap = 16000) => {
+    const name = path.basename(bin);
+    commands.push({ bin, args, cwd, timeout, extraEnv, outputCap });
+    const queue = queues[name];
+    if (!queue?.length) throw new Error(`unscripted ${name}`);
+    return queue.length > 1 ? queue.shift() : queue[0];
+  };
+  const deps = nativeRestartDependencies(opts, execute);
+  const [method, ...raw] = c.call;
+  const args = JSON.parse(JSON.stringify(raw).replaceAll('$BASE', base));
+  let answer;
+  // restart(plan, options, jobDir): the options are the run's own.
+  const given = method === 'restart' ? [args[0], opts, args[1]] : args;
+  try { answer = { value: await deps[method](...given) ?? null }; } catch (e) { answer = { thrown: e.message }; }
+  if (method === 'mail' && answer.value) answer.value.at = '<now>';
+  const port = new URL(site.url).port;
+  const portMask = text => text.replaceAll(site.url, '$ORIGIN').replaceAll(opts.runtime, '$RUNTIME').replaceAll(process.argv[1], '$ENTRY').replaceAll(`"PODCODE_PORT":"${port}"`, '"PODCODE_PORT":"$PORT"');
+  const out = {
+    name: c.name, call: c.call, fixture: c.fixture ?? [], exec: c.exec, origin: c.origin ?? {},
+    answer: JSON.parse(mask(portMask(JSON.stringify(answer)))),
+    commands: JSON.parse(mask(portMask(JSON.stringify(commands)))),
+    requests: site.seen,
+    tree: tree(base).map(mask).sort(),
+    attempts: fs.existsSync(path.join(base, 'data/restart-slot/run')) ? fs.readdirSync(path.join(base, 'data/restart-slot/run')).filter(f => f.startsWith('attempt-')).map(f => JSON.parse(mask(portMask(fs.readFileSync(path.join(base, 'data/restart-slot/run', f), 'utf8'))))) : [],
+  };
+  await site.close();
+  fs.rmSync(base, { recursive: true, force: true });
+  return out;
+}
+
+const native = [];
+for (const c of nativeCases) native.push(await nativeCase(c));
+
+const cases = { T0, pure, requests: await requests(), barriers: await barriers(), leftovers: leftovers(), native, scenarios: [] };
 for (const scenario of scenarios) cases.scenarios.push(await runScenario(scenario));
 
 const file = path.join(here, 'cases.json');
 const text = `${JSON.stringify(cases, null, 2)}\n`;
 const calls = cases.scenarios.reduce((n, s) => n + s.calls.length, 0);
-const summary = `${cases.scenarios.length} scenarios (${calls} calls), ${cases.barriers.cases.length} barriers`;
+const summary = `${cases.scenarios.length} scenarios (${calls} calls), ${cases.barriers.cases.length} barriers, ${cases.native.length} native calls`;
 if (process.argv.includes('--check')) {
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
     console.error(`restart_slot/cases.json is stale: ${summary} differ (node ${path.relative(root, path.join(here, 'oracle.mjs'))})`);

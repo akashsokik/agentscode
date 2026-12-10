@@ -373,3 +373,156 @@ async fn every_run_is_typescripts_step_for_step() {
         assert_eq!(json!(left), scenario["tree"], "{name}: files");
     }
 }
+
+// ---- (c) the native dependencies -------------------------------------------------------------------------
+
+/// A stand-in for the app's origin: each path answers from its queue (the last repeating); "down" drops it.
+/// The requests an origin saw.
+type Seen = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+fn origin(script: &Value) -> (String, Seen) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let queues = std::sync::Arc::new(std::sync::Mutex::new(script.as_object().cloned().unwrap_or_default()));
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (q, s) = (queues.clone(), seen.clone());
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let path = head.split_whitespace().nth(1).unwrap_or("/").to_string();
+            s.lock().unwrap().push(path.clone());
+            let answer = {
+                let mut queues = q.lock().unwrap();
+                match queues.get_mut(&path).and_then(Value::as_array_mut) {
+                    Some(queue) if queue.len() > 1 => queue.remove(0),
+                    Some(queue) if !queue.is_empty() => queue[0].clone(),
+                    _ => json!({ "status": 404, "body": "{}" }),
+                }
+            };
+            if answer == "down" {
+                continue;
+            }
+            let body = answer["body"].as_str().unwrap_or_default();
+            let _ = write!(stream, "HTTP/1.1 {} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", answer["status"], body.len());
+        }
+    });
+    (url, seen)
+}
+
+/// A recording RestartCommand answering from per-program queues, as the oracle's.
+struct Recording {
+    queues: RefCell<Map<String, Value>>,
+    calls: RefCell<Vec<Value>>,
+}
+
+impl native::Execute for Recording {
+    async fn run(&self, bin: &str, args: &[String], cwd: &Path, timeout_ms: u64, extra: &[(String, String)], output_cap: usize) -> Result<native::CommandOut, String> {
+        let extra: Map<String, Value> = extra.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+        self.calls.borrow_mut().push(json!({ "bin": bin, "args": args, "cwd": cwd.to_string_lossy(), "timeout": timeout_ms, "extraEnv": extra, "outputCap": output_cap }));
+        let name = bin.rsplit('/').next().unwrap_or(bin).to_string();
+        let mut queues = self.queues.borrow_mut();
+        let queue = queues.get_mut(&name).and_then(Value::as_array_mut).filter(|q| !q.is_empty()).ok_or(format!("unscripted {name}"))?;
+        let a = if queue.len() > 1 { queue.remove(0) } else { queue[0].clone() };
+        Ok(native::CommandOut { code: a["code"].as_i64().unwrap_or(0), stdout: a["stdout"].as_str().unwrap_or_default().into(), stderr: a["stderr"].as_str().unwrap_or_default().into() })
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn the_native_dependencies_run_what_typescript_runs() {
+    let cases = cases();
+    let tmp = std::env::temp_dir().to_string_lossy().trim_end_matches('/').to_string();
+    let profile = regex::Regex::new(r"podcode-restart-render-[A-Za-z0-9]{6}").unwrap();
+    for c in cases["native"].as_array().unwrap() {
+        let name = c["name"].as_str().unwrap();
+        let (_dir, base) = scratch();
+        build(&base, &c["fixture"]);
+        let (url, seen) = origin(&c["origin"]);
+        let raw = json!({
+            "repo": base.join("repo"), "dataDir": base.join("data"), "appPath": base.join("Applications/PodCode.app"), "runtime": base.join("node/bin/node"),
+            "pollMs": 1000, "stableMs": 2000, "waitMs": 60000, "grantsWaitMs": 5000, "origin": url,
+        });
+        let options = Options::from_value(&raw).unwrap();
+        let worker = base.join("worker/podcode-core");
+        let execute = Recording { queues: RefCell::new(c["exec"].as_object().cloned().unwrap_or_default()), calls: RefCell::new(Vec::new()) };
+        let deps = native::Native { options: options.clone(), execute, worker: worker.clone(), zone: chrono_tz::UTC };
+        let call = unmask(&c["call"], &base, None);
+        let arg = |i: usize| call[i].as_str().unwrap_or_default().to_string();
+        let answer = match call[0].as_str().unwrap() {
+            "latestMain" => deps.latest_main().await.map(Value::String),
+            "signature" => deps.signature(&arg(1)).await,
+            "build" => deps.build(&arg(1), Path::new(&arg(2))).await,
+            "bundle" => deps.bundle(&call[1]).await,
+            "ready" => deps.ready().await,
+            "backup" => deps.backup(&arg(1), &arg(2)).await.map(|_| Value::Null),
+            "removeWorktree" => deps.remove_worktree(Path::new(&arg(1))).await.unwrap().map(|_| Value::Null),
+            "restart" => deps.restart(&call[1], &options, Path::new(&arg(2))).await,
+            "served" => deps.served().await,
+            "mail" => deps.mail().await.map(|mut m| {
+                m["at"] = "<now>".into();
+                m
+            }),
+            "render" => deps.render().await,
+            "grants" => deps.grants(call[1].as_f64().unwrap()).await,
+            other => panic!("{other}"),
+        };
+        let answer = match answer {
+            Ok(value) => json!({ "value": value }),
+            Err(thrown) => json!({ "thrown": thrown }),
+        };
+        let masker = Masker::new(&base);
+        let port = url.rsplit(':').next().unwrap().to_string();
+        let mask = |text: &str| {
+            let text = text.replace(&url, "$ORIGIN").replace(&worker.to_string_lossy().into_owned(), "$RUNTIME").replace(&options.runtime, "$RUNTIME").replace(&format!("\"PODCODE_PORT\":\"{port}\""), "\"PODCODE_PORT\":\"$PORT\"");
+            profile.replace_all(&masker.mask(&text).replace(&tmp, "$TMP"), "podcode-restart-render-<random>").into_owned()
+        };
+        // Where TypeScript's hooks get a Node runtime and its staged script, these get the staged worker and a word.
+        let expected = |value: &Value| js::parse(&js::stringify(value).replace("\"$ENTRY\"", &format!("\"{}\"", native::HOOK_ENTRY))).unwrap();
+        assert_eq!(js::parse(&mask(&js::stringify(&answer))).unwrap(), c["answer"], "{name}: answer");
+        assert_eq!(js::parse(&mask(&js::stringify(&Value::Array(deps.execute.calls.borrow().clone())))).unwrap(), expected(&c["commands"]), "{name}: commands");
+        assert_eq!(json!(*seen.lock().unwrap()), c["requests"], "{name}: requests");
+        let mut left: Vec<String> = tree(&base, &base).iter().map(|e| mask(e)).filter(|e| !e.starts_with("worker")).collect();
+        left.sort_by(|a, b| pure::utf16_cmp(a, b));
+        assert_eq!(json!(left), c["tree"], "{name}: files");
+        let run = base.join("data/restart-slot/run");
+        let attempts: Vec<Value> = std::fs::read_dir(&run).map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("attempt-")).map(|e| js::parse(&mask(&std::fs::read_to_string(e.path()).unwrap())).unwrap()).collect()).unwrap_or_default();
+        assert_eq!(Value::Array(attempts), c["attempts"], "{name}: attempt files");
+    }
+}
+
+/// `command`: the scripts' overrides and GIT_DIR and its kin never reach a tool, but the restart script
+/// gets its own; LC_ALL=C, no prompts.
+#[test]
+fn a_command_gets_its_extra_and_none_of_the_overrides() {
+    let base = [("PATH", "/bin"), ("PODCODE_PREV", "/real/prev"), ("AGENTSCODE_APP", "/real/app"), ("GIT_DIR", "/elsewhere"), ("PODCODE_HOME", "/home"), ("LC_ALL", "en_US")].map(|(k, v)| (k.to_string(), v.to_string()));
+    let extra = [("PODCODE_APP", "/scratch/PodCode.app"), ("PODCODE_PREV", "/scratch/script-previous.app")].map(|(k, v)| (k.to_string(), v.to_string()));
+    let env = native::command_env(&base, &extra);
+    let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!((get("PODCODE_PREV"), get("PODCODE_APP"), get("AGENTSCODE_APP"), get("GIT_DIR")), (Some("/scratch/script-previous.app"), Some("/scratch/PodCode.app"), None, None));
+    assert_eq!((get("PODCODE_HOME"), get("LC_ALL"), get("GIT_TERMINAL_PROMPT"), get("PATH")), (Some("/home"), Some("C"), Some("0"), Some("/bin")));
+    assert_eq!(native::command_env(&base, &[]).iter().filter(|(k, _)| k.starts_with("PODCODE_PREV")).count(), 0);
+}
+
+/// The real `command`: past its timeout the group is stopped and the code is 124; stdout keeps its last
+/// `output_cap` characters; a program that cannot start is a refusal with Node's words.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn the_real_command_stops_its_group_and_caps_its_output() {
+    use native::Execute;
+    let command = native::Command { base_env: std::env::vars().collect() };
+    let dir = tempfile::tempdir().unwrap();
+    let started = std::time::Instant::now();
+    let out = command.run("/bin/sh", &["-c".into(), "echo started; sleep 30 & wait".into()], dir.path(), 300, &[], 16_000).await.unwrap();
+    assert_eq!((out.code, out.stdout.as_str()), (124, "started\n"));
+    assert!(started.elapsed() < std::time::Duration::from_secs(4), "the group went with it: {:?}", started.elapsed());
+    let capped = command.run("/bin/sh", &["-c".into(), "printf abcdef; printf xyz >&2; exit 3".into()], dir.path(), 5_000, &[], 3).await.unwrap();
+    assert_eq!((capped.code, capped.stdout.as_str(), capped.stderr.as_str()), (3, "def", "xyz"));
+    let extra = [("PODCODE_APP".to_string(), "/scratch/PodCode.app".to_string())];
+    let env = command.run("/bin/sh", &["-c".into(), "echo $PODCODE_APP $LC_ALL".into()], dir.path(), 5_000, &extra, 16_000).await.unwrap();
+    assert_eq!(env.stdout, "/scratch/PodCode.app C\n");
+    assert_eq!(command.run("/nonexistent/tool", &[], dir.path(), 1_000, &[], 16_000).await.err().unwrap(), "spawn /nonexistent/tool ENOENT");
+}

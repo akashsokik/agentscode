@@ -14,5 +14,5 @@ test('the restart slot cases still match TypeScript', { skip: process.platform =
     maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /28 scenarios \(455 calls\), 7 barriers match cases\.json/);
+  assert.match(stdout, /28 scenarios \(455 calls\), 7 barriers, 32 native calls match cases\.json/);
 });

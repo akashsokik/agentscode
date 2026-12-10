@@ -1216,6 +1216,1921 @@
       }
     ]
   },
+  "native": [
+    {
+      "name": "latest main",
+      "call": [
+        "latestMain"
+      ],
+      "fixture": [],
+      "exec": {
+        "git": [
+          {
+            "code": 0,
+            "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "-c",
+            "core.fsmonitor=false",
+            "rev-parse",
+            "--verify",
+            "refs/heads/main^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "latest main, git failing",
+      "call": [
+        "latestMain"
+      ],
+      "fixture": [],
+      "exec": {
+        "git": [
+          {
+            "code": 128,
+            "stdout": "",
+            "stderr": "fatal: not a git repository"
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "thrown": "git failed (128): fatal: not a git repository"
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "-c",
+            "core.fsmonitor=false",
+            "rev-parse",
+            "--verify",
+            "refs/heads/main^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a signature",
+      "call": [
+        "signature",
+        "$BASE/Applications/PodCode.app"
+      ],
+      "fixture": [],
+      "exec": {
+        "codesign": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": "Executable=/x\nIdentifier=com.agentscode.app\nAuthority=PodCode Dev\nAuthority=Apple Root CA\n"
+          },
+          {
+            "code": 0,
+            "stdout": "Executable=/x\ndesignated => identifier \"com.agentscode.app\" and certificate leaf = H\"abc\"\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "authority": "PodCode Dev",
+          "requirement": "designated => identifier \"com.agentscode.app\" and certificate leaf = H\"abc\""
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "--verify",
+            "--deep",
+            "--strict",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "-dvv",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "-d",
+            "-r-",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a signature that does not verify",
+      "call": [
+        "signature",
+        "$BASE/Applications/PodCode.app"
+      ],
+      "fixture": [],
+      "exec": {
+        "codesign": [
+          {
+            "code": 1,
+            "stdout": "",
+            "stderr": "a sealed resource is missing or invalid"
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "thrown": "codesign failed (1): a sealed resource is missing or invalid"
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "--verify",
+            "--deep",
+            "--strict",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a signature with no authority",
+      "call": [
+        "signature",
+        "$BASE/Applications/PodCode.app"
+      ],
+      "fixture": [],
+      "exec": {
+        "codesign": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": "Executable=/x\n"
+          },
+          {
+            "code": 0,
+            "stdout": "Executable=/x\ndesignated => identifier \"com.agentscode.app\" and certificate leaf = H\"abc\"\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "thrown": "Missing code-signing authority/designated requirement."
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "--verify",
+            "--deep",
+            "--strict",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "-dvv",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "-d",
+            "-r-",
+            "$BASE/Applications/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a build",
+      "call": [
+        "build",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "$BASE/data/restart-slot/run"
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json",
+          "text": "{\"commit\":\"aaaaaaaaa\",\"version\":\"0.4.3\"}"
+        }
+      ],
+      "exec": {
+        "git": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "node": [
+          {
+            "code": 0,
+            "stdout": "guard ok",
+            "stderr": ""
+          }
+        ],
+        "npm": [
+          {
+            "code": 0,
+            "stdout": "built",
+            "stderr": ""
+          }
+        ],
+        "codesign": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": "Executable=/x\nIdentifier=com.agentscode.app\nAuthority=PodCode Dev\nAuthority=Apple Root CA\n"
+          },
+          {
+            "code": 0,
+            "stdout": "Executable=/x\ndesignated => identifier \"com.agentscode.app\" and certificate leaf = H\"abc\"\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sourcePath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "appPath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app",
+          "signature": {
+            "authority": "PodCode Dev",
+            "requirement": "designated => identifier \"com.agentscode.app\" and certificate leaf = H\"abc\""
+          }
+        }
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "$RUNTIME",
+          "args": [
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/bundle-guard.mjs",
+            "pre",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "npm",
+          "args": [
+            "run",
+            "dist:mac"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 2400000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "--verify",
+            "--deep",
+            "--strict",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "-dvv",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/codesign",
+          "args": [
+            "-d",
+            "-r-",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/node_modules -> $BASE/repo/node_modules",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "a build whose stamp is another commit",
+      "call": [
+        "build",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "$BASE/data/restart-slot/run"
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json",
+          "text": "{\"commit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"version\":\"0.4.3\"}"
+        }
+      ],
+      "exec": {
+        "git": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "node": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "npm": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "thrown": "Built app has the wrong build stamp."
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "$RUNTIME",
+          "args": [
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/bundle-guard.mjs",
+            "pre",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "npm",
+          "args": [
+            "run",
+            "dist:mac"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 2400000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/node_modules -> $BASE/repo/node_modules",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "a build that npm fails",
+      "call": [
+        "build",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "$BASE/data/restart-slot/run"
+      ],
+      "fixture": [
+        {
+          "mkdir": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/node_modules"
+        }
+      ],
+      "exec": {
+        "git": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "node": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "npm": [
+          {
+            "code": 1,
+            "stdout": "out",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "thrown": "npm failed (1): out"
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "$RUNTIME",
+          "args": [
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/bundle-guard.mjs",
+            "pre",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "npm",
+          "args": [
+            "run",
+            "dist:mac"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 2400000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/node_modules/"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "the bundle guard",
+      "call": [
+        "bundle",
+        {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "appPath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app",
+          "sourcePath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "signature": {
+            "authority": "PodCode Dev",
+            "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+          }
+        }
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json",
+          "text": "{\"commit\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"0.4.3\"}"
+        }
+      ],
+      "exec": {
+        "node": [
+          {
+            "code": 0,
+            "stdout": "ok",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": true,
+          "detail": "ACH-200 bundle guard passed."
+        }
+      },
+      "commands": [
+        {
+          "bin": "$RUNTIME",
+          "args": [
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/bundle-guard.mjs",
+            "post",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist"
+          ],
+          "cwd": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "timeout": 20000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "the bundle guard, stamp changed",
+      "call": [
+        "bundle",
+        {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "appPath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app",
+          "sourcePath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "signature": {
+            "authority": "PodCode Dev",
+            "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+          }
+        }
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json",
+          "text": "{\"commit\":\"cccccccccccccccccccccccccccccccccccccccd\",\"version\":\"0.4.3\"}"
+        }
+      ],
+      "exec": {},
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": false,
+          "detail": "Candidate build stamp changed after preparation."
+        }
+      },
+      "commands": [],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist/build.json"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "ready: idle, unlocked, no build",
+      "call": [
+        "ready"
+      ],
+      "fixture": [],
+      "exec": {
+        "ioreg": [
+          {
+            "code": 0,
+            "stdout": "<?xml version=\"1.0\"?><plist><dict><key>IOConsoleLocked</key>\n\t<false/><key>kCGSSessionOnConsoleKey</key>\n\t<true/></dict></plist>",
+            "stderr": ""
+          }
+        ],
+        "ps": [
+          {
+            "code": 0,
+            "stdout": "/usr/bin/login\nnode server/restartSlot.ts electron-builder\n/bin/zsh\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {
+        "/api/health": [
+          {
+            "status": 200,
+            "body": "{\"ok\":true,\"busyAgents\":0,\"queued\":0,\"window\":true,\"askingUser\":0,\"held\":0}"
+          }
+        ]
+      },
+      "answer": {
+        "value": {
+          "health": {
+            "ok": true,
+            "busyAgents": 0,
+            "queued": 0,
+            "window": true,
+            "askingUser": 0,
+            "held": 0
+          },
+          "unlocked": true,
+          "building": false
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/sbin/ioreg",
+          "args": [
+            "-n",
+            "Root",
+            "-d1",
+            "-a"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        },
+        {
+          "bin": "/bin/ps",
+          "args": [
+            "-axo",
+            "command="
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [
+        "/api/health"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "ready: a build running, health refused",
+      "call": [
+        "ready"
+      ],
+      "fixture": [],
+      "exec": {
+        "ioreg": [
+          {
+            "code": 1,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "ps": [
+          {
+            "code": 0,
+            "stdout": "node scripts/dist-mac.mjs\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {
+        "/api/health": [
+          {
+            "status": 200,
+            "body": "{\"ok\":false}"
+          }
+        ]
+      },
+      "answer": {
+        "value": {
+          "health": null,
+          "unlocked": null,
+          "building": true
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/sbin/ioreg",
+          "args": [
+            "-n",
+            "Root",
+            "-d1",
+            "-a"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        },
+        {
+          "bin": "/bin/ps",
+          "args": [
+            "-axo",
+            "command="
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [
+        "/api/health"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "ready: the server down",
+      "call": [
+        "ready"
+      ],
+      "fixture": [],
+      "exec": {
+        "ioreg": [
+          {
+            "code": 0,
+            "stdout": "<?xml version=\"1.0\"?><plist><dict><key>IOConsoleLocked</key>\n\t<false/><key>kCGSSessionOnConsoleKey</key>\n\t<true/></dict></plist>",
+            "stderr": ""
+          }
+        ],
+        "ps": [
+          {
+            "code": 0,
+            "stdout": "vite build --outDir out/dist\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {
+        "/api/health": [
+          "down"
+        ]
+      },
+      "answer": {
+        "value": {
+          "health": null,
+          "unlocked": true,
+          "building": true
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/sbin/ioreg",
+          "args": [
+            "-n",
+            "Root",
+            "-d1",
+            "-a"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        },
+        {
+          "bin": "/bin/ps",
+          "args": [
+            "-axo",
+            "command="
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [
+        "/api/health"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "ready: no process list",
+      "call": [
+        "ready"
+      ],
+      "fixture": [],
+      "exec": {
+        "ioreg": [
+          {
+            "code": 0,
+            "stdout": "<?xml version=\"1.0\"?><plist><dict><key>IOConsoleLocked</key>\n\t<false/><key>kCGSSessionOnConsoleKey</key>\n\t<true/></dict></plist>",
+            "stderr": ""
+          }
+        ],
+        "ps": [
+          {
+            "code": 1,
+            "stdout": "",
+            "stderr": "ps: not permitted"
+          }
+        ]
+      },
+      "origin": {
+        "/api/health": [
+          {
+            "status": 200,
+            "body": "{\"ok\":true,\"busyAgents\":0,\"queued\":0,\"window\":true,\"askingUser\":0,\"held\":0}"
+          }
+        ]
+      },
+      "answer": {
+        "thrown": "Could not determine whether another build is running."
+      },
+      "commands": [
+        {
+          "bin": "/usr/sbin/ioreg",
+          "args": [
+            "-n",
+            "Root",
+            "-d1",
+            "-a"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        },
+        {
+          "bin": "/bin/ps",
+          "args": [
+            "-axo",
+            "command="
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 10000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [
+        "/api/health"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a backup",
+      "call": [
+        "backup",
+        "$BASE/Applications/PodCode.app",
+        "$BASE/data/restart-slot/run/previous.app"
+      ],
+      "fixture": [],
+      "exec": {
+        "ditto": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": null
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/ditto",
+          "args": [
+            "$BASE/Applications/PodCode.app",
+            "$BASE/data/restart-slot/run/previous.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a backup that fails",
+      "call": [
+        "backup",
+        "$BASE/Applications/PodCode.app",
+        "$BASE/data/restart-slot/run/previous.app"
+      ],
+      "fixture": [],
+      "exec": {
+        "ditto": [
+          {
+            "code": 1,
+            "stdout": "",
+            "stderr": "ditto: No space left on device"
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "thrown": "ditto failed (1): ditto: No space left on device"
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/ditto",
+          "args": [
+            "$BASE/Applications/PodCode.app",
+            "$BASE/data/restart-slot/run/previous.app"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a build worktree removed by git",
+      "call": [
+        "removeWorktree",
+        "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/x"
+        }
+      ],
+      "exec": {
+        "git": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": null
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 60000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/x"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "a build worktree git cannot remove: deleted, then pruned",
+      "call": [
+        "removeWorktree",
+        "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/x"
+        }
+      ],
+      "exec": {
+        "git": [
+          {
+            "code": 128,
+            "stdout": "",
+            "stderr": "fatal: not a working tree"
+          },
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": null
+      },
+      "commands": [
+        {
+          "bin": "git",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 60000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "git",
+          "args": [
+            "worktree",
+            "prune"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "a restart with the managed hooks",
+      "call": [
+        "restart",
+        {
+          "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": {
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "appPath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app",
+            "sourcePath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "signature": {
+              "authority": "PodCode Dev",
+              "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+            }
+          },
+          "previous": {
+            "authority": "PodCode Dev",
+            "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+          },
+          "backupPath": "$BASE/data/restart-slot/run/previous.app",
+          "beforePath": "$BASE/data/restart-slot/run/before.json",
+          "afterPath": "$BASE/data/restart-slot/run/after.json",
+          "startedAt": 1796000000000
+        },
+        "$BASE/data/restart-slot/run"
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/restart-desktop.sh",
+          "text": "#!/bin/sh\nslot_hook --before-quit\nslot_hook --after-start\n"
+        }
+      ],
+      "exec": {
+        "sh": [
+          {
+            "code": 0,
+            "stdout": "Restarted PodCode.\n",
+            "stderr": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "code": 0,
+          "detail": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "commands": [
+        {
+          "bin": "/bin/sh",
+          "args": [
+            "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/restart-desktop.sh",
+            "--when-idle",
+            "--slot-hook",
+            "$RUNTIME",
+            "$ENTRY",
+            "$BASE/data/restart-slot/run/attempt-<uuid1>.json"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 86400000,
+          "extraEnv": {
+            "PODCODE_APP": "$BASE/Applications/PodCode.app",
+            "PODCODE_NEW_BUILD": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app",
+            "PODCODE_PORT": "$PORT",
+            "PODCODE_PREV": "$BASE/data/restart-slot/run/script-previous.app"
+          },
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/attempt-<uuid1>.json",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/restart-desktop.sh"
+      ],
+      "attempts": [
+        {
+          "options": {
+            "repo": "$BASE/repo",
+            "dataDir": "$BASE/data",
+            "appPath": "$BASE/Applications/PodCode.app",
+            "runtime": "$RUNTIME",
+            "pollMs": 1000,
+            "stableMs": 2000,
+            "waitMs": 60000,
+            "grantsWaitMs": 5000,
+            "origin": "$ORIGIN"
+          },
+          "plan": {
+            "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifact": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "appPath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/release/mac-arm64/PodCode.app",
+              "sourcePath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "signature": {
+                "authority": "PodCode Dev",
+                "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+              }
+            },
+            "previous": {
+              "authority": "PodCode Dev",
+              "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+            },
+            "backupPath": "$BASE/data/restart-slot/run/previous.app",
+            "beforePath": "$BASE/data/restart-slot/run/before.json",
+            "afterPath": "$BASE/data/restart-slot/run/after.json",
+            "startedAt": 1796000000000
+          }
+        }
+      ]
+    },
+    {
+      "name": "a restart without the hooks is refused",
+      "call": [
+        "restart",
+        {
+          "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": {
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "appPath": "/x",
+            "sourcePath": "$BASE/data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "signature": {
+              "authority": "PodCode Dev",
+              "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+            }
+          },
+          "previous": {
+            "authority": "PodCode Dev",
+            "requirement": "designated => identifier \"com.agentscode.app\" and anchor apple generic"
+          },
+          "backupPath": "/b",
+          "beforePath": "/b1",
+          "afterPath": "/a1",
+          "startedAt": 1796000000000
+        },
+        "$BASE/data/restart-slot/run"
+      ],
+      "fixture": [
+        {
+          "write": "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/restart-desktop.sh",
+          "text": "#!/bin/sh\nslot_hook --before-quit\n"
+        }
+      ],
+      "exec": {},
+      "origin": {},
+      "answer": {
+        "thrown": "This target lacks managed restart hooks; refusing an unverified quit."
+      },
+      "commands": [],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/restart-slot/",
+        "data/restart-slot/run/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/",
+        "data/restart-slot/run/build-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/scripts/restart-desktop.sh"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "served",
+      "call": [
+        "served"
+      ],
+      "fixture": [],
+      "exec": {},
+      "origin": {
+        "/build.json": [
+          {
+            "status": 200,
+            "body": "{\"commit\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"built\":\"x\"}"
+          }
+        ],
+        "/api/health": [
+          {
+            "status": 200,
+            "body": "{\"ok\":true,\"busyAgents\":0,\"queued\":0,\"window\":true,\"askingUser\":0,\"held\":0}"
+          }
+        ]
+      },
+      "answer": {
+        "value": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "health": {
+            "ok": true,
+            "busyAgents": 0,
+            "queued": 0,
+            "window": true,
+            "askingUser": 0,
+            "held": 0
+          }
+        }
+      },
+      "commands": [],
+      "requests": [
+        "/build.json",
+        "/api/health"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "served, no commit",
+      "call": [
+        "served"
+      ],
+      "fixture": [],
+      "exec": {},
+      "origin": {
+        "/build.json": [
+          {
+            "status": 200,
+            "body": "{\"commit\":7}"
+          }
+        ],
+        "/api/health": [
+          "down"
+        ]
+      },
+      "answer": {
+        "value": {
+          "commit": "",
+          "health": null
+        }
+      },
+      "commands": [],
+      "requests": [
+        "/build.json",
+        "/api/health"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "served, the server down",
+      "call": [
+        "served"
+      ],
+      "fixture": [],
+      "exec": {},
+      "origin": {
+        "/build.json": [
+          "down"
+        ]
+      },
+      "answer": {
+        "thrown": "fetch failed"
+      },
+      "commands": [],
+      "requests": [
+        "/build.json"
+      ],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "the mail",
+      "call": [
+        "mail"
+      ],
+      "fixture": [
+        {
+          "write": "data/state.json",
+          "text": "{\"messages\":[{\"id\":\"m1\",\"status\":\"queued\",\"text\":\"hi\"},{\"id\":\"m2\",\"status\":\"delivered\"}],\"conversations\":[{\"id\":\"c1\",\"stopped\":false}]}"
+        }
+      ],
+      "exec": {},
+      "origin": {},
+      "answer": {
+        "value": {
+          "at": "<now>",
+          "open": [
+            "c1"
+          ],
+          "live": {
+            "m1": {
+              "status": "queued",
+              "contentHash": "c371466c1689f62a002e00fae0197f681fd1289c3ced4bc1db3fa0a28ceba560"
+            }
+          }
+        }
+      },
+      "commands": [],
+      "requests": [],
+      "tree": [
+        "data/",
+        "data/state.json"
+      ],
+      "attempts": []
+    },
+    {
+      "name": "a render",
+      "call": [
+        "render"
+      ],
+      "fixture": [],
+      "exec": {
+        "Google Chrome": [
+          {
+            "code": 0,
+            "stdout": "<html><head><style>x{}</style></head><body><div id=\"root\"><main><h1>PodCode</h1>  <p>Agents</p></main></div><script>var a=1</script></body></html>",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": true,
+          "detail": "Headless #root renders: PodCode Agents"
+        }
+      },
+      "commands": [
+        {
+          "bin": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "args": [
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--user-data-dir=$TMP/podcode-restart-render-<random>",
+            "--virtual-time-budget=10000",
+            "--dump-dom",
+            "$ORIGIN"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a blank render",
+      "call": [
+        "render"
+      ],
+      "fixture": [],
+      "exec": {
+        "Google Chrome": [
+          {
+            "code": 0,
+            "stdout": "<html><head><style>x{}</style></head><body><div id=\"root\">   </div><script>var a=1</script></body></html>",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": false,
+          "detail": "Headless #root is blank."
+        }
+      },
+      "commands": [
+        {
+          "bin": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "args": [
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--user-data-dir=$TMP/podcode-restart-render-<random>",
+            "--virtual-time-budget=10000",
+            "--dump-dom",
+            "$ORIGIN"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a render that shows an error",
+      "call": [
+        "render"
+      ],
+      "fixture": [],
+      "exec": {
+        "Google Chrome": [
+          {
+            "code": 0,
+            "stdout": "<html><head><style>x{}</style></head><body><div id=\"root\"><p>An Application Error occurred</p></div><script>var a=1</script></body></html>",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": false,
+          "detail": "Headless #root renders: An Application Error occurred"
+        }
+      },
+      "commands": [
+        {
+          "bin": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "args": [
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--user-data-dir=$TMP/podcode-restart-render-<random>",
+            "--virtual-time-budget=10000",
+            "--dump-dom",
+            "$ORIGIN"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "a render that exits",
+      "call": [
+        "render"
+      ],
+      "fixture": [],
+      "exec": {
+        "Google Chrome": [
+          {
+            "code": 1,
+            "stdout": "<html><head><style>x{}</style></head><body><div id=\"root\"><p>PodCode</p></div><script>var a=1</script></body></html>",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": false,
+          "detail": "Headless #root renders: PodCode"
+        }
+      },
+      "commands": [
+        {
+          "bin": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "args": [
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--user-data-dir=$TMP/podcode-restart-render-<random>",
+            "--virtual-time-budget=10000",
+            "--dump-dom",
+            "$ORIGIN"
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 30000,
+          "extraEnv": {},
+          "outputCap": 1048576
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "grants: none refused",
+      "call": [
+        "grants",
+        1796000000000
+      ],
+      "fixture": [],
+      "exec": {
+        "log": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": true,
+          "detail": "tccd requirement-match failures new since restart: 0. Absence of failures is not a grant inventory."
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-23 00:53:20",
+            "--end",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "grants: refused after, and before",
+      "call": [
+        "grants",
+        1796000000000
+      ],
+      "fixture": [],
+      "exec": {
+        "log": [
+          {
+            "code": 0,
+            "stdout": "Failed to match existing code requirement for subject com.agentscode.app and service kTCCServiceScreenCapture\n",
+            "stderr": ""
+          },
+          {
+            "code": 0,
+            "stdout": "Failed to match existing code requirement for subject com.agentscode.app and service kTCCServiceScreenCapture\n",
+            "stderr": ""
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": true,
+          "detail": "tccd requirement-match failures new since restart: 0. Notice: already refused before the restart, not a regression: Screen Recording (com.agentscode.app kTCCServiceScreenCapture). Re-add PodCode in System Settings > Privacy & Security to restore it. Absence of failures is not a grant inventory."
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-23 00:53:20",
+            "--end",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "grants: no baseline",
+      "call": [
+        "grants",
+        1796000000000
+      ],
+      "fixture": [],
+      "exec": {
+        "log": [
+          {
+            "code": 0,
+            "stdout": "Failed to match existing code requirement for subject com.agentscode.app and service kTCCServiceCamera\n",
+            "stderr": ""
+          },
+          {
+            "code": 1,
+            "stdout": "",
+            "stderr": "log: must be root"
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": false,
+          "detail": "tccd requirement-match failures new since restart: 1: Camera (com.agentscode.app kTCCServiceCamera)."
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        },
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-23 00:53:20",
+            "--end",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    },
+    {
+      "name": "grants: unreadable",
+      "call": [
+        "grants",
+        1796000000000
+      ],
+      "fixture": [],
+      "exec": {
+        "log": [
+          {
+            "code": 0,
+            "stdout": "",
+            "stderr": "log: Operation not permitted"
+          }
+        ]
+      },
+      "origin": {},
+      "answer": {
+        "value": {
+          "ok": false,
+          "detail": "Could not read tccd grants evidence: log: Operation not permitted"
+        }
+      },
+      "commands": [
+        {
+          "bin": "/usr/bin/log",
+          "args": [
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            "2026-11-30 00:53:20",
+            "--predicate",
+            "process == \"tccd\" AND eventMessage CONTAINS \"com.agentscode.app\" AND eventMessage CONTAINS \"Failed to match existing code requirement\""
+          ],
+          "cwd": "$BASE/repo",
+          "timeout": 120000,
+          "extraEnv": {},
+          "outputCap": 16000
+        }
+      ],
+      "requests": [],
+      "tree": [],
+      "attempts": []
+    }
+  ],
   "scenarios": [
     {
       "name": "a run that goes all the way",
