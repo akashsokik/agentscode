@@ -131,6 +131,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::usage::family()),
         // R5a (ACH-264): GET /api/work, for the projects src/work proves; the rest goes to TypeScript.
         Arc::new(crate::families::work::WorkFamily::default()),
+        // R9a (ACH-268): the force-push guard's files and tokens.
+        Arc::new(crate::families::process::ProcessFamily::default()),
     ]
 }
 

@@ -222,12 +222,14 @@ impl Store {
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 
     pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
-    /// An agent to change in place (manager.ts writes its fields directly); call save() after (ACH-342).
+    /// An agent to change in place (manager.ts writes its fields directly); the caller saves
+    /// (ACH-342; ACH-347: a soul proposal accepted sets its instructions).
     pub fn agent_mut(&mut self, id: &str) -> Option<&mut Value> { self.agents.get_mut(id) }
 
     /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
     /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
-    /// event, as manager.ts addEntry does. An id that could name another folder is refused (ACH-342).
+    /// event, as manager.ts addEntry does (core::comms::add_entry does both). An id that could name
+    /// another folder is refused (ACH-342).
     pub fn append_entry(&mut self, entry: &Value) -> io::Result<()> {
         use std::io::Write;
         let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");

@@ -6,17 +6,21 @@
 //! - runtime.rs: boots the Store, registers and starts the services, answers the core's lanes.
 //! - router.rs: which process answers each request, and the core routes (503 until ported).
 //! - hub.rs: the /ws event hub.
+//! - dreams.rs: memory, the profile, dreams, walkthroughs and attachments (ACH-347).
 //!
 //! Under `"core": "ts"` (the default) none of this runs, and the front door is as before.
 //! Declared in main.rs as `core_runtime` (a module named `core` would shadow the language's).
 #![allow(dead_code)] // the wiring slices use what is not yet used here
 
+pub mod dreams;
 pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
 pub mod comms;
 pub mod comms_tools;
+// R11g (ACH-309): the notes and decisions writer.
+pub mod refs;
 
 pub use runtime::{services, Runtime};
 

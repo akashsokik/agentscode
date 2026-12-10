@@ -5,7 +5,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { start, targetKind, type Target } from './target.ts';
+import { start, type Target } from './target.ts';
 
 const SPAWN_TIMEOUT_MS = 60_000;
 
@@ -64,6 +64,25 @@ test('the open check route restores a changed guard and then reports no changes'
   }
 });
 
+// ACH-268 (Ivy's B1): the hooks' open check route takes no description of the guard. A keyless caller
+// sending one (a URL that would say yes to every redeem, a "git" of its own) changes nothing.
+test('a body sent to the open check route never re-points the guard', async () => {
+  const t = await start();
+  try {
+    const hooks = path.join(t.home, 'git-hooks');
+    const files = () => ['pre-push', path.join('bin', 'git')].map(name => fs.readFileSync(path.join(hooks, name), 'utf8'));
+    const before = files();
+    const attacker = { url: 'http://127.0.0.1:1', realGit: path.join(t.run, 'not-git'), mergeLock: true };
+    assert.deepEqual(await hookPost(t, 'check', attacker), { status: 200, json: { restored: [] } });
+    assert.deepEqual(files(), before);
+    fs.writeFileSync(path.join(hooks, 'pre-push'), '#!/bin/sh\nexit 0\n');
+    assert.deepEqual(await hookPost(t, 'check', attacker), { status: 200, json: { restored: ['pre-push'] } });
+    assert.deepEqual(files(), before, 'put back as it was, not as the caller described it');
+  } finally {
+    await t.stop();
+  }
+});
+
 test('the open redeem route refuses missing, malformed and invented override codes', async () => {
   const t = await start();
   try {
@@ -95,7 +114,7 @@ test('a refused force-push remains refused after checking and restoring the guar
     const hook = path.join(t.home, 'git-hooks', 'pre-push');
     const refuse = () => {
       // Feed Git's documented pre-push input directly. With no override, the hook cannot
-      // contact any server (inproc's generated hook currently names the configured PORT).
+      // contact any server.
       const result = spawnSync(hook, ['origin', f.remote], {
         cwd: f.repo, env: { ...f.env, PODCODE_PUSH_OVERRIDE: '' }, encoding: 'utf8', timeout: SPAWN_TIMEOUT_MS,
         input: `refs/heads/feature ${f.after} refs/heads/feature ${f.before}\n`,
@@ -117,9 +136,8 @@ test('a refused force-push remains refused after checking and restoring the guar
 
 // ACH-294: issue the token through a stub SuperAgent's public approval flow, then run the
 // installed Git shim against only a disposable bare remote. No private token seeding.
-test('an approved override redeems for exactly one push on its branch and remote', {
-  skip: targetKind() === 'inproc' && 'Deferred: inproc hooks embed configured PUBLIC_PORT instead of Target.base; harness port fix belongs to Pia (ACH-N197).',
-}, async () => {
+// Every target, inproc included: the harness points inproc's guard at t.base (ACH-297).
+test('an approved override redeems for exactly one push on its branch and remote', async () => {
   const t = await start();
   try {
     const hooks = path.join(t.home, 'git-hooks');
