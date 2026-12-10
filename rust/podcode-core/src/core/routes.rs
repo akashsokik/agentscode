@@ -23,6 +23,10 @@ pub struct Presentation {
     drain: RwLock<Option<DrainSuper>>,
     refresh: tokio::sync::Mutex<()>,
     super_view: RwLock<Option<SuperView>>,
+    /// The one notes and decisions writer (ACH-309): RefsService hands it over at start.
+    refs: OnceLock<podcode_core::refs::writer::RefsWriter>,
+    /// What else a removed project takes with it (its terminals: their owner sets this).
+    project_removed: RwLock<Vec<Arc<dyn Fn(&str) + Send + Sync>>>,
 }
 impl Default for Presentation {
     #[cfg(not(test))]
@@ -31,12 +35,19 @@ impl Default for Presentation {
     fn default() -> Self { Self::new(ModelIo::inert()) }
 }
 impl Presentation {
-    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None) } }
+    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None), refs:OnceLock::new(), project_removed:RwLock::new(Vec::new()) } }
     pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
         self.parts.write().unwrap().insert(name.into(),get); Ok(())
     }
+    /// The user's home (os.homedir()).
+    pub fn home(&self) -> PathBuf { self.io.home.clone() }
+    pub fn set_refs_writer(&self, writer: podcode_core::refs::writer::RefsWriter) { let _ = self.refs.set(writer); }
+    pub fn refs_writer(&self) -> Option<podcode_core::refs::writer::RefsWriter> { self.refs.get().cloned() }
+    /// Adds what runs when a project is removed (the terminals' owner closes its terminals).
+    pub fn on_project_removed(&self, hook: Arc<dyn Fn(&str) + Send + Sync>) { self.project_removed.write().unwrap().push(hook); }
+    pub fn project_removed(&self, id: &str) { for hook in self.project_removed.read().unwrap().iter() { hook(id); } }
     fn part(&self, name: &str, fallback: impl FnOnce()->Value) -> Value {
         let get = self.parts.read().unwrap().get(name).cloned();
         get.map(|get|get()).unwrap_or_else(fallback)
@@ -47,7 +58,7 @@ pub struct RoutesService { core: Arc<OnceLock<Weak<Runtime>>> }
 impl Service for RoutesService {
     fn name(&self) -> &'static str { "core routes" }
     fn routes(&self, router: &mut CoreRouter) -> Result<(),String> {
-        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands")] {
+        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id")] {
             let cell = self.core.clone();
             let handler: Handler = Arc::new(move |request| {
                 let core = cell.get().and_then(Weak::upgrade);
@@ -174,7 +185,7 @@ fn build_id(dist: Option<&Path>) -> Value {
 pub fn json(status: StatusCode, value: Value) -> Response<Body> { full(status,"application/json; charset=utf-8",value.to_string()) }
 pub fn error(error: ApiError) -> Response<Body> { json(StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),json!({"error":error.error})) }
 pub async fn agent(core: &Runtime, id: &str) -> Result<Value,ApiError> {
-    core.store.lock().await.agent(id).cloned().ok_or_else(||ApiError {status:404,error:"No such agent.".into()})
+    core.store.lock().await.agent(id).cloned().ok_or_else(||ApiError {status:404,error:"No agent with that id.".into()})
 }
 pub async fn read_json(req: Request<Incoming>) -> Result<Option<Value>,Response<Body>> {
     if !req.headers().get(hyper::header::CONTENT_TYPE).and_then(|h|h.to_str().ok()).is_some_and(|s|s.split(';').next().is_some_and(|s|s.trim().eq_ignore_ascii_case("application/json"))) { return Ok(None); }
@@ -188,6 +199,14 @@ pub async fn read_json(req: Request<Incoming>) -> Result<Option<Value>,Response<
 }
 async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
     let method=request.req.method().to_string(); let path=request.req.uri().path().to_string();
+    // DELETE /api/projects/:id is not in the controllers' table: 204, as server/app.ts answers.
+    if request.req.method()==Method::DELETE && path.starts_with("/api/projects/") {
+        let id=request.params.get("id").cloned().unwrap_or_default();
+        return match super::lifecycle::remove_project(&core,&id).await {
+            Ok(())=>full(StatusCode::NO_CONTENT,"text/plain; charset=utf-8",String::new()),
+            Err(e)=>error(e),
+        };
+    }
     let body=match read_json(request.req).await { Ok(body)=>body,Err(response)=>return response };
     let input=core_routes::routes::Request {method,path,body,..Default::default()};
     let plan=match core_routes::routes::route(&input) { Ok(Some(plan))=>plan,Ok(None)=>return super::router::not_ported(),Err(e)=>return error(e) };
@@ -203,13 +222,15 @@ impl Host for RouteHost {
             ("view","snapshot")=>Ok(self.0.snapshot().await),
             ("manager","updateSettings")=>self.0.update_settings(arg(0)).await,
             ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
+            ("manager","addProject")=>super::lifecycle::add_project(&self.0,&arg(0)).await,
+            ("manager","renameProject")=>super::lifecycle::rename_project(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
             ("manager","commands")=>{
                 let a=agent(&self.0,arg(0).as_str().unwrap_or("")).await?;
                 let root = if let Some(cwd)=a["worktree"]["cwd"].as_str() { PathBuf::from(cwd) }
                 else {
                     let project_id=a["projectIds"].as_array().and_then(|ids|ids.first()).and_then(Value::as_str);
                     if let Some(id)=project_id {
-                        self.0.store.lock().await.project(id).and_then(|p|p["path"].as_str()).map(PathBuf::from).ok_or(ApiError{status:404,error:"No such project.".into()})?
+                        self.0.store.lock().await.project(id).and_then(|p|p["path"].as_str()).map(PathBuf::from).ok_or(ApiError{status:404,error:"No project with that id.".into()})?
                     } else { self.0.data_dir.join("agents").join(a["id"].as_str().unwrap()).join("workspace") }
                 };
                 if !root.is_dir() { return Err(ApiError{status:409,error:format!("The workspace folder is missing: {}.",root.display())}); }

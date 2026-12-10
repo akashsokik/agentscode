@@ -22,6 +22,7 @@ pub mod refs;
 // R11-6 (ACH-345): the remaining core routes, the snapshot and the greeting; model discovery.
 pub mod models;
 pub mod routes;
+pub mod lifecycle;
 
 pub use runtime::{services, Runtime};
 
