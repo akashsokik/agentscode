@@ -66,6 +66,27 @@ const STEPS: Step[] = [
   { caller: 'a1', tool: 'read_messages', args: () => ({}) },
   { caller: 'b2', tool: 'read_messages', args: () => ({}) },
   { caller: 'a1', tool: 'post_to_channel', args: () => ({ channel: 'nowhere', text: 'hello' }) },
+  // ACH-383: note_add, decision_add and the lessons on reply and report_result.
+  /* 30 */ { caller: 'a1', tool: 'note_add', args: () => ({}) },
+  { caller: 'a1', tool: 'note_add', args: () => ({ title: 'x', body: 'y' }) },
+  { caller: 'b2', tool: 'note_add', args: () => ({ title: '  Build   tip ', body: 'Run npm ci first.', links: [' commit:abc '] }) },
+  { caller: 'a1', tool: 'note_add', args: () => ({ project: 'nope', title: 't', body: 'b' }) },
+  { caller: 'a1', tool: 'decision_add', args: () => ({ project: 'prj', title: 'Use Rust', decision: 'The core moves to Rust.', why: 'Speed.', decided_by: 'You' }) },
+  /* 35 */ { caller: 'a1', tool: 'decision_add', args: () => ({ project: 'ALL', title: [], decision: 'd', why: 'w', decided_by: 'x'.repeat(81), links: 'x' }) },
+  { caller: 'b2', tool: 'note_add', args: () => ({ title: 'Build tip, corrected', body: 'Run npm ci, then npm test.', replaces: 'prj-n1' }) },
+  { caller: 'a1', tool: 'decision_add', args: () => ({ project: 'App', title: 'Use Rust everywhere', decision: 'All of it.', why: 'One language.', decided_by: 'You', replaces: ' prj-d1 ' }) },
+  { caller: 'b2', tool: 'note_add', args: () => ({ title: 'Token', body: `Use ghp_${'a1B2'.repeat(9)} for the API.` }) },
+  { caller: 'p4', tool: 'note_add', args: () => ({ project: 'all', title: 'Plan-only note', body: 'Plan-only agents add notes too.', links: Array(11).fill('x') }) },
+  /* 40 */ { caller: 'p4', tool: 'note_add', args: () => ({ project: 'all', title: 'Plan-only note', body: 'Plan-only agents add notes too.' }) },
+  { caller: 'a1', tool: 'delegate_task', args: () => ({ to_agent_id: 'c3', kind: 'implementation', task: 'Add the signup page', acceptance_criteria: 'Tests pass', project: 'prj' }) },
+  { caller: 'c3', tool: 'report_result', args: out => ({ message_id: id(out, 41), outcome: 'passed', summary: 'Signup added', evidence: 'npm test: 0 fail', lesson: `Use ghp_${'a1B2'.repeat(9)} here.` }) },
+  { caller: 'c3', tool: 'report_result', args: out => ({ message_id: id(out, 41), outcome: 'passed', summary: 'Signup added', evidence: 'npm test: 0 fail', lesson: '  The form   helpers live in src/forms. Reuse them!  Then test.' }) },
+  { caller: 'c3', tool: 'report_result', args: out => ({ message_id: id(out, 41), outcome: 'passed', summary: 'Signup added', evidence: 'npm test: 0 fail', lesson: '  The form   helpers live in src/forms. Reuse them!  Then test.' }) },
+  /* 45 */ { caller: 'b2', tool: 'reply', args: out => ({ message_id: id(out, 5), text: 'Build checked.', lesson: `${'Check the build logs before rerunning anything at all, since most failures are already explained there '.repeat(2)}. Then rerun.` }) },
+  { caller: 'p4', tool: 'reply', args: out => ({ message_id: id(out, 5), text: 'Not mine.', lesson: 'A lesson.' }) },
+  { caller: 'b2', tool: 'reply', args: out => ({ message_id: id(out, 5), text: 'x', lesson: 'y'.repeat(1001) }) },
+  { caller: 'b2', tool: 'reply', args: out => ({ message_id: id(out, 5), text: 'Again.', lesson: `Key ghp_${'a1B2'.repeat(9)}.` }) },
+  { caller: 'b2', tool: 'reply', args: (_out, store) => ({ message_id: mentionOf(store, 'b2'), text: 'In the channel.', lesson: 'Channel answers carry lessons too.' }) },
 ];
 
 /**
@@ -73,7 +94,8 @@ const STEPS: Step[] = [
  * (/var is /private/var there), on Linux as given, and the golden must read the same on both.
  */
 function rooted(text: string, root: string): string {
-  return text.replaceAll(fs.realpathSync(root), '<ROOT>').replaceAll(root, '<ROOT>');
+  // A note's date is the real day's (projectRefs today()): <TODAY> on both sides (ACH-383).
+  return text.replaceAll(fs.realpathSync(root), '<ROOT>').replaceAll(root, '<ROOT>').replaceAll(new Date().toISOString().slice(0, 10), '<TODAY>');
 }
 
 /** Every file the core writes for mail: state.json, the transcripts and the channel posts, by path. */
@@ -84,6 +106,18 @@ function files(data: string, root: string): Record<string, string> {
   for (const dir of ['transcripts', 'channels']) {
     if (!fs.existsSync(path.join(data, dir))) continue;
     for (const name of fs.readdirSync(path.join(data, dir)).filter(n => n.endsWith('.jsonl')).sort()) put(`${dir}/${name}`);
+  }
+  // ACH-383: the notes and decisions, and the key of the notes each agent was last given.
+  const projects = path.join(data, 'projects');
+  if (fs.existsSync(projects)) {
+    for (const code of fs.readdirSync(projects).sort()) {
+      if (!fs.statSync(path.join(projects, code)).isDirectory()) continue;
+      for (const name of fs.readdirSync(path.join(projects, code)).filter(n => n.endsWith('.md')).sort()) put(`projects/${code}/${name}`);
+    }
+  }
+  const agents = path.join(data, 'agents');
+  if (fs.existsSync(agents)) {
+    for (const who of fs.readdirSync(agents).sort()) if (fs.existsSync(path.join(agents, who, '.prompt.json'))) put(`agents/${who}/.prompt.json`);
   }
   return out;
 }

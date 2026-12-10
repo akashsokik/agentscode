@@ -37,12 +37,7 @@ impl ModelIo {
     pub fn find_binary(&self, name: &str) -> Option<PathBuf> {
         let mut dirs: Vec<_> = std::env::split_paths(self.env.get("PATH").map(String::as_str).unwrap_or("")).collect();
         dirs.extend([self.home.join(".local/bin"), self.home.join(".bun/bin"), self.home.join(".npm-global/bin"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
-        dirs.into_iter().filter(|p| !p.as_os_str().is_empty()).map(|p| p.join(name)).find(|p| {
-            let Ok(meta) = p.metadata() else { return false; };
-            if !meta.is_file() { return false; }
-            #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; meta.permissions().mode() & 0o111 != 0 }
-            #[cfg(not(unix))] { true }
-        })
+        dirs.into_iter().filter(|p| !p.as_os_str().is_empty()).map(|p| p.join(name)).find(|p| p.metadata().is_ok_and(|meta| meta.is_file() && is_executable(&meta)))
     }
     pub async fn engines(&self) -> Value {
         if self.inert {
@@ -174,3 +169,12 @@ printf '{"t":"query.result","id":"%s","ok":true,"models":[]}\n' "$id"
         }
     }
 }
+
+/// A file the engine probe may run: on Unix, one with an execute bit; elsewhere every file (ACH-393).
+#[cfg(unix)]
+fn is_executable(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+#[cfg(not(unix))]
+fn is_executable(_meta: &std::fs::Metadata) -> bool { true }
