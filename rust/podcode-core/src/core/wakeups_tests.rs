@@ -78,3 +78,76 @@ async fn the_wake_tools_replay_the_typescript_managers_trace() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// (status, JSON body) through the front door, with the user's key.
+async fn http(port: u16, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let text = body.map(|b| b.to_string()).unwrap_or_default();
+    let head = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nx-podcode-user: {KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}", text.len());
+    socket.write_all(head.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    tokio::time::timeout(std::time::Duration::from_secs(10), socket.read_to_string(&mut answer)).await.expect("an answer in time").unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head.split_whitespace().nth(1).unwrap().parse().unwrap(), serde_json::from_str(body).unwrap_or(Value::Null))
+}
+
+/// A core with the issues, mail and wake-ups on `data`, behind a front door; its port.
+async fn door(data: &Path) -> (u16, Arc<Runtime>, Arc<IssuesService>) {
+    let issues = Arc::new(IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
+    let core = Runtime::boot(data, vec![issues.clone(), comms, wakeups]).unwrap();
+    let context = crate::family::Context::new(data.to_path_buf(), 1, Some(KEY.into()));
+    context.set_core(core.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { upstream: 1, hooks: Arc::new(crate::events::NoHooks), families: Vec::new(), context }))));
+    (port, core, issues)
+}
+
+fn watches_of(store: &Store, id: &str) -> Value {
+    store.agent(id).and_then(|a| a.get("watches")).cloned().unwrap_or(Value::Null)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_event_reaches_the_watches_before_the_change_answers() {
+    let root = temp("hits");
+    std::fs::write(root.join("state.json"), json!({
+        "version": 1,
+        "agents": [
+            { "id": "a1", "name": "Ada", "role": "dev", "engine": "claude", "status": "done", "projectIds": null },
+            { "id": "b2", "name": "Bo", "role": "dev", "engine": "claude", "status": "done", "projectIds": null },
+        ],
+    }).to_string()).unwrap();
+    let (port, core, issues) = door(&root).await;
+    let (status, view) = http(port, "POST", "/api/super/issues", Some(json!({ "text": "Watch the release labels", "projectId": null }))).await;
+    assert_eq!(status, 200, "{view}");
+    let issue = view["issues"].as_array().unwrap().iter().find(|i| i["text"] == "Watch the release labels").unwrap().clone();
+    let (id, key) = (issue["id"].as_str().unwrap().to_string(), issue["key"].as_str().unwrap().to_string());
+    // Ada watches its labels; Bo watches it too, and is the one who changes them below.
+    {
+        let mut store = core.store.lock().await;
+        for who in ["a1", "b2"] {
+            let Some(Value::Object(agent)) = store.agent_mut(who) else { panic!() };
+            agent.insert("watches".into(), json!([{ "issueId": id, "on": ["labels"], "note": "Recheck.", "at": 1_800_000_000_000.0 }]));
+        }
+    }
+    let (status, _) = http(port, "PATCH", &format!("/api/super/issues/{id}"), Some(json!({ "labels": ["ready"] }))).await;
+    assert_eq!(status, 200);
+    let store = core.store.lock().await;
+    let hits = watches_of(&store, "a1")[0]["hits"].clone();
+    assert_eq!(hits, json!([format!("{key} \"Watch the release labels\": the user set the labels to ready")]), "the user's change is on Ada's watch at once");
+    assert_eq!(watches_of(&store, "b2")[0]["hits"], json!([format!("{key} \"Watch the release labels\": the user set the labels to ready")]));
+    drop(store);
+    // An agent's own change never reaches its own watch.
+    issues.issues().unwrap().store.update_issue(&id, &podcode_core::superstore::Patch { labels: Some(json!(["verified"])), ..Default::default() }, 1.0, &podcode_core::superstore::Actor::Agent("b2".into())).unwrap();
+    issues.issues().unwrap().publish(&core).await.unwrap();
+    let store = core.store.lock().await;
+    assert_eq!(watches_of(&store, "a1")[0]["hits"].as_array().unwrap().len(), 2, "Bo's change reaches Ada");
+    assert_eq!(watches_of(&store, "b2")[0]["hits"].as_array().unwrap().len(), 1, "but not Bo's own watch");
+    drop(store);
+    let _ = std::fs::remove_dir_all(&root);
+}

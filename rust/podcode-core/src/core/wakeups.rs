@@ -27,7 +27,7 @@ use crate::state::{js, jsjson};
 use crate::wakeups::gate::{podcode_held, GateSettings, TurnFacts};
 use crate::wakeups::tick::{run_tick, DueRoutine, SuperNote, TickAgent, TickApproval, TickHost, TICK_MS};
 use crate::wakeups::tool::{wake_tool, ToolError, WakeToolHost};
-use crate::wakeups::{is_open_status, plan_wakes, IssueInfo, WakeHost, WakeTurn};
+use crate::wakeups::{apply_watch_hits, is_open_status, plan_wakes, watch_hits, IssueInfo, WakeHost, WakeTurn};
 use crate::state::mailbox::MailError;
 use super::comms::CommsTool;
 use chrono_tz::Tz;
@@ -221,6 +221,12 @@ impl Service for WakeupsService {
         let _ = self.core.set(Arc::downgrade(&core));
         if let Some(comms) = self.comms.comms() {
             self.register_tools(&comms);
+        }
+        // Each change to the issues: its new events go to the watches they match (manager.ts
+        // recordWatchHits, in issueFeed), from what was there at start (feedSeen at init).
+        if let Some(issues) = self.issues.issues() {
+            let feed = Arc::new(WatchFeed::from(&issues.store.issues().unwrap_or_default()));
+            issues.on_change(Arc::new(move |store, issues| feed.record(store, issues)));
         }
         // The minute's timer, on real time; a boot outside a runtime (a plain test) runs none.
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
@@ -442,6 +448,65 @@ impl TickHost for Host<'_> {
     fn now(&mut self) -> f64 {
         wall_ms()
     }
+}
+
+// ---- the watches' hits --------------------------------------------------------------------
+
+/// The issues' events already looked at (manager.ts feedSeen): each issue's activity count.
+struct WatchFeed {
+    seen: Mutex<std::collections::HashMap<String, usize>>,
+}
+
+impl WatchFeed {
+    fn from(issues: &[Map<String, Value>]) -> WatchFeed {
+        WatchFeed { seen: Mutex::new(issues.iter().map(|i| (js::string(i.get("id")), activity(i).len())).collect()) }
+    }
+
+    /// The new events on the issues, to the watches they match: each matching watch keeps the line
+    /// until the minute's tick delivers it. Never to the actor's own watch.
+    fn record(&self, store: &mut Store, issues: &[Map<String, Value>]) {
+        let values: Vec<Value> = issues.iter().map(|i| Value::Object(i.clone())).collect();
+        let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(a.get("id")));
+        let mut seen = self.seen.lock().unwrap();
+        let mut hit = false;
+        for issue in &values {
+            let id = js::string(issue.get("id"));
+            let events = activity(issue.as_object().unwrap());
+            let from = seen.get(&id).copied().unwrap_or(0);
+            if events.len() <= from {
+                continue;
+            }
+            seen.insert(id, events.len());
+            for event in &events[from..] {
+                let by = event.get("by");
+                let kind = by.and_then(|b| b.get("kind")).and_then(Value::as_str).unwrap_or("");
+                let by_id = by.and_then(|b| b.get("id")).and_then(Value::as_str).unwrap_or("");
+                let who = match kind {
+                    "agent" => store.agent(by_id).map(|a| js::string(a.get("name"))).unwrap_or_else(|| "an agent".into()),
+                    "super" => "the SuperAgent".into(),
+                    "user" => "the user".into(),
+                    "git" => "a merge".into(),
+                    _ => "PodCode".into(),
+                };
+                let hits = watch_hits(&values, issue, event, &who);
+                let agents: Vec<Value> = store.agents().cloned().collect();
+                let (changed, got) = apply_watch_hits(&agents, &hits, |agent| (kind == "agent" && by_id == agent) || (kind == "super" && super_id.as_deref() == Some(agent)));
+                for (agent_id, watches) in changed {
+                    if let Some(Value::Object(agent)) = store.agent_mut(&agent_id) {
+                        agent.insert("watches".into(), Value::Array(watches));
+                    }
+                }
+                hit |= got;
+            }
+        }
+        if hit {
+            store.save();
+        }
+    }
+}
+
+fn activity(issue: &Map<String, Value>) -> Vec<Value> {
+    issue.get("activity").and_then(Value::as_array).cloned().unwrap_or_default()
 }
 
 // ---- the wake tools ----------------------------------------------------------------------
