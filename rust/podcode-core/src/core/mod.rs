@@ -35,6 +35,8 @@ pub mod issue_links;
 pub mod merge_closes;
 pub mod turns;
 pub mod turns_engine;
+// ACH-396: the engine usage tracker and its routes.
+pub mod usage_tracker;
 
 pub use runtime::{services, Runtime};
 

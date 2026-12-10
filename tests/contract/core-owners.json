@@ -29,8 +29,6 @@
     "POST /api/terminals": "family terminals (R7); a paired machine's project: family machines (ACH-389)",
     "DELETE /api/terminals/:id": "family terminals (R7); a paired machine's terminal: family machines (ACH-389)",
     "GET /api/terminals/busy": "family terminals (R7); a paired machine's: family machines (ACH-389)",
-    "GET /api/usage/:engine": "family usage",
-    "POST /api/usage/:engine/refresh": "family usage",
     "GET /api/work": "family work (ACH-403)",
     "GET /api/work/changes": "family work",
     "POST /api/work/cleanup": "family work",
