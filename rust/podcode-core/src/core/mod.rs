@@ -37,6 +37,7 @@ pub mod wakeups;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
 pub mod ref_mentions;
 pub mod issue_links;
+pub mod merge_closes;
 pub mod turns;
 pub mod turns_engine;
 // ACH-396: the engine usage tracker and its routes.

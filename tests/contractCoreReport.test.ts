@@ -128,7 +128,8 @@ test('ci runs the contract suite on Linux and macOS: core ts must pass, core rus
   assert.match(job, /os: \[ubuntu-latest, macos-latest\]\n\s+core: \[ts, rust\]/);
   assert.match(job, /continue-on-error: \$\{\{ matrix\.core == 'rust' \}\}/);
   assert.match(job, /PODCODE_CONTRACT_TARGET: rust/);
-  assert.match(job, /cargo build --locked --release -p podcode-core/);
+  // podcode-engines beside the core: the core=rust turns start it (ACH-418).
+  assert.match(job, /cargo build --locked --release -p podcode-core -p engine-host/);
   assert.match(job, /if: matrix\.core == 'ts'\n\s+run: npm run -s test:contract:now/);
   assert.match(job, /node scripts\/contract-core-report\.mjs --core rust/);
   assert.doesNotMatch(job, /--strict/, 'the rust leg is not required until the flip (ACH-350)');

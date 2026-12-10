@@ -104,8 +104,9 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
       - run: npm ci
-      - name: build podcode-core
-        run: cargo build --locked --release -p podcode-core
+      # podcode-engines (engine-host) beside it: under core=rust every turn starts it (ACH-418).
+      - name: build podcode-core and podcode-engines
+        run: cargo build --locked --release -p podcode-core -p engine-host
         working-directory: rust
       - name: contract suite, core ts
         if: matrix.core == 'ts'
