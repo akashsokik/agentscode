@@ -526,3 +526,45 @@ async fn the_real_command_stops_its_group_and_caps_its_output() {
     assert_eq!(env.stdout, "/scratch/PodCode.app C\n");
     assert_eq!(command.run("/nonexistent/tool", &[], dir.path(), 1_000, &[], 16_000).await.err().unwrap(), "spawn /nonexistent/tool ENOENT");
 }
+
+// ---- the worker's start ----------------------------------------------------------------------------------
+
+/// launchRestartWorker's refusals, word for word, before anything is staged or started.
+#[cfg(unix)]
+#[test]
+fn the_start_refuses_as_typescript_refuses() {
+    let (_dir, base) = scratch();
+    let app = base.join("Applications/PodCode.app");
+    std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+    let options = |runtime: &Path| json!({ "repo": base.join("repo"), "dataDir": base.join("data"), "appPath": app, "runtime": runtime, "origin": "http://127.0.0.1:4999" });
+    let node = base.join("node/bin/node");
+    std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+    std::fs::write(&node, "").unwrap();
+    let start = |raw: Value, macos: bool| worker::start(&raw, Path::new("/nonexistent/podcode-core"), &[], macos).err().unwrap();
+    assert_eq!(start(json!({ "repo": "relative" }), true), "restart slot requires an absolute repo");
+    assert_eq!(start(options(&node), false), "The native desktop restart slot currently supports macOS only.");
+    let mut remote = options(&node);
+    remote["origin"] = "http://example.com:4320".into();
+    assert_eq!(start(remote, true), "restart origin must be a loopback HTTP origin");
+    // Not a Node, or a Node inside the app it would replace.
+    let other = base.join("bin/python3");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    std::fs::write(&other, "").unwrap();
+    assert_eq!(start(options(&other), true), "Use a stable Node runtime outside the replaceable app bundle.");
+    let inside = app.join("Contents/MacOS/node");
+    std::fs::write(&inside, "").unwrap();
+    assert_eq!(start(options(&inside), true), "Use a stable Node runtime outside the replaceable app bundle.");
+    assert!(start(options(&base.join("missing/node")), true).starts_with("ENOENT: no such file or directory, realpath"));
+    assert!(!base.join("data").exists(), "nothing staged, nothing requested");
+}
+
+/// workerEnvironment: no PODCODE_ or AGENTSCODE_ setting but PODCODE_HOME (the slot's data folder), no
+/// GIT_DIR and its kin, no Electron or Node options; LC_ALL=C and a fixed PATH.
+#[test]
+fn the_worker_gets_none_of_the_apps_settings() {
+    let base = [("PATH", "/x"), ("HOME", "/h"), ("PODCODE_HOME", "/real/home"), ("PODCODE_NODE", "/E"), ("AGENTSCODE_PREV", "/p"), ("GIT_DIR", "/g"), ("ELECTRON_RUN_AS_NODE", "1"), ("NODE_OPTIONS", "--x"), ("LC_ALL", "en_US")].map(|(k, v)| (k.to_string(), v.to_string()));
+    let env = worker::worker_env(&base, "/scratch/data");
+    let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!((get("PODCODE_HOME"), get("PODCODE_NODE"), get("AGENTSCODE_PREV"), get("GIT_DIR"), get("ELECTRON_RUN_AS_NODE"), get("NODE_OPTIONS")), (Some("/scratch/data"), None, None, None, None, None));
+    assert_eq!((get("HOME"), get("LC_ALL"), get("PATH")), (Some("/h"), Some("C"), Some("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")));
+}

@@ -37,6 +37,8 @@ enum Route {
     Override,
     /// run_check's executor (ACH-310): TypeScript keeps the tool's entry point and asks this.
     RunCheck,
+    /// The restart worker's start (ACH-408): launchRestartWorker.
+    RestartStart,
 }
 
 /// As Express routes them here: case-sensitive (server/app.ts sets it), one trailing slash allowed.
@@ -49,6 +51,7 @@ fn route(method: &Method, path: &str) -> Option<Route> {
         "/api/push-guard/redeem" | "/__core/push-guard/redeem" => Some(Route::Redeem),
         "/__core/push-guard/override" => Some(Route::Override),
         "/__core/process/run-check" => Some(Route::RunCheck),
+        "/__core/process/restart-slot/start" => Some(Route::RestartStart),
         _ => None,
     }
 }
@@ -71,6 +74,25 @@ async fn run_check(body: &Value) -> Response<Body> {
     match crate::run_check::run_check(cwd, command, &options, &env, crate::run_check::HEAVY_QUEUE_MAX).await {
         Ok(result) => json_response(StatusCode::OK, &result),
         Err(crate::run_check::CheckError(message)) => json_response(StatusCode::FORBIDDEN, &json!({ "error": message })),
+    }
+}
+
+/// POST /__core/process/restart-slot/start (ACH-408), keyed: the slot's options as the manager builds
+/// them (repository, data folder, installed app, Node runtime, the app's origin). Starts one detached
+/// worker, staged from this binary, as launchRestartWorker does: 200 `{pid, state}`, or 409 with its
+/// refusal word for word. Without an origin there is nothing to check the restarted app at: 400.
+fn restart_start(body: &Value) -> Response<Body> {
+    if !body.get("origin").is_some_and(Value::is_string) {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the restart slot's options, the app's origin included." }));
+    }
+    let binary = match std::env::current_exe() {
+        Ok(binary) => binary,
+        Err(error) => return json_response(StatusCode::CONFLICT, &json!({ "error": error.to_string() })),
+    };
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    match crate::restart_slot::worker::start(body, &binary, &env, cfg!(target_os = "macos")) {
+        Ok(started) => json_response(StatusCode::OK, &crate::restart_slot::worker::started_json(&started)),
+        Err(error) => json_response(StatusCode::CONFLICT, &json!({ "error": error })),
     }
 }
 
@@ -185,7 +207,7 @@ impl ProcessFamily {
             Route::Redeem => self.redeem(body),
             Route::Override => self.issue(body),
             // Asynchronous: handled before this (`handle`).
-            Route::RunCheck => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
+            Route::RunCheck | Route::RestartStart => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
         }
     }
 
@@ -260,6 +282,9 @@ impl Family for ProcessFamily {
             let body = read_json(req).await;
             if which == Route::RunCheck {
                 return Ok(run_check(&body).await);
+            }
+            if which == Route::RestartStart {
+                return Ok(restart_start(&body));
             }
             Ok(self.answer(which, keyed, &body, ctx))
         })
@@ -504,6 +529,18 @@ mod tests {
         let body: Value = serde_json::from_slice(&ran.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(body["command"], "git rev-parse");
         assert_ne!(body["exitCode"], 0, "not a repository");
+    }
+
+    /// ACH-408: the restart worker's start is keyed, and needs the app's origin.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_restart_slot_start_is_keyed_and_needs_an_origin() {
+        let family = ProcessFamily::default();
+        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        let keyless = request("/__core/process/restart-slot/start", &[("Host", "127.0.0.1:4320")]).await;
+        let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN, "only with the user's key");
+        assert_eq!(restart_start(&json!({ "repo": "/r", "dataDir": "/d", "appPath": "/a", "runtime": "/n" })).status(), StatusCode::BAD_REQUEST, "no origin: nothing defaults to the live app");
+        assert_eq!(restart_start(&json!({ "repo": "relative", "dataDir": "/d", "appPath": "/a", "runtime": "/n", "origin": "http://127.0.0.1:1" })).status(), StatusCode::CONFLICT, "launchRestartWorker's refusal");
     }
 
     #[test]

@@ -31,8 +31,7 @@ mod run_check;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
-// The restart worker (ACH-408); dead until its entry and route are wired, later in the same issue.
-#[allow(dead_code)]
+// The restart worker (ACH-408): the process family's restart-slot route, and its own entry.
 mod restart_slot;
 #[allow(dead_code)] // written once the restart worker moves to Rust (R9b); its format is pinned now
 mod restart_state;
@@ -147,6 +146,11 @@ async fn main() {
     let dropped = podcode_core::core_routes::boot::scrub_process_env();
     if !dropped.is_empty() {
         eprintln!("[env] not passing {} on to agents and terminals.", dropped.join(", "));
+    }
+    // A staged restart worker, or the restart script calling its hooks back (ACH-408): not a core.
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().map(String::as_str) == Some(restart_slot::native::HOOK_ENTRY) {
+        std::process::exit(restart_slot::worker::entry(&argv[1..]).await);
     }
     let args = match args() {
         Ok(args) => args,
