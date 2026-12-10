@@ -127,6 +127,8 @@ pub struct Comms {
     tokens: RwLock<Arc<dyn CommsTokens>>,
     hooks: RwLock<Arc<dyn CommsHooks>>,
     tools: RwLock<std::collections::HashMap<String, Arc<dyn CommsTool>>>,
+    /// The issue tools' desk (ACH-363): a handoff with an issue and a delegated review's verdict go through it.
+    issue_desk: OnceLock<Arc<super::issue_tools::IssueTools>>,
 }
 
 impl Default for Comms {
@@ -156,6 +158,7 @@ impl Comms {
             tokens: RwLock::new(Arc::new(NoTokens)),
             hooks: RwLock::new(Arc::new(NoHooks)),
             tools: RwLock::new(Default::default()),
+            issue_desk: OnceLock::new(),
         }
     }
 
@@ -172,18 +175,36 @@ impl Comms {
     /// Another slice's tool over /api/comms; until one is set, the tool answers 503.
     pub fn register_tool(&self, name: &str, tool: Arc<dyn CommsTool>) { self.tools.write().unwrap().insert(name.to_string(), tool); }
     pub(super) fn tool(&self, name: &str) -> Option<Arc<dyn CommsTool>> { self.tools.read().unwrap().get(name).cloned() }
+    /// The issue tools' desk, once they are registered (ACH-363).
+    pub fn set_issue_desk(&self, desk: Arc<super::issue_tools::IssueTools>) { let _ = self.issue_desk.set(desk); }
+    pub(super) fn issue_desk(&self) -> Option<Arc<super::issue_tools::IssueTools>> { self.issue_desk.get().cloned() }
+    /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).
+    pub(super) fn pending(&self, store: &Store, id: &str) -> usize {
+        store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count()
+    }
 
     /// Runs `f` on the Mailbox with the core as its host, under the Store lock, then the drains it
     /// scheduled (the TypeScript's setImmediate drains), still under it.
     pub async fn with_mail<T>(&self, core: &Runtime, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns, lookup: None };
+        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store: &mut store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
         mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(&store, &mut host);
         out
+    }
+
+    /// manager.ts's Mailbox `queued` hook: each queued message may name a reviewer for a review (ACH-175).
+    fn reserve_reviews(&self, store: &Store, host: &mut CoreHost) {
+        let queued = std::mem::take(&mut host.queued);
+        if let Some(desk) = self.issue_desk() {
+            for message in &queued {
+                desk.reserve_named_review(store, message);
+            }
+        }
     }
 
     /// Runs `f` on Channels (and the Mailbox they post through), under the Store lock.
@@ -191,7 +212,7 @@ impl Comms {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
         let lookup = Some(Lookup::of(&store));
-        let mut host = CoreHost { core, turns, lookup };
+        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -200,6 +221,7 @@ impl Comms {
         };
         let mut cx = Ctx { store: &mut store, host: &mut host };
         mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(&store, &mut host);
         out
     }
 
@@ -371,6 +393,9 @@ impl Comms {
 pub struct CoreHost<'a> {
     core: &'a Runtime,
     turns: Arc<dyn TurnHost>,
+    /// Messages queued under this command, for the issue tools' named-review reservations (ACH-363):
+    /// handed to them once the Mailbox lets go of the Store.
+    queued: Vec<Value>,
     /// What a user's channel post can mention; set for Channels' commands only.
     lookup: Option<Lookup>,
 }
@@ -434,6 +459,7 @@ impl Delivery for CoreHost<'_> {
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }
     fn side_settled(&mut self, agent: &str, message: &Value, reply: Option<&Value>, reason: Option<&str>) { self.turns.side_settled(agent, message, reply, reason) }
     fn urgent(&mut self, agent: &str, message: &Value) -> bool { self.turns.urgent(agent, &js::string(jsjson::get(message, "fromAgentId"))) }
+    fn queued(&mut self, message: &Value) { self.queued.push(message.clone()); }
 }
 
 impl ChannelHost for CoreHost<'_> {
