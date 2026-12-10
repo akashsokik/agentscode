@@ -31,6 +31,8 @@ use crate::wakeups::{apply_watch_hits, is_open_status, plan_wakes, watch_hits, I
 use crate::state::mailbox::MailError;
 use super::comms::CommsTool;
 use chrono_tz::Tz;
+use crate::superwatch::{SuperWatcher, WatcherHost};
+use super::issues::Issues;
 use hyper::{Method, Response, StatusCode};
 use podcode_core::localtime::{self, LocalTime};
 use serde_json::{json, Map, Value};
@@ -125,6 +127,8 @@ pub trait WakeTurns: Send + Sync {
     /// Starts a wake turn (manager.ts deliverWakes): its `entry` as a system line, then the prompt as a
     /// PodCode task, counted in flight; the user's own wake-up when `for_user`.
     fn start_wake(&self, turn: WakeTurn);
+    /// Starts the SuperAgent's update turn (manager.ts wakeSuper): `entry` as its system line.
+    fn start_update(&self, super_id: &str, prompt: String, entry: String);
 }
 
 /// Before the turn loop is live: nothing starts, and due wake-ups wait for it.
@@ -136,6 +140,7 @@ impl WakeTurns for NoTurns {
     fn on_paired_mail(&self, _agent_id: &str) -> bool { false }
     fn podcode_in_flight(&self) -> usize { 0 }
     fn start_wake(&self, _turn: WakeTurn) {}
+    fn start_update(&self, _super_id: &str, _prompt: String, _entry: String) {}
 }
 
 // ---- the service --------------------------------------------------------------------------
@@ -286,20 +291,23 @@ impl Ticker {
         }
         let turns = self.turns.read().unwrap().clone();
         let comms = self.comms.comms();
-        let (started, changed) = {
+        let (started, changed, update) = {
             let mut store = core.store.lock().await;
-            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new() };
+            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new(), update: None };
             let mut stuck = self.stuck.lock().unwrap();
             run_tick(&mut host, &mut stuck);
-            let (started, changed) = (std::mem::take(&mut host.started), std::mem::take(&mut host.changed));
+            let (started, changed, update) = (std::mem::take(&mut host.started), std::mem::take(&mut host.changed), host.update.take());
             let agents: Vec<Value> = changed.iter().filter_map(|id| store.agent(id).cloned()).collect();
-            (started, agents)
+            (started, agents, update)
         };
         for agent in changed {
             emit(core, json!({ "type": "agent", "agent": agent }));
         }
         for turn in started {
             turns.start_wake(turn);
+        }
+        if let Some((super_id, prompt, entry)) = update {
+            turns.start_update(&super_id, prompt, entry);
         }
     }
 }
@@ -315,9 +323,20 @@ struct Host<'a> {
     started: Vec<WakeTurn>,
     /// Agents whose lists changed, published once the Store is let go.
     changed: Vec<String>,
+    /// The SuperAgent's update turn its watcher let go: its id, prompt and system line.
+    update: Option<(String, String, String)>,
 }
 
 impl Host<'_> {
+    /// The SuperAgent's watcher on the Store's waiting updates (superPending), for one step: what it
+    /// keeps waiting goes back to the Store, and the update it lets go is kept for after the tick.
+    fn watcher(&mut self) -> SuperWatcher<Watch<'_>> {
+        let pending = self.store.super_pending().to_vec();
+        let mut watcher = SuperWatcher::new(Watch { store: &mut *self.store, issues: self.issues.issues(), turns: self.turns.clone(), env: &self.env, delivered: None });
+        watcher.restore(pending);
+        watcher
+    }
+
     fn issue(&self, id: &str) -> Option<Value> {
         let issues = self.issues.issues()?;
         issues.store.issues().ok()?.into_iter().find(|i| i.get("id").and_then(Value::as_str) == Some(id)).map(Value::Object)
@@ -394,7 +413,9 @@ impl TickHost for Host<'_> {
         self.store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(a.get("id")))
     }
 
-    fn morning(&mut self) {}
+    fn morning(&mut self) {
+        self.watcher().morning();
+    }
 
     fn due_routines(&mut self) -> Vec<DueRoutine> {
         let Some(issues) = self.issues.issues() else { return vec![] };
@@ -433,12 +454,18 @@ impl TickHost for Host<'_> {
         event.insert("key".into(), json!(note.key));
         event.insert("text".into(), json!(note.text));
         if let Some(untrusted) = note.untrusted { event.insert("untrusted".into(), json!(untrusted)); }
-        event.insert("at".into(), crate::wakeups::js_number((self.env.now)()));
-        self.store.note_super(Value::Object(event));
+        self.watcher().note(event);
     }
 
     fn flush(&mut self) -> bool {
-        false
+        let mut watcher = self.watcher();
+        let went = watcher.flush();
+        let delivered = watcher.host.delivered.take();
+        drop(watcher);
+        if let (Some((prompt, entry)), Some(super_id)) = (delivered, self.super_id()) {
+            self.update = Some((super_id, prompt, entry));
+        }
+        went
     }
 
     fn drain_mail(&mut self, _super_id: &str) {}
@@ -447,6 +474,78 @@ impl TickHost for Host<'_> {
 
     fn now(&mut self) -> f64 {
         wall_ms()
+    }
+}
+
+// ---- the SuperAgent's watcher --------------------------------------------------------------
+
+/// The watcher's host on the Store (manager.ts's SuperWatcher options and superStore).
+struct Watch<'a> {
+    store: &'a mut Store,
+    issues: Option<Arc<Issues>>,
+    turns: Arc<dyn WakeTurns>,
+    env: &'a Env,
+    /// The update it let go: the prompt and its system line.
+    delivered: Option<(String, String)>,
+}
+
+impl Watch<'_> {
+    fn zoned(&self, at: f64) -> chrono::DateTime<Tz> {
+        let zone = self.env.zone.unwrap_or_else(localtime::process_zone);
+        chrono::DateTime::from_timestamp_millis(at as i64).unwrap_or_default().with_timezone(&zone)
+    }
+}
+
+impl WatcherHost for Watch<'_> {
+    fn super_id(&self) -> Option<String> {
+        self.store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(a.get("id")))
+    }
+    fn idle(&self) -> bool {
+        let Some(id) = self.super_id() else { return false };
+        let Some(agent) = self.store.agent(&id) else { return false };
+        let status = js::string(agent.get("status"));
+        self.turns.can_start(&id) && !self.turns.busy(&id) && status != "working" && status != "waiting"
+    }
+    fn settings(&self) -> Value {
+        Value::Object(self.store.settings().clone())
+    }
+    fn mail_queued(&self, message_id: &str) -> Option<bool> {
+        Some(self.store.messages().iter().any(|m| js::is(m, "id", message_id) && js::is(m, "status", "queued")))
+    }
+    fn pending_changed(&mut self, events: &[Value]) {
+        self.store.set_super_pending(events.to_vec());
+    }
+    fn deliver(&mut self, prompt: String, events: Vec<Value>) {
+        let texts: Vec<String> = events.iter().map(|e| js::string(e.get("text"))).collect();
+        self.delivered = Some((prompt, format!("Update: {}", texts.join("; "))));
+    }
+    fn now(&self) -> f64 {
+        (self.env.now)()
+    }
+    fn utc_offset_minutes(&self, at: f64) -> i64 {
+        localtime::offset_minutes(&self.env.zone.unwrap_or_else(localtime::process_zone), at).unwrap_or(0) as i64
+    }
+    fn take_brief(&mut self, now: f64) -> bool {
+        let at = self.zoned(now);
+        self.issues.as_ref().is_some_and(|i| i.store.take_brief(&at).unwrap_or(false))
+    }
+    fn wakes_since(&self, since: f64) -> f64 {
+        self.issues.as_ref().and_then(|i| i.store.wakes_since(since).ok()).unwrap_or(0) as f64
+    }
+    fn spent_today(&self, now: f64) -> f64 {
+        let at = self.zoned(now);
+        self.issues.as_ref().and_then(|i| i.store.spent_today(&at).ok()).unwrap_or(0.0)
+    }
+    fn note_wake(&mut self, at: f64) {
+        if let Some(issues) = &self.issues {
+            let _ = issues.store.note_wake(at);
+        }
+    }
+    fn open_asks(&self) -> Vec<Value> {
+        self.issues.as_ref().and_then(|i| i.store.open_asks().ok()).unwrap_or_default()
+    }
+    fn issues(&self) -> Vec<Value> {
+        self.issues.as_ref().and_then(|i| i.store.issues().ok()).unwrap_or_default().into_iter().map(Value::Object).collect()
     }
 }
 

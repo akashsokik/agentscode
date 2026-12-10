@@ -156,6 +156,7 @@ async fn an_issue_event_reaches_the_watches_before_the_change_answers() {
 #[derive(Default)]
 struct FakeTurns {
     started: Mutex<Vec<WakeTurn>>,
+    updates: Mutex<Vec<(String, String, String)>>,
 }
 impl WakeTurns for FakeTurns {
     fn can_start(&self, _agent_id: &str) -> bool { true }
@@ -163,6 +164,7 @@ impl WakeTurns for FakeTurns {
     fn on_paired_mail(&self, _agent_id: &str) -> bool { false }
     fn podcode_in_flight(&self) -> usize { self.started.lock().unwrap().len() }
     fn start_wake(&self, turn: WakeTurn) { self.started.lock().unwrap().push(turn); }
+    fn start_update(&self, super_id: &str, prompt: String, entry: String) { self.updates.lock().unwrap().push((super_id.into(), prompt, entry)); }
 }
 
 /// A core whose agent Ada has two check-backs, one due; the wake-ups on `now`.
