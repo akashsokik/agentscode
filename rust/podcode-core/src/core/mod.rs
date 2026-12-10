@@ -13,12 +13,14 @@
 #![allow(dead_code)] // the wiring slices use what is not yet used here
 
 pub mod dreams;
+pub mod entries;
 pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
 pub mod comms;
 pub mod comms_tools;
+pub mod issue_tools;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;

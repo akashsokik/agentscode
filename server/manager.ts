@@ -91,7 +91,7 @@ import {
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
 import { coreIsRust } from './coreMode.ts';
-import type { CoreReads } from './coreReads.ts';
+import { ownReads, type CoreReads } from './coreReads.ts';
 import { applyWatchHits, planWakes, WAKE_SUMMARY, watchHits } from './wakeups.ts';
 import { newCheckbackId, wakeTool } from './wakeTool.ts';
 import { podcodeHeld } from './wakeGate.ts';
@@ -467,8 +467,9 @@ export class AgentManager {
     try { installPushGuard(path.join(store.dataDir, 'git-hooks'), { url: `http://127.0.0.1:${PUBLIC_PORT}` }); } catch (err) { console.error('[push-guard] could not install:', (err as Error).message); }
     this.work = new WorkService(new MergeRecords(path.join(store.dataDir, 'work')), {
       owners: new WorkOwners(path.join(store.dataDir, 'work')),
-      agents: () => [...this.store.agents.values()],
-      messages: () => this.store.messages,
+      // Through coreReads: under core=rust the Work bridge reads the core's (ACH-365).
+      agents: () => this.coreReads.agents(),
+      messages: () => this.coreReads.messages(),
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
@@ -592,13 +593,19 @@ export class AgentManager {
 
   /**
    * The core state the TypeScript lane reads (server/coreReads.ts): this server's live state, or under
-   * "core": "rust" the copy read at boot, stale once the core writes, until ACH-350 reads it through the core.
+   * "core": "rust" what the core answers (useCoreReads, ACH-365); never the copy read at boot.
    */
-  readonly coreReads: CoreReads = {
+  coreReads: CoreReads = ownReads({
     agents: () => [...this.store.agents.values()],
     projects: () => [...this.store.projects.values()],
     issues: () => this.superStore.issues(),
-  };
+    messages: () => this.store.messages,
+  });
+
+  /** Under "core": "rust": read the core state through the core (index.ts, ACH-365). */
+  useCoreReads(reads: CoreReads): void {
+    this.coreReads = reads;
+  }
 
   init(): void {
     // Under "core": "rust" the Rust core restores, recovers and runs the agents (ACH-355): this server

@@ -209,6 +209,17 @@ impl Store {
     /// writes a dirty Store with flush(); Mailbox and Channels flush themselves where the TypeScript
     /// flushes (a stop, a recover, a shutdown).
     pub fn save(&mut self) { self.dirty = true; }
+
+    /// The SuperAgent's updates waiting to go (superPending), as superwatch.ts `note` keeps them: the
+    /// same key replaces its older event, the last 100 kept. Saved; waking the SuperAgent is the turn loop's.
+    pub fn note_super(&mut self, event: Value) {
+        let key = event.get("key").cloned();
+        self.super_pending.retain(|e| e.get("key") != key.as_ref());
+        self.super_pending.push(event);
+        let keep = self.super_pending.len().saturating_sub(100);
+        self.super_pending.drain(..keep);
+        self.save();
+    }
     pub fn dirty(&self) -> bool { self.dirty }
     pub fn flushes(&self) -> u64 { self.flushes }
 
@@ -228,8 +239,8 @@ impl Store {
 
     /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
     /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
-    /// event, as manager.ts addEntry does (core::comms::add_entry and core::lifecycle::add_entry do
-    /// both). An id that could name another folder is refused (ACH-342). It changes nothing the Store
+    /// event, as manager.ts addEntry does (core::entries::add_entry does both,
+    /// ACH-384). An id that could name another folder is refused (ACH-342). It changes nothing the Store
     /// holds, so a shared borrow will do (ACH-345 calls it so).
     pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
         use std::io::Write;
