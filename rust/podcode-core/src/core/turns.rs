@@ -315,6 +315,7 @@ enum Work {
     /// A handle the glue or a ScopedRunner settled.
     Settled { handle: u64, outcome: Result<Value, TurnError> },
     Mail(Mail),
+    Channels(Chan),
     RunnerSend { agent: String, text: String, task: Value },
     Interrupt(String),
     Dispose(String),
@@ -329,6 +330,16 @@ enum Mail {
     Finish(String, bool, Option<String>),
     Stop(String),
     UserTask(String),
+}
+
+/// The channels' turn hooks (manager.ts channels.turnStarted and the rest): a channel post's turn
+/// shows in its thread, and its reply goes there.
+enum Chan {
+    TurnStarted(String, Option<Value>),
+    TurnEnded(String, Option<Value>, Value, Value),
+    NeedsUser(String, Value),
+    SessionClosed(String, Option<String>),
+    Cancelled(String, Option<Value>, String),
 }
 
 /// A ScopedRunner's call to its hooks (ScopedHost), replayed into the glue.
@@ -431,6 +442,7 @@ fn trace(work: &Work) -> String {
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
         Work::Settled { handle, .. } => format!("settled {handle}"),
         Work::Mail(_) => "mail".into(),
+        Work::Channels(_) => "channels".into(),
         Work::RunnerSend { agent, .. } => format!("runnerSend {agent}"),
         Work::Interrupt(a) => format!("interrupt {a}"),
         Work::Dispose(a) => format!("dispose {a}"),
@@ -560,6 +572,7 @@ impl Loop {
             Work::Hook { agent, hook } => self.hook(store, &agent, hook),
             Work::Settled { handle, outcome } => self.settled(store, handle, outcome),
             Work::Mail(op) => self.mail(store, op),
+            Work::Channels(op) => self.channels(store, op),
             Work::RunnerSend { agent, text, task } => {
                 self.runner_for(&agent);
                 let input = Input { text, task: Some(task), images: None };
@@ -597,6 +610,20 @@ impl Loop {
             Mail::Stop(id) => mb.stop(cx, &id),
             Mail::UserTask(id) => mb.user_task(&id),
         });
+    }
+
+    fn channels(&mut self, store: &mut Store, op: Chan) {
+        let Some(comms) = self.comms.clone() else { return };
+        self.publish(store);
+        let core = self.core.clone();
+        let failed = comms.with_channels_in(&core, store, |ch, cx| match op {
+            Chan::TurnStarted(id, task) => { ch.turn_started(cx, &id, task.as_ref()); Ok(()) }
+            Chan::TurnEnded(id, task, result, meta) => ch.turn_ended(cx, &id, task.as_ref(), &result, (!meta.is_null()).then_some(meta)),
+            Chan::NeedsUser(id, title) => ch.needs_user(cx, &id, title.as_str().unwrap_or_default()),
+            Chan::SessionClosed(id, error) => { ch.session_closed(cx, &id, error.as_deref()); Ok(()) }
+            Chan::Cancelled(id, task, reason) => { ch.cancelled(cx, &id, task.as_ref(), &reason); Ok(()) }
+        });
+        if let Err(err) = failed { eprintln!("podcode-core: a channel's turn note was not posted: {}", err.message); }
     }
 
     fn command(&mut self, store: &mut Store, cmd: Cmd) {
@@ -957,10 +984,13 @@ impl Loop {
             Hook::Closed(error) => self.glue_call(store, |g, h, a| g.closed(h, a, agent, error.as_deref())),
             Hook::Cancelled(task, reason) => {
                 // runnerFor's cancelled: closing for a restart keeps the prompt; else it is cancelled.
+                let entry_id = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str);
+                if self.core.shutting_down() && self.st.queues.has(agent, entry_id) { return; }
                 if let Some(entry) = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str) { self.st.queues.cancelled(agent, entry); }
                 let entry = json!({ "id": uuid(), "kind": "system", "text": format!("Queued message cancelled: {reason}"), "agentId": agent, "ts": now_ms() });
                 if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {agent}'s transcript: {err}"); }
                 emit(&self.core, json!({ "type": "entry", "entry": entry }));
+                self.st.work.push_back(Work::Channels(Chan::Cancelled(agent.into(), task, reason)));
             }
             Hook::Retired => {
                 self.st.tokens.remove(agent);
@@ -1062,11 +1092,10 @@ impl GlueHost for GHost<'_> {
     fn mail_take_urgent(&mut self, _id: &str) -> Vec<Value> { self.st.urgent.take().unwrap_or_default() }
     fn mail_news_for(&mut self, _message: &Value) -> Option<String> { None }
 
-    // The channels' turn hooks are not live here yet.
-    fn channels_turn_started(&mut self, _id: &str, _task: Option<&Value>) {}
-    fn channels_turn_ended(&mut self, _id: &str, _task: Option<&Value>, _result: &Value, _meta: &Value) {}
-    fn channels_needs_user(&mut self, _id: &str, _title: &Value) {}
-    fn channels_session_closed(&mut self, _id: &str, _error: Option<&str>) {}
+    fn channels_turn_started(&mut self, id: &str, task: Option<&Value>) { self.push(Work::Channels(Chan::TurnStarted(id.into(), task.cloned()))); }
+    fn channels_turn_ended(&mut self, id: &str, task: Option<&Value>, result: &Value, meta: &Value) { self.push(Work::Channels(Chan::TurnEnded(id.into(), task.cloned(), result.clone(), meta.clone()))); }
+    fn channels_needs_user(&mut self, id: &str, title: &Value) { self.push(Work::Channels(Chan::NeedsUser(id.into(), title.clone()))); }
+    fn channels_session_closed(&mut self, id: &str, error: Option<&str>) { self.push(Work::Channels(Chan::SessionClosed(id.into(), error.map(str::to_string)))); }
 
     // Claims, leads and wake-ups are ACH-363's and ACH-344's.
     fn claims_touch_in(&mut self, _id: &str, _text: &str, _progress: Option<bool>) {}
