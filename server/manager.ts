@@ -596,6 +596,7 @@ export class AgentManager {
    * "core": "rust" what the core answers (useCoreReads, ACH-365); never the copy read at boot.
    */
   coreReads: CoreReads = ownReads({
+    snapshot: () => this.snapshot(),
     agents: () => [...this.store.agents.values()],
     projects: () => [...this.store.projects.values()],
     issues: () => this.superStore.issues(),
