@@ -140,8 +140,9 @@ const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ m
 // the machines (families/machines.rs). This server then keeps no Machines, only what the manager reads
 // of them (RustMachines) and the bridge to the desktop app's safeStorage and LAN relays.
 // Remote access's own condition (rustSwitches.ts familyInRust(switches, 'remote', …): the front door,
-// front=rust and the family), and the core here: under "core": "rust" the family stands aside and this server keeps them.
-const machinesInRust = remoteInRust && !coreIsRust(DATA_DIR);
+// front=rust and the family, which "core": "rust" counts as on). Under "core": "rust" too podcode-core
+// holds them, and their mail goes to and from its Mailbox in process (ACH-389).
+const machinesInRust = remoteInRust;
 const sealer = parentPort ? parentPortSealer(parentPort) : plainSealer;
 const rustMachines = machinesInRust ? new RustMachines({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
 // A contract run only: a mini on loopback stands in for a paired machine's address (ACH-376).

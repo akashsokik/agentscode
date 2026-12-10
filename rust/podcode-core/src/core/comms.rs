@@ -752,7 +752,7 @@ impl Service for CommsService {
         let comms = Arc::new(Comms::default());
         comms.set_issues(self.issues.clone());
         let _ = self.comms.set((core.clone(), comms.clone()));
-        core.presentation.set_comms(comms.clone());
+        core.presentation.set_comms(comms.clone(), self.issues.clone());
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         handle.spawn(async move { comms.recover(&core).await });
     }
