@@ -135,7 +135,16 @@ impl Runtime {
                 }
             }
         }
-        self.router.dispatch_as(req, ctx, user).await
+        // A project the core removed: what the families keep for it ends (its terminals' shells).
+        let removed_project = (req.method() == hyper::Method::DELETE)
+            .then(|| req.uri().path().strip_prefix("/api/projects/").map(|id| id.trim_end_matches('/').to_string()))
+            .flatten()
+            .filter(|id| !id.is_empty() && !id.contains('/'));
+        let response = self.router.dispatch_as(req, ctx, user).await;
+        if let Some(id) = removed_project.filter(|_| response.status() == StatusCode::NO_CONTENT) {
+            for family in families { family.project_removed(&id); }
+        }
+        response
     }
 
     /// Whether the request is the user's: the desktop key, or a browser's sign-in session. Sessions

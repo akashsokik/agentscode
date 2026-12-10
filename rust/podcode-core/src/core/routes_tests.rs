@@ -67,3 +67,32 @@ fn build_stamp_is_read_each_time_and_allows_missing_version_and_commit() {
     std::fs::write(dir.path().join("build.json"),r#"{"version":"v","commit":"c","date":"later"}"#).unwrap();
     assert_eq!(build_id(Some(dir.path())),"v+c@later");
 }
+
+
+/// Every /api route TypeScript has is either registered by a core service (booting every service
+/// also proves no route is registered twice), kept by TypeScript (router::TYPESCRIPT), or named in
+/// tests/contract/core-owners.json with what answers it; and that table names nothing a core
+/// service already registers, nor a route TypeScript does not have (ACH-345).
+#[test]
+fn every_route_is_the_cores_typescripts_or_has_a_named_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Runtime::boot(dir.path(), super::super::runtime::services()).expect("every service registers, none twice");
+    let registered: std::collections::HashSet<String> = core.router.routes().into_iter().collect();
+    let routes: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/contract/routes.json"))).unwrap();
+    let owners: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/contract/core-owners.json"))).unwrap();
+    let owners = owners["owners"].as_object().unwrap();
+    let all: std::collections::HashSet<String> = routes["routes"].as_array().unwrap().iter().map(|r| format!("{} {}", r["method"].as_str().unwrap(), r["path"].as_str().unwrap())).collect();
+    let mut unowned = Vec::new();
+    for route in &all {
+        let path = route.split_once(' ').unwrap().1;
+        let typescript = super::super::router::lane_for(path, false) == super::super::router::Lane::Typescript;
+        if !registered.contains(route) && !typescript && !owners.contains_key(route) { unowned.push(route.clone()); }
+    }
+    unowned.sort();
+    assert!(unowned.is_empty(), "routes nobody answers under core=rust: {unowned:?}");
+    for (route, owner) in owners {
+        assert!(all.contains(route), "{route} is not a route TypeScript has");
+        assert!(!registered.contains(route), "{route} is registered by a core service, yet the table says {owner}");
+        assert!(!owner.as_str().unwrap_or_default().is_empty());
+    }
+}

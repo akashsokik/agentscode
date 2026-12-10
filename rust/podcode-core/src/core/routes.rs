@@ -25,8 +25,6 @@ pub struct Presentation {
     super_view: RwLock<Option<SuperView>>,
     /// The one notes and decisions writer (ACH-309): RefsService hands it over at start.
     refs: OnceLock<podcode_core::refs::writer::RefsWriter>,
-    /// What else a removed project takes with it (its terminals: their owner sets this).
-    project_removed: RwLock<Vec<Arc<dyn Fn(&str) + Send + Sync>>>,
 }
 impl Default for Presentation {
     #[cfg(not(test))]
@@ -35,7 +33,7 @@ impl Default for Presentation {
     fn default() -> Self { Self::new(ModelIo::inert()) }
 }
 impl Presentation {
-    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None), refs:OnceLock::new(), project_removed:RwLock::new(Vec::new()) } }
+    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None), refs:OnceLock::new() } }
     pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
@@ -47,9 +45,6 @@ impl Presentation {
     pub fn models(&self) -> Value { self.catalogs.read().unwrap().models.clone() }
     pub fn set_refs_writer(&self, writer: podcode_core::refs::writer::RefsWriter) { let _ = self.refs.set(writer); }
     pub fn refs_writer(&self) -> Option<podcode_core::refs::writer::RefsWriter> { self.refs.get().cloned() }
-    /// Adds what runs when a project is removed (the terminals' owner closes its terminals).
-    pub fn on_project_removed(&self, hook: Arc<dyn Fn(&str) + Send + Sync>) { self.project_removed.write().unwrap().push(hook); }
-    pub fn project_removed(&self, id: &str) { for hook in self.project_removed.read().unwrap().iter() { hook(id); } }
     fn part(&self, name: &str, fallback: impl FnOnce()->Value) -> Value {
         let get = self.parts.read().unwrap().get(name).cloned();
         get.map(|get|get()).unwrap_or_else(fallback)
@@ -60,7 +55,7 @@ pub struct RoutesService { core: Arc<OnceLock<Weak<Runtime>>> }
 impl Service for RoutesService {
     fn name(&self) -> &'static str { "core routes" }
     fn routes(&self, router: &mut CoreRouter) -> Result<(),String> {
-        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents"),(Method::PATCH,"/api/agents/:id"),(Method::DELETE,"/api/agents/:id")] {
+        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents"),(Method::PATCH,"/api/agents/:id"),(Method::DELETE,"/api/agents/:id"),(Method::GET,"/api/agents/:id/entries"),(Method::POST,"/api/agents/:id/seen"),(Method::PATCH,"/api/projects/:id/lead")] {
             let cell = self.core.clone();
             let handler: Handler = Arc::new(move |request| {
                 let core = cell.get().and_then(Weak::upgrade);
@@ -72,7 +67,10 @@ impl Service for RoutesService {
     }
     fn start(&self, core: Arc<Runtime>) {
         let _ = self.core.set(Arc::downgrade(&core));
-        tokio::spawn(async move { core.refresh_models().await; });
+        // The model lists, once the engines are found; a boot outside a runtime (a plain test) runs none.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { core.refresh_models().await; });
+        }
     }
 }
 impl Runtime {
@@ -201,6 +199,21 @@ pub async fn read_json(req: Request<Incoming>) -> Result<Option<Value>,Response<
 }
 async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
     let method=request.req.method().to_string(); let path=request.req.uri().path().to_string();
+    // What the transcripts family hands back (it proves only what it can from state.json): the
+    // core holds the Store, so it says what TypeScript would (ACH-345).
+    if request.req.method()==Method::GET && path.ends_with("/entries") {
+        let id=request.params.get("id").cloned().unwrap_or_default();
+        let from=request.req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("from=")).map(|v| percent_decode(v)).filter(|v| !v.is_empty());
+        return entries(&core,&id,from).await;
+    }
+    // PATCH /api/projects/:id/lead is not in the controllers' table: the user's pick (ACH-138).
+    if request.req.method()==Method::PATCH && path.ends_with("/lead") {
+        let id=request.params.get("id").cloned().unwrap_or_default();
+        let body=match read_json(request.req).await { Ok(body)=>body.unwrap_or_else(|| json!({})), Err(response)=>return response };
+        return match super::lifecycle::set_project_lead(&core,&id,body.get("leadId")).await {
+            Ok(project)=>json(StatusCode::OK,project), Err(e)=>error(e),
+        };
+    }
     // DELETE /api/projects/:id and /api/agents/:id are not in the controllers' table: 204.
     if request.req.method()==Method::DELETE && (path.starts_with("/api/projects/") || path.starts_with("/api/agents/")) {
         let id=request.params.get("id").cloned().unwrap_or_default();
@@ -223,6 +236,41 @@ async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
         Ok(result)=>json(StatusCode::from_u16(result.status).unwrap(),result.body), Err(e)=>error(e),
     }
 }
+/// manager.ts entries and entriesFrom: 404 for an agent that is not there, else its transcript
+/// read now (none yet reads as no entries).
+async fn entries(core: &Arc<Runtime>, id: &str, from: Option<String>) -> Response<Body> {
+    if core.store.lock().await.agent(id).is_none() {
+        return error(ApiError { status: 404, error: "No agent with that id.".into() });
+    }
+    let path = core.data_dir.join("transcripts").join(format!("{id}.jsonl"));
+    let body = tokio::task::spawn_blocking(move || {
+        let mut transcript = crate::transcripts::Transcript::new();
+        let _ = transcript.sync(&path);
+        let mut out = Vec::new();
+        transcript.write_entries(from.as_deref(), &mut out);
+        out
+    }).await.unwrap_or_default();
+    full(StatusCode::OK, "application/json; charset=utf-8", String::from_utf8_lossy(&body).into_owned())
+}
+
+/// A query value as Express's parser decodes it: %XX, and + as a space.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => { out.push(b' '); i += 1; }
+            b'%' if text.get(i + 1..i + 3).is_some_and(|hex| u8::from_str_radix(hex, 16).is_ok()) => {
+                out.push(u8::from_str_radix(&text[i + 1..i + 3], 16).unwrap_or(b'%'));
+                i += 3;
+            }
+            b => { out.push(b); i += 1; }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 struct RouteHost(Arc<Runtime>);
 impl Host for RouteHost {
     fn call(&mut self, call: Call) -> HostResult<'_> { Box::pin(async move {
@@ -231,6 +279,7 @@ impl Host for RouteHost {
             ("view","snapshot")=>Ok(self.0.snapshot().await),
             ("manager","updateSettings")=>self.0.update_settings(arg(0)).await,
             ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
+            ("manager","seen")=>super::lifecycle::seen(&self.0,arg(0).as_str().unwrap_or("")).await,
             ("manager","update")=>super::lifecycle::update_agent(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
             ("manager","create")=>super::lifecycle::create_agent(&self.0,&arg(0)).await,
             ("manager","addProject")=>super::lifecycle::add_project(&self.0,&arg(0)).await,

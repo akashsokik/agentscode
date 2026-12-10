@@ -175,7 +175,7 @@ pub fn start_project_id(agent: &Value) -> Option<&str> {
 }
 
 /// manager.ts removeProject (DELETE /api/projects/:id): agents that start in it must go first; the
-/// others lose it from their lists. Its terminals close through the hook the terminals' owner sets.
+/// others lose it from their lists. Its terminals end once the route answers (Runtime::core_route).
 pub async fn remove_project(core: &Arc<Runtime>, id: &str) -> Result<(), ApiError> {
     {
         let mut store = core.store.lock().await;
@@ -206,7 +206,6 @@ pub async fn remove_project(core: &Arc<Runtime>, id: &str) -> Result<(), ApiErro
             core.hub.broadcast(&e, None, Audience::All);
         }
     }
-    core.presentation.project_removed(id);
     Ok(())
 }
 
@@ -559,6 +558,56 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
     persist(&mut store);
     emit_agent(core, &agent);
     Ok(agent)
+}
+
+/// manager.ts seen (POST /api/agents/:id/seen): the user read it.
+pub async fn seen(core: &Arc<Runtime>, id: &str) -> Result<Value, ApiError> {
+    let mut store = core.store.lock().await;
+    let Some(agent) = store.agent_mut(id) else { return Err(err(404, "No agent with that id.")) };
+    if agent["unread"] != true { return Ok(json!({ "ok": true })); }
+    agent["unread"] = json!(false);
+    let agent = agent.clone();
+    persist(&mut store);
+    emit_agent(core, &agent);
+    Ok(json!({ "ok": true }))
+}
+
+/// manager.ts setProjectLead (PATCH /api/projects/:id/lead), the user's pick. The old lead's unread
+/// updates are handed over by the mail slice (ACH-342) once it runs in the core.
+pub async fn set_project_lead(core: &Arc<Runtime>, project_id: &str, raw: Option<&Value>) -> Result<Value, ApiError> {
+    let mut store = core.store.lock().await;
+    let Some(project) = store.project(project_id).cloned() else { return Err(err(404, "No project with that id.")) };
+    let current = project.get("leadId").and_then(Value::as_str).map(String::from);
+    let next = match raw {
+        Some(Value::Null) => None,
+        Some(Value::String(s)) if s.is_empty() => None,
+        Some(Value::String(lead_id)) => {
+            if lead_id.split_once("--").is_some_and(|(m, rest)| m.len() == 13 && m.starts_with("mach_") && !rest.is_empty()) {
+                return Err(bad("An agent on a paired machine cannot lead a project here: the project's issue updates stay on this machine."));
+            }
+            let Some(lead) = store.agent(lead_id) else { return Err(err(404, "No agent with that id.")) };
+            if lead["role"] == "super" {
+                return Err(bad("The SuperAgent cannot be a project's lead: it stands in only where there is none."));
+            }
+            if !works_on(lead, project_id) {
+                return Err(bad(format!("{} does not work on {}. Add the project to its projects first, or pick an agent that works on it.", lead["name"].as_str().unwrap_or_default(), project["name"].as_str().unwrap_or_default())));
+            }
+            Some(lead_id.clone())
+        }
+        _ => return Err(bad("Give leadId: an agent's id, or null for no lead.")),
+    };
+    if next == current {
+        return Ok(project);
+    }
+    let project = store.project_mut(project_id).expect("checked above");
+    match &next {
+        Some(id) => project["leadId"] = json!(id),
+        None => { if let Some(map) = project.as_object_mut() { map.shift_remove("leadId"); } }
+    }
+    let project = project.clone();
+    persist(&mut store);
+    if let Some(e) = event(json!({ "type": "project", "project": project })) { core.hub.broadcast(&e, None, Audience::All); }
+    Ok(project)
 }
 
 /// git for the archive (dreams::archive::Git).

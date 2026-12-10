@@ -224,6 +224,9 @@ fn only_families_rust_json_gives_to_rust_are_enabled() {
     assert_eq!(crate::family::enabled(&switches).len(), 1);
     switches.families.insert("files".into(), "ts".into());
     assert!(crate::family::enabled(&switches).is_empty());
+    // Under core=rust every family answers, whatever its own switch says (ACH-345).
+    switches.core = "rust".into();
+    assert_eq!(crate::family::enabled(&switches).len(), crate::family::all().len());
 }
 
 #[tokio::test]

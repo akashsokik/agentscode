@@ -41,7 +41,12 @@ fn the_lock_names_the_core_only_under_core_rust() {
     switches.families.insert("files".into(), "rust".into());
     assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files"]);
     switches.core = "rust".into();
-    assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files", "core"]);
+    let owns = crate::core_runtime::lock_owns(&switches);
+    assert_eq!(owns.last().map(String::as_str), Some("core"));
+    let mut families: Vec<String> = crate::family::all().iter().map(|f| f.name().to_string()).collect();
+    families.sort();
+    families.dedup();
+    assert_eq!(owns[..owns.len() - 1], families[..], "under core=rust every family is Rust's (ACH-345)");
 }
 
 #[cfg(unix)]
