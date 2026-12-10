@@ -19,7 +19,8 @@
 //! Turns and tokens come from the turn loop ([`TurnHost`], [`CommsTokens`]): without it no token is
 //! known, so every call is 401.
 
-use super::comms::{add_entry, emit, Comms};
+use super::comms::{emit, Comms};
+use super::entries::add_entry;
 use super::issues::Issues;
 use super::refs_tools;
 use super::runtime::Runtime;
@@ -391,7 +392,7 @@ impl Comms {
         self.with_mail(core, |mailbox, cx| {
             mailbox.supersede(cx, &target_id, &format!("Superseded: {name} stopped this turn with a new instruction."));
             let entry = json!({ "id": entry_id, "kind": "system", "text": format!("{name} stopped this turn; its message runs once the work queued before it is done.") });
-            if let Err(err) = add_entry(cx.store, core, &target_id, entry, now) { eprintln!("podcode-core: could not write {target_id}'s transcript: {err}"); }
+            if let Err(err) = add_entry(core, cx.store, &target_id, entry, now) { eprintln!("podcode-core: could not write {target_id}'s transcript: {err}"); }
         }).await;
         turns.stop_for_redirect(&target_id, &field(sender, "id"));
     }
