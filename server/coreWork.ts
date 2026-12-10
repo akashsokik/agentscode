@@ -34,7 +34,8 @@ export function mountCoreWork(app: Express, manager: AgentManager, auth: UserAut
  * (coreReads, ACH-365): a 503 when the core cannot answer, never this server's boot copy.
  */
 export async function coreProjects(manager: AgentManager, id: string | null | undefined) {
-  const projects = (await manager.coreReads.load()).projects();
+  // The whole mail too: the Work rows look through all of it (ACH-410).
+  const projects = (await manager.coreReads.load({ mail: true })).projects();
   if (!id) return projects;
   const found = projects.find(p => p.id === id);
   if (!found) throw new HttpError(404, 'No project with that id.');

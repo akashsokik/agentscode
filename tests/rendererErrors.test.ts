@@ -110,12 +110,12 @@ test('wiring: the main window\'s events feed the log in the user data dir, and t
   assert.match(main, /contents\.on\('console-message', event => rendererErrors\.console\(event\.level, event\.message, event\.sourceId, event\.lineNumber\)\);/);
   assert.match(main, /contents\.on\('render-process-gone', \(_event, details\) => rendererErrors\.gone\(details\.reason, details\.exitCode\)\);/);
   assert.match(main, /contents\.on\('did-navigate', \(_event, url\) => rendererErrors\.navigated\(url\)\);/);
-  assert.match(main, /server\?\.postMessage\(\{ type: RENDERER_ERROR_MESSAGE, error \}\)/);
-  assert.match(main, /if \(rendererErrors\.last\) postRendererError\(rendererErrors\.last\);/, 'a restarted server hears the current error');
+  assert.match(main, /channel\?\.notify\(\{ type: RENDERER_ERROR_MESSAGE, error \} as Payload\)/);
+  assert.match(main, /if \(rendererErrors\.last\) postRendererError\(rendererErrors\.last\);/, 'a restarted core hears the current error');
   // The hooks are the main window's (showWindow), not a browser tab's.
   const show = main.slice(main.indexOf('function showWindow'), main.indexOf('\n}\n', main.indexOf('function showWindow')));
   assert.match(show, /rendererErrors\.console/);
   const index = read('../server/index.ts');
-  assert.match(index, /const error = rendererErrorFrom\(event\?\.data\);/);
-  assert.match(index, /rendererError: \(\) => rendererError/);
+  // The core passes it on to the server (ACH-397), checked as parentPort's was (tests/desktopChannel.test.ts).
+  assert.match(index, /rendererError: \(\) => rendererError, onRendererError: error => \{/);
 });

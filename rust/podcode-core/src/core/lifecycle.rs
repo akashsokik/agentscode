@@ -349,7 +349,12 @@ fn add_entry(core: &Runtime, store: &crate::state::store::Store, agent_id: &str,
 
 /// manager.ts create (POST /api/agents). A first task is the turn loop's to send (ACH-346): until it
 /// runs in the core, a create that carries one answers 503 before anything is made.
-pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> {
+pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> { create_agent_as(core, req, false).await }
+
+/// manager.ts create with `{ super }` (createSuper, ACH-405): the role is the SuperAgent's, never
+/// one picked from ROLES; read-only on every engine; its preset's soul; and its own look, so no
+/// avatar is stored.
+pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -> Result<Value, ApiError> {
     let engine = req.get("engine").and_then(Value::as_str).filter(|e| rules::ENGINES.contains(e)).ok_or_else(|| bad("Pick Claude Code, Codex, OrcaCode or Antigravity."))?.to_owned();
     let engines = core.presentation.engines().await.clone();
     let models = core.presentation.models();
@@ -365,8 +370,8 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
             return Err(bad("An agent with no project cannot have its own worktree. Pick a project, or turn the worktree off."));
         }
         let name = agent_name(&store, req.get("name"), None)?;
-        let role = match req.get("role") { None | Some(Value::Null) => "dev".to_owned(), Some(r) => js_string(r) };
-        if !rules::ROLES.iter().any(|r| r.id == role) {
+        let role = if as_super { "super".to_owned() } else { match req.get("role") { None | Some(Value::Null) => "dev".to_owned(), Some(r) => js_string(r) } };
+        if !as_super && !rules::ROLES.iter().any(|r| r.id == role) {
             return Err(bad("Unknown agent role."));
         }
         let preset = rules::role_preset(&role);
@@ -377,7 +382,7 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
         if !task.is_empty() {
             return Err(err(503, "core route not ported"));
         }
-        let autonomy = req.get("autonomy").and_then(Value::as_str).filter(|a| rules::AUTONOMIES.contains(a)).unwrap_or(preset.autonomy).to_owned();
+        let autonomy = if as_super { "readonly".to_owned() } else { req.get("autonomy").and_then(Value::as_str).filter(|a| rules::AUTONOMIES.contains(a)).unwrap_or(preset.autonomy).to_owned() };
         let model = clip(trim(&text(req.get("model"))), rules::MODEL_MAX);
         let tier = slice_units(trim(&text(req.get("serviceTier"))), 40);
         let catalog = &models[engine.as_str()];
@@ -426,7 +431,7 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
         let taken: Vec<Look> = store.agents().map(rules::agent_look).collect();
         rules::fresh_look(&taken, &mut math_random)
     });
-    agent.insert("avatar".into(), look.to_json());
+    if !as_super { agent.insert("avatar".into(), look.to_json()); }
     agent.insert("projectIds".into(), json!(project_ids));
     agent.insert("worktree".into(), worktree.as_ref().map(|w| w.json()).unwrap_or(Value::Null));
     agent.insert("home".into(), json!(home.to_string_lossy()));
@@ -437,7 +442,8 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
     agent.insert("autonomy".into(), json!(autonomy));
     agent.insert("useMcp".into(), json!(engine == "claude" && truthy(req.get("useMcp"))));
     agent.insert("role".into(), json!(role));
-    let instructions = match req.get("instructions") { None | Some(Value::Null) => rules::role_preset(&role).instructions.to_owned(), Some(v) => js_string(v) };
+    let preset_soul = if as_super { rules::SUPER_INSTRUCTIONS } else { rules::role_preset(&role).instructions };
+    let instructions = match req.get("instructions") { None | Some(Value::Null) => preset_soul.to_owned(), Some(v) => js_string(v) };
     agent.insert("instructions".into(), json!(slice_units(trim(&instructions), rules::SOUL_LIMIT)));
     for (key, value) in [("status", json!("idle")), ("activity", json!("")), ("currentTask", Value::Null), ("sessionId", Value::Null), ("createdAt", json!(now)), ("lastActiveAt", json!(now)), ("turnStartedAt", Value::Null), ("unread", json!(false)), ("costUsd", json!(0)), ("tokens", json!(0)), ("turns", json!(0)), ("queued", json!(0)), ("lastSummary", json!("")), ("error", Value::Null)] {
         agent.insert(key.into(), value);
@@ -548,23 +554,40 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
     if avatar.is_some() && is_super { return Err(bad("The SuperAgent keeps its own look.")); }
     if avatar.is_some_and(|l| rules::is_super_pair(l.shape, l.color)) { return Err(bad("That look is the SuperAgent's. Pick another shape or colour.")); }
     let current_engine = agent["engine"].as_str().unwrap_or_default().to_owned();
+    // checkEngineSwitch (ACH-154): the same engine is no switch.
+    let mut target = current_engine.clone();
     if let Some(engine) = given("engine") {
-        if !engine.as_str().is_some_and(|e| rules::ENGINES.contains(&e)) { return Err(bad("Pick Claude Code, Codex, OrcaCode or Antigravity.")); }
-        if engine != current_engine.as_str() { return Err(err(503, "core route not ported")); }
+        let Some(engine) = engine.as_str().filter(|e| rules::ENGINES.contains(e)) else { return Err(bad("Pick Claude Code, Codex, OrcaCode or Antigravity.")) };
+        if engine != current_engine {
+            if is_super && engine == "antigravity" { return Err(bad(super::turns::ANTIGRAVITY_NO_SUPER)); }
+            let busy = core.turns().is_some_and(|t| t.busy(id)) || matches!(agent["status"].as_str(), Some("working") | Some("waiting"));
+            if busy {
+                return Err(err(409, format!("{} is in the middle of a turn. Switching its engine begins a fresh session, so wait until it finishes, or stop it.", agent["name"].as_str().unwrap_or_default())));
+            }
+            if core.turns().is_none() { return Err(err(503, "core route not ported")); }
+            target = engine.to_owned();
+        }
     }
+    let switching = target != current_engine;
     let model = given("model").map(|m| clip(trim(&js_string(m)), rules::MODEL_MAX));
     let effort = match given("effort") { None => None, Some(e) => Some(rules::valid_effort(Some(e)).map_err(bad)?) };
     let tier = given("serviceTier").map(|t| slice_units(trim(&js_string(t)), 40));
-    let next_model = model.clone().unwrap_or_else(|| agent["model"].as_str().unwrap_or_default().to_owned());
-    let catalog = &models[current_engine.as_str()];
+    // A switch takes the new engine's defaults unless the patch names a model, effort or tier.
+    let next_model = model.clone().unwrap_or_else(|| if switching { String::new() } else { agent["model"].as_str().unwrap_or_default().to_owned() });
+    let catalog = &models[target.as_str()];
     let offered = (catalog["discovered"] == true).then(|| rules::service_tiers(&next_model, catalog));
     let offers = |t: &str| offered.as_ref().is_some_and(|o| o.iter().any(|x| x["id"].as_str() == Some(t)));
     if let (Some(t), Some(_)) = (tier.as_deref().filter(|t| !t.is_empty()), &offered) {
         if !offers(t) { return Err(bad(format!("{} has no \"{t}\" service tier.", if next_model.is_empty() { "This model" } else { next_model.as_str() }))); }
     }
-    let next_tier = tier.clone().unwrap_or_else(|| agent["serviceTier"].as_str().unwrap_or_default().to_owned());
+    let next_tier = tier.clone().unwrap_or_else(|| if switching { String::new() } else { agent["serviceTier"].as_str().unwrap_or_default().to_owned() });
     let kept_tier = if next_tier.is_empty() || offered.is_none() || offers(&next_tier) { next_tier } else { String::new() };
-    let project_ids = match given("projectIds") { None => None, Some(raw) => Some(check_project_change(&store, &agent, raw, &current_engine, &engines)?) };
+    let project_ids = match given("projectIds") { None => None, Some(raw) => Some(check_project_change(&store, &agent, raw, &target, &engines)?) };
+    // Whether the new engine can run here: installed, new enough, and able to reach its folders.
+    if switching {
+        let folders = project_ids.clone().unwrap_or_else(|| agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(String::from)).collect()));
+        if let Some(problem) = rules::engine_problem(&target, engines.get(&target), folders.as_ref().is_none_or(|f| f.len() > 1)) { return Err(bad(problem)); }
+    }
     // Every check passed: the changes, in TypeScript's order.
     let instructions = match given("instructions") {
         None => None,
@@ -582,13 +605,14 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         if let Some(look) = avatar { a["avatar"] = look.to_json(); }
         if let Some(d) = given("dreaming") { a["dreaming"] = d.clone(); }
         if let Some(au) = given("autonomy") { a["autonomy"] = au.clone(); }
-        if let Some(m) = model.filter(|m| Some(m.as_str()) != a["model"].as_str()) {
+        // A switch sets the model, effort and tier itself, on the new engine (switchEngine below).
+        if switching {} else if let Some(m) = model.filter(|m| Some(m.as_str()) != a["model"].as_str()) {
             a["model"] = json!(m);
             // dropContextWindow: the window belongs to the model.
             if let Some(ctx) = a.get_mut("context").and_then(Value::as_object_mut) { ctx.shift_remove("window"); }
         }
-        if let Some(e) = effort.filter(|e| Some(e.as_str()) != a["effort"].as_str()) { a["effort"] = json!(e); }
-        if kept_tier != a["serviceTier"].as_str().unwrap_or_default() {
+        if let Some(e) = effort.clone().filter(|e| !switching && Some(e.as_str()) != a["effort"].as_str()) { a["effort"] = json!(e); }
+        if !switching && kept_tier != a["serviceTier"].as_str().unwrap_or_default() {
             if kept_tier.is_empty() { if let Some(m) = a.as_object_mut() { m.shift_remove("serviceTier"); } } else { a["serviceTier"] = json!(kept_tier); }
         }
         let from = start_project_id(a).map(String::from);
@@ -616,10 +640,26 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         add_entry(core, &store, id, entry);
     }
     if project_ids.is_some() { reconcile_leads(core, &mut store); }
-    let agent = store.agent(id).cloned().expect("checked above");
+    let updated = store.agent(id).cloned().expect("checked above");
+    // The running session hears what changed (runner.setAutonomy, setModel, setEffort, setServiceTier).
+    if let Some(turns) = core.turns().filter(|_| !switching) {
+        for key in ["autonomy", "model", "effort", "serviceTier"] {
+            let (before, after) = (agent[key].as_str().unwrap_or_default(), updated[key].as_str().unwrap_or_default());
+            if before != after { turns.set_live(id, key, after); }
+        }
+    }
+    let agent = updated;
     persist(&mut store);
-    emit_agent(core, &agent);
-    Ok(agent)
+    if !switching {
+        emit_agent(core, &agent);
+        return Ok(agent);
+    }
+    drop(store);
+    // switchEngine, in the turn loop: its runner goes first; the agent comes back on the new engine.
+    let turns = core.turns().ok_or_else(|| err(503, "core route not ported"))?;
+    let change = json!({ "to": target, "model": next_model, "effort": effort.unwrap_or_default(), "tier": kept_tier });
+    turns.switch_engine(id, change).await.map_err(|(status, message)| err(status, message))?;
+    Ok(core.store.lock().await.agent(id).cloned().unwrap_or(agent))
 }
 
 /// manager.ts seen (POST /api/agents/:id/seen): the user read it.

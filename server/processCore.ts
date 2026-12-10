@@ -1,5 +1,6 @@
 import { CheckError, HEAVY_QUEUE_MAX_MS } from './checks.ts';
 import { randomUUID } from 'node:crypto';
+import type { RestartSlotOptions, RestartState } from './restartSlot.ts';
 import type { MergeIssueOptions, MergeIssueResult } from './mergeIssue.ts';
 import type { SandboxOptions, SandboxResult } from './reviewSandbox.ts';
 import { USER_HEADER } from './userAuth.ts';
@@ -49,6 +50,30 @@ export async function runCheckInRust(cwd: string, command: string, options: RunC
   const error = typeof json?.error === 'string' ? json.error : `PodCode's core answered ${response.status}.`;
   if (response.status === 403) throw new CheckError(error);
   throw new Error(error);
+}
+
+/**
+ * The restart worker's start, by podcode-core (ACH-408) when it owns the "process" family:
+ * launchRestartWorker there, over its keyed POST /__core/process/restart-slot/start. The core stages a
+ * copy of itself outside the app bundle and launches it detached; the slot's state file stays the
+ * same file, read here as before. Its refusals come back word for word; never a worker started here too.
+ */
+export async function restartSlotInRust(options: RestartSlotOptions): Promise<{ state: RestartState }> {
+  if (!core) throw new Error('PodCode\'s core does not start the restart slot here.');
+  let response: Response;
+  try {
+    response = await fetch(`${core.url}/__core/process/restart-slot/start`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [USER_HEADER]: core.key },
+      body: JSON.stringify(options),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    throw new Error(`PodCode's core did not start the restart worker: ${(error as Error).message}`);
+  }
+  const json = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (response.status === 200 && json?.state && typeof json.state === 'object') return { state: json.state as RestartState };
+  throw new Error(typeof json?.error === 'string' ? json.error : `PodCode's core answered ${response.status}.`);
 }
 
 /** A merge whose end the core never said: main may or may not have moved (ACH-406). */

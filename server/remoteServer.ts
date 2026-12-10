@@ -691,10 +691,11 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
         terminals.attach(terminalId, ws);
         return;
       }
-      // Not the SuperAgent's memory, dreams or soul proposal either.
-      // Nor another device's agents' mail with this Mac's agents (ACH-112).
-      hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event, device.id)));
+      // The snapshot first, then the events: it joins the hub as it is greeted (ACH-415).
       const greet = (snapshot: Snapshot) => {
+        // Not the SuperAgent's memory, dreams or soul proposal either.
+        // Nor another device's agents' mail with this Mac's agents (ACH-112).
+        hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event, device.id)));
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(snapshot, device.id) }));
         hub.send(ws, { type: 'terminals', terminals: terminals.list() });
         hub.send(ws, browserTabs());
@@ -723,8 +724,13 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     return { type: 'browserTabs', tabs: remoteBrowserTabs(manager.browser.tabList(), agents), ...(tab && remoteTabAllowed(tab, agents) === 'ok' ? { opened } : {}) };
   };
   const stopTabs = manager.browser.onTabs(change => {
-    streams.tabsChanged();
-    hub.broadcastRemote(browserTabs(change.opened));
+    // Whose tab it is under core=rust comes from the core, read now (ACH-415); unread, nothing goes out.
+    const send = () => {
+      streams.tabsChanged();
+      hub.broadcastRemote(browserTabs(change.opened));
+    };
+    if (!manager.coreIsRust) send();
+    else manager.coreReads.load().then(send, () => undefined);
   });
   const ping = setInterval(() => {
     for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.ping();

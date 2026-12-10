@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { BROWSER_UNAVAILABLE, BrowserBridge, attachParentPort, bridgeTokenMatches, writeBridgeToken, type BridgeTransport } from '../server/browserBridge.ts';
+import { BROWSER_UNAVAILABLE, BrowserBridge, bridgeTokenMatches, writeBridgeToken, type BridgeTransport } from '../server/browserBridge.ts';
 import { browserSummary } from '../server/agents/describe.ts';
 import { browserScreenshot, presentTool } from '../web/toolPresentation.ts';
 import { harness, projectDir, settle, tempDir, waitFor } from './helpers.ts';
@@ -84,21 +84,6 @@ test('agent removal is sent to main only while the bridge is up', () => {
   bridge.receive({ type: 'browser:hello', version: 1 });
   bridge.agentRemoved('gone');
   assert.deepEqual(main.last(), { type: 'browser:agent-removed', agentId: 'gone' });
-});
-
-test('the parentPort transport carries the same envelope', async () => {
-  const listeners: ((event: { data: unknown }) => void)[] = [];
-  const posted: any[] = [];
-  const port = { on: (_: 'message', listener: (event: { data: unknown }) => void) => { listeners.push(listener); }, postMessage: (m: unknown) => { posted.push(m); } };
-  const bridge = new BrowserBridge();
-  assert.equal(attachParentPort(bridge, undefined), false);
-  assert.equal(attachParentPort(bridge, port), true);
-  // Main's first hello may have come before the listener: the server asks again.
-  assert.deepEqual(posted.shift(), { type: 'browser:ping' });
-  listeners[0]({ data: { type: 'browser:hello', version: 1 } });
-  const listing = bridge.request('a', 'list', {});
-  listeners[0]({ data: { type: 'browser:response', id: posted[0].id, ok: true, result: { tabs: [] } } });
-  assert.deepEqual(await listing, { tabs: [] });
 });
 
 test('the socket token is private to the user, fresh each start, and checked in constant time', () => {

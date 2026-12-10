@@ -18,7 +18,7 @@ import { checkBindAddress } from '../server/remoteAddress.ts';
  *   unchanged and still passes. Otherwise the socket is refused and the relay closed.
  * - A relay with no open socket closes after idleMs, and is made again on demand. A machine the
  *   server removes, revokes or moves loses its relay at once.
- * - Each relay has its own 32-byte secret, given to the server with the port (over parentPort only).
+ * - Each relay has its own 32-byte secret, given to the server with the port (over podcode-core's desktop channel only, ACH-397).
  *   A connection must start with it, within SECRET_TIMEOUT_MS; otherwise it is dropped before main
  *   dials anything. So another process on this Mac, even one macOS denies Local Network, cannot use
  *   an open relay as a tunnel on PodCode's grant.
