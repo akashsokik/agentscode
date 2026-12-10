@@ -48,6 +48,11 @@ pub trait DreamsControl: Send + Sync {
     fn turn_ended(&self, agent: &Value);
     /// A trigger fired ("session-end", "idle"): dream in the background if the gate allows.
     fn maybe(&self, agent: &Value, reason: &str);
+    /// The user turned dreaming on or off (dreaming.jsonl); off stops a dream that is thinking now, which
+    /// then writes nothing.
+    fn toggled(&self, agent: &Value, on: bool);
+    /// The agent is being removed: a dream it has running stops, and it is forgotten here.
+    fn removed(&self, agent_id: &str);
 }
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).

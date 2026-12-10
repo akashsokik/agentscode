@@ -163,7 +163,8 @@ async fn cli(name: &str, bin: &str, args: &[String], cwd: &Path, prompt: &str, o
 async fn claude(bin: Option<&str>, model: &str, prompt: &str, cwd: &Path) -> dreams::Result<ModelResult> {
     let bin = bin.ok_or_else(|| fail("The Claude Code CLI was not found on this machine."))?;
     let io = ModelIo::ambient();
-    let env: HashMap<String, String> = std::env::vars().collect();
+    // Variables that are not UTF-8 are left out (std::env::vars would panic on them).
+    let env: HashMap<String, String> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
     let answer = io.query(claude_dream_query(model, prompt, cwd, bin, &env), QUERY_TIMEOUT).await.map_err(fail)?;
     if answer["ok"] != true {
         return Err(fail(answer["error"].as_str().map(String::from).unwrap_or_else(|| "Claude ended without a reply.".into())));

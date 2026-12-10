@@ -75,7 +75,8 @@ enum Effect {
 struct DreamHost {
     homes: AgentHomes,
     profile: ProfileStore,
-    model: super::dream_model::EngineModel,
+    /// The agent's own engine (core/dream_model.rs); a test's stand-in in tests.
+    model: Arc<dyn Model>,
     /// The agents as the Store last showed them (the dreamer's host calls are synchronous; the Store
     /// sits behind an async lock the turn loop may hold): refreshed before each dream and turn count.
     records: super::dream_model::Records,
@@ -100,7 +101,7 @@ impl Host for DreamHost {
     }
 
     fn model(&self) -> &dyn Model {
-        &self.model
+        &*self.model
     }
 
     /// The agent as the Store last showed it; its generation is its createdAt, so an agent removed and
@@ -195,13 +196,13 @@ pub struct Inner {
 }
 
 impl Inner {
-    fn new(core: &Arc<Runtime>) -> Self {
+    fn new(core: &Arc<Runtime>, model: Option<Arc<dyn Model>>) -> Self {
         let clock: Arc<dyn dreams::Runtime> = Arc::new(SystemClock);
         let records: super::dream_model::Records = Arc::default();
         let host = Arc::new(DreamHost {
             homes: AgentHomes::new(core.data_dir.join("agents"), clock.clone()),
             profile: ProfileStore::new(core.data_dir.clone(), clock),
-            model: super::dream_model::EngineModel { core: Arc::downgrade(core), records: records.clone() },
+            model: model.unwrap_or_else(|| Arc::new(super::dream_model::EngineModel { core: Arc::downgrade(core), records: records.clone() })),
             records,
             core: Arc::downgrade(core),
             data_dir: core.data_dir.clone(),
@@ -440,12 +441,20 @@ pub struct DreamsService {
     inner: Arc<OnceLock<Arc<Inner>>>,
     /// Mail, for the memory tools on its /api/comms dispatch (ACH-361); None in tests of the routes.
     comms: Option<Arc<super::comms::CommsService>>,
+    /// A model in place of the agents' engines (tests).
+    model: Option<Arc<dyn Model>>,
 }
 
 impl DreamsService {
     /// The service with mail, whose dispatch gets remember and forget (ACH-361).
     pub fn new(comms: Arc<super::comms::CommsService>) -> Self {
-        DreamsService { inner: Arc::default(), comms: Some(comms) }
+        DreamsService { inner: Arc::default(), comms: Some(comms), model: None }
+    }
+
+    /// The service dreaming with `model` instead of the agents' engines (tests).
+    #[cfg(test)]
+    pub fn with_model(model: Arc<dyn Model>) -> Self {
+        DreamsService { inner: Arc::default(), comms: None, model: Some(model) }
     }
 
     /// The state once started, for the comms slice's tools (ACH-361).
@@ -672,7 +681,7 @@ impl Service for DreamsService {
     }
 
     fn start(&self, core: Arc<Runtime>) {
-        let inner = Arc::new(Inner::new(&core));
+        let inner = Arc::new(Inner::new(&core, self.model.clone()));
         let _ = self.inner.set(inner.clone());
         core.set_dreams(Arc::new(Control(inner)));
         if let Some(comms) = self.comms.as_ref().and_then(|c| c.comms()) {
@@ -695,19 +704,12 @@ impl Inner {
     }
 
     /// manager.ts dream(): a gated dream in the background; what it notes and changes is applied after.
-    fn spawn_dream(self: &Arc<Self>, id: String, reason: Option<String>) {
+    fn spawn_dream(self: &Arc<Self>, id: String, reason: String) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
         let inner = self.clone();
         runtime.spawn(async move {
-            let outcome = match &reason {
-                Some(reason) => inner.dreamer.maybe(&id, reason).await,
-                None => inner.dreamer.dream_now(&id).await,
-            };
-            if let Err(err) = outcome {
-                match &reason {
-                    Some(reason) => eprintln!("[dream] {reason} dream failed: {}", err.message),
-                    None => eprintln!("[dream] Dream now failed: {}", err.message),
-                }
+            if let Err(err) = inner.dreamer.maybe(&id, &reason).await {
+                eprintln!("[dream] {reason} dream failed: {}", err.message);
             }
             inner.apply_effects().await;
         });
@@ -719,11 +721,17 @@ impl Inner {
         let core = self.host.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
         let record = core.store.lock().await.agent(id).cloned().ok_or_else(|| Error::new(404, "No agent with that id."))?;
         self.refresh(id, Some(&record));
-        let snapshot = self.host.agent(id).ok_or_else(|| Error::new(404, "No agent with that id."))?;
-        if let Some(reason) = self.dreamer.blocked(&snapshot, true)? {
-            return Err(Error::new(409, reason));
+        // The gate and the lock now, as dreamNow takes them before answering: a second dream now is a 409.
+        let begun = self.dreamer.begin_now(id)?;
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let inner = self.clone();
+            runtime.spawn(async move {
+                if let Err(err) = inner.dreamer.run_begun(begun).await {
+                    eprintln!("[dream] Dream now failed: {}", err.message);
+                }
+                inner.apply_effects().await;
+            });
         }
-        self.spawn_dream(id.to_string(), None);
         Ok(json!({ "ok": true }))
     }
 }
@@ -744,7 +752,27 @@ impl super::runtime::DreamsControl for Control {
     fn maybe(&self, record: &Value, reason: &str) {
         let id = record["id"].as_str().unwrap_or("").to_string();
         self.0.refresh(&id, Some(record));
-        self.0.spawn_dream(id, Some(reason.to_string()));
+        self.0.spawn_dream(id, reason.to_string());
+    }
+
+    /// manager.ts update: dreamer.toggled, and off stops a dream that is thinking now (it writes nothing).
+    fn toggled(&self, record: &Value, on: bool) {
+        let id = record["id"].as_str().unwrap_or("").to_string();
+        self.0.refresh(&id, Some(record));
+        if let Ok(agent) = serde_json::from_value::<Agent>(record.clone()) {
+            if let Err(err) = self.0.dreamer.toggled(&agent, on) {
+                eprintln!("[dream] could not note {}'s dreaming switch: {}", agent.name, err.message);
+            }
+        }
+        if !on {
+            self.0.dreamer.abort(Some(&id));
+        }
+    }
+
+    /// manager.ts removeUnlocked: dreamer.abort(id), and the agent is gone from what the dreamer reads.
+    fn removed(&self, agent_id: &str) {
+        self.0.dreamer.abort(Some(agent_id));
+        self.0.refresh(agent_id, None);
     }
 }
 
