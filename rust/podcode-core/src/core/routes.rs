@@ -40,6 +40,9 @@ impl Presentation {
     /// The context windows OrcaCode's model listing gave (the turn spec's `orcacode.windows`).
     pub fn orcacode_windows(&self) -> Value { Value::Object(self.windows.read().unwrap().entries()) }
     pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
+    /// The engines a test says are installed (ACH-411's replay), before anything reads them.
+    #[cfg(test)]
+    pub fn set_engines_for_test(&self, engines: Value) { let _ = self.engines.set(engines); }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
         self.parts.write().unwrap().insert(name.into(),get); Ok(())

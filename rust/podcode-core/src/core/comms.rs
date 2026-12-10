@@ -76,7 +76,13 @@ pub trait TurnHost: Send + Sync {
     /// [`TurnHost::mid_turn_mail`] where the answer comes from the turn loop's own task (ACH-346): a
     /// future for it, or None to ask synchronously.
     fn mid_turn_mail_later(&self, _agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> { None }
+    /// manager.ts `stop(id)` or `newSession(id)`, for the SuperAgent's stop_agent and new_session
+    /// (ACH-411): the turn loop's own Stop and NewSession, answered when done. None without one.
+    fn agent_command(&self, _agent: &str, _new_session: bool) -> Option<CommandDone> { None }
 }
+
+/// The turn loop's answer to [`TurnHost::agent_command`], when it is done.
+pub type CommandDone = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), MailError>> + Send>>;
 
 /// What the comms tools need from outside mail itself. Each default is what the TypeScript does
 /// without that part, or fails closed: nothing is sent that the TypeScript would have checked or
@@ -150,6 +156,8 @@ pub struct Comms {
     issues: RwLock<Option<Arc<IssuesService>>>,
     /// The issue tools' desk (ACH-363): a handoff with an issue and a delegated review's verdict go through it.
     issue_desk: OnceLock<Arc<super::issue_tools::IssueTools>>,
+    /// The SuperAgent's command desk (ACH-411): its handoffs go through its gate and into Decisions.
+    super_desk: OnceLock<Arc<super::super_commands::SuperDesk>>,
 }
 
 impl Default for Comms {
@@ -180,7 +188,7 @@ impl Comms {
             hooks: RwLock::new(Arc::new(NoHooks)),
             tools: RwLock::new(Default::default()),
             issues: RwLock::new(None),
-            issue_desk: OnceLock::new(),
+            issue_desk: OnceLock::new(), super_desk: OnceLock::new(),
         }
     }
 
@@ -197,6 +205,8 @@ impl Comms {
     }
     /// mailbox.stopped(id), for the turn loop's glue.
     pub fn mail_stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
+    /// mailbox.userTask(id): the user (or their yes) gave this agent work; lift a stop.
+    pub fn mail_user_task(&self, id: &str) { self.mailbox.lock().unwrap().user_task(id) }
 
     /// The turn loop's part (ACH-346/357).
     pub fn set_turn_host(&self, turns: Arc<dyn TurnHost>) { *self.turns.write().unwrap() = turns; }
@@ -211,6 +221,9 @@ impl Comms {
     /// The issue tools' desk, once they are registered (ACH-363).
     pub fn set_issue_desk(&self, desk: Arc<super::issue_tools::IssueTools>) { let _ = self.issue_desk.set(desk); }
     pub(super) fn issue_desk(&self) -> Option<Arc<super::issue_tools::IssueTools>> { self.issue_desk.get().cloned() }
+    /// The SuperAgent's command desk, once registered (ACH-411).
+    pub fn set_super_desk(&self, desk: Arc<super::super_commands::SuperDesk>) { let _ = self.super_desk.set(desk); }
+    pub(super) fn super_desk(&self) -> Option<Arc<super::super_commands::SuperDesk>> { self.super_desk.get().cloned() }
     /// manager.ts servesUser (ACH-344): the agent's turn is the user's task, or it handles mail in a
     /// conversation the user started (inUserWorkMail).
     pub(super) fn serves_user(&self, store: &Store, agent: &Value) -> bool {

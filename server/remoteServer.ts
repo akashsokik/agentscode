@@ -731,11 +731,11 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     return { type: 'browserTabs', tabs: remoteBrowserTabs(manager.browser.tabList(), agents), ...(tab && remoteTabAllowed(tab, agents) === 'ok' ? { opened } : {}) };
   };
   const stopTabs = manager.browser.onTabs(change => {
-    // Whose tab it is under core=rust comes from the core, read now (ACH-415); unread, nothing goes out.
-    const send = () => {
-      streams.tabsChanged();
-      hub.broadcastRemote(browserTabs(change.opened));
-    };
+    // Closed tabs end their streams and a hand-back at this Mac ends a device's control at once, the
+    // core answering or not (ACH-422): its agent checks fail closed, as readAgents is [] until a read.
+    streams.tabsChanged();
+    // Whose tab it is under core=rust comes from the core, read now (ACH-415); unread, no list goes out.
+    const send = () => hub.broadcastRemote(browserTabs(change.opened));
     if (!manager.coreIsRust) send();
     else manager.coreReads.load().then(send, () => undefined);
     deps.coreTabs?.(change.opened);
