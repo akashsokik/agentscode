@@ -10,6 +10,11 @@
 //! - live TS inputs fail validation, exceed 2 MiB, time out, or change during Git reads;
 //! - an owner/merge write would be needed, or TS already has a build in flight;
 //! - any one project is outside the slice. The other routes under /api/work are not this family's.
+//!
+//! Under "core": "rust" a hand-back would be the core's 503, as TypeScript no longer answers the core's
+//! routes. There the family asks TypeScript's bridge for the whole view instead (`view`, the function
+//! GET /api/work runs, over the core's projects) and sends its bytes as they come: TypeScript stays the
+//! writer of the Work files in both modes (ACH-403).
 
 use crate::family::{Context, Family, Reply};
 use crate::proxy::{self, Body};
@@ -28,6 +33,9 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct WorkFamily { build: tokio::sync::Mutex<()> }
 const BODY_LIMIT: usize = 2 * 1024 * 1024;
+/// TypeScript's whole view (`view`): a build with its Git reads, and every project's rows.
+const VIEW_LIMIT: usize = 32 * 1024 * 1024;
+const VIEW_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What the query asks: one project or all, and whether to skip the cache.
 #[derive(Debug, PartialEq)]
@@ -93,7 +101,12 @@ fn parse_state(state: &Value) -> Option<(Vec<Project>, Vec<Agent>)> {
 
 /// The keyed local bridge is bounded in size and time. Any failure leaves the GET untouched.
 async fn bridge(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body: Value) -> Option<Value> {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    serde_json::from_slice(&bridge_bytes(ctx, headers, operation, body, Duration::from_secs(5), BODY_LIMIT).await?).ok()
+}
+
+/// The bridge's answer as it came: a 200's body, within `limit` bytes and `timeout`.
+async fn bridge_bytes(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body: Value, timeout: Duration, limit: usize) -> Option<Vec<u8>> {
+    tokio::time::timeout(timeout, async {
         let bytes = serde_json::to_vec(&body).ok()?;
         if bytes.len() > BODY_LIMIT { return None; }
         let request = Request::builder().method(Method::POST).uri(format!("/api/internal/work/{operation}"))
@@ -106,11 +119,11 @@ async fn bridge(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body
         let mut bytes = Vec::new();
         while let Some(frame) = body.frame().await {
             if let Some(data) = frame.ok()?.data_ref() {
-                if bytes.len() + data.len() > BODY_LIMIT { return None; }
+                if bytes.len() + data.len() > limit { return None; }
                 bytes.extend_from_slice(data);
             }
         }
-        serde_json::from_slice(&bytes).ok()
+        Some(bytes)
     }).await.ok().flatten()
 }
 
@@ -155,7 +168,15 @@ impl Family for WorkFamily {
         Box::pin(async move {
             let Some(ask) = ask(req.uri().query()) else { return Err(req) };
             let Ok(_build) = tokio::time::timeout(Duration::from_secs(30), self.build.lock()).await else { return Err(req) };
-            match answer(ctx, req.headers(), &ask).await {
+            if let Some(body) = answer(ctx, req.headers(), &ask).await {
+                return Ok(json_response(body));
+            }
+            // core=ts: TypeScript answers it. core=rust: TypeScript builds it through the bridge, or 503.
+            if ctx.core().is_none() {
+                return Err(req);
+            }
+            let request = json!({ "project": ask.project, "fresh": ask.fresh });
+            match bridge_bytes(ctx, req.headers(), "view", request, VIEW_TIMEOUT, VIEW_LIMIT).await {
                 Some(body) => Ok(json_response(body)),
                 None => Err(req),
             }

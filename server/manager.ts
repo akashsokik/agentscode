@@ -472,7 +472,8 @@ export class AgentManager {
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
-      onMerges: (project, records) => { this.issueLinks.localMerges(project, records); },
+      // Under core=rust the Rust core owns the issues: closing one on a merge is the core's (ACH-386).
+      onMerges: (project, records) => { if (!this.coreIsRust) this.issueLinks.localMerges(project, records); },
     });
     this.prs = new PullRequests({
       projects: () => this.store.projects.values(),

@@ -38,6 +38,9 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/front/check", "R9b (ACH-310): the front-door check"),
     ("/api/update/local", "R9b (ACH-310): the restart slot"),
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
+    // The loopback bridges the Rust families call (Work, refs, browser tabs): TypeScript answers them
+    // on the front door as under core=ts, checking the run key and a local Host itself (ACH-403).
+    ("/api/internal/", "the core bridges: TypeScript checks the run key (ACH-353, ACH-403)"),
 ];
 
 /// Who answers a request under core=rust.
