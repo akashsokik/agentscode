@@ -26,7 +26,11 @@ use crate::state::store::Store;
 use crate::state::{js, jsjson};
 use crate::wakeups::gate::{podcode_held, GateSettings, TurnFacts};
 use crate::wakeups::tick::{run_tick, DueRoutine, SuperNote, TickAgent, TickApproval, TickHost, TICK_MS};
+use crate::wakeups::tool::{wake_tool, ToolError, WakeToolHost};
 use crate::wakeups::{is_open_status, plan_wakes, IssueInfo, WakeHost, WakeTurn};
+use crate::state::mailbox::MailError;
+use super::comms::CommsTool;
+use chrono_tz::Tz;
 use hyper::{Method, Response, StatusCode};
 use podcode_core::localtime::{self, LocalTime};
 use serde_json::{json, Map, Value};
@@ -67,18 +71,42 @@ fn advance(ms: f64) -> f64 {
     now_ms()
 }
 
-/// `new Date(at)` in this process's zone.
+/// `new Date(at)` in `zone`, or in this process's zone (read on each call, as Node reads TZ).
+fn local_in(zone: Option<Tz>, at: f64) -> Option<LocalTime> {
+    localtime::local(&zone.unwrap_or_else(localtime::process_zone), at)
+}
+
 fn local(at: f64) -> Option<LocalTime> {
-    localtime::local(&localtime::process_zone(), at)
+    local_in(None, at)
 }
 
 /// manager.ts clockTime: a time of day, local, as HH:MM.
 pub fn clock_time(at: f64) -> String {
-    local(at).map(|t| format!("{:02}:{:02}", t.hour, t.minute)).unwrap_or_else(|| "NaN:NaN".into())
+    time_in(None, at)
 }
 
-fn minute_of_day(at: f64) -> u32 {
-    local(at).map(|t| t.minute_of_day()).unwrap_or(0)
+fn time_in(zone: Option<Tz>, at: f64) -> String {
+    local_in(zone, at).map(|t| format!("{:02}:{:02}", t.hour, t.minute)).unwrap_or_else(|| "NaN:NaN".into())
+}
+
+fn minute_of_day(zone: Option<Tz>, at: f64) -> u32 {
+    local_in(zone, at).map(|t| t.minute_of_day()).unwrap_or(0)
+}
+
+/// What the wake-ups read time and ids from: the core's clock and zone, or a test's.
+#[derive(Clone)]
+pub struct Env {
+    pub now: Arc<dyn Fn() -> f64 + Send + Sync>,
+    /// None: this process's zone, read on each call.
+    pub zone: Option<Tz>,
+    /// A new UUID (randomUUID).
+    pub uuid: Arc<dyn Fn() -> String + Send + Sync>,
+}
+
+impl Default for Env {
+    fn default() -> Self {
+        Env { now: Arc::new(now_ms), zone: None, uuid: Arc::new(super::comms::uuid) }
+    }
 }
 
 // ---- the turn loop's part -----------------------------------------------------------------
@@ -122,10 +150,18 @@ pub struct WakeupsService {
     stuck: Arc<Mutex<HashSet<String>>>,
     /// One tick at a time: the runner's and the contract route's never overlap.
     ticking: Arc<tokio::sync::Mutex<()>>,
+    env: Env,
 }
+
+/// The wake tools (manager.ts WAKE_TOOLS).
+pub const WAKE_TOOLS: [&str; 4] = ["schedule_checkback", "cancel_checkback", "watch_issue", "unwatch_issue"];
 
 impl WakeupsService {
     pub fn new(issues: Arc<IssuesService>, comms: Arc<CommsService>) -> WakeupsService {
+        Self::with_env(issues, comms, Env::default())
+    }
+
+    pub fn with_env(issues: Arc<IssuesService>, comms: Arc<CommsService>, env: Env) -> WakeupsService {
         WakeupsService {
             core: Arc::new(OnceLock::new()),
             issues,
@@ -133,6 +169,15 @@ impl WakeupsService {
             turns: Arc::new(RwLock::new(Arc::new(NoTurns))),
             stuck: Arc::new(Mutex::new(HashSet::new())),
             ticking: Arc::new(tokio::sync::Mutex::new(())),
+            env,
+        }
+    }
+
+    /// The wake tools on the core's /api/comms dispatch, once mail is up.
+    pub fn register_tools(&self, comms: &Comms) {
+        let desk = Arc::new(Desk { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), env: self.env.clone() });
+        for name in WAKE_TOOLS {
+            comms.register_tool(name, Arc::new(Tool { name, desk: desk.clone() }));
         }
     }
 
@@ -142,7 +187,7 @@ impl WakeupsService {
     }
 
     fn ticker(&self) -> Ticker {
-        Ticker { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), stuck: self.stuck.clone(), ticking: self.ticking.clone() }
+        Ticker { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), stuck: self.stuck.clone(), ticking: self.ticking.clone(), env: self.env.clone() }
     }
 }
 
@@ -174,6 +219,9 @@ impl Service for WakeupsService {
 
     fn start(&self, core: Arc<Runtime>) {
         let _ = self.core.set(Arc::downgrade(&core));
+        if let Some(comms) = self.comms.comms() {
+            self.register_tools(&comms);
+        }
         // The minute's timer, on real time; a boot outside a runtime (a plain test) runs none.
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
         let (weak, ticker) = (Arc::downgrade(&core), self.ticker());
@@ -220,6 +268,7 @@ struct Ticker {
     turns: Arc<RwLock<Arc<dyn WakeTurns>>>,
     stuck: Arc<Mutex<HashSet<String>>>,
     ticking: Arc<tokio::sync::Mutex<()>>,
+    env: Env,
 }
 
 impl Ticker {
@@ -227,13 +276,13 @@ impl Ticker {
         let _one = self.ticking.lock().await;
         // The tick's async steps first, in its order: claims past their lease go back (ACH-363).
         if let Some(desk) = self.comms.comms().and_then(|c| c.issue_desk()) {
-            desk.expire_claims(core, now_ms()).await;
+            desk.expire_claims(core, (self.env.now)()).await;
         }
         let turns = self.turns.read().unwrap().clone();
         let comms = self.comms.comms();
         let (started, changed) = {
             let mut store = core.store.lock().await;
-            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), started: Vec::new(), changed: Vec::new() };
+            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new() };
             let mut stuck = self.stuck.lock().unwrap();
             run_tick(&mut host, &mut stuck);
             let (started, changed) = (std::mem::take(&mut host.started), std::mem::take(&mut host.changed));
@@ -255,6 +304,7 @@ struct Host<'a> {
     issues: Arc<IssuesService>,
     comms: Option<&'a Comms>,
     turns: Arc<dyn WakeTurns>,
+    env: Env,
     /// The wake turns this tick decided on, started once the Store is let go.
     started: Vec<WakeTurn>,
     /// Agents whose lists changed, published once the Store is let go.
@@ -293,11 +343,11 @@ impl WakeHost for Planner<'_, '_> {
             turns.busy(agent_id) || agent.get("queued").and_then(Value::as_f64).is_some_and(|q| q > 0.0) || self.host.comms.is_some_and(|c| c.pending(self.host.store, agent_id) > 0)
         };
         // The daily budget is the SuperAgent's watcher's; under core=rust no spend is counted yet.
-        podcode_held(&facts, queued, for_user, &self.settings, minute_of_day(self.now), || false).is_none()
+        podcode_held(&facts, queued, for_user, &self.settings, minute_of_day(self.host.env.zone, self.now), || false).is_none()
     }
 
     fn time_of(&self, at: f64) -> String {
-        clock_time(at)
+        time_in(self.host.env.zone, at)
     }
 }
 
@@ -310,7 +360,7 @@ impl TickHost for Host<'_> {
     fn warn_lapsing(&mut self) {}
 
     fn deliver_wakes(&mut self, max: usize) -> usize {
-        let now = now_ms();
+        let now = (self.env.now)();
         let agents: Vec<Value> = self.store.agents().cloned().collect();
         let settings = GateSettings::from_json(&Value::Object(self.store.settings().clone()));
         let plan = plan_wakes(&agents, now, max, &Planner { host: self, settings, now });
@@ -377,7 +427,7 @@ impl TickHost for Host<'_> {
         event.insert("key".into(), json!(note.key));
         event.insert("text".into(), json!(note.text));
         if let Some(untrusted) = note.untrusted { event.insert("untrusted".into(), json!(untrusted)); }
-        event.insert("at".into(), crate::wakeups::js_number(now_ms()));
+        event.insert("at".into(), crate::wakeups::js_number((self.env.now)()));
         self.store.note_super(Value::Object(event));
     }
 
@@ -391,6 +441,83 @@ impl TickHost for Host<'_> {
 
     fn now(&mut self) -> f64 {
         wall_ms()
+    }
+}
+
+// ---- the wake tools ----------------------------------------------------------------------
+
+/// The four tools' shared part (manager.ts wakeTool).
+struct Desk {
+    issues: Arc<IssuesService>,
+    comms: Arc<CommsService>,
+    turns: Arc<RwLock<Arc<dyn WakeTurns>>>,
+    env: Env,
+}
+
+struct Tool {
+    name: &'static str,
+    desk: Arc<Desk>,
+}
+
+impl CommsTool for Tool {
+    fn call<'a>(&'a self, core: &'a Runtime, caller: &'a Value, args: &'a Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, MailError>> + Send + 'a>> {
+        Box::pin(async move { self.desk.call(core, caller, self.name, args).await })
+    }
+}
+
+impl Desk {
+    /// The tool on the agent as the Store has it: its lists change only when the call succeeds, then
+    /// the Store is saved (no agent event, as TypeScript sends none).
+    async fn call(&self, core: &Runtime, caller: &Value, tool: &str, args: &Value) -> Result<Value, MailError> {
+        let id = js::string(caller.get("id"));
+        let comms = self.comms.comms();
+        let turns = self.turns.read().unwrap().clone();
+        let mut store = core.store.lock().await;
+        let Some(mut agent) = store.agent(&id).cloned() else { return Err(MailError { status: 404, message: "Agent not found.".into() }) };
+        let reply = {
+            let mut host = ToolHost { store: &store, comms: comms.as_deref(), agent: agent.clone(), paired: turns.on_paired_mail(&id), issues: self.issues.clone(), env: &self.env };
+            wake_tool(&mut agent, tool, args, &mut host).map_err(|e| MailError { status: e.status, message: e.message })?
+        };
+        if let Some(slot) = store.agent_mut(&id) {
+            *slot = agent;
+        }
+        store.save();
+        Ok(reply)
+    }
+}
+
+struct ToolHost<'a> {
+    store: &'a Store,
+    comms: Option<&'a Comms>,
+    /// The agent as it was when the call began (servesUser reads its task).
+    agent: Value,
+    paired: bool,
+    issues: Arc<IssuesService>,
+    env: &'a Env,
+}
+
+impl WakeToolHost for ToolHost<'_> {
+    fn paired_turn(&self) -> bool {
+        self.paired
+    }
+    fn now(&self) -> f64 {
+        (self.env.now)()
+    }
+    fn for_user(&mut self) -> bool {
+        self.comms.is_some_and(|c| c.serves_user(self.store, &self.agent))
+    }
+    fn new_id(&mut self) -> String {
+        format!("cb-{}", (self.env.uuid)().chars().take(8).collect::<String>())
+    }
+    fn issue_by_ref(&mut self, reference: &str) -> Result<Value, ToolError> {
+        let Some(issues) = self.issues.issues() else { return Err(ToolError { status: 503, message: "The issues are not live yet.".into() }) };
+        issues.store.issue_by_ref(reference).map(Value::Object).map_err(|e| ToolError { status: e.status, message: e.message })
+    }
+    fn issue_by_id(&mut self, id: &str) -> Option<Value> {
+        self.issues.issues()?.store.issue(id).ok().map(Value::Object)
+    }
+    fn clock_time(&mut self, at: f64) -> String {
+        time_in(self.env.zone, at)
     }
 }
 

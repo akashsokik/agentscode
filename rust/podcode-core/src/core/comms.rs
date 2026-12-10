@@ -139,7 +139,7 @@ impl Default for Comms {
 }
 
 /// A random UUID (crypto.randomUUID's form), from the OS's random bytes.
-fn uuid() -> String {
+pub(crate) fn uuid() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("OS random bytes");
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -178,6 +178,14 @@ impl Comms {
     /// The issue tools' desk, once they are registered (ACH-363).
     pub fn set_issue_desk(&self, desk: Arc<super::issue_tools::IssueTools>) { let _ = self.issue_desk.set(desk); }
     pub(super) fn issue_desk(&self) -> Option<Arc<super::issue_tools::IssueTools>> { self.issue_desk.get().cloned() }
+    /// manager.ts servesUser (ACH-344): the agent's turn is the user's task, or it handles mail in a
+    /// conversation the user started (inUserWorkMail).
+    pub(super) fn serves_user(&self, store: &Store, agent: &Value) -> bool {
+        if agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") { return true; }
+        let Some(active) = self.mailbox.lock().unwrap().active_id(&js::string(agent.get("id"))) else { return false };
+        let Some(conversation) = store.message_index(&active).and_then(|i| store.messages()[i].get("conversationId").and_then(Value::as_str).map(str::to_owned)) else { return false };
+        store.conversations().iter().any(|c| js::is(c, "id", &conversation) && js::truthy(c.get("userStarted")))
+    }
     /// mailbox.stopped(id): the user stopped the agent (manager.ts podcodeTurnHeld reads it, ACH-344).
     pub(super) fn stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
     /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).

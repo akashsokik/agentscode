@@ -301,6 +301,8 @@ impl Mailbox {
     }
 
     pub fn active_message(&self, cx: &Ctx, id: &str) -> Option<Value> { Self::message(cx, self.active.get(id).map(String::as_str)) }
+    /// The id of the message the agent is handling now, if any (ACH-344: servesUser reads its conversation).
+    pub fn active_id(&self, id: &str) -> Option<String> { self.active.get(id).cloned() }
 
     /// The side answers sent in this agent's name that its session has not been told of yet, oldest
     /// first (the newest `max`), each with the message it answered; they are marked as told.
