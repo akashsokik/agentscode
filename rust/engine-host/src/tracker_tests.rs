@@ -522,6 +522,9 @@ async fn real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_
     cli.end().await;
 }
 
+// Unix's: it kills the CLI's pid alone (its group's start_kill would take the task with it) and reads
+// sh's process table. Gated so engine-host's tests build for Windows (ACH-450).
+#[cfg(unix)]
 #[tokio::test]
 async fn real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits() {
     let dir = std::env::temp_dir().join(format!("bg-real-{}-{}", std::process::id(), now_ms()));
