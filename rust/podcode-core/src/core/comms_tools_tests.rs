@@ -2,7 +2,7 @@
 //! and what this slice refuses before anything is sent.
 
 use super::*;
-use crate::core_runtime::comms::{CommsTokens, TurnHost};
+use crate::core_runtime::comms::{CommsHooks, CommsTokens, TurnHost};
 use std::collections::HashMap;
 
 /// The turn loop's part as the TypeScript trace had it: who was in a turn, and whose was the user's.
@@ -30,7 +30,8 @@ fn json_path(root: &str) -> String {
 /// `/` for each separator (an escaped backslash in the JSON text), as ACH-372 does for dreams. On Unix
 /// only the folder is replaced.
 fn unix_paths(text: &str, root: &str) -> String {
-    let text = text.replace(&json_path(root), "<ROOT>");
+    // A note's date is the real day's: <TODAY>, as the oracle writes it (ACH-383).
+    let text = text.replace(&json_path(root), "<ROOT>").replace(&podcode_core::refs::writer::today(), "<TODAY>");
     if cfg!(windows) { text.replace("\\\\", "/") } else { text }
 }
 
@@ -66,6 +67,21 @@ fn written(root: &str, like: &Map<String, Value>, also: &[&str]) -> Map<String, 
             }
         }
     }
+    // ACH-383: the notes and decisions, and each agent's seen keys.
+    for (dir, file) in [("projects", None), ("agents", Some(".prompt.json"))] {
+        let Ok(entries) = std::fs::read_dir(data.join(dir)) else { continue };
+        for e in entries.flatten().filter(|e| e.path().is_dir()) {
+            let sub = e.file_name().to_string_lossy().into_owned();
+            let files: Vec<String> = match file {
+                Some(f) => vec![f.to_string()],
+                None => std::fs::read_dir(e.path()).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".md")).collect(),
+            };
+            for f in files {
+                let name = format!("{dir}/{sub}/{f}");
+                if data.join(&name).is_file() && !names.contains(&name) { names.push(name); }
+            }
+        }
+    }
     names.sort();
     for name in names {
         if let Ok(text) = std::fs::read_to_string(data.join(&name)) { out.insert(name, json!(unix_paths(&text, root))); }
@@ -85,6 +101,8 @@ async fn the_comms_tools_replay_the_typescript_managers_trace_byte_for_byte() {
     comms.set_tokens(Arc::new(Tokens(tokens)));
     let turns = golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect();
     comms.set_turn_host(Arc::new(Turns(turns)));
+    // The refs service's writer, as the core's start hands it over (ACH-383).
+    core.presentation.set_refs_writer(podcode_core::refs::writer::RefsWriter::new(Path::new(&root).join(".podcode").join("projects")));
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
         let out = match comms.comms_call(&core, None, step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
             Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&unix_paths(&jsjson::to_string(&v), &root)).unwrap() }),
@@ -270,10 +288,10 @@ async fn what_this_slice_does_not_own_fails_closed_and_registered_tools_are_call
     refused(call(&comms, &core, None, "a1", "send_message", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "text": "Hi" })).await, 503, "paired Mac");
     refused(call(&comms, &core, None, "a1", "remember", json!({ "text": "x" })).await, 503, "remember is not live");
     assert_eq!(core.store.lock().await.snapshot(), before, "nothing written");
-    // A report with a lesson: checked, then refused before the report goes out.
+    // A report with a lesson while the notes have not started: checked, then refused before the report goes out.
     let sent = call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "b2", "kind": "implementation", "task": "Add login", "acceptance_criteria": "Tests pass" })).await.unwrap();
     let count = message_count(&core).await;
-    refused(call(&comms, &core, None, "b2", "report_result", json!({ "message_id": sent["id"], "outcome": "passed", "summary": "Done", "evidence": "tests", "lesson": "Run the suite first." })).await, 503, "lesson");
+    refused(call(&comms, &core, None, "b2", "report_result", json!({ "message_id": sent["id"], "outcome": "passed", "summary": "Done", "evidence": "tests", "lesson": "Run the suite first." })).await, 503, "Project notes are not live");
     assert_eq!(message_count(&core).await, count, "the report did not go out");
     // Without the turn loop's tokens, every call is 401.
     let bare = Comms::default();

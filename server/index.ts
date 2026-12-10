@@ -17,6 +17,7 @@ import { rendererErrorFrom, type RendererError } from '../shared/rendererErrors.
 import { parentPortSealer } from './machineSecrets.ts';
 import { Machines } from './machines.ts';
 import { linkMachines } from './pairedMail.ts';
+import { contractMachinesDial, RustMachines } from './rustMachines.ts';
 import { parentPortLan } from './lanClient.ts';
 import { RemoteControl } from './remoteControl.ts';
 import { createInternalRemote, createRemoteServer } from './remoteServer.ts';
@@ -125,15 +126,31 @@ const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, termi
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
-const machineStore = new MachineStore(store.dataDir, parentPort ? parentPortSealer(parentPort) : plainSealer);
-machineStore.load();
-const machines = new Machines({
-  store: machineStore,
-  hub,
-  local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
-  localNetwork: async () => (await remote.localNetwork.check()).state,
-  ...(lan ? { route: lan } : {}),
-});
+// ACH-376: with the front door and the "remote" family on Rust and the core here, podcode-core holds
+// the machines (families/machines.rs). This server then keeps no Machines, only what the manager reads
+// of them (RustMachines) and the bridge to the desktop app's safeStorage and LAN relays.
+// Remote access's own condition (rustSwitches.ts familyInRust(switches, 'remote', …): the front door,
+// front=rust and the family), and the core here: under "core": "rust" the family stands aside and this server keeps them.
+const machinesInRust = remoteInRust && !coreIsRust(DATA_DIR);
+const sealer = parentPort ? parentPortSealer(parentPort) : plainSealer;
+const rustMachines = machinesInRust ? new RustMachines({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
+// A contract run only: a mini on loopback stands in for a paired machine's address (ACH-376).
+const contractDial = contract ? contractMachinesDial(process.env.PODCODE_CONTRACT_MACHINES_DIAL) : undefined;
+let ownMachines: Machines | undefined;
+if (!rustMachines) {
+  const machineStore = new MachineStore(store.dataDir, sealer);
+  machineStore.load();
+  ownMachines = new Machines({
+    store: machineStore,
+    hub,
+    local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
+    localNetwork: async () => (await remote.localNetwork.check()).state,
+    ...(lan ? { route: lan } : {}),
+    ...(contractDial ? { dial: contractDial } : {}),
+  });
+}
+// What the manager uses of them: this server's own Machines, or podcode-core's through RustMachines.
+const machines = rustMachines ?? ownMachines!;
 // A paired Mac's agents can be mentioned here (ACH-98), and messaged by this Mac's agents (ACH-112).
 linkMachines(manager, machines, core);
 // Agents see every engine's usage here and on paired machines (ACH-203, ACH-D185): engine_usage and
@@ -147,7 +164,7 @@ manager.engineUsage = new EngineUsageBoard({
   readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
 const server = createServer(manager, hub, {
-  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), machines, rendererError: () => rendererError,
+  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), ...(ownMachines ? { machines: ownMachines } : {}), ...(rustMachines ? { rustMachines: { machines: rustMachines, sealer, lan } } : {}), rendererError: () => rendererError,
   assetRoots: contract?.assets,
   ...(contract ? { contract: { clock: contract.clock, tick: () => manager.superTick(), idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
 });
@@ -171,7 +188,7 @@ server.listen(PORT, HOST, () => {
   console.log(`PodCode is open at http://localhost:${PUBLIC_PORT}  (${engines})${PUBLIC_PORT === PORT ? '' : `, served on internal port ${PORT}`}`);
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
   if (!remoteInRust) void remote.start();
-  machines.start();
+  ownMachines?.start();
   if (!parentPort) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next. Browser sessions are isolated by origin, including port.
@@ -184,7 +201,7 @@ server.listen(PORT, HOST, () => {
 
 async function shutdown(): Promise<void> {
   watchdog.stop();
-  machines.close();
+  ownMachines?.close();
   if (internalRemote) await internalRemote.close();
   else {
     await remote.stop();

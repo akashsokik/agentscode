@@ -22,6 +22,7 @@ pub mod comms_tools;
 pub mod issue_tools;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
+pub mod refs_tools;
 // R11-6 (ACH-345): the remaining core routes, the snapshot and the greeting; model discovery.
 pub mod models;
 pub mod routes;

@@ -132,11 +132,12 @@ pub trait Feeds: Send + Sync {
     fn close(&self, id: &str, feed: u64);
 }
 
-/// This machine's own snapshot, terminals and busy terminals, without any paired machine.
+/// This machine's own snapshot, terminals and busy terminals, without any paired machine. None when
+/// they cannot be read now (in podcode-core: the server that holds them is not answering yet).
 pub trait LocalView: Send + Sync {
-    fn snapshot(&self) -> BoxFuture<'_, Value>;
-    fn terminals(&self) -> BoxFuture<'_, Vec<Value>>;
-    fn busy(&self, ids: Vec<String>) -> BoxFuture<'_, Map<String, Value>>;
+    fn snapshot(&self) -> BoxFuture<'_, Option<Value>>;
+    fn terminals(&self) -> BoxFuture<'_, Option<Vec<Value>>>;
+    fn busy(&self, ids: Vec<String>) -> BoxFuture<'_, Option<Map<String, Value>>>;
 }
 
 /// Why a delivery to this machine's agents did not happen.
@@ -464,6 +465,11 @@ impl Machines {
         }
     }
 
+    /// No machine is paired here (cheap: the front door asks it per request).
+    pub fn is_empty(&self) -> bool {
+        self.conns.lock().unwrap().is_empty()
+    }
+
     pub fn get(&self, id: &str) -> Option<Conn> {
         self.conns.lock().unwrap().get(id).cloned()
     }
@@ -523,13 +529,16 @@ impl Machines {
         (self.hub)(event);
     }
 
+    /// A merged snapshot to this machine's windows. Never one without this machine's own part: a window
+    /// would drop its own agents. Unreadable now, it is skipped; the machines' events still go out.
     async fn broadcast_snapshot(&self) {
-        let local = self.local.snapshot().await;
+        let Some(local) = self.local.snapshot().await else { return };
         (self.hub)(json!({ "type": "snapshot", "data": self.snapshot(local) }));
     }
 
+    /// The merged terminals to this machine's windows; skipped as the snapshot is.
     async fn broadcast_terminals(&self) {
-        let local = self.local.terminals().await;
+        let Some(local) = self.local.terminals().await else { return };
         (self.hub)(json!({ "type": "terminals", "terminals": self.terminals(local) }));
     }
 

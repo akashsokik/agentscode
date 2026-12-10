@@ -2,7 +2,8 @@
 //! commsTool, in the TypeScript's order of checks, with the mail, delegation and channel tools
 //! answered here on the core's Mailbox and Channels:
 //! list_agents, read_messages, list_delegations, list_channels, read_channel, set_task_summary,
-//! send_message, reply, delegate_task, report_result and post_to_channel.
+//! send_message, reply, delegate_task, report_result and post_to_channel; note_add, decision_add
+//! and the lessons with reply and report_result on the refs writer ([`super::refs_tools`], ACH-383).
 //!
 //! Every other tool TypeScript knows goes to the slice that registers it ([`Comms::register_tool`],
 //! ACH-363's issue tools for one) and answers 503 until one does. Unknown tools are 400, as before.
@@ -10,7 +11,6 @@
 //! What stays outside this slice fails closed, before anything is sent (each a 503 naming its
 //! owner), never a send the TypeScript would have checked or recorded differently:
 //! - the SuperAgent's sends and posts (its handoff gate and log, ACH-346);
-//! - lessons with a reply or report (project notes are written by the refs slice, ACH-309);
 //! - a delegation that hands out an issue, and a delegated review's verdict (the claim upkeep,
 //!   ACH-363);
 //! - anything to a paired Mac's agent ([`CommsHooks::send_paired`], until the paired-mail client
@@ -19,8 +19,9 @@
 //! Turns and tokens come from the turn loop ([`TurnHost`], [`CommsTokens`]): without it no token is
 //! known, so every call is 401.
 
-use super::comms::{add_entry, emit, Comms, CommsHooks};
+use super::comms::{add_entry, emit, Comms};
 use super::issues::Issues;
+use super::refs_tools;
 use super::runtime::Runtime;
 use podcode_core::remote_view::split_remote_id;
 use crate::state::channels::Channels;
@@ -225,24 +226,6 @@ fn check_stop(store: &Store, issues: &[Map<String, Value>], sender: &Value, targ
     Ok(())
 }
 
-/// manager.ts refCode: a project code, id or name (or ALL) as its code; 404 for none.
-fn ref_code(store: &Store, hooks: &dyn CommsHooks, reference: &str) -> Result<String, MailError> {
-    let key = js::trim(reference);
-    let upper = key.to_uppercase();
-    if upper == "ALL" { return Ok(upper); }
-    let lower = key.to_lowercase();
-    let projects: Vec<&Value> = store.projects().collect();
-    let project = projects.iter().find(|p| js::is(p, "code", &upper))
-        .or_else(|| projects.iter().find(|p| js::is(p, "id", key)))
-        .or_else(|| projects.iter().find(|p| field(p, "name").to_lowercase() == lower));
-    if let Some(code) = project.and_then(|p| jsjson::get(p, "code")).filter(|c| js::truthy(Some(c))) { return Ok(js::string(Some(code))); }
-    let is_code = { let b = upper.as_bytes(); (2..=6).contains(&b.len()) && b[0].is_ascii_uppercase() && b[1..].iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) };
-    if is_code && hooks.ref_codes().contains(&upper) { return Ok(upper); }
-    let codes: Vec<String> = projects.iter().filter(|p| js::truthy(jsjson::get(p, "code"))).map(|p| format!("{} ({})", field(p, "code"), field(p, "name"))).collect();
-    let such = if codes.is_empty() { String::new() } else { format!(" such as {}", codes.join(", ")) };
-    fail(404, format!("No project \"{key}\". Use a project code{such}, a project name, or ALL."))
-}
-
 /// A receipt with its notes: `{ ...receipt, mailNote?, stopNote?, ... }`, or the receipt itself.
 fn noted(mut receipt: Value, notes: &[(&str, Option<String>)]) -> Value {
     for (key, note) in notes {
@@ -326,6 +309,8 @@ impl Comms {
         }
         let agent = agent_of(&*core.store.lock().await, &id)?;
         if tool == "set_task_summary" { return self.set_task_summary(core, &id, &args).await; }
+        // Notes and decisions describe work, so plan-only agents may add them too (ACH-383).
+        if tool == "note_add" || tool == "decision_add" { return refs_tools::add(core, self.hooks().as_ref(), &agent, tool, &args).await; }
         if ["remember", "forget", "create_walkthrough"].contains(&tool) || REF_TOOLS.contains(&tool) || BROWSER_TOOLS.contains(&tool)
             || CLAIM_TOOLS.contains(&tool) || WAKE_TOOLS.contains(&tool) || (is_super && SUPER_TOOLS.contains(&tool)) {
             return self.other_tool(core, tool, &agent, &args_value).await;
@@ -439,7 +424,7 @@ impl Comms {
         let hooks = self.hooks();
         let id = field(agent, "id");
         let project = match &input.project {
-            Some(p) => Some(ref_code(&*core.store.lock().await, hooks.as_ref(), p)?),
+            Some(p) => { let codes = refs_tools::known_codes(core, hooks.as_ref()); Some(refs_tools::ref_code(&*core.store.lock().await, &codes, p)?) }
             None => None,
         };
         let hint = hooks.decision_hint(&input.to, &format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or("")), project.as_deref());
@@ -480,14 +465,18 @@ impl Comms {
 
     async fn report_result(&self, core: &Runtime, issues: Option<Arc<Issues>>, id: &str, args: &Args) -> Result<Value, MailError> {
         let Ok(input) = report_input(args) else { return fail(400, "Provide the request message ID, outcome, summary and evidence within the tool limits.") };
-        if let Some(lesson) = &input.lesson {
+        let lesson = if let Some(lesson) = &input.lesson {
             // Checked first, as manager.ts does: a repeat answers with the report already sent.
             let mut with_lesson = input.report.clone();
             js::set(&mut with_lesson, "lesson", json!(lesson));
-            let (_, previous) = self.with_mail(core, |_, cx| Mailbox::check_report(cx, id, &input.message_id, &with_lesson, Some(lesson))).await?;
+            let (request, previous) = self.with_mail(core, |_, cx| Mailbox::check_report(cx, id, &input.message_id, &with_lesson, Some(lesson))).await?;
             if let Some(previous) = previous { return Ok(previous); }
-            return not_live("A lesson with report_result", "project notes, ACH-309");
-        }
+            // The note is checked and its id known first, but written only once the report is sent.
+            let project = jsjson::get(&request, "delegation").and_then(|d| jsjson::get(d, "project")).filter(|p| !p.is_null()).map(|p| js::string(Some(p)));
+            Some((refs_tools::prepare_lesson(core, id, lesson, project, vec![format!("delegation:{}", input.message_id)]).await?, lesson.clone()))
+        } else {
+            None
+        };
         let delegation = {
             let store = core.store.lock().await;
             store.message_index(&input.message_id).and_then(|i| jsjson::get(&store.messages()[i], "delegation").cloned())
@@ -495,24 +484,29 @@ impl Comms {
         let issue_id = delegation.as_ref().and_then(|d| jsjson::get(d, "issue")).map(|i| field(i, "id"));
         if issue_id.is_some() && issues.is_none() { return not_live("Reporting on a delegation with an issue", "the issues, ACH-343"); }
         let now = self.now();
-        let sent = self.with_mail(core, |m, cx| m.report(cx, id, &input.message_id, input.report.clone())).await?;
-        let Some(issue_id) = issue_id else { return Ok(sent) };
-        self.log_report(core, issues.clone(), id, &input.message_id, &input.report, &sent, now).await?;
-        // manager.ts logReportOnIssue: a delegated review that holds the issue's review gives its verdict
-        // with its report (ACH-147), as review_issue would: passed waits for the merge, failed goes back.
-        let outcome = field(&input.report, "outcome");
-        let reviewer = core.store.lock().await.agent(id).cloned();
-        let holds = issues.as_ref().and_then(|live| live.store.issue(&issue_id).ok()).is_some_and(|now| {
-            let review = now.get("review");
-            now.get("status").and_then(Value::as_str) == Some("in_review")
-                && review.and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(id)
-                && !review.and_then(|r| r.get("verdict")).is_some_and(|v| js::truthy(Some(v)))
-        });
-        let is_review = delegation.as_ref().is_some_and(|d| js::is(d, "kind", "review"));
-        if let (Some(reviewer), Some(desk), true, true, true) = (reviewer, self.issue_desk(), is_review, outcome == "passed" || outcome == "failed", holds) {
-            desk.reviewed(core, &issue_id, &reviewer, outcome == "passed", &field(&input.report, "summary"), now).await?;
+        let mut report = input.report.clone();
+        if let Some((note, text)) = &lesson { js::set(&mut report, "lesson", json!({ "id": note.id, "text": text })); }
+        let sent = self.with_mail(core, |m, cx| m.report(cx, id, &input.message_id, report)).await?;
+        if let Some(issue_id) = &issue_id {
+            self.log_report(core, issues.clone(), id, &input.message_id, &input.report, &sent, now).await?;
+            // manager.ts logReportOnIssue: a delegated review that holds the issue's review gives its verdict
+            // with its report (ACH-147), as review_issue would: passed waits for the merge, failed goes back.
+            let outcome = field(&input.report, "outcome");
+            let reviewer = core.store.lock().await.agent(id).cloned();
+            let holds = issues.as_ref().and_then(|live| live.store.issue(issue_id).ok()).is_some_and(|now| {
+                let review = now.get("review");
+                now.get("status").and_then(Value::as_str) == Some("in_review")
+                    && review.and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(id)
+                    && !review.and_then(|r| r.get("verdict")).is_some_and(|v| js::truthy(Some(v)))
+            });
+            let is_review = delegation.as_ref().is_some_and(|d| js::is(d, "kind", "review"));
+            if let (Some(reviewer), Some(desk), true, true, true) = (reviewer, self.issue_desk(), is_review, outcome == "passed" || outcome == "failed", holds) {
+                desk.reviewed(core, issue_id, &reviewer, outcome == "passed", &field(&input.report, "summary"), now).await?;
+            }
         }
-        Ok(sent)
+        // As manager.ts: the lesson is written after the report and its issue's log.
+        let Some((note, _)) = lesson else { return Ok(sent) };
+        Ok(noted(sent, &[("lessonError", note.commit(core))]))
     }
 
     async fn send_message(&self, core: &Runtime, agent: &Value, is_super: bool, issues: &[Map<String, Value>], args: &Args) -> Result<Value, MailError> {
@@ -562,27 +556,43 @@ impl Comms {
         let user_turn = asker.as_ref().is_some_and(|a| turns.in_user_turn(&field(a, "id")));
         let stop_target = if user_turn { None } else { asker };
         let to_me = original.as_ref().is_some_and(|o| js::is(o, "toAgentId", &id));
-        if input.lesson.is_some() {
-            if !to_me { return fail(403, "You can only reply to messages addressed to you."); }
-            return not_live("A lesson with reply", "project notes, ACH-309");
-        }
+        let mut text = input.text.clone();
+        let lesson = match (&input.lesson, &original) {
+            (None, _) => None,
+            (Some(lesson), Some(o)) if to_me => {
+                // Checked and numbered now, written only once the reply is sent (every send guard, length included).
+                let delegation = jsjson::get(o, "delegation").filter(|d| js::truthy(Some(d)));
+                let project = delegation.and_then(|d| jsjson::get(d, "project")).filter(|p| !p.is_null()).map(|p| js::string(Some(p)));
+                let link = format!("{}:{}", if delegation.is_some() { "delegation" } else { "message" }, field(o, "id"));
+                let note = refs_tools::prepare_lesson(core, &id, lesson, project, vec![link]).await?;
+                text = format!("{text}\n\nLesson saved as {} (read it with ref_get).", note.id);
+                Some(note)
+            }
+            _ => return fail(403, "You can only reply to messages addressed to you."),
+        };
         let sent = match &original {
             // Replying to a channel mention answers in the channel, where the user follows along.
-            Some(o) if to_me && channel_known => self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &input.text, input.expects_reply)).await?,
+            Some(o) if to_me && channel_known => self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &text, input.expects_reply)).await?,
             // An answer from a paired Mac's agent is answered there (ACH-112).
             Some(o) if to_me && is_remote_id(&field(o, "fromAgentId")) => {
-                self.hooks().send_paired(agent, &field(o, "fromAgentId"), &json!({ "text": input.text, "expectsReply": input.expects_reply, "replyTo": o }))?
+                self.hooks().send_paired(agent, &field(o, "fromAgentId"), &json!({ "text": text, "expectsReply": input.expects_reply, "replyTo": o }))?
             }
             _ => {
                 let mut metadata = Metadata::new();
                 if stop_target.is_some() { metadata.insert("stop".into(), json!(true)); }
-                self.with_mail(core, |m, cx| m.reply(cx, &id, &input.message_id, &input.text, input.expects_reply, metadata)).await?
+                self.with_mail(core, |m, cx| m.reply(cx, &id, &input.message_id, &text, input.expects_reply, metadata)).await?
             }
         };
         if let Some(target) = &stop_target { self.redirect(core, target, agent).await; }
         // A channel answer is a post, not a mail receipt: only mail can be a repeat (ACH-175).
         let mail_note = if sent.get("conversationId").is_some() { self.with_mail(core, |m, _| m.receipt_note(&field(&sent, "id"))).await } else { None };
-        Ok(noted(sent, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]))
+        let noted = noted(sent, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]);
+        let Some(note) = lesson else { return Ok(noted) };
+        let id = note.id.clone();
+        let error = note.commit(core);
+        let mut out = noted;
+        js::set(&mut out, "lesson", json!(id));
+        Ok(self::noted(out, &[("lessonError", error)]))
     }
 }
 

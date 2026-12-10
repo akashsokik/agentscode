@@ -578,7 +578,7 @@
        "discovered": false
       }
      },
-     "home": "/Users/akashswamy",
+     "home": "$HOME",
      "platform": "darwin",
      "messages": [],
      "conversations": [],
@@ -691,7 +691,7 @@
        "discovered": false
       }
      },
-     "home": "/Users/akashswamy",
+     "home": "$HOME",
      "platform": "darwin",
      "messages": [],
      "conversations": [],
