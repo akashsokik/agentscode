@@ -34,11 +34,13 @@ pub struct Context {
     user_key: RwLock<Option<String>>,
     /// The core runtime, set only under `"core": "rust"` (ACH-339); the front door asks it first.
     core: std::sync::OnceLock<Arc<crate::core_runtime::Runtime>>,
+    /// The front door's own port once it listens (main.rs): the one TypeScript calls PUBLIC_PORT.
+    public_port: std::sync::OnceLock<u16>,
 }
 
 impl Context {
     pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new() }
+        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new() }
     }
     /// Makes this front door the core's (ACH-339, `"core": "rust"` only); once.
     pub fn set_core(&self, core: Arc<crate::core_runtime::Runtime>) {
@@ -46,6 +48,14 @@ impl Context {
     }
     pub fn core(&self) -> Option<&Arc<crate::core_runtime::Runtime>> {
         self.core.get()
+    }
+    /// Records the port the front door listens on (main.rs, once it does); once.
+    pub fn set_public_port(&self, port: u16) {
+        let _ = self.public_port.set(port);
+    }
+    /// The front door's port, once it listens: where the hooks and tools reach PodCode.
+    pub fn public_port(&self) -> Option<u16> {
+        self.public_port.get().copied().filter(|p| *p != 0)
     }
     pub fn set_user_key(&self, key: Option<String>) {
         *self.user_key.write().unwrap() = key.filter(|k| !k.is_empty());
@@ -111,6 +121,10 @@ pub trait Family: Send + Sync {
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
         None
     }
+    /// Called once when the front door is ready (main.rs), for a family with work of its own to
+    /// start: under core=rust, the process family describes the push guard itself (ACH-381).
+    /// The context has the front door's port by then. Default: nothing.
+    fn boot(&self, _front: &Arc<crate::proxy::Front>) {}
     /// Under `"core": "rust"` the core removed a project (DELETE /api/projects/:id, ACH-345): what
     /// the family keeps for it ends (the terminals family's shells).
     fn project_removed(&self, _id: &str) {}

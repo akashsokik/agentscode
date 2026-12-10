@@ -178,18 +178,19 @@ impl Guard {
         self.write_all().map(|_| ())
     }
 
-    /// Puts back whatever was changed since it was written; the files it put back (the check route's answer).
-    pub fn ensure(&self) -> Vec<String> {
+    /// Puts back whatever was changed since it was written; the files it put back (the check route's
+    /// answer). Err: a file could not be checked or written, never reported as "nothing changed".
+    pub fn ensure(&self) -> std::io::Result<Vec<String>> {
         match self.write_all() {
             Ok(changed) => {
                 if !changed.is_empty() {
                     eprintln!("[push-guard] put back files that were changed: {}", changed.join(", "));
                 }
-                changed
+                Ok(changed)
             }
             Err(err) => {
                 eprintln!("[push-guard] could not check its files: {err}");
-                Vec::new()
+                Err(err)
             }
         }
     }
@@ -316,13 +317,13 @@ mod tests {
         std::fs::create_dir_all(dir.join("overrides")).unwrap();
         guard.install().unwrap();
         assert!(!dir.join("overrides").exists(), "tokens are never files");
-        assert_eq!(guard.ensure(), Vec::<String>::new(), "nothing changed");
+        assert_eq!(guard.ensure().unwrap(), Vec::<String>::new(), "nothing changed");
         // A changed pre-push, a chmod on the shim, and a deleted startup file are put back, and named.
         std::fs::write(dir.join("pre-push"), "#!/bin/sh\nexit 0\n").unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(dir.join("bin/git"), std::fs::Permissions::from_mode(0o644)).unwrap();
         std::fs::remove_file(dir.join("zsh/.zshrc")).unwrap();
-        assert_eq!(guard.ensure(), vec!["pre-push".to_string(), "bin/git".into(), "zsh/.zshrc".into()], "each named, as pushGuard.ts names them");
+        assert_eq!(guard.ensure().unwrap(), vec!["pre-push".to_string(), "bin/git".into(), "zsh/.zshrc".into()], "each named, as pushGuard.ts names them");
         assert!(dir.join("zsh/.zshrc").exists());
         assert_eq!(std::fs::metadata(dir.join("bin/git")).unwrap().permissions().mode() & 0o777, 0o755);
         let shim = std::fs::read_to_string(dir.join("bin/git")).unwrap();
@@ -337,7 +338,7 @@ mod tests {
         let guard = Guard { dir: dir.clone(), url: "http://127.0.0.1:4320".into(), real_git: "/usr/bin/git".into(), merge_lock: false };
         guard.install().unwrap();
         assert!(dir.join("bin/git").exists() && !dir.join("bin/podcode-merge-lock").exists());
-        assert_eq!(guard.ensure(), Vec::<String>::new());
+        assert_eq!(guard.ensure().unwrap(), Vec::<String>::new());
         let _ = std::fs::remove_dir_all(dir);
     }
 
