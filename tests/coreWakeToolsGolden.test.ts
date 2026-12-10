@@ -102,7 +102,7 @@ async function run() {
     await settle();
     await new Promise(resolve => setTimeout(resolve, 1500));
     await settle();
-    store.agents.get('b2')!.currentTask = { ...store.agents.get('b2')!.currentTask!, source: 'podcode' };
+    store.agents.get('b2')!.currentTask = { ...store.agents.get('b2')!.currentTask!, source: 'system' };
     (manager as unknown as { canStartTurn: () => boolean }).canStartTurn = () => false;
     store.save();
     store.flush();
