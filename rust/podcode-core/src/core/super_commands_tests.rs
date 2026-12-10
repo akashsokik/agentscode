@@ -216,9 +216,11 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     }
 }
 
+/// A user task the turn loop was asked to start: agent, text, prompt, task, channel.
+type UserTask = (String, String, String, Value, Value);
 /// What the answer hook asks of the turn loop.
 #[derive(Default)]
-struct UserTasks(std::sync::Mutex<Vec<(String, String, String, Value, Value)>>);
+struct UserTasks(std::sync::Mutex<Vec<UserTask>>);
 impl TurnHost for UserTasks {
     fn start_user_task(&self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, _images: &[Value], _mentions: Option<&Value>) -> Result<(), String> {
         self.0.lock().unwrap().push((agent.into(), text.into(), prompt.into(), task, channel));
