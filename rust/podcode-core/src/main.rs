@@ -222,11 +222,26 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
+    // A family with work of its own starts it now, with the front door's port known (ACH-381: under
+    // core=rust the process family describes the push guard itself, before anything is served).
+    if let Some(front) = &front {
+        front.context.set_public_port(bound);
+        for family in &front.families {
+            family.boot(front);
+        }
+    }
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
     }
     let serve = proxy::serve(listener, front.clone());
+    // Under core=rust, the Store's last changes are written before the process ends (ACH-342).
+    let core = front.as_ref().and_then(|f| f.context.core().cloned());
+    let flush_core = || async {
+        if let Some(core) = &core {
+            if let Err(err) = core.flush().await { eprintln!("podcode-core: could not save state.json on the way out: {err}"); }
+        }
+    };
     if let Some(mut ts) = typescript {
         // The server mode: no parent pipe (stdin may be closed from the start); TERM ends both, and the
         // TypeScript server ending ends this too, with its code.
@@ -235,6 +250,7 @@ async fn main() {
             status = ts.wait() => {
                 let code = status.ok().and_then(|s| s.code()).unwrap_or(1);
                 eprintln!("podcode-core: the TypeScript server exited ({code})");
+                flush_core().await;
                 drop(_lock);
                 std::process::exit(if code == 0 { 1 } else { code });
             }
@@ -244,6 +260,7 @@ async fn main() {
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
             }
         }
+        flush_core().await;
         return;
     }
     tokio::select! {
@@ -251,6 +268,7 @@ async fn main() {
         _ = parent_gone(front) => {}
         _ = terminated() => {}
     }
+    flush_core().await;
     // _lock drops here: the lock file goes with the process.
 }
 

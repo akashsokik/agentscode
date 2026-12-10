@@ -61,3 +61,13 @@ export function readRustSwitches(dataDir: string): RustSwitches {
 export function familyOwner(switches: RustSwitches, family: string): Owner {
   return switches.families[family] ?? 'ts';
 }
+
+/**
+ * Whether podcode-core serves a route family now, as its family.rs `enabled()` decides: it is this
+ * server's front door (front on Rust, and a public port other than this server's own), and either
+ * the core is Rust's (then every family is, ACH-345) or rust.json switches that family to Rust.
+ * Without a front door nothing in Rust serves it, whatever rust.json says.
+ */
+export function familyInRust(switches: RustSwitches, family: string, behindFrontDoor: boolean): boolean {
+  return behindFrontDoor && switches.front === 'rust' && (switches.core === 'rust' || familyOwner(switches, family) === 'rust');
+}

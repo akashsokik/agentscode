@@ -80,47 +80,83 @@ fn same_origin(req: &Request<Incoming>) -> bool {
 
 #[derive(Default)]
 pub struct ProcessFamily {
-    /// The guard as TypeScript last described it; None until its first check.
+    /// The guard as last described (by TypeScript, or under core=rust by the core itself at start);
+    /// None until then.
     guard: Mutex<Option<Guard>>,
     overrides: Overrides,
 }
 
+/// The guard as TypeScript describes it under core=rust, from what this core knows itself (ACH-381):
+/// the hooks ask the front door, at the port TypeScript calls PUBLIC_PORT; the real git is found on
+/// the same PATH, as TypeScript's findRealGit finds it; and the merge-lock hook is written where
+/// TypeScript has the script, `server/../scripts/hooks/podcode-merge-lock`, from the folder
+/// podcode-core starts `node server/index.ts` in (its server mode; the desktop app does not run
+/// core=rust yet). None without the front door's port: nothing is guessed.
+pub fn own_description(data_dir: &std::path::Path, public_port: Option<u16>, cwd: Option<&std::path::Path>, path_var: Option<&std::ffi::OsStr>) -> Option<Guard> {
+    let dir = data_dir.join("git-hooks");
+    Some(Guard {
+        url: format!("http://127.0.0.1:{}", public_port?),
+        real_git: find_real_git(&dir, path_var),
+        merge_lock: cwd.is_some_and(|cwd| cwd.join("scripts/hooks/podcode-merge-lock").is_file()),
+        dir,
+    })
+}
+
+/// An answer that is not `{restored}`: the status and its message.
+type Refused = (StatusCode, String);
+
 impl ProcessFamily {
-    /// The check: with `{url, realGit, mergeLock}` (TypeScript's), the guard is (re)described and written; without,
-    /// the guard as last described is checked. `{restored}` names what was put back.
-    fn check(&self, body: &Value, ctx: &Context) -> Value {
+    /// Takes a description: first described (or moved), the guard is written as at TypeScript's
+    /// start, old token files cleared; the same again changes nothing. Err: it could not be written
+    /// (kept, so every check tries again).
+    fn describe(&self, guard: Guard) -> std::io::Result<()> {
+        let mut current = self.guard.lock().unwrap();
+        if current.as_ref().is_some_and(|g| g.url == guard.url && g.real_git == guard.real_git && g.merge_lock == guard.merge_lock) {
+            return Ok(());
+        }
+        let result = guard.install();
+        *current = Some(guard);
+        result
+    }
+
+    /// The check: with `{url, realGit, mergeLock}` (TypeScript's, keyed), the guard is (re)described
+    /// and written; without, the guard as last described is checked. `{restored}` names what was put
+    /// back. It fails closed: under core=rust a guard never described is an error, never "nothing
+    /// changed", and so is a file that cannot be put back (TypeScript's route answers 500 then).
+    fn check(&self, body: &Value, ctx: &Context) -> Result<Value, Refused> {
         let described = body.get("url").and_then(Value::as_str).map(|url| Guard {
             dir: ctx.data_dir.join("git-hooks"),
             url: url.to_string(),
             real_git: body.get("realGit").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| find_real_git(&ctx.data_dir.join("git-hooks"), std::env::var_os("PATH").as_deref())),
             merge_lock: body.get("mergeLock").and_then(Value::as_bool).unwrap_or(false),
         });
-        let mut current = self.guard.lock().unwrap();
-        let restored = match described {
-            Some(guard) if current.as_ref().is_none_or(|g| g.url != guard.url || g.real_git != guard.real_git || g.merge_lock != guard.merge_lock) => {
-                // First described (or moved): written as at TypeScript's start, old token files cleared.
-                let result = guard.install();
-                *current = Some(guard);
-                match result {
-                    Ok(()) => Vec::new(),
-                    Err(err) => {
-                        eprintln!("[push-guard] could not install: {err}");
-                        Vec::new()
-                    }
+        if let Some(guard) = described {
+            let moved = self.guard.lock().unwrap().as_ref().is_none_or(|g| g.url != guard.url || g.real_git != guard.real_git || g.merge_lock != guard.merge_lock);
+            if moved {
+                if let Err(err) = self.describe(guard) {
+                    eprintln!("[push-guard] could not install: {err}");
                 }
+                return Ok(json!({ "restored": [] }));
             }
-            _ => current.as_ref().map(Guard::ensure).unwrap_or_default(),
-        };
-        json!({ "restored": restored })
+        }
+        let current = self.guard.lock().unwrap();
+        match current.as_ref() {
+            Some(guard) => guard.ensure().map(|restored| json!({ "restored": restored })).map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+            None if ctx.core().is_some() => Err((StatusCode::SERVICE_UNAVAILABLE, "PodCode's push guard is not set up yet.".into())),
+            None => Ok(json!({ "restored": [] })),
+        }
     }
 
-    /// A route's answer. Only TypeScript describes the guard, over the keyed route: the hooks' open
-    /// check route has it checked as last described and ignores its body, as app.ts's route does. A
-    /// keyless caller (any process on this Mac) can never re-point the pre-push or the shim's git
-    /// (Ivy's review of ACH-268, B1).
+    /// A route's answer. Only TypeScript (or, under core=rust, the core itself) describes the guard:
+    /// the hooks' open check route has it checked as last described and ignores its body, as app.ts's
+    /// route does. A keyless caller (any process on this Mac) can never re-point the pre-push or the
+    /// shim's git (Ivy's review of ACH-268, B1).
     fn answer(&self, which: Route, keyed: bool, body: &Value, ctx: &Context) -> Response<Body> {
         match which {
-            Route::Check => json_response(StatusCode::OK, &self.check(if keyed { body } else { &Value::Null }, ctx)),
+            Route::Check => match self.check(if keyed { body } else { &Value::Null }, ctx) {
+                Ok(restored) => json_response(StatusCode::OK, &restored),
+                Err((status, error)) => json_response(status, &json!({ "error": error })),
+            },
             Route::Redeem => self.redeem(body),
             Route::Override => self.issue(body),
         }
@@ -161,6 +197,24 @@ impl Family for ProcessFamily {
     fn checks_caller(&self, req: &Request<Incoming>) -> bool {
         let path = req.uri().path();
         (open_route(path) && same_origin(req)) || core_route(path)
+    }
+    /// Under core=rust there is no TypeScript Store to describe the guard from, so the core describes
+    /// it itself at start and writes it before anything is served (ACH-381). Under core=ts TypeScript
+    /// still does, over the keyed route, as before.
+    fn boot(&self, front: &std::sync::Arc<crate::proxy::Front>) {
+        let ctx = &front.context;
+        if ctx.core().is_none() {
+            return;
+        }
+        let cwd = std::env::current_dir().ok();
+        match own_description(&ctx.data_dir, ctx.public_port(), cwd.as_deref(), std::env::var_os("PATH").as_deref()) {
+            Some(guard) => {
+                if let Err(err) = self.describe(guard) {
+                    eprintln!("[push-guard] could not install: {err}");
+                }
+            }
+            None => eprintln!("[push-guard] the front door's port is unknown: the guard is not set up, and its check refuses"),
+        }
     }
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
@@ -261,21 +315,21 @@ mod tests {
     fn the_check_writes_the_guard_typescript_describes_then_puts_back_changes() {
         let ctx = context("check");
         let family = ProcessFamily::default();
-        assert_eq!(family.check(&Value::Null, &ctx), json!({ "restored": [] }), "nothing described yet: nothing to do");
+        assert_eq!(family.check(&Value::Null, &ctx), Ok(json!({ "restored": [] })), "nothing described yet (core=ts): nothing to do");
         std::fs::create_dir_all(ctx.data_dir.join("git-hooks/overrides")).unwrap();
         let described = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git", "mergeLock": false });
-        assert_eq!(family.check(&described, &ctx), json!({ "restored": [] }));
+        assert_eq!(family.check(&described, &ctx), Ok(json!({ "restored": [] })));
         let hooks = ctx.data_dir.join("git-hooks");
         assert!(hooks.join("pre-push").exists() && hooks.join("bin/git").exists());
         assert!(!hooks.join("bin/podcode-merge-lock").exists(), "TypeScript has no merge-lock script: none here either");
         assert!(!hooks.join("overrides").exists());
         assert!(std::fs::read_to_string(hooks.join("pre-push")).unwrap().contains("url='http://127.0.0.1:4320'"));
         std::fs::write(hooks.join("pre-push"), "exit 0\n").unwrap();
-        assert_eq!(family.check(&Value::Null, &ctx), json!({ "restored": ["pre-push"] }), "the hooks' own check");
-        assert_eq!(family.check(&described, &ctx), json!({ "restored": [] }));
+        assert_eq!(family.check(&Value::Null, &ctx), Ok(json!({ "restored": ["pre-push"] })), "the hooks' own check");
+        assert_eq!(family.check(&described, &ctx), Ok(json!({ "restored": [] })));
         // Described again with the script: written then.
         let with_lock = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git", "mergeLock": true });
-        assert_eq!(family.check(&with_lock, &ctx), json!({ "restored": [] }));
+        assert_eq!(family.check(&with_lock, &ctx), Ok(json!({ "restored": [] })));
         assert!(hooks.join("bin/podcode-merge-lock").exists());
         let _ = std::fs::remove_dir_all(&ctx.data_dir);
     }
@@ -297,7 +351,7 @@ mod tests {
         assert!(!hooks.join("bin/podcode-merge-lock").exists());
         // What it does do: put back a changed pre-push, as described by TypeScript.
         std::fs::write(hooks.join("pre-push"), "exit 0\n").unwrap();
-        assert_eq!(family.check(&Value::Null, &ctx), json!({ "restored": ["pre-push"] }));
+        assert_eq!(family.check(&Value::Null, &ctx), Ok(json!({ "restored": ["pre-push"] })));
         std::fs::write(hooks.join("pre-push"), "exit 0\n").unwrap();
         assert_eq!(family.answer(Route::Check, false, &attacker, &ctx).status(), StatusCode::OK);
         assert_eq!(files(), before);
@@ -306,6 +360,97 @@ mod tests {
         family.answer(Route::Check, true, &moved, &ctx);
         assert!(files().0.contains("url='http://127.0.0.1:4321'"));
         let _ = std::fs::remove_dir_all(&ctx.data_dir);
+    }
+
+    /// A front door under core=rust (ACH-381): a core runtime of its own, and the front door's port.
+    #[cfg(unix)]
+    fn core_front(name: &str, port: Option<u16>) -> std::sync::Arc<crate::proxy::Front> {
+        let ctx = context(name);
+        ctx.set_core(crate::core_runtime::Runtime::boot(&ctx.data_dir, Vec::new()).unwrap());
+        if let Some(port) = port {
+            ctx.set_public_port(port);
+        }
+        std::sync::Arc::new(crate::proxy::Front { upstream: 1, hooks: std::sync::Arc::new(crate::events::NoHooks), families: Vec::new(), context: ctx })
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn under_core_rust_the_core_describes_the_guard_at_start_and_the_open_check_restores_it() {
+        // No TypeScript at all: nothing ever describes the guard over the keyed route.
+        let front = core_front("core-start", Some(4321));
+        let ctx = &front.context;
+        let family = ProcessFamily::default();
+        family.boot(&front);
+        let hooks = ctx.data_dir.join("git-hooks");
+        let guarded = std::fs::read_to_string(hooks.join("pre-push")).expect("written at start, before anything is served");
+        assert!(guarded.contains("url='http://127.0.0.1:4321'"), "the hooks ask the front door's own port");
+        assert!(std::fs::read_to_string(hooks.join("bin/git")).unwrap().contains("url='http://127.0.0.1:4321'"));
+        assert_eq!(family.check(&Value::Null, ctx), Ok(json!({ "restored": [] })));
+        std::fs::write(hooks.join("pre-push"), "#!/bin/sh\nexit 0\n").unwrap();
+        assert_eq!(family.check(&Value::Null, ctx), Ok(json!({ "restored": ["pre-push"] })), "the hooks' open check puts it back");
+        assert_eq!(std::fs::read_to_string(hooks.join("pre-push")).unwrap(), guarded);
+        // A keyless caller still cannot re-point it.
+        let attacker = json!({ "url": "http://127.0.0.1:1", "realGit": "/tmp/not-git", "mergeLock": true });
+        assert_eq!(family.answer(Route::Check, false, &attacker, ctx).status(), StatusCode::OK);
+        assert_eq!(std::fs::read_to_string(hooks.join("pre-push")).unwrap(), guarded);
+        // TypeScript describing the same guard over the keyed route changes nothing (no second install).
+        let cwd = std::env::current_dir().unwrap();
+        let same = json!({ "url": "http://127.0.0.1:4321", "realGit": find_real_git(&hooks, std::env::var_os("PATH").as_deref()), "mergeLock": cwd.join("scripts/hooks/podcode-merge-lock").is_file() });
+        std::fs::create_dir_all(hooks.join("overrides")).unwrap();
+        assert_eq!(family.check(&same, ctx), Ok(json!({ "restored": [] })));
+        assert!(hooks.join("overrides").exists(), "not installed again: the same description");
+        let _ = std::fs::remove_dir_all(&ctx.data_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn under_core_rust_a_guard_it_cannot_describe_or_write_fails_the_check_closed() {
+        // No port: nothing is guessed, and the check says so rather than "nothing changed".
+        let front = core_front("core-no-port", None);
+        let family = ProcessFamily::default();
+        family.boot(&front);
+        assert!(!front.context.data_dir.join("git-hooks/pre-push").exists());
+        assert_eq!(family.check(&Value::Null, &front.context).map_err(|(status, _)| status), Err(StatusCode::SERVICE_UNAVAILABLE));
+        assert_eq!(family.answer(Route::Check, false, &Value::Null, &front.context).status(), StatusCode::SERVICE_UNAVAILABLE);
+        let _ = std::fs::remove_dir_all(&front.context.data_dir);
+        // Described, then a file that cannot be put back: an error, as TypeScript's route answers 500.
+        let front = core_front("core-unwritable", Some(4321));
+        let family = ProcessFamily::default();
+        family.boot(&front);
+        let bin = front.context.data_dir.join("git-hooks/bin");
+        std::fs::remove_dir_all(&bin).unwrap();
+        std::fs::write(&bin, "not a folder").unwrap();
+        assert_eq!(family.check(&Value::Null, &front.context).map_err(|(status, _)| status), Err(StatusCode::INTERNAL_SERVER_ERROR));
+        let _ = std::fs::remove_dir_all(&front.context.data_dir);
+    }
+
+    #[test]
+    fn under_core_ts_the_core_never_describes_the_guard_itself() {
+        let dir = std::env::temp_dir().join(format!("podcode-process-family-core-ts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = Context::new(dir.clone(), 1, Some("k".repeat(64)));
+        ctx.set_public_port(4321);
+        let front = std::sync::Arc::new(crate::proxy::Front { upstream: 1, hooks: std::sync::Arc::new(crate::events::NoHooks), families: Vec::new(), context: ctx });
+        let family = ProcessFamily::default();
+        family.boot(&front);
+        assert!(!dir.join("git-hooks").exists(), "TypeScript describes it under core=ts, as before");
+        assert_eq!(family.check(&Value::Null, &front.context), Ok(json!({ "restored": [] })));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn its_own_description_is_typescripts() {
+        let data = std::path::Path::new("/tmp/podcode-data");
+        assert!(own_description(data, None, None, None).is_none(), "no port, no guess");
+        let guard = own_description(data, Some(4320), None, Some(std::ffi::OsStr::new(""))).unwrap();
+        assert_eq!(guard.url, "http://127.0.0.1:4320");
+        assert_eq!(guard.dir, data.join("git-hooks"));
+        assert!(!guard.merge_lock, "no folder TypeScript runs from: no merge-lock hook");
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(checkout.path().join("scripts/hooks")).unwrap();
+        std::fs::write(checkout.path().join("scripts/hooks/podcode-merge-lock"), "#!/bin/sh\n").unwrap();
+        assert!(own_description(data, Some(4320), Some(checkout.path()), None).unwrap().merge_lock, "TypeScript has the script there");
     }
 
     #[test]
