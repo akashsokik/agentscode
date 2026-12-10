@@ -1,0 +1,184 @@
+//! ACH-345: live R11f controllers. The runtime's Store is the only state.json writer.
+//! Sibling services supply current approval/profile/SuperAgent views through named callbacks.
+use super::{models::ModelIo, router::{CoreRequest, CoreRouter, Handler}, runtime::{Runtime, Service}};
+use crate::{proxy::{full, Body}, state::store::Store};
+use http_body_util::{BodyExt, Limited};
+use hyper::{body::Incoming, Method, Request, Response, StatusCode};
+use podcode_core::core_routes::{self, events::{Audience, ServerEvent}, models::{Catalogs, ContextWindows}, routes::{Argument, Call, Host, HostResult}, snapshot::SnapshotParts, ApiError};
+use serde_json::{json, Value};
+use std::{collections::HashMap, path::{Path, PathBuf}, sync::{Arc, OnceLock, RwLock, Weak}, time::Duration};
+
+pub type SnapshotPart = Arc<dyn Fn() -> Value + Send + Sync>;
+pub type DrainSuper = Arc<dyn Fn(String) + Send + Sync>;
+/// Presentation state has no second copy of agents, projects, messages, or settings.
+pub struct Presentation {
+    io: ModelIo,
+    engines: tokio::sync::OnceCell<Value>,
+    catalogs: RwLock<Catalogs>,
+    windows: RwLock<ContextWindows>,
+    parts: RwLock<HashMap<String, SnapshotPart>>,
+    drain: RwLock<Option<DrainSuper>>,
+    refresh: tokio::sync::Mutex<()>,
+}
+impl Default for Presentation {
+    fn default() -> Self { Self::new(ModelIo::ambient()) }
+}
+impl Presentation {
+    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()) } }
+    pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
+    pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
+        if !["approvals","profile","super","terminals","build"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
+        self.parts.write().unwrap().insert(name.into(),get); Ok(())
+    }
+    fn part(&self, name: &str, fallback: impl FnOnce()->Value) -> Value {
+        let get = self.parts.read().unwrap().get(name).cloned();
+        get.map(|get|get()).unwrap_or_else(fallback)
+    }
+}
+#[derive(Default)]
+pub struct RoutesService { core: Arc<OnceLock<Weak<Runtime>>> }
+impl Service for RoutesService {
+    fn name(&self) -> &'static str { "core routes" }
+    fn routes(&self, router: &mut CoreRouter) -> Result<(),String> {
+        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands")] {
+            let cell = self.core.clone();
+            let handler: Handler = Arc::new(move |request| {
+                let core = cell.get().and_then(Weak::upgrade);
+                Box::pin(async move { match core { Some(core)=>dispatch(core,request).await, None=>super::router::not_ported() } })
+            });
+            router.register(method,path,handler)?;
+        }
+        Ok(())
+    }
+    fn start(&self, core: Arc<Runtime>) {
+        let _ = self.core.set(Arc::downgrade(&core));
+        tokio::spawn(async move { core.refresh_models().await; });
+    }
+}
+impl Runtime {
+    /// Extensions must not lock Store: snapshots already hold it. Register the owning service's
+    /// current view, not a second Store or a boot-time copy. Registration is additive by name.
+    pub fn set_snapshot_part(&self, name: &str, get: SnapshotPart) -> Result<(),String> { self.presentation.set_part(name,get) }
+    pub fn set_settings_drain(&self, drain: DrainSuper) { *self.presentation.drain.write().unwrap()=Some(drain); }
+    pub async fn snapshot(&self) -> Value {
+        self.presentation.engines().await;
+        let store = self.store.lock().await;
+        self.snapshot_locked(&store)
+    }
+    fn snapshot_locked(&self, store: &Store) -> Value {
+        let p = &self.presentation;
+        core_routes::snapshot::assemble(SnapshotParts {
+            agents:store.agents().cloned().collect(), projects:store.projects().cloned().collect(),
+            approvals:p.part("approvals",||json!([])).as_array().cloned().unwrap_or_default(),
+            messages:store.messages().to_vec(), conversations:store.conversations().to_vec(), channels:store.channels().cloned().collect(),
+            settings:json!(store.settings()), engines:p.engines.get().cloned().unwrap_or_else(||json!({})), models:p.catalogs.read().unwrap().models.clone(),
+            home:p.io.home.to_string_lossy().into(), platform:platform().into(),
+            profile:p.part("profile",||read_profile(&self.data_dir)),
+            // R11-7 owns the versioned SuperAgent view. It installs its provider before serving.
+            super_view:p.part("super",||json!({"agentId":null,"asks":[],"log":[],"issues":[],"routines":[]})),
+        })
+    }
+    /// Snapshot and registration share the Store lock. A committed Store event cannot disappear
+    /// in the interval between reading the snapshot and subscribing to the event stream.
+    pub async fn join_events(&self, dist: Option<PathBuf>) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+        self.presentation.engines().await;
+        let store = self.store.lock().await;
+        let events = vec![
+            ServerEvent::parse(json!({"type":"snapshot","data":self.snapshot_locked(&store)})).unwrap(),
+            ServerEvent::parse(json!({"type":"terminals","terminals":self.presentation.part("terminals",||json!([]))})).unwrap(),
+            ServerEvent::parse(json!({"type":"build","id":self.presentation.part("build",||build_id(dist.as_deref()))})).unwrap(),
+        ];
+        self.hub.join_with_events(None,events)
+    }
+    pub async fn update_settings(&self, patch: Value) -> Result<Value,ApiError> {
+        let mut store = self.store.lock().await;
+        let super_id = store.agents().find(|a|a["role"]=="super").and_then(|a|a["id"].as_str()).map(String::from);
+        let change = core_routes::settings::update(&json!(store.settings()),&patch,super_id)?;
+        let old = store.settings().clone();
+        store.replace_settings(change.settings.as_object().unwrap().clone());
+        if let Err(e) = store.flush() { store.replace_settings(old); return Err(ApiError { status:500, error:format!("Could not save settings: {e}") }); }
+        self.hub.broadcast(&ServerEvent::parse(change.event).unwrap(),None,Audience::All);
+        if let Some(id) = change.drain_super {
+            if let Some(drain)=self.presentation.drain.read().unwrap().clone() { tokio::spawn(async move { tokio::task::yield_now().await; drain(id); }); }
+        }
+        Ok(change.settings)
+    }
+    pub async fn refresh_models(&self) -> Value {
+        let p = &self.presentation;
+        let _refresh = p.refresh.lock().await;
+        let engines=p.engines().await;
+        let names=p.catalogs.read().unwrap().pending(engines);
+        let jobs=names.into_iter().map(|name|async move {
+            let result=core_routes::models::discover(&p.io,name,engines[name]["path"].as_str(),&p.io.home,&p.io.env).await;
+            let mut catalogs=p.catalogs.write().unwrap();
+            let result=result.map(|found| { p.windows.write().unwrap().apply(&found.windows); found.catalog });
+            if let Some(event)=catalogs.complete(name,result) { self.hub.broadcast(&ServerEvent::parse(event).unwrap(),None,Audience::All); }
+        });
+        futures_util::future::join_all(jobs).await;
+        p.catalogs.read().unwrap().models.clone()
+    }
+}
+fn platform() -> &'static str { if cfg!(target_os="macos") { "darwin" } else if cfg!(windows) { "win32" } else { std::env::consts::OS } }
+// ProfileStore's view is read-through, with no second cached writer. ACH-347 installs its live view.
+fn read_profile(dir: &Path) -> Value {
+    struct ReadOnly;
+    impl podcode_core::dreams::Runtime for ReadOnly { fn now(&self)->i64 { panic!("read only") } fn uuid(&self)->String { panic!("read only") } }
+    podcode_core::dreams::profile::ProfileStore::new(dir.into(),Arc::new(ReadOnly)).view()
+}
+fn build_id(dist: Option<&Path>) -> Value {
+    let Some(stamp)=dist.and_then(|p|std::fs::read(p.join("build.json")).ok()).and_then(|b|serde_json::from_slice::<Value>(&b).ok()) else { return Value::Null; };
+    match stamp["date"].as_str().filter(|s|!s.is_empty()) { Some(d)=>json!(format!("{}+{}@{d}",stamp["version"].as_str().unwrap_or(""),stamp["commit"].as_str().unwrap_or(""))), None=>Value::Null }
+}
+pub fn json(status: StatusCode, value: Value) -> Response<Body> { full(status,"application/json; charset=utf-8",value.to_string()) }
+pub fn error(error: ApiError) -> Response<Body> { json(StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),json!({"error":error.error})) }
+pub async fn agent(core: &Runtime, id: &str) -> Result<Value,ApiError> {
+    core.store.lock().await.agent(id).cloned().ok_or_else(||ApiError {status:404,error:"No such agent.".into()})
+}
+pub async fn read_json(req: Request<Incoming>) -> Result<Option<Value>,Response<Body>> {
+    if !req.headers().get(hyper::header::CONTENT_TYPE).and_then(|h|h.to_str().ok()).is_some_and(|s|s.split(';').next().is_some_and(|s|s.trim().eq_ignore_ascii_case("application/json"))) { return Ok(None); }
+    let bytes=tokio::time::timeout(Duration::from_secs(5),Limited::new(req.into_body(),5*1024*1024).collect()).await
+        .map_err(|_|json(StatusCode::REQUEST_TIMEOUT,json!({"error":"Request body timed out."})))?
+        .map_err(|_|json(StatusCode::PAYLOAD_TOO_LARGE,json!({"error":"request entity too large"})))?.to_bytes();
+    if bytes.is_empty() { return Ok(Some(json!({}))); }
+    let value:Value=serde_json::from_slice(&bytes).map_err(|_|json(StatusCode::BAD_REQUEST,json!({"error":"Invalid JSON."})))?;
+    if !value.is_object() && !value.is_array() { return Err(json(StatusCode::BAD_REQUEST,json!({"error":"Invalid JSON."}))); }
+    Ok(Some(value))
+}
+async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
+    let method=request.req.method().to_string(); let path=request.req.uri().path().to_string();
+    let body=match read_json(request.req).await { Ok(body)=>body,Err(response)=>return response };
+    let input=core_routes::routes::Request {method,path,body,..Default::default()};
+    let plan=match core_routes::routes::route(&input) { Ok(Some(plan))=>plan,Ok(None)=>return super::router::not_ported(),Err(e)=>return error(e) };
+    match core_routes::routes::execute(&mut RouteHost(core),plan).await {
+        Ok(result)=>json(StatusCode::from_u16(result.status).unwrap(),result.body), Err(e)=>error(e),
+    }
+}
+struct RouteHost(Arc<Runtime>);
+impl Host for RouteHost {
+    fn call(&mut self, call: Call) -> HostResult<'_> { Box::pin(async move {
+        let arg=|i:usize|match call.args.get(i) { Some(Argument::Value(value))=>value.clone(),_=>Value::Null };
+        match (call.service.as_str(),call.operation.as_str()) {
+            ("view","snapshot")=>Ok(self.0.snapshot().await),
+            ("manager","updateSettings")=>self.0.update_settings(arg(0)).await,
+            ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
+            ("manager","commands")=>{
+                let a=agent(&self.0,arg(0).as_str().unwrap_or("")).await?;
+                let root = if let Some(cwd)=a["worktree"]["cwd"].as_str() { PathBuf::from(cwd) }
+                else {
+                    let project_id=a["projectIds"].as_array().and_then(|ids|ids.first()).and_then(Value::as_str);
+                    if let Some(id)=project_id {
+                        self.0.store.lock().await.project(id).and_then(|p|p["path"].as_str()).map(PathBuf::from).ok_or(ApiError{status:404,error:"No such project.".into()})?
+                    } else { self.0.data_dir.join("agents").join(a["id"].as_str().unwrap()).join("workspace") }
+                };
+                if !root.is_dir() { return Err(ApiError{status:409,error:format!("The workspace folder is missing: {}.",root.display())}); }
+                let mut commands=serde_json::to_value(core_routes::skills::discover(a["engine"].as_str().unwrap_or("claude"),&root,&self.0.presentation.io.home)).unwrap();
+                if let Some(rows)=commands.as_array_mut() { for row in rows { row.as_object_mut().unwrap().remove("path"); } }
+                Ok(commands)
+            },
+            _=>Err(ApiError{status:503,error:"core route not ported".into()}),
+        }
+    }) }
+}
+#[cfg(test)]
+#[path="routes_tests.rs"]
+mod tests;
