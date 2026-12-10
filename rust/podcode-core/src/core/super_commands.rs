@@ -21,7 +21,11 @@ use std::sync::Arc;
 const ASK_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The commands this slice answers (manager.ts SUPER_TOOLS, as they are ported).
-pub const SUPER_COMMANDS: [&str; 4] = ["ask_user", "list_routines", "propose_routine", "take_action"];
+pub const SUPER_COMMANDS: [&str; 5] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues"];
+
+/// The issue statuses, current and old (shared/issues.ts ISSUE_STATUSES and its legacy names).
+const STATUSES: [&str; 10] = ["needs_you", "in_review", "in_progress", "waiting", "todo", "backlog", "done", "canceled", "queued", "blocked"];
+const PRIORITIES: [&str; 5] = ["urgent", "high", "normal", "low", "none"];
 
 /// shared/autonomy.ts FULL_ACTIONS: the kinds Full does without asking, each with how it is undone.
 const FULL_ACTIONS: [&str; 8] = ["merge", "restart", "push", "release", "deploy", "cleanup", "project", "costly"];
@@ -138,6 +142,7 @@ impl SuperDesk {
             "list_routines" => Ok(json!({ "routines": self.store()?.store.routines().map_err(store_error)? })),
             "propose_routine" => self.propose_routine(core, args).await,
             "take_action" => self.take_action(core, caller, args).await,
+            "list_issues" => self.list_issues(core, args).await,
             _ => fail(503, format!("{tool} is not live in the Rust core yet.")),
         }
     }
@@ -455,6 +460,104 @@ impl SuperDesk {
         Ok(json!({ "done": kind, "by": js::string(target.get("name")), "verdict": verdict, "receipt": receipt }))
     }
 
+    // ---- the backlog -------------------------------------------------------------------------
+
+    /// manager.ts superCommand list_issues and listIssues: the backlog, filtered; each issue without
+    /// its activity (only its count), each relation with its target's key or gone.
+    async fn list_issues(&self, core: &Runtime, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            let list = |key: &str, allowed: &[&str], max: usize| -> Result<Option<Vec<String>>, ()> {
+                match args.get(key) {
+                    None => Ok(None),
+                    Some(Value::Array(items)) if items.len() <= max => items.iter().map(|v| v.as_str().filter(|s| allowed.contains(s)).map(str::to_owned).ok_or(())).collect::<Result<Vec<_>, ()>>().map(Some),
+                    Some(_) => Err(()),
+                }
+            };
+            let due = text(args, "due", 0, usize::MAX)?;
+            if due.as_deref().is_some_and(|d| !["overdue", "today", "this_week", "none"].contains(&d)) { return Err(()); }
+            Ok((list("status", &STATUSES, 10)?, list("priority", &PRIORITIES, 5)?, text(args, "assignee", 1, 100)?, text(args, "project", 1, 200)?, text(args, "label", 1, 30)?, due, text(args, "parent", 1, 40)?, text(args, "query", 1, 200)?))
+        })();
+        let Ok((statuses, priorities, assignee, project, label, due, parent, query)) = parsed else {
+            return fail(400, "Filter by status, priority, assignee, project, label, due (overdue, today, this_week, none), parent or query.");
+        };
+        let statuses: Option<Vec<String>> = statuses.map(|s| s.iter().map(|x| status_from(x).to_string()).collect());
+        let issues = self.store()?;
+        let all = issues.store.issues().map_err(store_error)?;
+        let (project, assignee_id) = {
+            let store = core.store.lock().await;
+            let project: Option<Option<String>> = match &project {
+                None => None,
+                Some(p) if p.to_uppercase() == crate::state::texts::NO_PROJECT_CODE => Some(None),
+                Some(p) => Some(Some(match store.projects().find(|x| js::string(x.get("code")) == p.to_uppercase()) {
+                    Some(x) => js::string(x.get("id")),
+                    None => project_ref(&store, p)?,
+                })),
+            };
+            let lower = assignee.as_ref().map(|a| a.to_lowercase());
+            let assignee_id = match (&assignee, lower.as_deref()) {
+                (Some(a), Some(l)) if l != "user" && l != "none" => Some(js::string(teammate(&store, a)?.get("id"))),
+                _ => None,
+            };
+            (project, assignee_id)
+        };
+        let assignee = assignee.map(|a| a.to_lowercase());
+        let parent_id = match &parent {
+            Some(p) => Some(issue_field(&Value::Object(issues.store.issue_by_ref(p).map_err(store_error)?), "id")),
+            None => None,
+        };
+        let words: Vec<String> = query.unwrap_or_default().to_lowercase().split_whitespace().map(str::to_owned).collect();
+        let now = self.now();
+        let zone = podcode_core::localtime::process_zone();
+        let day = |at: f64| podcode_core::localtime::local(&zone, at).map(|t| t.date_key()).unwrap_or_default();
+        let (today, week_end) = (day(now), day(now + 6.0 * 86_400_000.0));
+        let by_id: std::collections::HashMap<String, &Map<String, Value>> = all.iter().map(|i| (js::string(i.get("id")), i)).collect();
+        let shown: Vec<Value> = all
+            .iter()
+            .filter(|i| {
+                let i = Value::Object((*i).clone());
+                let f = |k: &str| issue_field(&i, k);
+                let due_date = f("dueDate");
+                statuses.as_ref().is_none_or(|s| s.contains(&f("status")))
+                    && priorities.as_ref().is_none_or(|p| p.contains(&f("priority")))
+                    && project.as_ref().is_none_or(|p| match p { None => i.get("projectId").is_none_or(Value::is_null), Some(id) => f("projectId") == *id })
+                    && !(assignee.as_deref() == Some("user") && !js::truthy(i.get("forUser")))
+                    && !(assignee.as_deref() == Some("none") && (js::truthy(i.get("agentId")) || js::truthy(i.get("forUser"))))
+                    && assignee_id.as_ref().is_none_or(|a| f("agentId") == *a)
+                    && label.as_ref().is_none_or(|l| i.get("labels").and_then(Value::as_array).is_some_and(|ls| ls.iter().any(|x| x.as_str() == Some(&l.to_lowercase()))))
+                    && parent_id.as_ref().is_none_or(|p| f("parentId") == *p)
+                    && !(due.as_deref() == Some("none") && !due_date.is_empty())
+                    && !(due.as_deref() == Some("overdue") && !(!due_date.is_empty() && due_date < today && crate::wakeups::is_open_status(Some(&f("status")))))
+                    && !(due.as_deref() == Some("today") && due_date != today)
+                    && !(due.as_deref() == Some("this_week") && !(!due_date.is_empty() && due_date >= today && due_date <= week_end))
+                    && (words.is_empty() || {
+                        let hay = format!("{} {} {}", f("key"), f("title"), f("text")).to_lowercase();
+                        words.iter().all(|w| hay.contains(w.as_str()))
+                    })
+            })
+            .map(|i| {
+                let mut out = Map::new();
+                for (k, v) in i {
+                    if k != "activity" && k != "relations" { out.insert(k.clone(), v.clone()); }
+                }
+                let relations: Vec<Value> = i.get("relations").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().map(|r| {
+                    let mut r = r.as_object().cloned().unwrap_or_default();
+                    match by_id.get(&js::string(r.get("issueId"))) {
+                        Some(target) => { r.insert("key".into(), target.get("key").cloned().unwrap_or(Value::Null)); }
+                        None => { r.insert("gone".into(), json!(true)); }
+                    }
+                    Value::Object(r)
+                }).collect();
+                out.insert("relations".into(), Value::Array(relations));
+                let parent = i.get("parentId").and_then(Value::as_str).unwrap_or("").to_string();
+                if !parent.is_empty() && !by_id.contains_key(&parent) { out.insert("parentGone".into(), json!(true)); }
+                if js::is(&Value::Object(i.clone()), "status", "in_review") && !js::truthy(i.get("agentId")) && !js::truthy(i.get("forUser")) { out.insert("unowned".into(), json!(true)); }
+                out.insert("activityCount".into(), json!(i.get("activity").and_then(Value::as_array).map_or(0, Vec::len)));
+                Value::Object(out)
+            })
+            .collect();
+        Ok(json!({ "issues": shown }))
+    }
+
     // ---- routines ----------------------------------------------------------------------------
 
     /// manager.ts superCommand propose_routine: it waits for the user to confirm it.
@@ -525,6 +628,20 @@ pub fn task_hash(task: Option<&str>) -> String {
     match task.map(js::trim).filter(|t| !t.is_empty()) {
         Some(t) => Sha256::digest(t.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>()[..16].to_string(),
         None => String::new(),
+    }
+}
+
+/// A string field of an issue ('' when absent or not a string).
+fn issue_field(issue: &Value, key: &str) -> String {
+    issue.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+/// shared/issues.ts issueStatusFrom: a current status, or an old name's (queued is todo, blocked is needs_you).
+fn status_from(status: &str) -> &str {
+    match status {
+        "queued" => "todo",
+        "blocked" => "needs_you",
+        other => other,
     }
 }
 
