@@ -38,6 +38,8 @@ static RENDERER_ERROR: Mutex<Option<Value>> = Mutex::new(None);
 pub struct Desktop {
     client: Client,
     _connection: Connection,
+    /// Main's browser bridge token, from its acknowledgement of the keys (ACH-476); None from a main before it.
+    bridge_token: Option<String>,
 }
 
 /// The channel to main, when this process was started over it.
@@ -60,7 +62,7 @@ impl Desktop {
     pub async fn connect(set_key: impl Fn(String) + Send + 'static, on_renderer_error: impl Fn(Value) + Send + Sync + 'static) -> Result<Desktop, Error> {
         let (client, mut incoming, connection) = Client::connect(tokio::io::BufReader::new(tokio::io::stdin()), tokio::io::stdout());
         let (key, relay) = (new_key(), new_key());
-        client.publish_keys(&key, &relay).await?;
+        let bridge_token = client.publish_keys(&key, &relay).await?;
         set_key(key.clone());
         let _ = RELAY_KEY.set(relay);
         let _ = CLIENT.set(client.clone());
@@ -70,8 +72,11 @@ impl Desktop {
                 handle(&answer, &key, frame, &on_renderer_error).await;
             }
         });
-        Ok(Desktop { client, _connection: connection })
+        Ok(Desktop { client, _connection: connection, bridge_token })
     }
+
+    /// Main's browser bridge token (ACH-476): it never leaves this process, and goes only to the bridge.
+    pub fn bridge_token(&self) -> Option<&str> { self.bridge_token.as_deref() }
 
     /// Resolves when the channel ends: main gone (stdin's end), or a broken frame.
     pub async fn closed(&self) -> Error { self.client.closed().await }

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
+import WebSocket from 'ws';
 import { CoreChannel, type Payload } from '../electron/core-protocol.ts';
 import { CORE_BINARY, NO_TYPESCRIPT, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { DEFAULT_SWITCHES, readRustSwitches, RUST_LOCK_FILE, RUST_SWITCHES_FILE, typescriptServer } from '../server/rustSwitches.ts';
@@ -42,9 +44,21 @@ test('wiring: main starts the core alone with "server": "none", and quitting and
   // The decision is read where the core starts, from the same rust.json, and its upstream is none.
   assert.match(main, /withServer = typescriptServer\(switches\);\n[^\n]*\n  const upstream = withServer \? await freePort\(\) : NO_TYPESCRIPT;/);
   assert.match(main, /  if \(withServer\) startServer\(\);\n  else startCoreAlone\(\);\n\}/);
-  // Alone: no server child, no stdin line, no bridge socket; the window opens once the core answers.
+  // Alone: no server child, no stdin line; the window opens once the core answers, and the browser
+  // bridge's socket is the core's, with the token main handed it (ACH-476).
   const alone = main.slice(main.indexOf('function startCoreAlone'), main.indexOf('\n}\n', main.indexOf('function startCoreAlone')));
-  assert.doesNotMatch(alone, /startServer|tellServer|spawn\(|bridge\.useSocket/);
+  assert.doesNotMatch(alone, /startServer|tellServer|spawn\(/);
+  assert.match(alone, /\n  bridge\.useSocket\(bridgeToken\);$/);
+  // The bridge token goes to the core in the acknowledgement alone (and to a server over its stdin):
+  // never into a file, argv or env, and nowhere else in main.
+  const uses = main.split('\n').filter(line => line.includes('bridgeToken') && !/^\s*(\/\/|\*)/.test(line)).map(line => line.trim());
+  assert.deepEqual(uses, [
+    "const bridgeToken = randomBytes(32).toString('hex');",
+    'reply({ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken });',
+    'try { server.stdin?.write(`${JSON.stringify({ userKey, bridgeToken, relayKey })}\\n`); } catch { /* the server has exited */ }',
+    'bridge.useSocket(bridgeToken);',
+    'bridge.useSocket(bridgeToken);',
+  ]);
   assert.match(alone, /void serverAnswers\(\)\.then\(up => \{ if \(up\) markReady\(\); \}\);/);
   assert.match(alone, /fatal\('PodCode could not start', `podcode-core did not answer on port \$\{PORT\} within a minute\.`\);/);
   // The updater's stopServer and the quit stop the core, which runs the agents then; nothing restarts it meanwhile.
@@ -65,7 +79,7 @@ function home(switches: unknown): { dir: string; env: Record<string, string> } {
 }
 
 /** startFrontDoor as electron/main.ts calls it, over the desktop channel; resolves with the key main took. */
-async function startAlone(dir: string, env: Record<string, string>, upstreamPort = NO_TYPESCRIPT): Promise<{ core: CoreSidecar; key: string; port: number; log: string[]; channel: () => CoreChannel }> {
+async function startAlone(dir: string, env: Record<string, string>, upstreamPort = NO_TYPESCRIPT, bridgeToken?: string): Promise<{ core: CoreSidecar; key: string; port: number; log: string[]; channel: () => CoreChannel }> {
   const port = await freePort();
   const log: string[] = [];
   let key = '';
@@ -77,7 +91,8 @@ async function startAlone(dir: string, env: Record<string, string>, upstreamPort
       binary: BINARY, publicPort: port, upstreamPort, dataDir: dir, timeoutMs: 20_000, log: line => log.push(line),
       channel: (from, to) => void (channel = new CoreChannel(from, to, {
         request(payload, reply) {
-          if (payload.type === 'podcode:user-token' && typeof payload.token === 'string') { key = payload.token; reply({ type: 'podcode:user-token', ok: true }); }
+          // As main answers (electron/main.ts): the bridge token, when there is one, in the acknowledgement.
+          if (payload.type === 'podcode:user-token' && typeof payload.token === 'string') { key = payload.token; reply({ type: 'podcode:user-token', ok: true, ...(bridgeToken ? { bridgeToken } : {}) }); }
         },
       })),
     });
@@ -118,6 +133,21 @@ function exchange(port: number, key: string, route: { method: string; path: stri
     });
     socket.setTimeout(10_000, () => socket.destroy());
   });
+}
+
+/** Main's socket to the browser bridge (electron/bridge.ts): its token, no Origin. 'open', or the status it was refused with. */
+function openBridge(port: number, token: string): Promise<'open' | number> {
+  return new Promise(resolve => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/browser-bridge`, { headers: { 'x-podcode-bridge': token } });
+    socket.once('open', () => { socket.close(); resolve('open'); });
+    socket.once('unexpected-response', (_req, res) => { resolve(res.statusCode ?? 0); socket.terminate(); });
+    socket.once('error', () => resolve(0));
+  });
+}
+
+/** A process's argv and environment as ps shows them (BSD ps: `eww`). */
+function argvAndEnv(pid: number): string {
+  try { return execFileSync('ps', ['eww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }); } catch { return ''; }
 }
 
 /** The command lines of a process's children (ps), so a test sees what the core started. */
@@ -176,6 +206,44 @@ test('alone: an --upstream port given anyway is never used: no route, renderer e
   }
 });
 
+test('alone: main\'s bridge token reaches the core over the channel alone, and the bridge opens with it (ACH-476)', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
+  const { dir, env } = home({ core: 'rust', server: 'none' });
+  const bridgeToken = randomBytes(32).toString('hex');
+  const { core, port, log } = await startAlone(dir, env, NO_TYPESCRIPT, bridgeToken);
+  try {
+    assert.equal(await openBridge(port, bridgeToken), 'open', 'main opens the bridge with its token');
+    assert.equal(await openBridge(port, 'f'.repeat(64)), 403, 'a wrong token');
+    assert.equal(await openBridge(port, bridgeToken.slice(1)), 403, 'part of it');
+    // It never left the channel: no file, not in the core's argv or environment, not in its output.
+    assert.equal(fs.existsSync(path.join(dir, 'browser-bridge.token')), false, 'no token file');
+    const seen = argvAndEnv(core.pid);
+    assert.ok(seen.includes('podcode-core'), `ps shows the core: ${seen.slice(0, 200)}`);
+    assert.ok(seen.includes(`PODCODE_HOME=${dir}`), 'ps shows its environment too, so the check below covers it');
+    assert.equal(seen.includes(bridgeToken), false, 'not in argv or env');
+    assert.equal(log.join('\n').includes(bridgeToken), false, 'not in its output');
+  } finally {
+    await core.stop(4000);
+  }
+});
+
+test('behind TypeScript too (the switch off), main\'s token is the core\'s and TypeScript is never asked for one (ACH-476)', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
+  const { dir, env } = home({ core: 'rust' });
+  const asked: string[] = [];
+  const typescript = http.createServer((req, res) => { asked.push(`${req.method} ${req.url}`); res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ token: 'e'.repeat(64) })); });
+  await new Promise<void>(resolve => typescript.listen(0, '127.0.0.1', resolve));
+  const bridgeToken = randomBytes(32).toString('hex');
+  const { core, port } = await startAlone(dir, env, (typescript.address() as net.AddressInfo).port, bridgeToken);
+  try {
+    assert.equal(await openBridge(port, bridgeToken), 'open');
+    assert.equal(await openBridge(port, 'e'.repeat(64)), 403, 'not the token TypeScript would say');
+    assert.deepEqual(asked.filter(a => a.includes('bridge-token')), [], 'TypeScript was never asked for the token');
+  } finally {
+    await core.stop(4000);
+    typescript.closeAllConnections();
+    await new Promise<void>(resolve => typescript.close(() => resolve()));
+  }
+});
+
 test('the server mode starts no TypeScript server with "server": "none", answers /api/health, and TERM ends it', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
   const { dir, env } = home({ core: 'rust', server: 'none' });
   const port = await freePort();
@@ -191,6 +259,13 @@ test('the server mode starts no TypeScript server with "server": "none", answers
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.match(out, /no TypeScript server behind the front door \(rust\.json: "server": "none"\)/);
+    // No main started it and no TypeScript server writes the bridge token: the core does, as TypeScript would (ACH-476).
+    const file = path.join(dir, 'browser-bridge.token');
+    const own = fs.readFileSync(file, 'utf8');
+    assert.match(own, /^[0-9a-f]{64}$/);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'readable by this user alone');
+    assert.equal(await openBridge(port, own), 'open', 'a main that did not start it opens the bridge with it');
+    assert.equal(await openBridge(port, 'f'.repeat(64)), 403);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/health`)).status, 200);
     assert.deepEqual(children(child.pid!).filter(c => /server[\\/]index|node /.test(c)), [], 'no node server/index.ts');
   } finally {

@@ -391,11 +391,19 @@ impl Client {
     /// The user's key with the relay's own key (ACH-421): main passes the relay key to the server it
     /// starts, over that server's stdin, and never adds it to its windows' requests, so only that
     /// server can ask main, through the core's relay, to seal or open secrets.
-    pub async fn publish_keys(&self, token: &str, relay_key: &str) -> Result<(), Error> {
+    ///
+    /// Main's acknowledgement carries its browser bridge token (ACH-476), which is returned: only a
+    /// key's shape, and neither of these two keys (every window sends the user's). A main from before
+    /// sends none, and a malformed one counts as none.
+    pub async fn publish_keys(&self, token: &str, relay_key: &str) -> Result<Option<String>, Error> {
         if !hex64(token) || !hex64(relay_key) || token == relay_key {
             return Err(Error::InvalidFrame);
         }
-        self.publish(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key})).await
+        let reply = self.request(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key}), SEAL_TIMEOUT).await?;
+        if reply.get("ok") != Some(&Value::Bool(true)) {
+            return Err(Error::Refused);
+        }
+        Ok(reply.get("bridgeToken").and_then(Value::as_str).filter(|b| hex64(b) && *b != token && *b != relay_key).map(String::from))
     }
     async fn publish(&self, payload: Value) -> Result<(), Error> {
         let reply = self.request(payload, SEAL_TIMEOUT).await?;
@@ -792,7 +800,22 @@ mod tests {
         assert_eq!(sent.payload_value().unwrap(), json!({"type": USER_TOKEN_MESSAGE, "token": key, "relayKey": relay}));
         assert!(!task.is_finished(), "not ready until main took them");
         answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true})).await;
-        task.await.unwrap().unwrap();
+        assert_eq!(task.await.unwrap().unwrap(), None, "a main from before ACH-476 hands no bridge token");
+    }
+
+    /// ACH-476: main's acknowledgement carries its browser bridge token; only a key's shape that is
+    /// neither the user's key nor the relay key counts.
+    #[tokio::test]
+    async fn publish_keys_returns_main_s_bridge_token_from_its_acknowledgement() {
+        let (key, relay, bridge) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        for (given, kept) in [(json!(bridge), Some(bridge.clone())), (json!(key), None), (json!(relay), None), (json!("C".repeat(64)), None), (json!("c".repeat(63)), None), (json!(7), None), (Value::Null, None)] {
+            let (client, _incoming, _connection, mut peer) = pair(4096);
+            let (k, r) = (key.clone(), relay.clone());
+            let task = tokio::spawn(async move { client.publish_keys(&k, &r).await });
+            let sent = receive(&mut peer).await;
+            answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true, "bridgeToken": given})).await;
+            assert_eq!(task.await.unwrap().unwrap(), kept, "{given}");
+        }
     }
 
     #[tokio::test]

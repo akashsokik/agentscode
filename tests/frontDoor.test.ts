@@ -92,7 +92,8 @@ test('Electron: the front door always, over the desktop channel, before the serv
   assert.match(main, /await startCore\(\);/);
   assert.match(main, /fatal\('PodCode could not start', `podcode-core, the front door, did not start/);
   // The core makes the key and publishes it over the channel; main installs it, and gives it to the server over its stdin, again after a restart.
-  assert.match(main, /relayKey = payload\.relayKey;\n      useUserKey\(payload\.token\);\n      reply\(\{ type: USER_TOKEN_MESSAGE, ok: true \}\);/);
+  // Its acknowledgement carries the browser bridge token (ACH-476, tests/coreOnly.test.ts).
+  assert.match(main, /relayKey = payload\.relayKey;\n      useUserKey\(payload\.token\);\n(?:      \/\/ [^\n]*\n)*      reply\(\{ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken \}\);/);
   assert.match(main, /function useUserKey\(token: string\): void \{\n  userKey = token;\n  \/\/ [^\n]*\n  tellServer\(\);/);
   assert.match(main, /server\.stdin\?\.write\(`\$\{JSON\.stringify\(\{ userKey, bridgeToken, relayKey \}\)\}\\n`\)/);
   // The relay key (ACH-421) goes to the server alone: never into a window's request headers.

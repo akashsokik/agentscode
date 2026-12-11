@@ -6,10 +6,13 @@
 //!   main holds, compared in constant time; anything else is refused before the handshake (a bare
 //!   403 and the connection closed, where TypeScript destroys the socket: main retries either way).
 //!   The core pings once the socket opens, as main may say hello before it listens.
-//! - **The token (ACH-397).** Main gives it to the TypeScript server it starts, over its stdin, or a
-//!   TypeScript started without main writes one to the data folder for main to read (`npm run dev`).
-//!   Until R13c hands it to the core, the core asks TypeScript for it over the run-key lane
-//!   ([`TOKEN_ROUTE`], TypeScript's own port) and keeps it; a token that differs from the one kept is
+//! - **The token (ACH-397, ACH-476).** Main hands it to the core with its acknowledgement of the
+//!   core's keys, over the desktop channel, and the core takes no other ([`BrowserBridge::set_token`]).
+//!   A core main did not start with no TypeScript server behind it (the server mode with "server":
+//!   "none", a contract run's stand-in) writes its own to the data folder for main to read, as
+//!   TypeScript does ([`write_own_token`]). Otherwise, a core behind a TypeScript server main did not
+//!   start (`npm run dev`) asks TypeScript for the token it wrote, over the run-key lane
+//!   ([`TOKEN_ROUTE`], TypeScript's own port), and keeps it; a token that differs from the one kept is
 //!   checked against a fresh read, at most once per 3 s, as TypeScript writes a new one each start.
 //! - **What main says.** `browser:hello` makes the browser available; `browser:tabs` replaces the
 //!   tabs and `browser:event` opens, changes or closes one, and paired devices are sent their part
@@ -60,6 +63,8 @@ pub const BRIDGE_PATH: &str = "/browser-bridge";
 pub const BRIDGE_HEADER: &str = "x-podcode-bridge";
 /// TypeScript's answer with the token main uses (server/coreBrowser.ts), on its own port, the run key only.
 pub const TOKEN_ROUTE: &str = "/api/internal/browser/bridge-token";
+/// The token's file in the data folder, for a main that did not start the server (browserBridge.ts BRIDGE_TOKEN_FILE).
+pub const TOKEN_FILE: &str = "browser-bridge.token";
 pub const BROWSER_UNAVAILABLE: &str = "The browser needs the PodCode desktop app.";
 const REPLACED: &str = "The browser connection was replaced. Try again.";
 const CLOSED: &str = "The desktop app closed the browser connection. Try again.";
@@ -191,7 +196,7 @@ impl State {
 pub struct BrowserBridge {
     state: Mutex<State>,
     answer_time: Duration,
-    /// The token main uses, as TypeScript last said.
+    /// The token main uses: handed over or written here (fixed), or as TypeScript last said.
     token: Mutex<TokenCache>,
     /// One lookup at a time; other guesses are refused without waiting on its network request.
     token_refresh: tokio::sync::Mutex<()>,
@@ -203,6 +208,9 @@ pub struct BrowserBridge {
 struct TokenCache {
     kept: Option<String>,
     next_read: Option<Instant>,
+    /// Main handed `kept` over the desktop channel, or this core wrote it (ACH-476): the only token
+    /// accepted from then on, and TypeScript is never asked.
+    fixed: bool,
 }
 
 impl Default for BrowserBridge {
@@ -379,14 +387,33 @@ impl BrowserBridge {
         }
     }
 
+    /// Main's token, handed over the desktop channel, or the one this core wrote for a main it did not
+    /// start (ACH-476): from then on the only one accepted, and TypeScript is never asked for one.
+    pub fn set_token(&self, token: String) {
+        let mut cache = self.token.lock().unwrap();
+        cache.kept = Some(token);
+        cache.fixed = true;
+    }
+
     /// Whether `given` is main's token: the one kept, or else TypeScript's now (kept from then on).
     pub async fn token_ok(&self, ctx: &Context, given: &[u8]) -> bool {
         self.token_ok_at(ctx, given, Instant::now()).await
     }
 
     async fn token_ok_at(&self, ctx: &Context, given: &[u8], now: Instant) -> bool {
-        if self.token.lock().unwrap().kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) {
-            return true;
+        {
+            let cache = self.token.lock().unwrap();
+            if cache.kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) {
+                return true;
+            }
+            // Main's own, or this core's: nothing else counts, and nobody is asked (ACH-476).
+            if cache.fixed {
+                return false;
+            }
+        }
+        // No TypeScript server behind the core (R13c): nobody to ask.
+        if ctx.upstream == proxy::NO_TYPESCRIPT {
+            return false;
         }
         let Ok(_refresh) = self.token_refresh.try_lock() else { return false };
         {
@@ -402,6 +429,26 @@ impl BrowserBridge {
         self.token.lock().unwrap().kept = Some(fresh);
         ok
     }
+}
+
+/// server/browserBridge.ts writeBridgeToken, for a core main did not start with no TypeScript server
+/// behind it (ACH-476): a fresh token in the data folder, readable only by this user and rewritten on
+/// every start, for a main to read (electron/bridge.ts, `npm run dev`).
+pub fn write_own_token(data_dir: &std::path::Path) -> std::io::Result<String> {
+    let token = crate::desktop::new_key();
+    std::fs::create_dir_all(data_dir)?;
+    let file = data_dir.join(TOKEN_FILE);
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&file)?.write_all(token.as_bytes())?;
+        // The mode above only applies when the file is created.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
+    }
+    #[cfg(not(unix))]
+    std::fs::write(&file, &token)?;
+    Ok(token)
 }
 
 /// TypeScript's bridge token, over its run-key lane on its own port; None when it cannot say.
