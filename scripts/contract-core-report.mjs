@@ -112,6 +112,15 @@ export function fileStatus(counts, output, { timedOut = false } = {}) {
   return 'pass';
 }
 
+/**
+ * Whether --strict fails the run on this report (ACH-350): a file that failed, crashed, timed out or
+ * found no Rust core does; a file whose every case skipped by design (restartArming and restartWorker
+ * on Linux, where they need macOS) does not, or the required CI leg could never pass there.
+ */
+export function strictFailure(report) {
+  return report.files.some(f => f.status !== 'pass' && f.status !== 'skip');
+}
+
 /** Turns a route template from routes.json into a matcher for concrete paths. */
 function templateMatcher(template) {
   const pattern = template.split('/').map(part => (part.startsWith(':') ? '[^/]+' : part === '*' ? '.*' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/');
@@ -308,5 +317,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const report = await buildReport(files, options);
   process.stdout.write(renderMarkdown(report));
   if (options.json) fs.writeFileSync(options.json, `${JSON.stringify(report, null, 2)}\n`);
-  if (options.strict && report.files.some(f => f.status !== 'pass')) process.exit(1);
+  if (options.strict && strictFailure(report)) process.exit(1);
 }

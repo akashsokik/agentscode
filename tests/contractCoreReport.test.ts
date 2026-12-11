@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
+import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE, strictFailure } from '../scripts/contract-core-report.mjs';
 import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
@@ -263,4 +263,12 @@ test('no TypeScript server: what reached the stand-in is kept apart from unporte
   assert.match(md, /Still needs the TypeScript server \(2\):\n\n- GET \/api\/browser\/tabs: tests\/contract\/a\.test\.ts \(owner: ACH-2 \(tabs\)\)\n- POST \/api\/internal\/machines\/mirror: tests\/contract\/a\.test\.ts \(owner: ACH-1 \(machines\)\)/);
   assert.match(renderMarkdown({ ...report, files: [report.files[1]] }, {}, owners), /Still needs the TypeScript server \(0\):\n\n- nothing: every file ran with no TypeScript server behind podcode-core/);
   assert.doesNotMatch(renderMarkdown({ ...report, tsServer: 'behind' }, {}, owners), /Still needs the TypeScript server/, 'only in that mode');
+});
+
+// ACH-350: the required CI leg runs --strict on Linux too, where restartArming and restartWorker skip by
+// design. A skipped file is not a failure; a failing, crashing or core-less one is.
+test('--strict fails on a failing, crashed or core-less file, never on one that skipped (ACH-350)', () => {
+  const report = (...statuses: string[]) => ({ files: statuses.map((status, i) => ({ file: `f${i}`, status })) });
+  assert.equal(strictFailure(report('pass', 'skip', 'skip')), false);
+  for (const bad of ['fail', 'error', 'timeout', CORE_NOT_ACTIVE]) assert.equal(strictFailure(report('pass', 'skip', bad)), true, bad);
 });
