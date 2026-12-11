@@ -133,6 +133,13 @@ fn contract_key(serve: bool, contract: Option<&str>, key: Option<&str>) -> Resul
     Ok(Some(key.to_string()))
 }
 
+/// A contract run's upstream instead of a TypeScript server (ACH-446): PODCODE_CONTRACT_UPSTREAM, a
+/// port, only with PODCODE_CONTRACT=1; anything else starts the TypeScript server as always.
+fn contract_upstream(contract: Option<&str>, upstream: Option<&str>) -> Option<u16> {
+    if contract != Some("1") { return None; }
+    upstream.and_then(|p| p.parse::<u16>().ok()).filter(|p| *p > 0)
+}
+
 async fn terminated() {
     #[cfg(unix)]
     {
@@ -182,14 +189,19 @@ async fn main() {
                 std::process::exit(1);
             }
         };
-        let internal = match std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()) {
-            Ok(addr) => addr.port(),
+        // A contract run with no TypeScript server behind the core (ACH-446, the R13 gate): the harness
+        // names the port of its stand-in, and nothing is started. Only in a contract run.
+        let alone = contract_upstream(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_UPSTREAM").ok().as_deref());
+        let internal = match alone.map(Ok).unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port())) {
+            Ok(port) => port,
             Err(err) => {
                 eprintln!("podcode-core: no free port for the TypeScript server: {err}");
                 std::process::exit(1);
             }
         };
-        match tokio::process::Command::new("node")
+        if alone.is_some() {
+            eprintln!("podcode-core: no TypeScript server behind the front door (PODCODE_CONTRACT_UPSTREAM={internal})");
+        } else { match tokio::process::Command::new("node")
             .arg("server/index.ts")
             .env("PORT", internal.to_string())
             .env("PODCODE_PUBLIC_PORT", args.port.to_string())
@@ -201,7 +213,7 @@ async fn main() {
                 eprintln!("podcode-core: cannot start the TypeScript server (node server/index.ts): {err}");
                 std::process::exit(1);
             }
-        }
+        } }
         args.upstream = Some(internal);
         server_listener = Some(listener);
     }
@@ -338,8 +350,12 @@ async fn main() {
         flush_core().await;
         return;
     }
+    // The server mode with no TypeScript server behind it (ACH-446, a contract run): no parent pipe and
+    // no child to wait for, so TERM ends it, as it ends the server mode with one.
+    let parent_watched = !args.serve;
     // The parent gone: the desktop channel's end, or (started otherwise) stdin's end.
     let parent = async {
+        if !parent_watched { return std::future::pending::<()>().await; }
         match &desktop {
             Some(desktop) => { desktop.closed().await; }
             None => parent_gone(front.clone()).await,
@@ -382,7 +398,19 @@ fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{contract_key, parse_args};
+    use super::{contract_key, contract_upstream, parse_args};
+
+    /// ACH-446: the stand-in upstream counts only in a contract run, and only as a port.
+    #[test]
+    fn the_contract_upstream_counts_only_in_a_contract_run() {
+        assert_eq!(contract_upstream(Some("1"), Some("4321")), Some(4321));
+        assert_eq!(contract_upstream(None, Some("4321")), None, "PODCODE_CONTRACT=1 is needed");
+        assert_eq!(contract_upstream(Some("0"), Some("4321")), None);
+        for bad in ["", "0", "x", "70000", "-1"] {
+            assert_eq!(contract_upstream(Some("1"), Some(bad)), None, "{bad}");
+        }
+        assert_eq!(contract_upstream(Some("1"), None), None);
+    }
 
     #[test]
     fn electron_names_its_runtime_to_the_front_door() {
