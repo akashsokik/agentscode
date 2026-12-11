@@ -43,6 +43,12 @@ pub trait TurnsControl: Send + Sync {
 }
 
 /// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().
+/// Work's noteBranch (ACH-D34, ACH-457), which the core's Work service answers: an agent has this
+/// branch checked out in this folder; it is the agent's when the folder is its own.
+pub trait WorkNotes: Send + Sync {
+    fn note_branch(&self, project_id: &str, folder: &str, branch: Option<&str>, agent_id: &str, agent_name: &str);
+}
+
 pub trait DreamsControl: Send + Sync {
     /// A turn ended: the agent's .dream.json counts it (turnsSince).
     fn turn_ended(&self, agent: &Value);
@@ -82,6 +88,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let wakeups_turns = wakeups.clone();
     // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
     let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
+    let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -113,7 +120,10 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
         // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
-        Arc::new(super::issue_links::IssueLinksService::new(issues.clone())),
+        links.clone(),
+        // ACH-457: GET /api/work built by the core, the only writer of the Work files; its merges close
+        // issues through the links above.
+        Arc::new(super::work_view::WorkViewService::new(links)),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
         Arc::new(super::turns::TurnsService::with_wakeups(comms, issues.clone(), wakeups_turns)),
@@ -150,6 +160,8 @@ pub struct Runtime {
     turns: std::sync::OnceLock<Arc<dyn TurnsControl>>,
     /// The dreams service's part for the turn loop (ACH-361); None until it starts.
     dreams: std::sync::OnceLock<Arc<dyn DreamsControl>>,
+    /// The Work service's noteBranch (ACH-457); None until it starts.
+    work: std::sync::OnceLock<Arc<dyn WorkNotes>>,
     /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
     public_port: std::sync::OnceLock<u16>,
     /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
@@ -188,7 +200,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), browser: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), browser: Default::default(), work: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -237,6 +249,8 @@ impl Runtime {
     pub fn turns(&self) -> Option<Arc<dyn TurnsControl>> { self.turns.get().cloned() }
     pub fn set_dreams(&self, dreams: Arc<dyn DreamsControl>) { let _ = self.dreams.set(dreams); }
     pub fn dreams(&self) -> Option<Arc<dyn DreamsControl>> { self.dreams.get().cloned() }
+    pub fn set_work(&self, work: Arc<dyn WorkNotes>) { let _ = self.work.set(work); }
+    pub fn work(&self) -> Option<Arc<dyn WorkNotes>> { self.work.get().cloned() }
 
     /// The PR list's onRead (ACH-386 registers githubMerges).
     pub fn set_github_merges(&self, on_read: OnPrsRead) { *self.github_merges.write().unwrap() = Some(on_read); }

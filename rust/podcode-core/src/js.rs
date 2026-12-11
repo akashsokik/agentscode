@@ -18,8 +18,8 @@ pub fn stringify(value: &Value) -> String {
     out
 }
 
-/// `JSON.stringify(value, null, 2)` for JSON data: as [`stringify`], with each item on its own line,
-/// two spaces deeper per level; an empty array or object stays `[]` or `{}` (ACH-426).
+/// `JSON.stringify(value, null, 2)` for JSON data: two spaces a level, `": "` after a key, and an
+/// empty array or object as `[]` or `{}` (ACH-457, the Work files).
 pub fn stringify_pretty(value: &Value) -> String {
     let mut out = String::new();
     write_pretty(&mut out, value, 0);

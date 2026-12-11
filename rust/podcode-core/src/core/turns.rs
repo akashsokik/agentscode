@@ -1079,7 +1079,11 @@ impl Loop {
         js::set(agent, "workingIn", json!({ "projectId": project_id, "root": root, "branch": branch, "at": now }));
         store.save();
         if !same { if let Some(a) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": a })); } }
-        // work.noteBranch is the Work slice's (ACH-403).
+        // work.noteBranch (ACH-D34, ACH-457): a branch checked out in the agent's own folder is its own.
+        if let (Some(b), Some(work)) = (branch.as_deref().filter(|b| !b.is_empty()), self.core.work()) {
+            let name = store.agent(id).map(|a| str_of(a, "name").to_string()).unwrap_or_default();
+            work.note_branch(project_id, root, Some(b), id, &name);
+        }
         if branch.is_some() { return; }
         if let (false, Some(found)) = (fresh, self.branches.get(root).cloned()) {
             let _ = self.back.send(Cmd::Branch { agent: id.into(), root: root.into(), branch: found });
@@ -1184,7 +1188,13 @@ impl Loop {
                 });
                 if changed.is_some() {
                     store.save();
-                    if let Some(a) = store.agent(&agent) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+                    if let Some(a) = store.agent(&agent) {
+                        emit(&self.core, json!({ "type": "agent", "agent": a }));
+                        // The branch git found is the agent's own, as moveTo notes it (ACH-457).
+                        if let (Some(b), Some(work)) = (branch.as_deref().filter(|b| !b.is_empty()), self.core.work()) {
+                            work.note_branch(str_of(&a["workingIn"], "projectId"), &root, Some(b), &agent, str_of(a, "name"));
+                        }
+                    }
                 }
             }
             Cmd::SetLive { agent, key, value } => {
