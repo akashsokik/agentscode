@@ -680,12 +680,12 @@ pub fn engines_binary() -> Option<PathBuf> {
 }
 
 /// comms/tools.ts commsMcpConfig's launch, under core=rust: podcode-mcp when rust.json switches the
-/// MCP family to Rust and the binary is there; else the Node runtime with server/comms/mcp.ts from
+/// MCP family to Rust, or runs no TypeScript server ("server": "none", R13c: no Node runtime is left
+/// to run mcp.ts with), and the binary is there; else the Node runtime with server/comms/mcp.ts from
 /// the folder podcode-core starts the TypeScript server in.
 pub fn mcp_launch(data_dir: &Path, public_port: Option<u16>) -> McpLaunch {
     let tools_url = format!("http://127.0.0.1:{}/api/comms", public_port.unwrap_or(0));
-    let rust = std::fs::read_to_string(data_dir.join("rust.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| v.get("families").and_then(|f| f.get("mcp")).and_then(Value::as_str) == Some("rust"));
+    let rust = mcp_in_rust(std::fs::read_to_string(data_dir.join("rust.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).as_ref());
     let name = if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" };
     let binary = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| p.is_file());
     if let (true, Some(binary)) = (rust, binary) {
@@ -693,6 +693,14 @@ pub fn mcp_launch(data_dir: &Path, public_port: Option<u16>) -> McpLaunch {
     }
     let entry = std::env::current_dir().unwrap_or_default().join("server").join("comms").join("mcp.ts");
     McpLaunch { command: "node".into(), args: vec![entry.to_string_lossy().into_owned()], env: Vec::new(), tools_url }
+}
+
+/// Whether rust.json puts the agents' comms MCP on podcode-mcp: the MCP family on Rust, or no
+/// TypeScript server ("server": "none" with "core": "rust", as switches.rs typescript_server says).
+fn mcp_in_rust(switches: Option<&Value>) -> bool {
+    let Some(v) = switches else { return false };
+    let text = |key: &str| v.get(key).and_then(Value::as_str);
+    v.get("families").and_then(|f| f.get("mcp")).and_then(Value::as_str) == Some("rust") || (text("core") == Some("rust") && text("server") == Some("none"))
 }
 
 #[cfg(test)]
@@ -869,6 +877,16 @@ mod tests {
         assert!(!p.side("q2", "x", &agent, &allowed, None));
         p.running = true;
         assert!(!p.side("q3", "x", &json!({ "sessionId": null }), &allowed, None));
+    }
+
+    #[test]
+    fn the_mcp_is_podcode_mcp_with_its_family_on_rust_or_no_typescript_server() {
+        assert!(!mcp_in_rust(None), "no rust.json");
+        assert!(!mcp_in_rust(Some(&json!({ "core": "rust" }))));
+        assert!(mcp_in_rust(Some(&json!({ "families": { "mcp": "rust" } }))));
+        assert!(mcp_in_rust(Some(&json!({ "core": "rust", "server": "none" }))), "R13c: no Node to run mcp.ts with");
+        assert!(!mcp_in_rust(Some(&json!({ "core": "ts", "server": "none" }))), "server none counts only under the Rust core");
+        assert!(!mcp_in_rust(Some(&json!({ "core": "rust", "server": "ts", "families": { "mcp": "ts" } }))));
     }
 
     #[test]

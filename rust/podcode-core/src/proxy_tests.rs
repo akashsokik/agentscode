@@ -477,3 +477,18 @@ async fn the_push_guards_keyed_core_routes_are_refused_in_the_core_without_the_k
     let (_, head, _) = raw(unkeyed, &push_guard("/__core/push-guard/override", "127.0.0.1:4320", None, override_body)).await;
     assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
 }
+
+/// R13c (ACH-447): with no TypeScript server behind it, a route the core does not answer gets the
+/// contract stand-in's 503 naming it, an upgrade included, and nothing is passed on; its own route stays.
+#[tokio::test]
+async fn with_no_typescript_server_the_rest_gets_a_503_naming_the_route() {
+    let front = start_front(crate::proxy::NO_TYPESCRIPT, Arc::new(NoHooks)).await;
+    let (status, head, body) = raw(front, "POST /api/agents/a1/send?x=1 HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nX-PodCode-User: abc123\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
+    assert_eq!(status, 503, "{head}");
+    assert!(head.to_ascii_lowercase().contains("content-type: application/json"), "{head}");
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "error": "no TypeScript server behind podcode-core", "route": "POST /api/agents/a1/send" }));
+    let (status, _, body) = raw(front, "GET /ws/terminal/t1 HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nConnection: Upgrade, close\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").await;
+    assert_eq!((status, serde_json::from_str::<Value>(&body).unwrap()["route"].clone()), (503, json!("GET /ws/terminal/t1")));
+    let (status, _, body) = raw(front, "GET /__core/health HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nConnection: close\r\n\r\n").await;
+    assert_eq!((status, serde_json::from_str::<Value>(&body).unwrap()["upstream"].clone()), (200, json!(0)));
+}
