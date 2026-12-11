@@ -10,7 +10,12 @@
 //! - The merges a build verified close the issues they name (`onMerges`, issue_links.rs) before the
 //!   answer goes out, as `settleMergeCloses` waits for them.
 //!
-//! Builds run one at a time, which is what TypeScript's shared in-flight build amounts to for the answers.
+//! - One build per project at a time ([`Flights`], ACH-539; `building` and `freshNext` there): a read
+//!   that may use a build under way shares it, and the fresh reads that come during one wait for it
+//!   and share one more.
+//!
+//! Builds of different projects run one after another here (they share the Work files' writer), where
+//! TypeScript runs them side by side; the answers are the same.
 //! The agents' branches (noteBranch, from the turn loop and new agents) go through [`WorkViewService::note_branch`].
 
 use super::issue_links::IssueLinksService;
@@ -33,8 +38,168 @@ const TTL_MS: f64 = 10_000.0;
 #[derive(Default)]
 struct State {
     writer: Option<Writer>,
-    /// Each project's last view and when it was built.
-    cache: HashMap<String, (f64, Value)>,
+}
+
+/// A build's row, once it ends: what the reads sharing it wait on. Closed with nothing when the
+/// read that was building went away (its request was dropped).
+type Built = tokio::sync::watch::Receiver<Option<Value>>;
+
+#[derive(Default)]
+struct Flight {
+    /// The project's last view and when it was built.
+    cache: Option<(f64, Value)>,
+    /// The build under way (`building`), by its number.
+    running: Option<(u64, Built)>,
+    /// A fresh read waiting for the running build to end, shared by every fresh read that comes
+    /// meanwhile (`freshNext`, ACH-238), by its number.
+    next: Option<(u64, Built)>,
+}
+
+/// server/work.ts `project(project, fresh)`'s sharing, per project id: the view kept for [`TTL_MS`],
+/// one build at a time, a poll sharing the build under way, and the fresh reads that come during a
+/// build sharing one more after it.
+#[derive(Default)]
+struct Flights {
+    slots: std::sync::Mutex<HashMap<String, Flight>>,
+    numbers: std::sync::atomic::AtomicU64,
+}
+
+/// Which of a flight's two places a read holds.
+#[derive(Clone, Copy)]
+enum Place {
+    Running,
+    Next,
+}
+
+/// Gives a place back if its read goes away before it ends (a dropped request): the reads waiting
+/// on it see it closed and start over, and the next read finds nothing under way.
+struct Held<'a> {
+    flights: &'a Flights,
+    id: &'a str,
+    place: Place,
+    number: u64,
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.flights.release(self.id, self.place, self.number);
+    }
+}
+
+/// What a read does next.
+enum Step {
+    Done(Value),
+    /// Share this build or queued read: its row, or start over if it went away.
+    Share(Built),
+    /// The first fresh read during a build: wait for the build, then read once more for all that asked meanwhile.
+    Lead(Built, u64),
+    Build(u64, tokio::sync::watch::Sender<Option<Value>>),
+}
+
+/// The row a build or a queued read ended with; None when it went away without one.
+async fn ended(mut built: Built) -> Option<Value> {
+    loop {
+        if let Some(row) = built.borrow_and_update().clone() {
+            return Some(row);
+        }
+        if built.changed().await.is_err() {
+            return built.borrow().clone();
+        }
+    }
+}
+
+impl Flights {
+    fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<String, Flight>> {
+        self.slots.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn release(&self, id: &str, place: Place, number: u64) {
+        let mut slots = self.slots();
+        let Some(flight) = slots.get_mut(id) else { return };
+        let held = match place {
+            Place::Running => &mut flight.running,
+            Place::Next => &mut flight.next,
+        };
+        if held.as_ref().is_some_and(|(n, _)| *n == number) {
+            *held = None;
+        }
+    }
+
+    /// Forgets a project's kept view (after a cleanup changed what it shows).
+    fn forget(&self, id: &str) {
+        if let Some(flight) = self.slots().get_mut(id) {
+            flight.cache = None;
+        }
+    }
+
+    /// One project's row: kept, shared or built, as `project(project, fresh)` decides. `build` runs
+    /// only when this read is the one that builds.
+    async fn row<F, Fut>(&self, id: &str, fresh: bool, build: F) -> Value
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Value>,
+    {
+        // The queued fresh read this one leads, once it does: the reads that came meanwhile wait on
+        // it, and get whatever this read ends with, however many builds it has to wait out.
+        let mut led: Option<(u64, tokio::sync::watch::Sender<Option<Value>>, Built)> = None;
+        let row = loop {
+            let step = {
+                let mut slots = self.slots();
+                let flight = slots.entry(id.to_string()).or_default();
+                let channel = || (self.numbers.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, tokio::sync::watch::channel(None));
+                match (&flight.cache, &flight.running, &flight.next) {
+                    (Some((at, row)), _, _) if !fresh && now_ms() - at < TTL_MS => Step::Done(row.clone()),
+                    (_, Some((_, running)), _) if !fresh => Step::Share(running.clone()),
+                    (_, Some(_), Some((_, queued))) => Step::Share(queued.clone()),
+                    (_, Some((_, running)), None) => {
+                        let running = running.clone();
+                        let (number, _, waiting) = led.get_or_insert_with(|| {
+                            let (number, (tx, rx)) = channel();
+                            (number, tx, rx)
+                        });
+                        flight.next = Some((*number, waiting.clone()));
+                        Step::Lead(running, *number)
+                    }
+                    (_, None, _) => {
+                        let (number, (tx, rx)) = channel();
+                        flight.running = Some((number, rx));
+                        Step::Build(number, tx)
+                    }
+                }
+            };
+            match step {
+                Step::Done(row) => break row,
+                Step::Share(built) => match ended(built).await {
+                    Some(row) => break row,
+                    // The read it shared went away: decide again.
+                    None => continue,
+                },
+                Step::Lead(running, number) => {
+                    // `running.catch(() => undefined).then(() => { freshNext.delete(project.id); return
+                    // this.project(project, true); })`: whether the build ended or went away, the
+                    // place is given back and this read goes once more. A fresh read from then on
+                    // queues anew, behind the build this one starts.
+                    let held = Held { flights: self, id, place: Place::Next, number };
+                    let _ = ended(running).await;
+                    drop(held);
+                }
+                Step::Build(number, tx) => {
+                    let _held = Held { flights: self, id, place: Place::Running, number };
+                    let row = build().await;
+                    if let Some(flight) = self.slots().get_mut(id) {
+                        flight.cache = Some((now_ms(), row.clone()));
+                        flight.running = None;
+                    }
+                    let _ = tx.send(Some(row.clone()));
+                    break row;
+                }
+            }
+        };
+        if let Some((_, waiting, _)) = led {
+            let _ = waiting.send(Some(row.clone()));
+        }
+        row
+    }
 }
 
 pub struct WorkViewService {
@@ -44,7 +209,9 @@ pub struct WorkViewService {
 struct Inner {
     links: Arc<IssueLinksService>,
     core: OnceLock<Arc<Runtime>>,
+    /// The Work files' writer: one build, or one noted branch, at a time.
     state: tokio::sync::Mutex<State>,
+    flights: Flights,
 }
 
 fn now_ms() -> f64 {
@@ -150,7 +317,7 @@ fn error_row(project: &Project, message: &str) -> Value {
 
 impl WorkViewService {
     pub fn new(links: Arc<IssueLinksService>) -> WorkViewService {
-        WorkViewService { inner: Arc::new(Inner { links, core: OnceLock::new(), state: Default::default() }) }
+        WorkViewService { inner: Arc::new(Inner { links, core: OnceLock::new(), state: Default::default(), flights: Flights::default() }) }
     }
 }
 
@@ -186,7 +353,7 @@ impl Inner {
         let list = |key: &str| body.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).take(500).map(str::to_string).collect::<Vec<_>>();
         let request = json!({"folders":list("folders"),"branches":list("branches"),"forceFolders":list("forceFolders")});
         let result = crate::work::inspection::cleanup(&project, &view, &request).await.map_err(|e| (e.status, e.message))?;
-        self.state.lock().await.cache.remove(&id);
+        self.flights.forget(&id);
         Ok(js::stringify(&result))
     }
     /// `view(projects, fresh)`: every project's row, built or from the cache, and the time. A project
@@ -208,35 +375,30 @@ impl Inner {
         let empty = Value::Object(Map::new());
         let facts = Facts { agents: &named, merges: &empty, forwards: &empty, owners: &empty };
 
-        let mut state = self.state.lock().await;
-        let state = &mut *state;
-        let writer = state.writer.get_or_insert_with(|| Writer::new(&core.data_dir));
         let mut rows = Vec::new();
         for p in &projects {
             let project = Project { id: s(p, "id").into(), name: p.get("name").cloned().unwrap_or(Value::Null), code: p.get("code").and_then(Value::as_str).map(str::to_string), path: s(p, "path").into() };
-            if let Some((at, view)) = state.cache.get(&project.id) {
-                if !fresh && now_ms() - at < TTL_MS {
-                    rows.push(view.clone());
-                    continue;
+            let build = || async {
+                let mut state = self.state.lock().await;
+                let writer = state.writer.get_or_insert_with(|| Writer::new(&core.data_dir));
+                let mut writes = Writes { writer, known_ref: &known_ref };
+                let (row, merges) = match work::project_view_live(&project, &facts, Some(&live), Some(&mut writes)).await {
+                    Ok(built) => (built.row, built.merges),
+                    Err(declined) => (error_row(&project, &declined.0), None),
+                };
+                // onMerges: the verified records, as the stores hold them, close their issues now.
+                if let Some((root, hashes)) = merges {
+                    let chosen: HashSet<&str> = hashes.iter().map(String::as_str).collect();
+                    let mut records = writer.merges.list(&root).unwrap_or_default();
+                    records.extend(writer.forwards.list(&root).unwrap_or_default());
+                    records.retain(|r| r.get("hash").and_then(Value::as_str).is_some_and(|h| chosen.contains(h)));
+                    if let Some(Err((_, message))) = self.links.local_merges(&project.id, &records).await {
+                        eprintln!("[issue-links] Work's merges did not close their issues: {message}");
+                    }
                 }
-            }
-            let mut writes = Writes { writer, known_ref: &known_ref };
-            let (row, merges) = match work::project_view_live(&project, &facts, Some(&live), Some(&mut writes)).await {
-                Ok(built) => (built.row, built.merges),
-                Err(declined) => (error_row(&project, &declined.0), None),
+                row
             };
-            state.cache.insert(project.id.clone(), (now_ms(), row.clone()));
-            // onMerges: the verified records, as the stores hold them, close their issues now.
-            if let Some((root, hashes)) = merges {
-                let chosen: HashSet<&str> = hashes.iter().map(String::as_str).collect();
-                let mut records = writer.merges.list(&root).unwrap_or_default();
-                records.extend(writer.forwards.list(&root).unwrap_or_default());
-                records.retain(|r| r.get("hash").and_then(Value::as_str).is_some_and(|h| chosen.contains(h)));
-                if let Some(Err((_, message))) = self.links.local_merges(&project.id, &records).await {
-                    eprintln!("[issue-links] Work's merges did not close their issues: {message}");
-                }
-            }
-            rows.push(row);
+            rows.push(self.flights.row(&project.id, fresh, build).await);
         }
         Ok(json!({ "projects": rows, "at": now_ms() as u64 }))
     }

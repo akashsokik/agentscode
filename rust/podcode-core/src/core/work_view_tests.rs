@@ -69,3 +69,190 @@ fn a_build_that_throws_is_the_empty_row_with_its_message() {
     let keys: Vec<&String> = row.as_object().unwrap().keys().collect();
     assert_eq!(keys.last().map(|k| k.as_str()), Some("error"), "`{{ ...empty, error }}`: last");
 }
+
+// ---- one build per project at a time (ACH-539) -------------------------------------------------------
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+/// Builds that end when the test lets them: how many began, how many ran at once at most.
+#[derive(Default)]
+struct Builds {
+    flights: Flights,
+    begun: AtomicUsize,
+    active: AtomicUsize,
+    most: AtomicUsize,
+    release: Mutex<VecDeque<tokio::sync::oneshot::Sender<()>>>,
+}
+
+type Read = tokio::task::JoinHandle<Value>;
+
+impl Builds {
+    /// One read of a project, as a task: `project(project, fresh)`.
+    fn read(self: &Arc<Self>, id: &'static str, fresh: bool) -> Read {
+        let rig = self.clone();
+        tokio::spawn(async move {
+            let build = || async {
+                let active = rig.active.fetch_add(1, Ordering::SeqCst) + 1;
+                rig.most.fetch_max(active, Ordering::SeqCst);
+                let n = rig.begun.fetch_add(1, Ordering::SeqCst) + 1;
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                rig.release.lock().unwrap().push_back(tx);
+                let _ = rx.await;
+                rig.active.fetch_sub(1, Ordering::SeqCst);
+                json!({ "projectId": id, "name": format!("build {n}") })
+            };
+            rig.flights.row(id, fresh, build).await
+        })
+    }
+    fn begun(&self) -> usize { self.begun.load(Ordering::SeqCst) }
+    /// Lets the oldest build still waiting end; false when none waits (one whose read went away
+    /// has no one to tell, and is passed over).
+    fn release(&self) -> bool {
+        loop {
+            let Some(end) = self.release.lock().unwrap().pop_front() else { return false };
+            if end.send(()).is_ok() { return true; }
+        }
+    }
+    /// Runs every task until this many builds have begun; never more by then.
+    async fn until_begun(&self, n: usize, why: &str) {
+        for _ in 0..10_000 {
+            if self.begun() >= n { break; }
+            tokio::task::yield_now().await;
+        }
+        settle().await;
+        assert_eq!(self.begun(), n, "{why}");
+    }
+    /// Lets builds end, oldest first, until these reads have all ended: what each got.
+    async fn finish(&self, reads: Vec<Read>) -> Vec<String> {
+        for _ in 0..10_000 {
+            if reads.iter().all(Read::is_finished) { break; }
+            settle().await;
+            if !reads.iter().all(Read::is_finished) { self.release(); }
+        }
+        let mut names = Vec::new();
+        for read in reads { names.push(name(read).await); }
+        names
+    }
+}
+
+/// Every task runs as far as it can.
+async fn settle() {
+    for _ in 0..50 { tokio::task::yield_now().await; }
+}
+
+async fn name(read: Read) -> String {
+    read.await.unwrap()["name"].as_str().unwrap().to_string()
+}
+
+/// A test that waits on something that never comes fails here, not in the suite's time limit.
+async fn within(test: impl std::future::Future<Output = ()>) {
+    tokio::time::timeout(std::time::Duration::from_secs(20), test).await.expect("the reads all end");
+}
+
+/// tests/transcriptResume.test.ts "Work builds one at a time per project: fresh reads during a build
+/// wait for it and share one more", step for step.
+#[tokio::test(flavor = "current_thread")]
+async fn fresh_reads_during_a_build_wait_for_it_and_share_one_more() {
+    within(async {
+        let rig = Arc::new(Builds::default());
+        let first = rig.read("p1", false);
+        rig.until_begun(1, "the first read builds").await;
+        let fresh = [rig.read("p1", true), rig.read("p1", true), rig.read("p1", true)];
+        let poll = rig.read("p1", false);
+        settle().await;
+        assert_eq!(rig.begun(), 1, "no second build while one runs");
+        assert!(rig.release());
+        assert_eq!(name(first).await, "build 1");
+        assert_eq!(name(poll).await, "build 1", "a poll shares the build under way");
+        rig.until_begun(2, "one more build for the fresh reads").await;
+        assert!(rig.release());
+        for read in fresh {
+            assert_eq!(name(read).await, "build 2");
+        }
+        assert_eq!(rig.most.load(Ordering::SeqCst), 1, "never two at once");
+        // Nothing running: a fresh read builds at once.
+        let later = rig.read("p1", true);
+        rig.until_begun(3, "a fresh read with nothing under way builds").await;
+        assert!(rig.release());
+        assert_eq!(name(later).await, "build 3");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_view_is_kept_until_a_fresh_read_or_a_cleanup_and_each_project_has_its_own() {
+    within(async {
+        let rig = Arc::new(Builds::default());
+        assert_eq!(rig.finish(vec![rig.read("p1", false)]).await, ["build 1"]);
+        // Within the 10 s: a poll gets the kept view, and nothing is built.
+        assert_eq!(name(rig.read("p1", false)).await, "build 1");
+        assert_eq!(rig.begun(), 1);
+        // Another project is not this one's view, and builds while this one's fresh read builds.
+        let other = rig.read("p2", false);
+        rig.until_begun(2, "the other project builds").await;
+        let again = rig.read("p1", true);
+        rig.until_begun(3, "a fresh read builds beside it").await;
+        assert_eq!(rig.most.load(Ordering::SeqCst), 2, "one build each, side by side");
+        assert_eq!(rig.finish(vec![other, again]).await, ["build 2", "build 3"]);
+        // A cleanup forgets the kept view: the next poll builds.
+        rig.flights.forget("p1");
+        assert_eq!(rig.finish(vec![rig.read("p1", false)]).await, ["build 4"]);
+        assert_eq!(name(rig.read("p2", false)).await, "build 2", "the other project's view is still kept");
+        assert_eq!(rig.begun(), 4);
+    })
+    .await;
+}
+
+/// A request dropped while it builds (its client went away) leaves nothing stuck: the reads that
+/// shared its build start over, and one of them builds.
+#[tokio::test(flavor = "current_thread")]
+async fn a_build_whose_read_goes_away_is_built_again_by_a_read_that_shared_it() {
+    within(async {
+        let rig = Arc::new(Builds::default());
+        let first = rig.read("p1", false);
+        rig.until_begun(1, "the first read builds").await;
+        let (poll, fresh, also) = (rig.read("p1", false), rig.read("p1", true), rig.read("p1", true));
+        settle().await;
+        first.abort();
+        rig.until_begun(2, "one read took the build over, and only one").await;
+        // Whichever read took it over: the poll has that build, and the fresh reads one that began
+        // after they asked, the same one for both.
+        let got = rig.finish(vec![poll, fresh, also]).await;
+        assert_eq!(got[0], "build 2");
+        assert_eq!(got[1], got[2], "the fresh reads share one build");
+        let last = rig.begun();
+        assert_eq!(got[1], format!("build {last}"));
+        assert!(last <= 3, "at most one more build after the one taken over");
+        // Nothing is left under way: a poll gets the kept view, a fresh read builds at once.
+        assert_eq!(name(rig.read("p1", false)).await, format!("build {last}"));
+        let later = rig.read("p1", true);
+        rig.until_begun(last + 1, "a fresh read with nothing under way builds").await;
+        assert_eq!(rig.finish(vec![later]).await, [format!("build {}", last + 1)]);
+    })
+    .await;
+}
+
+/// The fresh read the others wait behind goes away: one of them takes its place.
+#[tokio::test(flavor = "current_thread")]
+async fn a_queued_fresh_read_that_goes_away_hands_its_place_on() {
+    within(async {
+        let rig = Arc::new(Builds::default());
+        let first = rig.read("p1", false);
+        rig.until_begun(1, "the first read builds").await;
+        let lead = rig.read("p1", true);
+        settle().await;
+        let (second, third) = (rig.read("p1", true), rig.read("p1", true));
+        settle().await;
+        lead.abort();
+        settle().await;
+        assert_eq!(rig.begun(), 1, "still only the first build");
+        assert!(rig.release());
+        assert_eq!(name(first).await, "build 1");
+        rig.until_begun(2, "one more build for the two that are left").await;
+        assert_eq!(rig.finish(vec![second, third]).await, ["build 2", "build 2"]);
+        assert_eq!((rig.begun(), rig.most.load(Ordering::SeqCst)), (2, 1), "one more, never two at once");
+    })
+    .await;
+}
