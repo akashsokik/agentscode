@@ -189,7 +189,14 @@ pub struct Provider {
     agy: bool,
     /// The turn ended and its `ready` is still to come from the host.
     awaiting_ready: bool,
+    /// Which wait for `ready` this is, so a fallback armed for an earlier one ends nothing (ACH-459).
+    ready_wait: u64,
 }
+
+/// How long the core waits for an agy host's `ready` before it is ready anyway (ACH-459): an engines
+/// binary older than ACH-434 never sends one. antigravity.ts's own close window is bounded by its
+/// kill, 4 s after the turn (1 s of grace, then TERM, then KILL 3 s on), so a real one ends first.
+pub const READY_FALLBACK: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn next_process() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -212,7 +219,7 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
-        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default(), agy: engine == "antigravity", awaiting_ready: false }
+        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default(), agy: engine == "antigravity", awaiting_ready: false, ready_wait: 0 }
     }
 
     pub fn busy(&self) -> bool { self.running }
@@ -624,7 +631,23 @@ impl Provider {
             self.retire_session();
         }
         // Antigravity: ready once its process closed, which the host says (`ready`).
-        if self.agy && self.host.is_some() { self.awaiting_ready = true; } else { out.push(Event::Ready); }
+        if self.agy && self.host.is_some() {
+            self.awaiting_ready = true;
+            self.ready_wait += 1;
+        } else {
+            out.push(Event::Ready);
+        }
+    }
+
+    /// The wait for `ready` in progress, if any: the caller arms [`READY_FALLBACK`] for a new one.
+    pub fn ready_wait(&self) -> Option<u64> { self.awaiting_ready.then_some(self.ready_wait) }
+
+    /// [`READY_FALLBACK`] ran out for wait `wait`: ready, unless that wait already ended (ACH-459).
+    pub fn ready_timeout(&mut self, wait: u64, out: &mut Vec<Event>) {
+        if self.awaiting_ready && self.ready_wait == wait {
+            self.awaiting_ready = false;
+            out.push(Event::Ready);
+        }
     }
 
     /// The input waiting in this provider's own queue, if any (see [`Provider::finish`]).
@@ -754,6 +777,42 @@ mod tests {
         let mut out = Vec::new();
         codex.dispatch(7, &end, &mut out);
         assert_eq!(out.last(), Some(&Event::Ready), "Codex is ready with its turn's end");
+        assert_eq!(codex.ready_wait(), None, "nothing to wait for");
+    }
+
+    /// ACH-459: a host older than ACH-434 never sends `ready`; the fallback readies the wait it was
+    /// armed for, and only that one.
+    #[test]
+    fn an_antigravity_ready_that_never_comes_falls_back_to_its_timeout() {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let end = json!({ "t": "turnEnd", "result": { "ok": true, "summary": "Done." } });
+        let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
+        agy.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
+        assert_eq!(agy.ready_wait(), None);
+        agy.running = true;
+        let mut out = Vec::new();
+        agy.dispatch(7, &end, &mut out);
+        let first = agy.ready_wait().expect("waiting for ready");
+        out.clear();
+        agy.ready_timeout(first, &mut out);
+        assert_eq!(out, [Event::Ready], "ready anyway");
+        out.clear();
+        agy.ready_timeout(first, &mut out);
+        assert!(out.is_empty(), "once");
+        assert_eq!(agy.ready_wait(), None);
+        // A wait the host's ready ended: its fallback does nothing, nor to the next turn's wait.
+        agy.running = true;
+        agy.dispatch(7, &end, &mut out);
+        let second = agy.ready_wait().unwrap();
+        assert_ne!(second, first);
+        agy.dispatch(7, &json!({ "t": "ready" }), &mut out);
+        agy.running = true;
+        agy.dispatch(7, &end, &mut out);
+        out.clear();
+        agy.ready_timeout(second, &mut out);
+        assert!(out.is_empty(), "an earlier wait's fallback: {out:?}");
+        agy.ready_timeout(agy.ready_wait().unwrap(), &mut out);
+        assert_eq!(out, [Event::Ready]);
     }
 
     /// ExternalRunner.commands: none without a live Claude session; a `commands.result` answers the
