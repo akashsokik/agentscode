@@ -45,7 +45,10 @@ pub trait TurnsControl: Send + Sync {
 /// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().
 /// Work's noteBranch (ACH-D34, ACH-457), which the core's Work service answers: an agent has this
 /// branch checked out in this folder; it is the agent's when the folder is its own.
+pub type WorkCheckout = std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, (u16, String)>> + Send>>;
+
 pub trait WorkNotes: Send + Sync {
+    fn checkout(&self, project_id: &str, folder: &str) -> WorkCheckout;
     fn note_branch(&self, project_id: &str, folder: &str, branch: Option<&str>, agent_id: &str, agent_name: &str);
 }
 
@@ -88,6 +91,10 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let wakeups_turns = wakeups.clone();
     // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
     let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
+    // R11-7e (ACH-430): take_action restart arms the slot through the SuperAgent's commands.
+    let restart = Arc::new(super::restart_arming::RestartArmingService::new(issues.clone(), wakeups.clone()));
+    let super_commands = Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone()));
+    super_commands.set_restart(restart.desk());
     let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
@@ -99,7 +106,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        super_commands,
         // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
         Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
@@ -110,6 +117,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
         issue_merge,
+        // R11-7e (ACH-430): the restart slot's desk; an entry a restart left open is followed again.
+        restart,
         // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
         Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
