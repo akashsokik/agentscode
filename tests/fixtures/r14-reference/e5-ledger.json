@@ -1,10 +1,10 @@
 {
   "issue": "ACH-532",
   "source": "d42960289bc44725921013d6a7f5ae0eecf433d0",
-  "scope": "Batch 1. All nine original files and every assert call site are mapped. Line and column plus the first expression line identify multiline calls in the immutable Git source. Loop/table assertions retain every input. Unmatched cases remain executable and are not rollback tests. ACH-540 owns remaining execution ports; ACH-539 tracks Work coalescing. Legacy rename migration/env references remain until J by design. This ledger does not claim that all nine files can run without server/.",
+  "scope": "Batches 1 (ACH-532) and 2 (ACH-540). All nine original files and every assert call site are mapped. Line and column plus the first expression line identify multiline calls in the immutable Git source. Loop/table assertions retain every input. Unmatched cases remain executable and are not rollback tests. ACH-540 ports the first eight projectRefs cases (81 original assertion sites); the remaining orchestration/transport assertions stay executable for ACH-549; ACH-539 tracks Work coalescing. Legacy rename migration/env references remain until J by design. This ledger does not claim that all nine files can run without server/.",
   "counts": {
-    "retained-backend": 815,
-    "ported-rust": 50,
+    "retained-backend": 734,
+    "ported-rust": 131,
     "retained-ui": 49,
     "retained-test-support": 2,
     "retained-until-J": 56,
@@ -36,8 +36,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "the bridge is unavailable until main says hello",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 20, "column": 9, "expression": "assert.rejects(bridge.request('a', 'list', {}), new RegExp(BROWSER_UNAVAILABLE));"},
@@ -53,8 +53,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "requests carry the envelope; answers resolve, and main's error text passes through",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 36, "column": 3, "expression": "assert.equal(request.type, 'browser:request');"},
@@ -74,8 +74,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "a request with no answer times out; a replaced or closed connection fails what it was carrying",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 58, "column": 9, "expression": "assert.rejects(bridge.request('a', 'snapshot', { tab_id: 't' }), /did not answer within 0s/);"},
@@ -93,8 +93,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "agent removal is sent to main only while the bridge is up",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 83, "column": 3, "expression": "assert.equal(main.sent.length, 0);"},
@@ -109,8 +109,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "the socket token is private to the user, fresh each start, and checked in constant time",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 93, "column": 3, "expression": "assert.match(one, /^[0-9a-f]{64}$/);"},
@@ -132,8 +132,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "browser calls read as short rows, and a screenshot row finds its file",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {
@@ -245,8 +245,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "agents' browser tools: plan-only limits, the scripts setting, URL check, screenshot path, removal",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 141, "column": 3, "expression": "assert.deepEqual(opened, { op: 'open', args: { url: 'http://localhost:3000/' } });"},
@@ -275,8 +275,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "without the desktop app, browser tools say so",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 180, "column": 9, "expression": "assert.rejects(h.manager.commsTool(h.runner(ada.id).ctx.commsToken!, 'browser_list', {}), new RegExp(BROWSER_UNAVAILABLE));"}
@@ -290,8 +290,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "the bridge socket takes main only: right token, no Origin; then requests flow both ways",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 199, "column": 5, "expression": "assert.equal(await refused({}), true, 'no token');"},
@@ -311,8 +311,8 @@
             "kind": "retained-backend",
             "file": "tests/browserBridge.test.ts",
             "test": "console results collapse repeats, keep errors within the budget, and keep the cursor",
-            "followup": "ACH-540",
-            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-540 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
+            "followup": "ACH-549",
+            "reason": "Keep this bridge transport/security/manager fixture executable until ACH-549 matches its request/error/timeout/auth literals against the native desktop channel. Similar native bridge tests do not yet establish each assertion here."
           },
           "assertions": [
             {"line": 235, "column": 3, "expression": "assert.equal(out.next, 203);"},
@@ -357,8 +357,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "pair with a machine; its agents show here namespaced, and actions on them reach it",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 170, "column": 5, "expression": "assert.equal(added.status, 201, added.text);"},
@@ -419,8 +419,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "create and delete agents on a machine and add its folder as a project; nothing lands on this Mac (ACH-92)",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 275, "column": 5, "expression": "assert.equal(added.status, 201, added.text);"},
@@ -476,8 +476,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a machine's agent opens with its memory, dreams and soul proposal, read and edited here, and kept live (ACH-100)",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 406, "column": 5, "expression": "assert.equal(opened.status, 200, opened.text);"},
@@ -509,8 +509,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a machine's agents and projects are changed from here as locally: settings, project rename and remove, walkthroughs, cleanup, models (ACH-93)",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 460, "column": 130, "expression": "assert.ok(view.capabilities?.includes(capability), capability);"},
@@ -559,8 +559,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a machine's archive of removed agents is listed here, namespaced, without its SuperAgent (ACH-94)",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 561, "column": 5, "expression": "assert.ok(view.capabilities?.includes('archive'));"},
@@ -587,8 +587,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a machine's Pull requests and engine usage are read here, as results, through its own logins (ACH-97)",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 620, "column": 5, "expression": "assert.ok(view.capabilities?.includes('prs') && view.capabilities.includes('usage'));"},
@@ -628,8 +628,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a machine's terminal: opened from here, relayed byte for byte, listed with the local ones",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 680, "column": 5, "expression": "assert.equal(created.status, 201, created.text);"},
@@ -650,8 +650,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "revoked on the mini: the machine turns revoked and its requests say so",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 711, "column": 5, "expression": "assert.equal(mini.access.revoke(view.deviceId), true);"},
@@ -670,8 +670,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "the mini goes away: unreachable with a retry time; it comes back: connected",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 738, "column": 5, "expression": "assert.ok(away.retryAt && away.message);"},
@@ -688,8 +688,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a machine with another remote API version: update-needed, not retried",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 784, "column": 5, "expression": "assert.equal(added.status, 201, added.text);"},
@@ -707,8 +707,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "adding: links to public or loopback addresses are refused; a dead address is unreachable",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 801, "column": 7, "expression": "assert.equal(refused.status, 400, link);"},
@@ -727,8 +727,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "EHOSTUNREACH is local-network-blocked only for a LAN address the Local Network check does not pass",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 822, "column": 3, "expression": "assert.equal((await make('blocked').classify(unreach, { host: '192.168.0.200', port: 4330 })).state, 'local-network-blocked');"},
@@ -746,8 +746,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "no chaining: a device paired with the laptop never sees or reaches the laptop's machines",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 840, "column": 3, "expression": "assert.ok(phone.ok);"},
@@ -768,8 +768,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "a sealed token the desktop app does not open at first is tried again, not left stuck",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 908, "column": 5, "expression": "assert.equal(opens, 2, 'the first open failed, the retry opened it');"}
@@ -783,8 +783,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "the mini's agents keep running when the laptop goes away; removing forgets the machine here only",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 924, "column": 5, "expression": "assert.equal(runner.busy, true);"},
@@ -804,8 +804,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "one PodCode reached by two addresses (LAN, then Tailscale) stays one machine",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 949, "column": 5, "expression": "assert.equal(second.status, 201, second.text);"},
@@ -825,8 +825,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "only id fields choose the machine and lose its prefix; free text and @mention hints never do",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 976, "column": 5, "expression": "assert.equal((await laptop.call('POST', `/api/agents/${agentId}/messages`, { text })).status, 202);"},
@@ -846,8 +846,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "another host that claims a known machine's instance id never takes over its record, even by relaying the proof",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 1001, "column": 124, "expression": "assert.ok(r.ok); return r.token; })();"},
@@ -870,8 +870,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "another PodCode now at a known machine's address is a new machine",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 1063, "column": 5, "expression": "assert.notEqual(b.id, a.id);"},
@@ -889,8 +889,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "with a route (the desktop app's relay), every connection to a machine is opened where the route says",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 1091, "column": 5, "expression": "assert.deepEqual(targets[0], { id: null, host: '100.64.0.7', port: 4330 }, 'pairing: the link\\'s address, no machine yet');"},
@@ -912,8 +912,8 @@
             "kind": "retained-backend",
             "file": "tests/machines.test.ts",
             "test": "through main's real relay and its secret: pairing, the feed, a request and a terminal all work",
-            "followup": "ACH-540",
-            "reason": "Keep this paired-machine fixture executable until ACH-540 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
+            "followup": "ACH-549",
+            "reason": "Keep this paired-machine fixture executable until ACH-549 preserves its two-peer state, reconnection, identity, forwarding and relay assertions with native targets; this batch does not claim the existing native remote suites match each assertion."
           },
           "assertions": [
             {"line": 1124, "column": 5, "expression": "assert.equal(added.status, 201, added.text);"},
@@ -937,7 +937,7 @@
           "target": {
             "kind": "retained-test-support",
             "file": "tests/superAgent.test.ts",
-            "followup": "ACH-540",
+            "followup": "ACH-549",
             "reason": "Keep the existing harness preconditions and typed-error checks with the retained fixture."
           },
           "assertions": [
@@ -952,8 +952,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user's MCP servers",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 27, "column": 3, "expression": "assert.deepEqual(policy.tools, ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch']);"},
@@ -978,8 +978,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 48, "column": 3, "expression": "assert.ok(args.includes('sandbox_mode=\"read-only\"'));"},
@@ -998,8 +998,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "there is one SuperAgent: read-only, across all projects, never a role to pick or switch to",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 75, "column": 3, "expression": "assert.equal(t.sup.role, 'super');"},
@@ -1023,8 +1023,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "its commands are its alone, and it only looks at pages",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 94, "column": 9, "expression": "assert.rejects(t.manager.commsTool(ada.ctx.commsToken!, 'create_agent', { name: 'X', why: 'x' }), e => status(e) === 403);"},
@@ -1040,8 +1040,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "create_agent: the role's own permissions, a project by name, a daily cap, logged with an undo",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 104, "column": 3, "expression": "assert.equal(result.created.autonomy, 'edits', 'a tester\\'s default, never Full access');"},
@@ -1070,8 +1070,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "update_agent, new_session and stop_agent act on teammates only, never itself or anyone's permissions",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 138, "column": 3, "expression": "assert.equal(t.store.agents.get(t.ada.id)!.role, 'reviewer');"},
@@ -1092,8 +1092,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "channels: create and change members, each undoable; delegating works though it is read-only, and is logged",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 157, "column": 3, "expression": "assert.deepEqual(t.store.channels.get(created.id)!.memberIds.sort(), [t.ada.id, t.sup.id].sort());"},
@@ -1112,8 +1112,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 177, "column": 3, "expression": "assert.equal(t.view().asks[0].question, 'Merge feat/user-profile?');"},
@@ -1136,8 +1136,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "read_transcript shows any agent's latest entries",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 207, "column": 3, "expression": "assert.equal(result.agent.name, 'Ada');"},
@@ -1171,8 +1171,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 233, "column": 3, "expression": "assert.equal(watcher.waiting(), 0);"},
@@ -1206,8 +1206,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 288, "column": 3, "expression": "assert.equal(watcher.waiting(), 1);"},
@@ -1227,8 +1227,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "settings for wake-ups and quiet hours are checked",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 312, "column": 3, "expression": "assert.throws(() => h.manager.updateSettings({ superQuietFrom: '25:00' }), e => status(e) === 400);"},
@@ -1248,8 +1248,8 @@
             "kind": "retained-backend",
             "file": "tests/superAgent.test.ts",
             "test": "the app sets it up, answers it and undoes its decisions over HTTP",
-            "followup": "ACH-540",
-            "reason": "Keep this policy/store/manager fixture executable until ACH-540 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
+            "followup": "ACH-549",
+            "reason": "Keep this policy/store/manager fixture executable until ACH-549 ports its SuperAgent roles, permissions, watcher, undo and HTTP outcomes without replacing its controlled runner assertions."
           },
           "assertions": [
             {"line": 330, "column": 5, "expression": "assert.deepEqual(first, { agentId: null, asks: [], log: [], issues: [], routines: [], held: null, issueActions: ['retry', 'release', 'cancel'] });"},
@@ -1292,7 +1292,7 @@
           "target": {
             "kind": "retained-test-support",
             "file": "tests/superIssues.test.ts",
-            "followup": "ACH-540",
+            "followup": "ACH-549",
             "reason": "Keep the existing harness preconditions and typed-error checks with the retained fixture."
           },
           "assertions": [
@@ -1307,8 +1307,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 25, "column": 3, "expression": "assert.equal(a.text, 'Ship dark mode');"},
@@ -1350,8 +1350,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the issue tools: add, list, start with links, complete; each in the decision log, and undoable",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 77, "column": 3, "expression": "assert.equal(added.projectId, t.web.id);"},
@@ -1378,8 +1378,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 120, "column": 3, "expression": "assert.equal(t.watcher.waiting(), 2, 'the issue you added, and Ada finishing, but no issue line');"},
@@ -1404,8 +1404,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the update prompt lists open issues briefly, top down, and leaves done ones out",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 166, "column": 3, "expression": "assert.match(prompt, /1\\. \\[a\\] ACH-2 todo, high, due 2026-11-20: Issue a/);"},
@@ -1423,8 +1423,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 177, "column": 3, "expression": "assert.ok(listed.filter(a => a.name === 'Ada' || a.name === 'Bo').every(a => a.canMessage), 'read-only, yet it can message everyone');"},
@@ -1444,8 +1444,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the daily creation cap is a setting: 25 by default, checked",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 204, "column": 3, "expression": "assert.equal(h.manager.snapshot().settings.superMaxCreatesPerDay, 25);"},
@@ -1461,8 +1461,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the user manages issues over HTTP: add, edit, reorder, remove",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 219, "column": 5, "expression": "assert.equal(second.projectId, t.web.id);"},
@@ -1489,8 +1489,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 256, "column": 3, "expression": "assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, true);"},
@@ -1510,8 +1510,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 286, "column": 3, "expression": "assert.equal(t.watcher.flush(), true);"},
@@ -1537,8 +1537,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 338, "column": 3, "expression": "assert.ok(t.watcher.flush());"},
@@ -1558,8 +1558,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "issues are handed out only in update turns, never from mail about work you asked for",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 384, "column": 3, "expression": "assert.equal(t.runner.sent.at(-1)!.task?.source, 'agent');"},
@@ -1577,8 +1577,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the app hears about the SuperAgent only when something changed",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 405, "column": 3, "expression": "assert.equal(sent(), before, 'an unchanged view is not sent again');"},
@@ -1597,8 +1597,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 424, "column": 9, "expression": "assert.rejects(t.manager.undoSuper(addEntry.id), e => status(e) === 409);"},
@@ -1615,8 +1615,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "issues read from super.json are checked; the app must send text as text",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 445, "column": 3, "expression": "assert.deepEqual(new SuperStore(dir).issues().map(g => g.id), ['ok']);"},
@@ -1635,8 +1635,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 464, "column": 3, "expression": "assert.equal(t.runner.sent.at(-1)!.task?.source, 'user');"},
@@ -1654,8 +1654,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the daily budget counts only its own turns: what you start, and mail on your work, never use it up",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 492, "column": 3, "expression": "assert.equal(store.spentToday(new Date()), 0);"},
@@ -1673,8 +1673,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the creation cap stops only agents it makes on its own: never in your turn or on your work",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 509, "column": 3, "expression": "assert.ok(t.store.agents.has(made.created.id));"},
@@ -1692,8 +1692,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 533, "column": 3, "expression": "assert.equal(byText('Child').agentId, t.ada.id);"},
@@ -1726,8 +1726,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "git links: a merge closes an issue once, its hash kept as the status entry's ref, by git",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 569, "column": 3, "expression": "assert.deepEqual([entry.kind, entry.to, entry.ref, entry.text, entry.by], ['status', 'done', 'abc123', 'Merged abc123 from feat/ACH-1-ship.', { kind: 'git' }]);"},
@@ -1744,8 +1744,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "a relation to a removed issue stays, and the issue's other relations can still be added and removed",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 587, "column": 3, "expression": "assert.deepEqual(by('A').relations, [{ type: 'blocks', issueId: b.id }, { type: 'related', issueId: c.id }, { type: 'related', issueId: d.id }]);"},
@@ -1764,8 +1764,8 @@
             "kind": "retained-backend",
             "file": "tests/superIssues.test.ts",
             "test": "parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing",
-            "followup": "ACH-540",
-            "reason": "Keep this issue/wake/undo fixture executable until ACH-540 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
+            "followup": "ACH-549",
+            "reason": "Keep this issue/wake/undo fixture executable until ACH-549 preserves its ordered mutations, persisted state and controlled update/mail turn assertions on native targets."
           },
           "assertions": [
             {"line": 611, "column": 3, "expression": "assert.deepEqual(tail(3), [['parent', null, p.id, 'user'], ['parent', p.id, q.id, 'user'], ['parent', q.id, null, 'user']]);"},
@@ -1790,11 +1790,11 @@
           "sourceLine": 13,
           "sourceTestSha256": "f01dd6abc4f9ed9b31eb637902b2b376c20ca86e0809a560ac971e4367cb4c20",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "ids increase per project and per kind, and a number is never given twice",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "ids_increase_per_project_and_kind_without_reuse",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 15, "column": 3, "expression": "assert.equal(refs.addDecision('ACM', decision('One')).id, 'ACM-D1');"},
@@ -1813,11 +1813,11 @@
           "sourceLine": 34,
           "sourceTestSha256": "3b6d57837db32a8e3e250090ac0925203c48c84027344015910d013c1d6334c4",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "concurrent adds, from one store or two on the same folder, get distinct consecutive ids",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "concurrent_adds_from_two_store_handles_keep_consecutive_ids",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 39, "column": 3, "expression": "assert.equal(new Set(ids).size, 40);"},
@@ -1830,11 +1830,11 @@
           "sourceLine": 45,
           "sourceTestSha256": "e4852a7b3e11c13dea389b7db9ab578b184812a31243d389d5c53495f0b66aa3",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "replacing a decision adds a new one and marks the old one; nothing else in the file changes",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "replacing_decisions_preserves_other_bytes_and_refused_ids",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 52, "column": 3, "expression": "assert.equal(next.id, 'ACM-D3');"},
@@ -1855,11 +1855,11 @@
           "sourceLine": 74,
           "sourceTestSha256": "90df00bbfe853eac7159a987871d3e044ffa9cada325095c8df372baf5179af6",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "hand-edited files parse; malformed blocks are skipped and nothing throws",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "hand_edited_files_parse_and_keep_writer_recovery",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 108, "column": 3, "expression": "assert.deepEqual(entries.map(e => e.id), ['ACM-D1', 'ACM-D5', 'ACM-D6']);"},
@@ -1884,11 +1884,11 @@
           "sourceLine": 136,
           "sourceTestSha256": "40a889b3dad8e0957849602e302d0ccbc18d1a2c0379299e6662300c64d81ea8",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "adds are validated and capped, and secrets are refused",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "adds_validate_caps_and_secrets_without_spending_ids",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 138, "column": 3, "expression": "assert.throws(() => refs.addDecision('ACM', decision('')), e => status(e) === 400);"},
@@ -1906,11 +1906,11 @@
           "sourceLine": 148,
           "sourceTestSha256": "26ff9f0eea30f3c757fd05d3ae793423ef572c13d663ea5c4cc71c86f5340efe",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "the index lists active decisions first, then notes, then replaced ones, and is capped",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "index_orders_active_notes_replaced_and_keeps_omission_count",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 154, "column": 3, "expression": "assert.equal(refs.index('ACM'), ["},
@@ -1926,11 +1926,11 @@
           "sourceLine": 171,
           "sourceTestSha256": "20fe0fe2b65fd3677ffa8536b80540e2cd6467685f668a1d0f26c0d513a9eebb",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "a seed file is applied once: re-running, or losing the record, never duplicates",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "seed_is_idempotent_even_after_its_record_is_lost",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 186, "column": 3, "expression": "assert.deepEqual(first.added.map(e => e.id), ['ACM-D1', 'ACM-D2', 'ACM-N1', 'ALL-D1', 'ALL-N1'], 'a key like constructor is not mistaken for one already seeded');"},
@@ -1953,11 +1953,11 @@
           "sourceLine": 207,
           "sourceTestSha256": "a2b838c80236748d4221ea180a6e63cdc2d06fc05fed5a0f77f2e57258e0e758",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "project codes: the user's codes.json, else derived; unique, never ALL, and the same folder gets its code back",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-540",
+            "file": "rust/podcode-core/tests/r14_e5b_refs.rs",
+            "test": "project_codes_respect_preferences_uniqueness_and_recorded_paths",
+            "reason": "Original inputs, expected values and all loop/table rows exercised against the native refs reader/writer. No regenerated outputs."
           },
           "assertions": [
             {"line": 210, "column": 3, "expression": "assert.equal(deriveCode({ name: 'backend', path: '/w/backend' }, new Set(), refs), 'BAC');"},
@@ -1986,8 +1986,8 @@
             "kind": "retained-backend",
             "file": "tests/projectRefs.test.ts",
             "test": "agents add, read and search notes through the tools, and see the index in their instructions",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "followup": "ACH-549",
+            "reason": "Keep this writer/instruction fixture executable until ACH-549 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
           },
           "assertions": [
             {"line": 246, "column": 3, "expression": "assert.equal(web.code, 'ACM');"},
@@ -2026,8 +2026,8 @@
             "kind": "retained-backend",
             "file": "tests/projectRefs.test.ts",
             "test": "codes are assigned on load to projects from before codes, and a seed file in the data folder is applied once",
-            "followup": "ACH-540",
-            "reason": "Keep this writer/instruction fixture executable until ACH-540 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "followup": "ACH-549",
+            "reason": "Keep this writer/instruction fixture executable until ACH-549 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
           },
           "assertions": [
             {"line": 325, "column": 3, "expression": "assert.deepEqual([...first.store.projects.values()].map(p => p.code), ['AWA', 'DOC', 'LON']);"},
@@ -2115,8 +2115,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "credentials need a token, and an expired one with a refresh token is not a sign-out",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 50, "column": 3, "expression": "assert.ok(credentialBlob('{\"claudeAiOauth\":{\"accessToken\":\"t\",\"expiresAt\":1}}'));"},
@@ -2135,8 +2135,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "Codex usage comes from app-server, answering its requests on the way",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 84, "column": 3, "expression": "assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent]), [[300, 7], [10_080, 33]]);"}
@@ -2150,8 +2150,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "a signed-out Codex reads as unavailable; a missing one too",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 89, "column": 9, "expression": "assert.rejects(fetchCodexUsage(bin, LOAD_BUDGET_MS), (error: UsageError) => error.unavailable && /codex login/.test(error.message));"},
@@ -2166,8 +2166,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "the tracker reads lazily, keeps a read, and joins one in flight",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 108, "column": 3, "expression": "assert.equal(reads, 0, 'nothing is read until asked');"},
@@ -2187,8 +2187,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "a failed read keeps the last windows; signing out clears them",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 127, "column": 3, "expression": "assert.equal((await tracker.usage('claude')).windows.length, 1);"},
@@ -2206,8 +2206,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "the usage route returns windows only, refreshes on POST, and 404s an engine without usage",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 148, "column": 5, "expression": "assert.equal(response.status, 200);"},
@@ -2280,8 +2280,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "Antigravity usage runs read-only `agy usage --json` with stdin closed and serves /api/usage/antigravity",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 255, "column": 3, "expression": "assert.deepEqual(JSON.parse(fs.readFileSync(argvLog, 'utf8')), ['usage', '--json']);"},
@@ -2320,8 +2320,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "agy at its quota: the recorded usage reads 100% of the weekly limit, and so does its quota line",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 299, "column": 3, "expression": "assert.equal(more.length, 0);"},
@@ -2343,8 +2343,8 @@
             "kind": "retained-backend",
             "file": "tests/usage.test.ts",
             "test": "an agy turn that hits the quota shows the limit in the footer at once; the next read of agy usage replaces it",
-            "followup": "ACH-540",
-            "reason": "Keep this credential/process/tracker fixture executable until ACH-540 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
+            "followup": "ACH-549",
+            "reason": "Keep this credential/process/tracker fixture executable until ACH-549 preserves its sign-in errors, in-flight reads, last-window behavior, command protocol and HTTP assertions on native readers."
           },
           "assertions": [
             {"line": 331, "column": 3, "expression": "assert.equal(slot(), undefined);"},
@@ -2511,7 +2511,7 @@
                 "kind": "retained-backend",
                 "file": "tests/rename.test.ts",
                 "test": "PODCODE_HOME (or the old AGENTSCODE_HOME) set: no migration, and that folder is used",
-                "followup": "ACH-540",
+                "followup": "ACH-549",
                 "reason": "Current PODCODE_HOME precedence remains required; native switches.rs uses it but exact override assertion is retained pending its native port."
               }
             },
@@ -2586,8 +2586,8 @@
             "kind": "retained-backend",
             "file": "tests/rename.test.ts",
             "test": "env settings: the PodCode name first, the AgentsCode name as a fallback",
-            "followup": "ACH-540",
-            "reason": "Keep current PodCode naming/configuration assertions executable until ACH-540 matches the current-name configuration or native home behavior. Historical names are separated below."
+            "followup": "ACH-549",
+            "reason": "Keep current PodCode naming/configuration assertions executable until ACH-549 matches the current-name configuration or native home behavior. Historical names are separated below."
           },
           "assertions": [
             {
@@ -2633,8 +2633,8 @@
             "kind": "retained-backend",
             "file": "tests/rename.test.ts",
             "test": "the team tools are served as podcode; calls under either name and either form are recognised",
-            "followup": "ACH-540",
-            "reason": "Keep current PodCode naming/configuration assertions executable until ACH-540 matches the current-name configuration or native home behavior. Historical names are separated below."
+            "followup": "ACH-549",
+            "reason": "Keep current PodCode naming/configuration assertions executable until ACH-549 matches the current-name configuration or native home behavior. Historical names are separated below."
           },
           "assertions": [
             {"line": 190, "column": 3, "expression": "assert.equal(COMMS_SERVER, 'podcode');"},
@@ -2764,8 +2764,8 @@
             "kind": "retained-backend",
             "file": "tests/rename.test.ts",
             "test": "an agent process started before the rename (AGENTSCODE_* env) still reaches the team tools",
-            "followup": "ACH-540",
-            "reason": "Keep current PodCode naming/configuration assertions executable until ACH-540 matches the current-name configuration or native home behavior. Historical names are separated below."
+            "followup": "ACH-549",
+            "reason": "Keep current PodCode naming/configuration assertions executable until ACH-549 matches the current-name configuration or native home behavior. Historical names are separated below."
           },
           "assertions": [
             {
