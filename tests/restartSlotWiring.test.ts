@@ -201,7 +201,7 @@ test('only the real server can start the slot; with no project named, PodCode\'s
   await assert.rejects(t.restart(), e => status(e) === 409 && /runs only in the PodCode app/.test((e as Error).message));
   assert.equal(t.entries().length, 0);
   // Wired where the server starts: podcode-core launches it when it owns the "process" family (ACH-408).
-  assert.match(fs.readFileSync(new URL('../server/index.ts', import.meta.url), 'utf8'), /^manager\.restartSlotStart = processInRust\(\) \? restartSlotInRust : launchRestartWorker;$/m, 'wired where the server starts');
+  assert.match(fs.readFileSync(new URL('../server/index.ts', import.meta.url), 'utf8'), /^manager\.restartSlotStart = contract \? null : processInRust\(\) \? restartSlotInRust : launchRestartWorker;$/m, 'wired where the server starts');
   // No project named: the one project holding PodCode's restart scripts.
   t.standIn(t.manager);
   for (const file of ['scripts/restart-desktop.sh', 'server/restartSlot.ts']) {

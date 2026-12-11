@@ -11,11 +11,6 @@
     "POST /api/push-guard/check": "R13 follow-up: the front door's and push guard's checks in the core",
     "POST /api/push-guard/redeem": "R13 follow-up: the front door's and push guard's checks in the core",
     "WS /ws/terminal/*": "R13 follow-up: terminal sockets in the core",
-    "GET /api/update/local": "R13 follow-up: the local update routes in the core",
-    "POST /api/update/local": "R13 follow-up: the local update routes in the core",
-    "GET /login": "R13 follow-up: pages and statics in the core (login, statics, remote identity)",
-    "GET /__remote/identity": "R13 follow-up: pages and statics in the core (login, statics, remote identity)",
-    "GET /demos/*": "R13 follow-up: pages and statics in the core (login, statics, remote identity)",
-    "GET /folder/*": "R13 follow-up: pages and statics in the core (login, statics, remote identity)"
+    "GET /login": "R13 follow-up: pages and statics in the core (login, statics, remote identity)"
   }
 }

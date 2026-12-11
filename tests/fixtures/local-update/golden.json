@@ -1,0 +1,2338 @@
+{
+  "slots": [
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "queued",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "bundle": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "waiting",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to the newest main: armed. The slot builds it, waits for no agent mid-turn and a signed-in window, then restarts PodCode and checks it.",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "queued",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "bundle",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "waiting",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "pending",
+            "detail": "Not checked yet."
+          }
+        ],
+        "done": false
+      }
+    },
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "building",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "bundle": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "waiting",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to aaaaaaa: building it.",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "building",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "bundle",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "waiting",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "pending",
+            "detail": "Not checked yet."
+          }
+        ],
+        "done": false
+      }
+    },
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "waiting",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "bundle": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "waiting",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to aaaaaaa: built, waiting for no agent mid-turn (Busy now.).",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "waiting",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "bundle",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "waiting",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "pending",
+            "detail": "Not checked yet."
+          }
+        ],
+        "done": false
+      }
+    },
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "restarting",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "bundle": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "waiting",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to aaaaaaa: restarting PodCode.",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "restarting",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "bundle",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "waiting",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "pending",
+            "detail": "Not checked yet."
+          }
+        ],
+        "done": false
+      }
+    },
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "verifying",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "bundle": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "waiting",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to aaaaaaa: restarted, checking it (0 of 15 checks passed).",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "verifying",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "bundle",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "waiting",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "pending",
+            "detail": "Not checked yet."
+          }
+        ],
+        "done": false
+      }
+    },
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "complete",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "bundle": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "passed",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "passed",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to aaaaaaa: verified, all 15 checks passed.",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "complete",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "bundle",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "passed",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "passed",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "passed",
+            "detail": "Not checked yet."
+          }
+        ],
+        "backup": "Not checked yet.",
+        "done": true
+      }
+    },
+    {
+      "state": {
+        "version": 1,
+        "id": "11111111-2222-3333-4444-555555555555",
+        "requestedAt": 1,
+        "updatedAt": 2,
+        "phase": "needs_attention",
+        "built": {},
+        "history": [],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": {
+          "target": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "build": {
+            "status": "failed",
+            "detail": " build failed\nplease retry ",
+            "at": 2
+          },
+          "bundle": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "idle": {
+            "status": "waiting",
+            "detail": "  Busy\n now.  ",
+            "at": 1
+          },
+          "window_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "unlocked": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "backup": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_before": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "restart": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "mail_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "served_commit": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "window_after": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "signature": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "render": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          },
+          "grants": {
+            "status": "pending",
+            "detail": "Not checked yet.",
+            "at": 1
+          }
+        }
+      },
+      "summary": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+      "link": {
+        "id": "11111111-2222-3333-4444-555555555555",
+        "repo": "/fixture/repo",
+        "phase": "needs_attention",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checks": [
+          {
+            "name": "target",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "build",
+            "status": "failed",
+            "detail": "build failed please retry"
+          },
+          {
+            "name": "bundle",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "idle",
+            "status": "waiting",
+            "detail": "Busy now."
+          },
+          {
+            "name": "window_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "unlocked",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "backup",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_before",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "restart",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "mail_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "served_commit",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "window_after",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "signature",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "render",
+            "status": "pending",
+            "detail": "Not checked yet."
+          },
+          {
+            "name": "grants",
+            "status": "pending",
+            "detail": "Not checked yet."
+          }
+        ],
+        "done": true
+      }
+    }
+  ],
+  "rows": [
+    {
+      "slotIndex": 0,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 0,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 1,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "building",
+        "detail": "Building 0.4.3 from your local main (main aaaaaaa).",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for a quiet moment to install and restart.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for 1 queued message to go out, then it installs and restarts.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for 3 queued messages to go out, then it installs and restarts.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada to finish its turn, then it installs and restarts.",
+        "waitingOn": [
+          "Ada"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada to finish its turn, then it installs and restarts.",
+        "waitingOn": [
+          "Ada"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada to finish its turn, then it installs and restarts.",
+        "waitingOn": [
+          "Ada"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada and Bo to finish their turns, then it installs and restarts.",
+        "waitingOn": [
+          "Ada",
+          "Bo"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada and Bo to finish their turns, then it installs and restarts.",
+        "waitingOn": [
+          "Ada",
+          "Bo"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada and Bo to finish their turns, then it installs and restarts.",
+        "waitingOn": [
+          "Ada",
+          "Bo"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada, Bo, Cy and 2 more to finish their turns, then it installs and restarts.",
+        "waitingOn": [
+          "Ada",
+          "Bo",
+          "Cy",
+          "Dee",
+          "Eli"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada, Bo, Cy and 2 more to finish their turns, then it installs and restarts.",
+        "waitingOn": [
+          "Ada",
+          "Bo",
+          "Cy",
+          "Dee",
+          "Eli"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 2,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "waiting",
+        "detail": "Built. Waiting for Ada, Bo, Cy and 2 more to finish their turns, then it installs and restarts.",
+        "waitingOn": [
+          "Ada",
+          "Bo",
+          "Cy",
+          "Dee",
+          "Eli"
+        ],
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 3,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 4,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "restarting",
+        "detail": "Installing and restarting PodCode.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 5,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "done",
+        "detail": "Updated: PodCode restarted on the new build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [],
+      "queued": 0,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [],
+      "queued": 1,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [],
+      "queued": 3,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada",
+        "Bo"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 0,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 1,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "slotIndex": 6,
+      "busy": [
+        "Ada",
+        "Bo",
+        "Cy",
+        "Dee",
+        "Eli"
+      ],
+      "queued": 3,
+      "answer": {
+        "phase": "failed",
+        "detail": "Restart to aaaaaaa failed: the build check failed: build failed please retry. Nothing was replaced: the installed app is still the last good build.",
+        "target": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ]
+}
