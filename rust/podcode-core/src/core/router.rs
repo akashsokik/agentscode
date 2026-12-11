@@ -32,6 +32,13 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 /// What TypeScript still serves under core=rust, by path prefix, and why (R11.md). Nothing here
 /// writes state.json, super.json or issues.json; each part reaches core state through the core.
+///
+/// server/coreMode.ts `TYPESCRIPT_LANE` is wider on purpose (ACH-494); do not sync the two. It is
+/// what a TypeScript server answers itself under core=rust with no front door before it
+/// (tests/coreRustMode.test.ts), so it keeps routes the core has since taken here: /api/machines
+/// (ACH-483), /api/push-guard/ and /api/front/check (ACH-454), /api/update/local (ACH-456). A
+/// declined /api/machines route is TypeScript's /api 404 from the core, since TypeScript never
+/// mounts those routes under core=rust and routes.json lists none (runtime_tests.rs pins it).
 pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
     // But for the socket tickets ([`SOCKET_TICKET`], ACH-452, ACH-455), the core's.
@@ -241,7 +248,7 @@ impl CoreRouter {
             // A route TypeScript has but no slice ported yet; any other /api path is TypeScript's
             // own answer (server/app.ts: `app.use('/api', ...)` 404), as another casing of a real
             // route is: Express matches routes case-sensitively.
-            None if is_typescript_route(req.method(), &path) && !is_machines_route(&path) => not_ported(),
+            None if is_typescript_route(req.method(), &path) => not_ported(),
             None => json_error(StatusCode::NOT_FOUND, "Not found."),
         }
     }
@@ -258,14 +265,6 @@ static TYPESCRIPT_ROUTES: std::sync::LazyLock<Vec<(Method, Vec<Segment>)>> = std
         .filter_map(|r| Some((r["method"].as_str()?.parse().ok()?, segments(r["path"].as_str()?))))
         .collect()
 });
-
-/// The paired machines' routes (/api/machines and under it). Under core=rust they are the core's:
-/// the machines family answers them (ACH-389), and TypeScript never mounts them there (index.ts:
-/// `machinesInRust`), so one the family declines (a request it marked as its own, a route no machine
-/// has) gets TypeScript's /api 404, here, with no TypeScript server behind (ACH-483).
-fn is_machines_route(path: &str) -> bool {
-    path == "/api/machines" || path.starts_with("/api/machines/")
-}
 
 /// Whether TypeScript has a route for this request (HEAD is a GET, as in Express).
 pub fn is_typescript_route(method: &Method, path: &str) -> bool {
