@@ -596,3 +596,31 @@ async fn the_whole_mail_is_one_read_and_the_snapshot_keeps_the_last_500() {
     assert_eq!(send(door.port, "GET", "/api/core/messages", &[]).await.0, 401, "the user's key only");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
+
+/// ACH-477: the state.json write runs after the Store's lock is let go, so GET /api/health and every
+/// Store route answer while it writes (Tess's ACH-349 soak: p99 126 ms against TypeScript's 29 with
+/// the write under the lock). Here the write is held open; the Store must be free meanwhile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_state_json_write_runs_with_the_store_free() {
+    let dir = temp("flush-unlocked");
+    let core = Runtime::boot(&dir, vec![]).unwrap();
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = std::sync::Mutex::new(release_rx);
+    {
+        let store = core.store.lock().await;
+        *store.writer().during_write.lock().unwrap() = Some(Box::new(move || {
+            let _ = entered_tx.send(());
+            let _ = release_rx.lock().unwrap().recv_timeout(std::time::Duration::from_secs(10));
+        }));
+    }
+    core.store.lock().await.save();
+    let flushing = tokio::spawn({ let core = core.clone(); async move { core.flush().await } });
+    tokio::task::spawn_blocking(move || entered_rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the write began")).await.unwrap();
+    let free = core.store.try_lock().is_ok();
+    release_tx.send(()).unwrap();
+    assert!(free, "the Store's lock is free while state.json is written");
+    assert!(flushing.await.unwrap().unwrap(), "written");
+    assert!(dir.join("state.json").is_file());
+    assert!(!core.store.lock().await.dirty());
+}

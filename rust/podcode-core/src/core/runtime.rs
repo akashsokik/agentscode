@@ -238,13 +238,24 @@ impl Runtime {
 
     /// Writes state.json now if a command changed the Store since the last write (`Store::save`
     /// marks it dirty); true when it wrote. A failed write leaves it dirty for the next try (ACH-342).
+    /// The bytes are built under the Store's lock; the write and rename run after it is let go, on a
+    /// blocking thread, so GET /api/health and every Store route answer meanwhile (ACH-477), as the
+    /// TypeScript Store writes off its event loop (ACH-237). The writer keeps one write at a time and
+    /// never lets an older one land over a newer one.
     pub async fn flush(&self) -> std::io::Result<bool> {
-        let mut store = self.store.lock().await;
-        if !store.dirty() { return Ok(false); }
-        match store.flush() {
+        let write = {
+            let mut store = self.store.lock().await;
+            if !store.dirty() { return Ok(false); }
+            store.begin_flush()
+        };
+        let written = match tokio::task::spawn_blocking(move || write.write()).await {
+            Ok(written) => written,
+            Err(err) => Err(std::io::Error::other(format!("the state.json write stopped: {err}"))),
+        };
+        match written {
             Ok(()) => Ok(true),
             Err(err) => {
-                store.save();
+                self.store.lock().await.save();
                 Err(err)
             }
         }
