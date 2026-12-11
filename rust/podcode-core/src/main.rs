@@ -144,6 +144,21 @@ fn contract_parent_fd(contract: Option<&str>, fd: Option<&str>) -> Option<i32> {
     fd.and_then(|f| f.parse::<i32>().ok()).filter(|f| *f > 2)
 }
 
+/// The TypeScript server behind the front door: `node server/index.ts` on `internal`, told the
+/// public port. The contract parent pipe is this process's own (ACH-495), its descriptor closed on
+/// exec: its name never reaches TypeScript either, which would hand it on to the engines' usage
+/// readers (server/contract.ts takes out only the settings it reads; ACH-500).
+fn typescript_command(internal: u16, public: u16) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("node");
+    command
+        .arg("server/index.ts")
+        .env("PORT", internal.to_string())
+        .env("PODCODE_PUBLIC_PORT", public.to_string())
+        .env_remove("PODCODE_CONTRACT_PARENT_FD")
+        .kill_on_drop(true);
+    command
+}
+
 /// Resolves once the parent pipe `fd` ends: the harness is gone, however it went (a report's timeout
 /// SIGKILLs it, a test may never call stop()). Read on a thread of its own, never tokio's blocking
 /// pool, so an open pipe never holds the runtime's shutdown; closed on exec, so nothing this process
@@ -251,13 +266,7 @@ async fn main() {
             eprintln!("podcode-core: no TypeScript server behind the front door (rust.json: \"server\": \"none\")");
         } else if alone.is_some() {
             eprintln!("podcode-core: no TypeScript server behind the front door (PODCODE_CONTRACT_UPSTREAM={internal})");
-        } else { match tokio::process::Command::new("node")
-            .arg("server/index.ts")
-            .env("PORT", internal.to_string())
-            .env("PODCODE_PUBLIC_PORT", args.port.to_string())
-            .kill_on_drop(true)
-            .spawn()
-        {
+        } else { match typescript_command(internal, args.port).spawn() {
             Ok(child) => typescript = Some(child),
             Err(err) => {
                 eprintln!("podcode-core: cannot start the TypeScript server (node server/index.ts): {err}");
@@ -499,7 +508,20 @@ fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{contract_key, contract_parent_fd, contract_upstream, parse_args};
+    use super::{contract_key, contract_parent_fd, contract_upstream, parse_args, typescript_command};
+    use std::ffi::OsStr;
+
+    /// ACH-500: the TypeScript server behind the core never gets the core's own parent pipe, which its
+    /// usage readers would pass on (tests/contract/usage.test.ts under target=rust, core=ts).
+    #[test]
+    fn the_typescript_server_never_gets_the_contract_parent_pipe() {
+        let command = typescript_command(4001, 4000);
+        let envs: Vec<(&OsStr, Option<&OsStr>)> = command.as_std().get_envs().collect();
+        assert!(envs.contains(&(OsStr::new("PODCODE_CONTRACT_PARENT_FD"), None)), "taken out: {envs:?}");
+        assert!(envs.contains(&(OsStr::new("PORT"), Some(OsStr::new("4001")))));
+        assert!(envs.contains(&(OsStr::new("PODCODE_PUBLIC_PORT"), Some(OsStr::new("4000")))));
+        assert_eq!(command.as_std().get_args().collect::<Vec<_>>(), [OsStr::new("server/index.ts")]);
+    }
 
     /// ACH-446: the stand-in upstream counts only in a contract run, and only as a port.
     #[test]
