@@ -1,0 +1,1080 @@
+{
+  "issue": "ACH-533",
+  "batch": 2,
+  "source": "2b88d57e086d4ea5c961e3e25c2f5b6db205b401",
+  "previousBatch": "fa57fad856442ab1437bf19f6e848059a36a2d05",
+  "scope": "Two-file review batch from the 42 pending a-l files assigned to Rex. All 40 other a-l files remain unchanged and pending; m-z belongs to ACH-534/Lux. This is not completion of all R14-E3 work.",
+  "assertionConvention": "Original source lines identify assertion call sites including every loop input. Shared assertions remain runnable; only backend dependencies are retired.",
+  "validationRequired": [
+    "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
+    "npm run typecheck",
+    "npm test with no Git identity",
+    "PODCODE_CONTRACT_TARGET=rust PODCODE_CONTRACT_TS_SERVER=none npm run test:contract",
+    "both retained files in a copied tree with server/ absent"
+  ],
+  "entries": [
+    {
+      "file": "tests/avatar.test.ts",
+      "originalSha256": "6e770359c1d419906071c17ce51660746a066b3b6390138030b72a096f35d8d9",
+      "originalGitBlob": "33a06e5ebc2348ec69803a0baeab7d6a1babff82",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 12,
+          "source": "assert.equal(AVATAR_SHAPES.length, 13);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 13,
+          "source": "assert.equal(AGENT_SHAPES.length, 11, 'the same eleven as before, so no look from an id changes');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 14,
+          "source": "assert.ok(!AGENT_SHAPES.includes('cloud') && !AGENT_SHAPES.includes('block'), 'a look from an id is never the Cloud or the Block');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 15,
+          "source": "assert.deepEqual([...CHOOSABLE_SHAPES], AVATAR_SHAPES.filter(s => s !== 'block'), 'a new agent and the picker may have any but the Block: the Cloud draws its own head (Ears)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 16,
+          "source": "assert.deepEqual(SUPER_LOOK, { shape: 'block', color: 'violet', eyes: 'round' });",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 17,
+          "source": "assert.equal(AVATAR_COLORS.length, 18);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 18,
+          "source": "assert.deepEqual([...ID_COLORS], ['teal', 'orange', 'indigo', 'violet', 'rose', 'amber', 'green', 'sky', 'coral', 'slate', 'olive', 'plum'], 'the first twelve, as before');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 19,
+          "source": "assert.deepEqual(AVATAR_COLORS.slice(12), ['red', 'yellow', 'mint', 'cyan', 'magenta', 'pink'], 'six added with the bot heads (ACH-D158)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 20,
+          "source": "assert.equal(AVATAR_HEADS.length, 12);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 21,
+          "source": "assert.deepEqual(new Set(Object.values(AVATAR_HEAD)), new Set(AVATAR_HEADS), 'every head is drawn from a shape');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 22,
+          "source": "assert.deepEqual(AVATAR_SHAPES.filter(s => AVATAR_HEAD[s] === AVATAR_HEAD.block), ['bucket', 'block'], 'only the Bucket shares a head, the SuperAgent\\'s Square');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 24,
+          "source": "assert.ok(AVATAR_PATH[shape] && AVATAR_SHAPE_NAMES[shape] && AVATAR_EYE_AT[shape] && Number.isFinite(AVATAR_TILT[shape]), shape);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 26,
+          "source": "assert.equal(new Set(Object.values(AVATAR_PATH)).size, 13, 'every shape has its own outline');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 27,
+          "source": "assert.equal(new Set(Object.values(AVATAR_FILL)).size, 18, 'every colour is its own');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 42,
+          "source": "for (const [id, look] of Object.entries(before)) assert.deepEqual(lookFromId(id), look, id);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 49,
+          "source": "assert.deepEqual(lookFromId(id), look, 'stable across calls (and restarts: it is only a hash)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 50,
+          "source": "assert.ok(isLook(look));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 51,
+          "source": "assert.notEqual(look.shape, 'cloud');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 53,
+          "source": "assert.equal(new Set(ids.map(id => lookFromId(id).shape)).size, AGENT_SHAPES.length, 'every agent shape turns up');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 54,
+          "source": "assert.equal(new Set(ids.map(id => lookFromId(id).color)).size, ID_COLORS.length, 'every one of the first twelve colours turns up');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 55,
+          "source": "assert.equal(new Set(ids.map(id => lookFromId(id).eyes)).size, AVATAR_EYES.length);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 57,
+          "source": "assert.deepEqual(agentLook({ id: 'x' }), lookFromId('x'));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 58,
+          "source": "assert.deepEqual(agentLook({ id: 'x', avatar: { shape: 'nope' } }), lookFromId('x'));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 59,
+          "source": "assert.deepEqual(agentLook({ id: 'x', avatar: null }), lookFromId('x'));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 63,
+          "source": "assert.deepEqual(cleanLook({ shape: 'kite', color: 'teal', eyes: 'tall', extra: 1 }), { shape: 'kite', color: 'teal', eyes: 'tall' });",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 64,
+          "source": "assert.equal(cleanLook({ shape: 'star', color: 'teal', eyes: 'tall' }), null);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 65,
+          "source": "assert.equal(cleanLook({ shape: 'kite', color: '#fff', eyes: 'tall' }), null);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 66,
+          "source": "assert.equal(cleanLook({ shape: 'kite', color: 'teal', eyes: 'crossed' }), null);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 67,
+          "source": "assert.equal(cleanLook({ shape: 'constructor', color: 'teal', eyes: 'tall' }), null, 'only the listed old names are mapped');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 68,
+          "source": "assert.equal(cleanLook('kite'), null);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 69,
+          "source": "assert.equal(cleanLook(null), null);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 70,
+          "source": "assert.deepEqual(agentLook({ id: 'x', role: 'super', avatar: { shape: 'disc', color: 'teal', eyes: 'round' } }), SUPER_LOOK);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 71,
+          "source": "assert.deepEqual(agentLook({ id: 'x', avatar: { shape: 'disc', color: 'teal', eyes: 'round' } }), { shape: 'disc', color: 'teal', eyes: 'round' });",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 76,
+          "source": "assert.deepEqual({ ...LEGACY_SHAPES }, expected, 'Bun, Lumpy square, Gumdrop, Pebble, Bulb, Clover, Cloud, Leaf');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 79,
+          "source": "assert.deepEqual(cleanLook({ shape: old, color, eyes: 'wide' }), { shape, color, eyes: 'wide' }, `${old} in ${color}`);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 80,
+          "source": "assert.deepEqual(agentLook({ id: 'a', avatar: { shape: old, color, eyes: 'tall' } }), { shape, color, eyes: 'tall' }, 'drawn right even before it is rewritten');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 91,
+          "source": "assert.deepEqual([...moved], [['old', { shape: 'bean', color: 'green', eyes: 'round' }], ['extra', { shape: 'disc', color: 'rose', eyes: 'tall' }]]);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(`${look.shape}:${look.color}`, 'bean:green', 'the only free pair');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 101,
+          "source": "assert.equal(onlySquare.shape, 'bucket');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 102,
+          "source": "assert.ok(onlySquare.color !== 'teal' && onlySquare.color !== SUPER_LOOK.color, 'not the Square in teal (taken by a Block) nor in violet (the SuperAgent\\'s)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 106,
+          "source": "assert.ok(isLook(full), 'all taken: still a valid look');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 107,
+          "source": "assert.ok(!isSuperPair(full), 'never the SuperAgent\\'s, even when every pair is taken');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 108,
+          "source": "assert.ok(!isSuperPair(freshLook([], () => r)));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 119,
+          "source": "assert.equal(pairs.size, 215, 'all 12 x 18 heads and colours but the SuperAgent\\'s are used before any repeats');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 120,
+          "source": "assert.ok(team.every(l => !isSuperPair(l)));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 122,
+          "source": "assert.equal(new Set(team.slice(0, 18).map(l => l.color)).size, 18, 'fewest-used colour first');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 123,
+          "source": "assert.equal(new Set(team.slice(0, 12).map(l => AVATAR_HEAD[l.shape])).size, 12, 'then fewest-used head');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 125,
+          "source": "assert.ok(isLook(freshLook(team, random)));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 129,
+          "source": "assert.equal(avatarMood('idle'), 'calm');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 130,
+          "source": "assert.equal(avatarMood('done'), 'calm');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 131,
+          "source": "assert.equal(avatarMood('working'), 'busy');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 132,
+          "source": "assert.equal(avatarMood('waiting'), 'waiting');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 133,
+          "source": "assert.equal(avatarMood('error'), 'down');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 134,
+          "source": "assert.equal(avatarMood(undefined), 'calm');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 142,
+          "source": "assert.ok(isLook(ada.avatar) && isLook(bo.avatar));",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 143,
+          "source": "assert.notEqual(`${ada.avatar!.shape}:${ada.avatar!.color}`, `${bo.avatar!.shape}:${bo.avatar!.color}`);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 145,
+          "source": "assert.deepEqual(updated.avatar, { shape: 'almond', color: 'coral', eyes: 'wide' });",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 148,
+          "source": "assert.deepEqual(legacy.avatar, { shape: 'almond', color: 'plum', eyes: 'wide' });",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 149,
+          "source": "await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'star', color: 'coral', eyes: 'wide' } as never }), (e: unknown) => e instanceof HttpError && e.status === 400);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 150,
+          "source": "await assert.rejects(h.manager.update(ada.id, { avatar: { ...SUPER_LOOK, eyes: 'round' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'no one else looks like the SuperAgent');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 151,
+          "source": "await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'block', color: 'teal', eyes: 'wide' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'the Block is the SuperAgent\\'s in any colour');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 152,
+          "source": "await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'bucket', color: 'violet', eyes: 'wide' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'the Bucket draws its head: not in its violet');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 153,
+          "source": "assert.deepEqual((await h.manager.update(ada.id, { avatar: { shape: 'bucket', color: 'mint', eyes: 'wide' } })).avatar, { shape: 'bucket', color: 'mint', eyes: 'wide' }, 'a colour added with the bot heads is a look');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 156,
+          "source": "assert.deepEqual(cloud.avatar, { shape: 'cloud', color: 'violet', eyes: 'round' });",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 158,
+          "source": "assert.ok(isLook(copycat.avatar) && !isSuperPair(copycat.avatar!), 'a create asking for it gets a free look');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 160,
+          "source": "assert.equal(sup.avatar, undefined);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 161,
+          "source": "await assert.rejects(h.manager.update(sup.id, { avatar: { shape: 'disc', color: 'teal', eyes: 'round' } }), (e: unknown) => e instanceof HttpError && e.status === 400);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "agents get a look when made; a change is validated, and the SuperAgent keeps its own"
+          },
+          "reason": "Same input, look expectations, and 400 refusals, through Rust-only HTTP. ContractHttpError carries the same status as the old in-process HttpError."
+        },
+        {
+          "line": 174,
+          "source": "assert.doesNotThrow(() => h.manager.init());",
+          "disposition": "retained-against-native-boot",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned"
+          },
+          "reason": "Same old pebble/green and blob/teal looks plus a missing avatar are seeded into a disposable recorded home before native boot. Native state must retain the same migrated looks and assign a distinct, non-super look. Successful boot/state replaces manager.init success."
+        },
+        {
+          "line": 176,
+          "source": "assert.deepEqual(after(ada.id), { shape: 'bean', color: 'green', eyes: 'tall' });",
+          "disposition": "retained-against-native-boot",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned"
+          },
+          "reason": "Same old pebble/green and blob/teal looks plus a missing avatar are seeded into a disposable recorded home before native boot. Native state must retain the same migrated looks and assign a distinct, non-super look. Successful boot/state replaces manager.init success."
+        },
+        {
+          "line": 177,
+          "source": "assert.deepEqual(after(bo.id), { shape: 'cloud', color: 'teal', eyes: 'round' }, 'an old Cloud stays a Cloud in its own colour');",
+          "disposition": "retained-against-native-boot",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned"
+          },
+          "reason": "Same old pebble/green and blob/teal looks plus a missing avatar are seeded into a disposable recorded home before native boot. Native state must retain the same migrated looks and assign a distinct, non-super look. Successful boot/state replaces manager.init success."
+        },
+        {
+          "line": 178,
+          "source": "assert.ok(isLook(after(cy.id)), 'an agent from before avatars gets a look');",
+          "disposition": "retained-against-native-boot",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned"
+          },
+          "reason": "Same old pebble/green and blob/teal looks plus a missing avatar are seeded into a disposable recorded home before native boot. Native state must retain the same migrated looks and assign a distinct, non-super look. Successful boot/state replaces manager.init success."
+        },
+        {
+          "line": 179,
+          "source": "assert.ok(!isSuperPair(after(cy.id)!));",
+          "disposition": "retained-against-native-boot",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned"
+          },
+          "reason": "Same old pebble/green and blob/teal looks plus a missing avatar are seeded into a disposable recorded home before native boot. Native state must retain the same migrated looks and assign a distinct, non-super look. Successful boot/state replaces manager.init success."
+        },
+        {
+          "line": 180,
+          "source": "assert.notEqual(`${after(cy.id)!.shape}:${after(cy.id)!.color}`, 'bean:green', 'and not one a migrated agent has');",
+          "disposition": "retained-against-native-boot",
+          "coverage": {
+            "file": "tests/avatar.test.ts",
+            "test": "data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned"
+          },
+          "reason": "Same old pebble/green and blob/teal looks plus a missing avatar are seeded into a disposable recorded home before native boot. Native state must retain the same migrated looks and assign a distinct, non-super look. Successful boot/state replaces manager.init success."
+        },
+        {
+          "line": 192,
+          "source": "assert.deepEqual([...looks.keys()], ['fen', 'rhea', 'bo'], 'the SuperAgent and agents with a look, old name or new, are left alone');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 193,
+          "source": "assert.ok([...looks.values()].every(isLook));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 194,
+          "source": "assert.equal(new Set([...[...looks.values()].map(l => l.color), 'orange', 'teal']).size, 5, 'five agents, five colours');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 234,
+          "source": "assert.deepEqual(kinds(avatarParts({ ...look, eyes }, mood, false, mark)), ['body', 'eye', 'eye'], 'every mood keeps the pills; none draws anything else');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 237,
+          "source": "assert.equal(body.fill, AVATAR_FILL.teal, 'one solid colour');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 239,
+          "source": "assert.ok(eye.h > eye.w * 2, 'tall narrow pills');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 240,
+          "source": "assert.equal(eye.w, AVATAR_PILL.w);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 242,
+          "source": "assert.ok(small.h >= eye.h * 1.3 && small.w >= eye.w * 1.3, 'bigger pills at 14 to 16px');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 243,
+          "source": "assert.equal(isSmallAvatar(16), true);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 244,
+          "source": "assert.equal(isSmallAvatar(18), false);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 247,
+          "source": "assert.doesNotMatch(svg, /Gradient|filter|opacity|stroke|shadow/i, 'no gradients, strokes, shadows or highlights');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 248,
+          "source": "assert.equal(svg.match(/<path /g)?.length, 1, 'one body');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 249,
+          "source": "assert.equal(svg.match(/<rect /g)?.length, 2, 'two eyes');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 250,
+          "source": "assert.equal(svg.match(/fill=\"#[0-9a-f]{6}\"/g)?.length, 3, 'one fill for the body, the ink for each eye');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 252,
+          "source": "assert.match(avatarMarkup(look, 'down', 40, { still: true, mark: true }), /height=\"1\\.79\"/, 'tired pills flatten to dashes in a still frame (6.4 x 0.28)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 253,
+          "source": "for (const d of Object.values(AVATAR_PATH)) assert.match(d, /^M[\\d. ]+(?:[CL][\\d. -]+)+Z$/, 'plain move, line and curve commands on the 32 grid');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 260,
+          "source": "assert.ok(Math.min(...xs) >= 0.5 && Math.max(...xs) <= 31.5 && Math.min(...ys) >= 0.5 && Math.max(...ys) <= 31.5, `${shape} stays inside the box`);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 261,
+          "source": "assert.ok(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) >= 24, `${shape} is big enough to read at 16px`);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 263,
+          "source": "assert.equal(turn.deg, AVATAR_TILT[shape] + (shape === 'block' ? 4 : 8), 'eyes lean 8 degrees past the body (4 for the upright Block)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 264,
+          "source": "assert.deepEqual([turn.x, turn.y], [AVATAR_EYE_AT[shape].x, AVATAR_EYE_AT[shape].y]);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 282,
+          "source": "assert.ok(inside(polygon, point), `${shape}, eyes ${eyes}, ${small ? 'small' : 'large'}: an eye leaves the body at ${point.map(v => v.toFixed(1))}`);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 295,
+          "source": "assert.equal(svg, fs.readFileSync(file, 'utf8'));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 296,
+          "source": "assert.equal((svg.match(/<svg /g)?.length ?? 0) - 1, 2 * (12 * (6 + 3) + 18 + 4 * 2 + 1), 'both panels: every head at 6 sizes and in 3 more colours, 18 colours, 4 moods at 40 and 16 px, the mark');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 301,
+          "source": "assert.deepEqual(parts.map(p => p.kind), ['body', 'eye', 'eye']);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 302,
+          "source": "assert.equal(parts[0].fill, AVATAR_LEAD_INK.body, 'the body in the theme\\'s text colour');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 303,
+          "source": "assert.equal(AVATAR_LEAD_INK.body, 'var(--color-content)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 304,
+          "source": "assert.equal(AVATAR_LEAD_INK.eye, 'var(--color-background-base)');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 305,
+          "source": "for (const p of parts.slice(1)) assert.equal(p.fill, AVATAR_LEAD_INK.eye, 'the eyes in the page colour');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 306,
+          "source": "assert.ok(Object.values(AVATAR_FILL).every(fill => !parts.some(p => p.fill === fill)), 'none of the team\\'s colours');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 307,
+          "source": "assert.equal(avatarEyeTurn(SUPER_LOOK).deg, 4, 'upright body, eyes leaning 4 degrees');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 310,
+          "source": "assert.deepEqual(agent.map(p => p.fill), [AVATAR_FILL.teal, AVATAR_INK, AVATAR_INK]);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 313,
+          "source": "assert.ok(small.w > AVATAR_PILL.w * 1.3);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 316,
+          "source": "assert.doesNotMatch(plain, /var\\(/);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 317,
+          "source": "assert.match(plain, new RegExp(`<path d=\"${AVATAR_PATH.block}\" fill=\"${LEAD_INK_LIGHT.body}\"`));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 318,
+          "source": "assert.equal(plain.match(new RegExp(`fill=\"${LEAD_INK_LIGHT.eye}\"`, 'g'))?.length, 2);",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 319,
+          "source": "assert.match(avatarMarkup(SUPER_LOOK, 'calm', 64, { still: true, ink: LEAD_INK_DARK, mark: true }), new RegExp(`fill=\"${LEAD_INK_DARK.body}\"`));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 321,
+          "source": "assert.ok(isSuperPair({ shape: 'block', color: 'teal' }) && isSuperPair({ shape: 'bucket', color: 'violet' }));",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        },
+        {
+          "line": 322,
+          "source": "assert.ok(!isSuperPair({ shape: 'bucket', color: 'teal' }) && !isSuperPair({ shape: 'cloud', color: 'violet' }), 'the Cloud was the SuperAgent\\'s before ACH-43; it draws its own head now');",
+          "disposition": "retained-shared",
+          "reason": "Shared avatar drawing, migration, assignment, validation, and gallery assertions still serve the UI. Assertion and inputs unchanged."
+        }
+      ]
+    },
+    {
+      "file": "tests/clipSurrogates.test.ts",
+      "originalSha256": "94b7de266fe475b63e9fae19af03d017f45486cc0b21e8dc3e11cb5eecece9de",
+      "originalGitBlob": "82ff98f5bbb1441389f40b004f0f855daf7849d7",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 16,
+          "source": "assert.equal(clip('abcd\ud83d\ude00efg', 6), 'abcd...');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "describe_clip_preserves_the_original_utf16_boundaries"
+          }
+        },
+        {
+          "line": 17,
+          "source": "assert.equal(clip('abc\ud83d\ude00defg', 6), 'abc\ud83d\ude00...', 'a whole emoji before the cut stays');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "describe_clip_preserves_the_original_utf16_boundaries"
+          }
+        },
+        {
+          "line": 18,
+          "source": "assert.equal(clip('short', 6), 'short');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "describe_clip_preserves_the_original_utf16_boundaries"
+          }
+        },
+        {
+          "line": 19,
+          "source": "for (let max = 2; max < 30; max++) assert.ok(!halfPair(clip('\ud83d\ude00'.repeat(20), max)), `max ${max}`);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "describe_clip_preserves_the_original_utf16_boundaries"
+          },
+          "reason": "Rust String cannot hold lone UTF-16 surrogates. The same inputs run natively with explicit expected output (all 28 describe limits) and a JSON roundtrip for the remote message."
+        },
+        {
+          "line": 26,
+          "source": "assert.ok(!halfPair(body), 'no half emoji in the handoff');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "handoff_summary_keeps_the_original_utf16_boundary"
+          },
+          "reason": "Rust String cannot hold lone UTF-16 surrogates. The same inputs run natively with explicit expected output (all 28 describe limits) and a JSON roundtrip for the remote message."
+        },
+        {
+          "line": 27,
+          "source": "assert.ok(body.includes(`Where it had got to: ${'a'.repeat(298)}\u2026`), body.slice(0, 80));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "handoff_summary_keeps_the_original_utf16_boundary"
+          }
+        },
+        {
+          "line": 32,
+          "source": "assert.equal(sliceUnits('abc\ud83d\ude00d', 4), 'abc', 'a cut between the halves drops the emoji');",
+          "disposition": "retained-shared",
+          "reason": "sliceUnits still runs in the shared UI; all five fixed vectors and the 30-limit surrogate loop remain unchanged."
+        },
+        {
+          "line": 33,
+          "source": "assert.equal(sliceUnits('abc\ud83d\ude00d', 5), 'abc\ud83d\ude00', 'a cut after it keeps it');",
+          "disposition": "retained-shared",
+          "reason": "sliceUnits still runs in the shared UI; all five fixed vectors and the 30-limit surrogate loop remain unchanged."
+        },
+        {
+          "line": 34,
+          "source": "assert.equal(sliceUnits('abc\ud83d\ude00d', 3), 'abc');",
+          "disposition": "retained-shared",
+          "reason": "sliceUnits still runs in the shared UI; all five fixed vectors and the 30-limit surrogate loop remain unchanged."
+        },
+        {
+          "line": 35,
+          "source": "assert.equal(sliceUnits('short', 120), 'short', 'nothing is added or flattened');",
+          "disposition": "retained-shared",
+          "reason": "sliceUnits still runs in the shared UI; all five fixed vectors and the 30-limit surrogate loop remain unchanged."
+        },
+        {
+          "line": 36,
+          "source": "assert.equal(sliceUnits('a  b', 3), 'a  ');",
+          "disposition": "retained-shared",
+          "reason": "sliceUnits still runs in the shared UI; all five fixed vectors and the 30-limit surrogate loop remain unchanged."
+        },
+        {
+          "line": 37,
+          "source": "for (let max = 0; max < 30; max++) assert.ok(!halfPair(sliceUnits('\ud83d\ude00'.repeat(20), max)), `max ${max}`);",
+          "disposition": "retained-shared",
+          "reason": "sliceUnits still runs in the shared UI; all five fixed vectors and the 30-limit surrogate loop remain unchanged."
+        },
+        {
+          "line": 45,
+          "source": "assert.ok(split.ok);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "remote_sender_device_name_keeps_both_original_utf16_boundaries"
+          }
+        },
+        {
+          "line": 46,
+          "source": "assert.equal(split.message.fromName, `Bea (${'n'.repeat(114)}`, 'the emoji dropped whole: 119 units');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "remote_sender_device_name_keeps_both_original_utf16_boundaries"
+          }
+        },
+        {
+          "line": 47,
+          "source": "assert.ok(!halfPair(split.message.fromName) && !halfPair(JSON.stringify(split)));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "remote_sender_device_name_keeps_both_original_utf16_boundaries"
+          },
+          "reason": "Rust String cannot hold lone UTF-16 surrogates. The same inputs run natively with explicit expected output (all 28 describe limits) and a JSON roundtrip for the remote message."
+        },
+        {
+          "line": 50,
+          "source": "assert.ok(fits.ok);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "remote_sender_device_name_keeps_both_original_utf16_boundaries"
+          }
+        },
+        {
+          "line": 51,
+          "source": "assert.equal(fits.message.fromName, `Bea (${'n'.repeat(113)}\ud83d\ude00`);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3a.rs",
+            "test": "remote_sender_device_name_keeps_both_original_utf16_boundaries"
+          }
+        }
+      ]
+    }
+  ],
+  "pendingDisposition": {
+    "status": "kept-unmodified-pending-mapping",
+    "appliesTo": "Every assertion in every pending file; SHA-256 pins all original bytes.",
+    "reason": "No assertion-level native replacement has been established in this batch. Keep all coverage runnable until a later reviewed batch maps or ports it; no migration credit or deletion is authorized. Explicit TS rollback cases stay until J."
+  },
+  "pending": [
+    {
+      "file": "tests/agentArchive.test.ts",
+      "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8"
+    },
+    {
+      "file": "tests/agentHome.test.ts",
+      "sha256": "42da28340de214054a9e43f2a588ec71083e88ab047654b5e8b8c572db7c4bb0"
+    },
+    {
+      "file": "tests/antigravity.test.ts",
+      "sha256": "36dd6da890b7213435c8ab211dcb0f2962ba409cc1d3e7f5ddc06069c9acbad9"
+    },
+    {
+      "file": "tests/askUserGuard.test.ts",
+      "sha256": "e61fbfd9c1bc54797d2e77bcb4ceccf808edd3b910220a70df64f89807555fc1"
+    },
+    {
+      "file": "tests/askingUser.test.ts",
+      "sha256": "37f1de8b8d52572984a56225a03d9355dd3982aad290330ca77ce95b11e3d338"
+    },
+    {
+      "file": "tests/attachments.test.ts",
+      "sha256": "6994b067e7b126e3b0d037b01f2987624cf4c976478554f0f127ae9b89b65919"
+    },
+    {
+      "file": "tests/autonomy.test.ts",
+      "sha256": "8596276d06ada984c5d10aee794000f86f49507656d83b47db96cd72ad0bb130"
+    },
+    {
+      "file": "tests/batchedMail.test.ts",
+      "sha256": "1ddeae9b9e0b2340d31078730a6b5b4264335eb4a195017d03d5c2591e7058a0"
+    },
+    {
+      "file": "tests/browserStreams.test.ts",
+      "sha256": "2ed44384f3df8479cbe65ac1f74d75efd6bb20ddbb7b39381a8f5641ebd44d4c"
+    },
+    {
+      "file": "tests/changesStatus.test.ts",
+      "sha256": "429984d9acdd2d9b161b7bee3bf0d1b1afac61ff0db13e092ce3cc8fa88b86a5"
+    },
+    {
+      "file": "tests/channels.test.ts",
+      "sha256": "e112b7fd2e94a33ba383298e543ff007396891068cabbacca44766a7c80e0a09"
+    },
+    {
+      "file": "tests/checkbackSlots.test.ts",
+      "sha256": "d2f95c64dd1f7a32461bb6724d635c3295b1bd48faa6de6f7d10168da4680327"
+    },
+    {
+      "file": "tests/checks.test.ts",
+      "sha256": "4e065965736983feeb9097657631db30ac60c5a1b6d82c0879f554c23250f2c2"
+    },
+    {
+      "file": "tests/claimConflicts.test.ts",
+      "sha256": "48e3661815ee54427c4011c84025cfdc5c8f2486814eece2a189a3a3eea2d035"
+    },
+    {
+      "file": "tests/claimFollowups.test.ts",
+      "sha256": "758d88c1105c3ad0fe779e5639cfac7c6b5d28b0a3964cddc895a7f0a74f908d"
+    },
+    {
+      "file": "tests/claude-runner.test.ts",
+      "sha256": "4df82d66a5f08e66125a7b8748fb166f57c59a8f4ebbc8461189d2782b2cd81c"
+    },
+    {
+      "file": "tests/contextUsage.test.ts",
+      "sha256": "fd7175c3f940e95bf19f359427262618a75d23a7fef42336d3abff94f5028bd7"
+    },
+    {
+      "file": "tests/decisionIssuesStall.test.ts",
+      "sha256": "705e95bb57842e6deeaf26a85d50d6f7b2cb9492e175ab8f8bfe9ce30891cda0"
+    },
+    {
+      "file": "tests/desktopChannel.test.ts",
+      "sha256": "9692cc1eae3eb9a5f8fb02c1cee362f0144ed0602df3b300d91e5415959caf3c"
+    },
+    {
+      "file": "tests/dreaming.test.ts",
+      "sha256": "87b81f7cf5b7754de8171f395038d2805f7f649d5ccba93e31cb953cc3dce734"
+    },
+    {
+      "file": "tests/engineLimitRouting.test.ts",
+      "sha256": "b7e8bd42e7b043f64cc8a165ef0b5661613f2613b3544735e325ba2dfbd46e2e"
+    },
+    {
+      "file": "tests/engineSwitch.test.ts",
+      "sha256": "588a4142b17aa04230aeb6c274b4dbf57010ea7efe519aa2de741060095cac41"
+    },
+    {
+      "file": "tests/engineUsage.test.ts",
+      "sha256": "f2b6a54eb30d685b7672573b886ca81efe257f1e31d6da2533ab28a8743f4121"
+    },
+    {
+      "file": "tests/engines.test.ts",
+      "sha256": "54296e146c140bd08406e8e8516ee4181d62eb33f36392f38cb88e02db89bb38"
+    },
+    {
+      "file": "tests/externalClaude.test.ts",
+      "sha256": "32a2b2f01a2479d4c4623ca563f3745b3582268609dec431a385c13596dcd7e6"
+    },
+    {
+      "file": "tests/externalEngines.test.ts",
+      "sha256": "fee9d869af09f51678b808ef8789bed47bbda414c082e0ea8ed43f6b0e80f2f1"
+    },
+    {
+      "file": "tests/externalRunner.test.ts",
+      "sha256": "3c8ff387bb79e6c961984f54e260b4b3a38e8da756b9ea070e4a85801bc33c03"
+    },
+    {
+      "file": "tests/eyes.test.ts",
+      "sha256": "37b6b1004ff69fcddaa10ebfd7cc669aa85b61186dbbc27d85f62f3ce97f113f"
+    },
+    {
+      "file": "tests/fileCache.test.ts",
+      "sha256": "d1263bdb00fce89aa683a2bcd1ee1b19ce60d2e1dca337dafef029032376639f"
+    },
+    {
+      "file": "tests/heavyFollowups.test.ts",
+      "sha256": "5df42a8fd25f4d51fe2247e9839b5b7eee2bbc78f7584f6d5eb508801d07630c"
+    },
+    {
+      "file": "tests/heldMailHealth.test.ts",
+      "sha256": "972cea353c1b6deb189716bcfab9bfe85690ee07ef90e22f06eeca41b15275b8"
+    },
+    {
+      "file": "tests/http.test.ts",
+      "sha256": "afad2bc1ace9b7c06b6b4dc8c363199d78a4fa7bf59f3fae68302ce1a8196ddd"
+    },
+    {
+      "file": "tests/issueClaimHardening.test.ts",
+      "sha256": "b2aff18fcb19ae3ed85700addc01c3b9ada17fd7fb548f66461ffeffed1e0d84"
+    },
+    {
+      "file": "tests/issueClaimPrompts.test.ts",
+      "sha256": "5b17657286c62d74dd21261bf776663b2be1819139a99bac6956703768537a18"
+    },
+    {
+      "file": "tests/issueClaims.test.ts",
+      "sha256": "43d7b56dd26283e5957340d71b38727d1093e32be66871c095c865cb88df59ea"
+    },
+    {
+      "file": "tests/issueLinks.test.ts",
+      "sha256": "fd79a4a93dcbec34ea912a73f69381375fea41aea36315c35f0b68a66cbea680"
+    },
+    {
+      "file": "tests/issueLinksStall.test.ts",
+      "sha256": "074b993f23a865a1966ad049d84a55cfd6c0a907d104d68e8b630e067a0ed92e"
+    },
+    {
+      "file": "tests/issueModel.test.ts",
+      "sha256": "05bf80cfa996c43fe4db63294a9b5b7b6671f082ddf9226cba133bcd0855cb17"
+    },
+    {
+      "file": "tests/issueTools.test.ts",
+      "sha256": "ecc258698cf1a58a2df85e68302661c202504c7abc31765b8e3c175d37a7d7a0"
+    },
+    {
+      "file": "tests/lateReports.test.ts",
+      "sha256": "5407a73c8cb58d45ab2d4a7e833df3d5a5bbdf458a0b946b6eabd7dce994d082"
+    }
+  ]
+}
