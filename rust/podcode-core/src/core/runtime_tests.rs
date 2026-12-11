@@ -537,7 +537,12 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     let health: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": true, "rendererError": null }), "the key was used: a window is signed in (UserKey.windowSignedIn)");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
-    assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
+    // The paired machines are the core's (ACH-483): with no machines family here, TypeScript's /api
+    // 404, from the core; TypeScript never mounts them under core=rust.
+    assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "the core's, not TypeScript's");
+    assert_eq!(send(door.port, "GET", "/api/machines/m1/archive", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()));
+    assert_eq!(send(door.port, "GET", "/api/machines", &[]).await.0, 401, "the user's key first, as TypeScript's guards");
+    assert_eq!(send(door.port, "GET", "/api/remote/hello", &[key()]).await, (200, None, "ts /api/remote/hello".into()), "R12's remote listener stays TypeScript's, unmarked");
     // The web app's pages are the core's statics (ACH-456) and /login the core's sign-in (ACH-454):
     // with no built app here, a page is Express's 404, from the core.
     let (status, _, body) = send(door.port, "GET", "/issues", &[]).await;
@@ -617,7 +622,7 @@ fn a_service_that_registers_a_route_it_cannot_own_stops_the_boot() {
     impl Service for Greedy {
         fn name(&self) -> &'static str { "greedy" }
         fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
-            router.register(Method::GET, "/api/machines", Arc::new(|_| Box::pin(async { not_ported() })))
+            router.register(Method::GET, "/api/remote/hello", Arc::new(|_| Box::pin(async { not_ported() })))
         }
     }
     let dir = temp("greedy");
