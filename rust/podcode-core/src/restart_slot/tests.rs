@@ -670,3 +670,98 @@ async fn a_run_touches_only_the_locations_it_is_given() {
     }
     assert!(left.iter().any(|e| e.ends_with("/previous.app/")), "the backup: {left:?}");
 }
+
+// ---- tests/restartGrants.test.ts, ported (R14-E3b, ACH-537) ---------------------------------------
+
+/// restartGrants.test.ts:10-12: a tccd failure line and the log's header, as written there.
+fn tcc_failure(service: &str, at: &str) -> String {
+    format!("{at} Df tccd[396:70a7a1c] [com.apple.TCC:access] Failed to match existing code requirement for subject com.agentscode.app and service {service}\n\tcdhash H\"1be09a155b446953ee1dadcbd2b051c2eca541fb\"\n")
+}
+const TCC_AT: &str = "2026-12-05 11:26:36.209";
+const TCC_HEADER: &str = "Timestamp               Ty Process[PID:TID]\n";
+
+fn detail(verdict: &Value) -> &str { verdict["detail"].as_str().unwrap() }
+
+/// restartGrants.test.ts:14-18.
+#[test]
+fn tcc_failures_reads_each_subject_and_service_once() {
+    let log = format!("{TCC_HEADER}{}{}{}", tcc_failure("kTCCServiceScreenCapture", TCC_AT), tcc_failure("kTCCServiceScreenCapture", "2026-12-05 11:30:00.000"), tcc_failure("kTCCServiceSystemPolicyAllFiles", TCC_AT));
+    let mut found = pure::tcc_failures(&log);
+    found.sort();
+    assert_eq!(found, ["com.agentscode.app kTCCServiceScreenCapture", "com.agentscode.app kTCCServiceSystemPolicyAllFiles"]);
+    assert_eq!(pure::tcc_failures(TCC_HEADER).len(), 0);
+}
+
+/// restartGrants.test.ts:20-26.
+#[test]
+fn a_failure_that_was_already_there_before_the_restart_passes_with_a_notice_to_re_grant() {
+    let verdict = pure::grants_verdict(&format!("{TCC_HEADER}{}", tcc_failure("kTCCServiceScreenCapture", "2026-12-04 18:02:13.430")), &format!("{TCC_HEADER}{}", tcc_failure("kTCCServiceScreenCapture", TCC_AT)));
+    assert_eq!(verdict["ok"], true);
+    assert!(detail(&verdict).contains("new since restart: 0."), "{verdict}");
+    assert!(detail(&verdict).contains("Notice: already refused before the restart, not a regression: Screen Recording (com.agentscode.app kTCCServiceScreenCapture)"), "{verdict}");
+    assert!(detail(&verdict).contains("Re-add PodCode in System Settings > Privacy & Security to restore it."), "{verdict}");
+}
+
+/// restartGrants.test.ts:28-36.
+#[test]
+fn a_new_failure_fails_the_check_even_beside_one_that_was_already_there() {
+    let screen = tcc_failure("kTCCServiceScreenCapture", TCC_AT);
+    let verdict = pure::grants_verdict(&format!("{TCC_HEADER}{screen}"), &format!("{TCC_HEADER}{screen}{}", tcc_failure("kTCCServiceSystemPolicyAllFiles", TCC_AT)));
+    assert_eq!(verdict["ok"], false);
+    assert!(detail(&verdict).contains("new since restart: 1: Full Disk Access (com.agentscode.app kTCCServiceSystemPolicyAllFiles)."), "{verdict}");
+    assert!(regex::Regex::new(r"Notice: .*Screen Recording").unwrap().is_match(detail(&verdict)), "{verdict}");
+    let alone = pure::grants_verdict(TCC_HEADER, &format!("{TCC_HEADER}{screen}"));
+    assert_eq!(alone["ok"], false, "no failure before the restart: this one is new");
+    assert!(!detail(&alone).contains("Notice"), "{alone}");
+}
+
+/// restartGrants.test.ts:38-42.
+#[test]
+fn no_failures_at_all_passes_without_a_notice() {
+    let verdict = pure::grants_verdict(TCC_HEADER, TCC_HEADER);
+    assert_eq!(verdict["ok"], true);
+    assert!(!detail(&verdict).contains("Notice"), "{verdict}");
+}
+
+/// The test's RestartCommand: the baseline window (--end) has an old failure; the restart window has
+/// the same one, or cannot be read.
+struct GrantsLog {
+    calls: RefCell<Vec<Vec<String>>>,
+    unreadable: Cell<bool>,
+}
+
+impl native::Execute for GrantsLog {
+    async fn run(&self, bin: &str, args: &[String], _cwd: &Path, _timeout_ms: u64, _extra: &[(String, String)], _output_cap: usize) -> Result<native::CommandOut, String> {
+        self.calls.borrow_mut().push(std::iter::once(bin.to_string()).chain(args.iter().cloned()).collect());
+        let out = |code: i64, stdout: String, stderr: &str| Ok(native::CommandOut { code, stdout, stderr: stderr.into() });
+        if args.iter().any(|a| a == "--end") { return out(0, format!("{TCC_HEADER}{}", tcc_failure("kTCCServiceScreenCapture", "2026-12-04 18:02:13.430")), ""); }
+        if self.unreadable.get() { return out(1, String::new(), "log: Operation not permitted"); }
+        out(0, format!("{TCC_HEADER}{}", tcc_failure("kTCCServiceScreenCapture", TCC_AT)), "")
+    }
+}
+
+/// restartGrants.test.ts:44-69. The original stamps `new Date(2026, 11, 5, 11, 28, 0)` in the machine's
+/// zone; here the zone is UTC and the restart is 11:28:00 UTC that day, so the stamps read the same.
+/// Options needs an appPath in Rust (the original cast a partial object); the check never reads it.
+#[tokio::test(flavor = "current_thread")]
+async fn the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable() {
+    let (_dir, base) = scratch();
+    let options = Options::from_value(&json!({ "repo": base, "dataDir": base, "runtime": std::env::current_exe().unwrap(), "appPath": base.join("Applications/PodCode.app") })).unwrap();
+    let since = 1_796_470_080_000.0; // 2026-12-05 11:28:00 UTC
+    let deps = native::Native { options, execute: GrantsLog { calls: RefCell::new(Vec::new()), unreadable: Cell::new(false) }, worker: PathBuf::new(), zone: chrono_tz::UTC };
+    let verdict = deps.grants(since).await.unwrap();
+    assert_eq!(verdict["ok"], true, "{verdict}");
+    let calls = deps.execute.calls.borrow().clone();
+    let after = calls.iter().find(|c| !c.iter().any(|a| a == "--end")).unwrap();
+    let before = calls.iter().find(|c| c.iter().any(|a| a == "--end")).unwrap();
+    let next = |call: &Vec<String>, flag: &str| call[call.iter().position(|a| a == flag).unwrap() + 1].clone();
+    assert_eq!(after[0], "/usr/bin/log");
+    assert_eq!(next(after, "--start"), "2026-12-05 11:28:00");
+    assert_eq!(next(before, "--end"), "2026-12-05 11:28:00");
+    assert_eq!(next(before, "--start"), "2026-11-28 11:28:00", "seven days before the restart");
+    assert_eq!(pure::GRANTS_BASELINE_MS, 7.0 * 24.0 * 60.0 * 60_000.0);
+    deps.execute.unreadable.set(true);
+    let closed = deps.grants(since).await.unwrap();
+    assert_eq!(closed["ok"], false);
+    assert!(detail(&closed).contains("Could not read tccd grants evidence"), "{closed}");
+}
