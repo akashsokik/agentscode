@@ -76,6 +76,8 @@ struct Args {
     serve: bool,
     /// Started by the desktop app over its channel (ACH-397): stdin and stdout are the protocol.
     desktop_channel: bool,
+    /// A package without a TypeScript backend ignores stale rollback switches for this run (ACH-510).
+    core_only: bool,
 }
 
 fn args() -> Result<Args, String> {
@@ -86,12 +88,13 @@ fn args() -> Result<Args, String> {
 fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, String> {
     if argv.is_empty() {
         if let Some(port) = port_env.and_then(|p| p.parse().ok()) {
-            return Ok(Args { port, upstream: None, data_dir: None, desktop_runtime: None, serve: true, desktop_channel: false });
+            return Ok(Args { port, upstream: None, data_dir: None, desktop_runtime: None, serve: true, desktop_channel: false, core_only: false });
         }
     }
     let mut it = argv.into_iter();
     let (mut port, mut upstream, mut data_dir, mut desktop_runtime) = (None, None, None, None);
     let mut desktop_channel = false;
+    let mut core_only = false;
     let num = |name: &str, v: Option<String>| -> Result<u16, String> {
         let v = v.ok_or(format!("{name} needs a value"))?;
         v.parse().map_err(|_| format!("not a port: {v}"))
@@ -103,6 +106,7 @@ fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, Strin
             "--data-dir" => data_dir = Some(PathBuf::from(it.next().ok_or("--data-dir needs a value")?)),
             "--desktop-runtime" => desktop_runtime = Some(PathBuf::from(it.next().filter(|v| !v.is_empty()).ok_or("--desktop-runtime needs a value")?)),
             "--desktop-channel" => desktop_channel = true,
+            "--core-only" => core_only = true,
             "--version" => {
                 println!("podcode-core {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -110,7 +114,10 @@ fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, Strin
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>] [--desktop-runtime <exe>] [--desktop-channel]], or PORT=<n> podcode-core")?, upstream, data_dir, desktop_runtime, serve: false, desktop_channel })
+    if core_only && upstream != Some(proxy::NO_TYPESCRIPT) {
+        return Err("--core-only requires --upstream 0".into());
+    }
+    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>] [--desktop-runtime <exe>] [--desktop-channel] [--core-only]], or PORT=<n> podcode-core")?, upstream, data_dir, desktop_runtime, serve: false, desktop_channel, core_only })
 }
 
 /// Resolves when the parent is gone: stdin reaches its end (or fails). Until then each line from the
@@ -241,6 +248,7 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    if args.core_only { switches::force_core_only(); }
     // The server mode: the public port first (a taken one is reported as the harness expects), then
     // the TypeScript server on a free loopback port behind it.
     let mut server_listener = None;
@@ -514,6 +522,15 @@ fn signal(_pid: u32, _sig: i32) {}
 mod tests {
     use super::{contract_key, contract_parent_fd, contract_upstream, parse_args, typescript_command};
     use std::ffi::OsStr;
+
+    #[test]
+    fn core_only_requires_an_explicit_absent_upstream() {
+        let argv = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert!(parse_args(argv(&["--port", "4320", "--upstream", "0", "--core-only"]), None).unwrap().core_only);
+        assert!(parse_args(argv(&["--port", "4320", "--core-only"]), None).is_err());
+        assert!(parse_args(argv(&["--port", "4320", "--upstream", "4001", "--core-only"]), None).is_err());
+        assert!(!parse_args(Vec::new(), Some("4320".into())).unwrap().core_only);
+    }
 
     /// ACH-500: the TypeScript server behind the core never gets the core's own parent pipe, which its
     /// usage readers would pass on (tests/contract/usage.test.ts under target=rust, core=ts).

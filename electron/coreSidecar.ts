@@ -129,6 +129,8 @@ export async function startCoreSidecar(binary: string, port: number, options: { 
 
 export interface FrontDoorOptions {
   binary: string;
+  /** This package has no TypeScript backend: override stale switches for this process only (ACH-510). */
+  coreOnly?: boolean;
   assets?: CoreAssetRoots;
   /** The port clients use (4320 in the app): podcode-core listens here. */
   publicPort: number;
@@ -156,6 +158,7 @@ export interface FrontDoorOptions {
 export function startFrontDoor(options: FrontDoorOptions): Promise<CoreSidecar> {
   const args = [
     '--upstream', String(options.upstreamPort),
+    ...(options.coreOnly ? ['--core-only'] : []),
     ...(options.dataDir ? ['--data-dir', options.dataDir] : []),
     ...(options.desktopRuntime ? ['--desktop-runtime', options.desktopRuntime] : []),
   ];
