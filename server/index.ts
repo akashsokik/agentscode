@@ -49,7 +49,9 @@ const watchdog = new StallWatchdog({ dir: LOGS_DIR }).start();
 const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode'), detectEngine('agy')]);
 // "core": "rust" (ACH-355, R11-12): rust.json, or a running podcode-core's lock, gives the core files to
 // the Rust core. Decided before the Store reads them: this server then reads them and never writes them.
-const ownership = coreOwnership(DATA_DIR);
+// Behind podcode-core (PODCODE_PUBLIC_PORT), the core is Rust's unless rust.json says "ts" (ACH-350).
+const behindFrontDoor = PUBLIC_PORT !== PORT;
+const ownership = coreOwnership(DATA_DIR, undefined, behindFrontDoor);
 if (ownership.rust) {
   enterCoreRustMode(DATA_DIR);
   guardCoreWrites();
@@ -73,8 +75,8 @@ if (desktop) relayKey = desktop.relayKey;
 // ACH-381): podcode-core owns the push guard (ACH-268), asked at the public port with the user's key
 // (main gives the core the same key). Before the manager installs it. It runs run_check's commands
 // then too (ACH-310): the manager keeps the tool's entry point and asks the core.
-const switches = readRustSwitches(DATA_DIR);
-if (familyInRust(switches, 'process', PUBLIC_PORT !== PORT)) {
+const switches = readRustSwitches(DATA_DIR, { frontDoor: behindFrontDoor });
+if (familyInRust(switches, 'process', behindFrontDoor)) {
   const core = { url: `http://127.0.0.1:${PUBLIC_PORT}`, key: userKey.token };
   handPushGuardToRust(core);
   handProcessToRust(core);
@@ -103,7 +105,7 @@ const terminals = new Terminals(id => manager.project(id));
 // this tracker keeps the state; when Rust does not answer, this process reads (ACH-304). `switches`
 // is rust.json as read above, for the push guard (ACH-268).
 // familyInRust: under "core": "rust" every family is Rust's, usage included (ACH-387).
-const rustReads = familyInRust(switches, 'usage', PUBLIC_PORT !== PORT) ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
+const rustReads = familyInRust(switches, 'usage', behindFrontDoor) ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
 const usage = new UsageTracker(() => manager.engineInfo(), undefined, { ...(contract ? { contract: true, ...contract.usage } : {}), ...(rustReads ? { rust: rustReads } : {}) });
 // A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
@@ -121,7 +123,7 @@ const remoteAccess = new RemoteAccess(store.dataDir);
 // pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). It decides
 // as family.rs enabled() does: under core=rust every family is the core's, remote access too. Off by
 // default: then nothing here changes.
-const remoteInRust = familyInRust(switches, 'remote', PUBLIC_PORT !== PORT);
+const remoteInRust = familyInRust(switches, 'remote', behindFrontDoor);
 if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode

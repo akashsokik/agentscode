@@ -24,7 +24,10 @@ pub struct Switches {
     pub families: BTreeMap<String, String>,
     #[serde(default)]
     pub engines: BTreeMap<String, String>,
-    #[serde(default = "ts")]
+    /// Who owns the core (state.json, super.json, issues.json, the agents): "rust" by default since
+    /// R11-11 (ACH-350), when the evidence was in (R11-soak.md, ACH-492). Rollback: "core": "ts" in
+    /// rust.json, then a restart (docs/rust-migration/R11.md).
+    #[serde(default = "rust")]
     pub core: String,
     /// R13c (ACH-447): "none" with "core": "rust" runs podcode-core alone, with no TypeScript server
     /// behind it (Electron starts none, and neither does the server mode). Any other value, or "none"
@@ -37,9 +40,13 @@ fn ts() -> String {
     "ts".to_string()
 }
 
+fn rust() -> String {
+    "rust".to_string()
+}
+
 impl Default for Switches {
     fn default() -> Self {
-        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: ts(), server: ts() }
+        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: rust(), server: ts() }
     }
 }
 
@@ -152,11 +159,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_is_all_typescript() {
+    fn missing_file_is_the_rust_core_and_no_rust_families() {
         let dir = temp("missing");
         let (s, warning) = read(&dir);
         assert_eq!(s, Switches::default());
         assert_eq!(s.front, "ts");
+        assert_eq!(s.core, "rust", "the core is Rust's by default since R11-11 (ACH-350)");
         assert!(warning.is_none());
         assert!(s.rust_families().is_empty());
     }
@@ -190,7 +198,10 @@ mod tests {
         let (s, warning) = with(r#"{ "core": "ts", "server": "none" }"#);
         assert!(s.typescript_server(), "read only when core=rust: the TypeScript core needs its server");
         assert!(warning.unwrap().contains(r#""server": "none" counts only with "core": "rust""#), "and it says so");
-        assert!(with(r#"{ "server": "none" }"#).0.typescript_server(), "core defaults to ts");
+        assert!(!with(r#"{ "server": "none" }"#).0.typescript_server(), "core defaults to rust (ACH-350), so none counts");
+        let (s, _) = with(r#"{ "families": { "files": "rust" } }"#);
+        assert_eq!(s.core, "rust", "a rust.json without \"core\": the Rust core, as with none (ACH-350)");
+        assert_eq!(with(r#"{ "core": "ts" }"#).0.core, "ts", "the rollback: \"core\": \"ts\"");
         for other in ["ts", "off", "None", ""] {
             assert!(with(&format!(r#"{{ "core": "rust", "server": "{other}" }}"#)).0.typescript_server(), "{other:?} is not none");
         }

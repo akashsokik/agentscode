@@ -39,29 +39,37 @@ export const DEFAULT_SWITCHES: RustSwitches = Object.freeze({ front: 'ts', famil
 
 const owner = (value: unknown): Owner => (value === 'rust' ? 'rust' : 'ts');
 
-export function readRustSwitches(dataDir: string): RustSwitches {
+/**
+ * rust.json's switches. `frontDoor`: podcode-core is in front of this process (Electron main, which
+ * always starts it, ACH-397; a server started behind it, PODCODE_PUBLIC_PORT). There "core" is
+ * "rust" unless rust.json says "ts" (R11-11, ACH-350), as switches.rs reads it: the core and this
+ * server must agree on who owns the core files. Anywhere else (a server started on its own, with no
+ * core in front to own them) it stays "ts".
+ */
+export function readRustSwitches(dataDir: string, options: { frontDoor?: boolean } = {}): RustSwitches {
   const file = path.join(dataDir, RUST_SWITCHES_FILE);
+  const defaults: RustSwitches = { ...DEFAULT_SWITCHES, core: options.frontDoor ? 'rust' : 'ts' };
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULT_SWITCHES };
-    return { ...DEFAULT_SWITCHES, warning: `cannot read ${file}: ${(err as Error).message}; using the defaults` };
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return defaults;
+    return { ...defaults, warning: `cannot read ${file}: ${(err as Error).message}; using the defaults` };
   }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch (err) {
-    return { ...DEFAULT_SWITCHES, warning: `${file} is not valid: ${(err as Error).message}; using the defaults` };
+    return { ...defaults, warning: `${file} is not valid: ${(err as Error).message}; using the defaults` };
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_SWITCHES, warning: `${file} is not an object; using the defaults` };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...defaults, warning: `${file} is not an object; using the defaults` };
   const r = raw as Record<string, unknown>;
   const map = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
   const switches: RustSwitches = {
     front: owner(r.front),
     families: Object.fromEntries(Object.entries(map(r.families)).map(([k, v]) => [k, owner(v)])),
     engines: Object.fromEntries(Object.entries(map(r.engines)).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
-    core: owner(r.core),
+    core: r.core === undefined ? defaults.core : owner(r.core),
     server: r.server === 'none' ? 'none' : 'ts',
   };
   // "server": "none" is read only under the Rust core (switches.rs read says the same).
@@ -90,5 +98,6 @@ export function familyOwner(switches: RustSwitches, family: string): Owner {
  * Without a front door nothing in Rust serves it, whatever rust.json says.
  */
 export function familyInRust(switches: RustSwitches, family: string, behindFrontDoor: boolean): boolean {
-  return behindFrontDoor && switches.front === 'rust' && (switches.core === 'rust' || familyOwner(switches, family) === 'rust');
+  // Under the Rust core the core is the front door whatever "front" says (switches.rs never reads it).
+  return behindFrontDoor && (switches.core === 'rust' || (switches.front === 'rust' && familyOwner(switches, family) === 'rust'));
 }
