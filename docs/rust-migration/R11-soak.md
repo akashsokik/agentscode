@@ -221,9 +221,9 @@ From 23:03 to 03:03 UTC. Load (1 min) had a median of 29 and a maximum of 110. A
 
 | Acceptance | core=rust against core=ts | Verdict |
 | --- | --- | --- |
-| Memory at or below the baseline | Steady server RSS 285.0 against 264.3 MB (108%); peak 375.2 against 345.9 MB (108%). podcode-core itself is flat at 86.6 MB steady and 112.7 MB at peak. | Above by 8%. Cause: the TypeScript server still resident beside the core (129 MB steady), by design until R14, plus one engine host per agent (70 MB), which stays after R14 ([below](#why-corerust-used-more-memory-and-what-is-left)). Whether 108% is acceptable for the flip before R14 is the SuperAgent's or the user's decision. |
-| CPU at or below the baseline | 4.1% against 4.0% of a core (by hour 3.6, 3.8, 4.5, 4.6 against 3.6, 3.8, 4.3, 4.3). Pair 2: 3.8% against 3.8%. | Above by 0.1 point (about 2.5%), all of it in hours 3 and 4 (4.5 and 4.6% against 4.3 and 4.3%, at load 39 to 45). Pair 2 was equal. A 6-minute core=rust soak split its CPU as podcode-core 5.0%, ts-server 0.2% and podcode-engines 0.1%, so the extra is podcode-core's own; its cause was not isolated. |
-| No stall over 200 ms | 21 probes over 200 ms against 12. 15 against 6 had no stall in the other run within 5 s. All came at loads of 16 to 94. | Not met by either. core=rust has more of its own. Cause: the state.json flush holds the Store lock across a blocking write ([below](#why-corerust-stalls-more)). |
+| Memory at or below the baseline | Steady server RSS 285.0 against 264.3 MB (108%); peak 375.2 against 345.9 MB (108%). podcode-core itself is flat at 86.6 MB steady and 112.7 MB at peak. | Above by 8%. Cause: the TypeScript server still resident beside the core (129 MB steady), by design until R14, plus one engine host per agent (70 MB), which stays after R14 ([below](#why-corerust-used-more-memory-and-what-is-left)). **Decided:** 108% is accepted for the flip before R14. podcode-core is 87 MB; the extra is the resident TS server, which R13 and R14 remove (SuperAgent, recorded on ACH-349). |
+| CPU at or below the baseline | 4.1% against 4.0% of a core (by hour 3.6, 3.8, 4.5, 4.6 against 3.6, 3.8, 4.3, 4.3). Pair 2: 3.8% against 3.8%. | Above by 0.1 point (about 2.5%), all of it in hours 3 and 4 (4.5 and 4.6% against 4.3 and 4.3%, at load 39 to 45). Pair 2 was equal. A 6-minute core=rust soak split its CPU as podcode-core 5.0%, ts-server 0.2% and podcode-engines 0.1%, so the extra is podcode-core's own; its cause was not isolated. The SuperAgent judged it within noise, since pair 2 was equal (recorded on ACH-349). |
+| No stall over 200 ms | 21 probes over 200 ms against 12. 15 against 6 had no stall in the other run within 5 s. All came at loads of 16 to 94. | Not met by either. core=rust has more of its own. Cause: the state.json flush holds the Store lock across a blocking write ([below](#why-corerust-stalls-more)). **Tracked as ACH-477**, which fixes the flush's hold on the Store lock; it is urgent and blocks the flip (ACH-350). |
 | Event sizes | Counts and sizes match: agent p50 1593 against 1622 B, entry 580 against 580 B, superPatch 1778 against 1778 B, snapshot 1.70 MB both. | Parity. |
 
 Operations that read and write the Store took longer under core=rust:
@@ -360,7 +360,14 @@ Measured on a server of its own on this home, at load 40 to 50. GET /api/health 
 | core=rust | 2.3 / 5.0 / 8.7 / 31.3 ms | 2.5 / 43.1 / 126.3 / 253.3 ms | 150 of 966 |
 | core=ts | 4.1 / 12.2 / 23.3 / 56.7 ms | 4.2 / 16.0 / 29.0 / 97.1 ms | 27 of 1034 |
 
-A fix for its owner: build the body under the lock, then write and rename after letting it go, off the async workers (spawn_blocking), as TypeScript's async save does. Keep one writer at a time and the generation check, so an older write never lands over a newer one.
+**The fix is ACH-477** (urgent; it blocks the flip, ACH-350). The approach given to it:
+- build the body under the lock;
+- write and rename after letting the lock go, off the async workers (spawn_blocking), as TypeScript's async save does;
+- keep one writer at a time and the generation check, so an older write never lands over a newer one.
+
+When ACH-477 merges, the evidence for ACH-350 is:
+- this lock-hold test and the flush-memory test, run again;
+- a 1-hour soak pair (`run.ts --minutes 60` under each core, then compare.ts).
 
 ### Why core=rust used more memory, and what is left
 
