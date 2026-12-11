@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import { CoreChannel, type Payload } from '../electron/core-protocol.ts';
-import { CORE_BINARY, freePort } from '../electron/coreSidecar.ts';
+import { CORE_BINARY, freePort, startFrontDoor } from '../electron/coreSidecar.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-397 (R13a): Electron main's side of the desktop channel (electron/core-protocol.ts) against a
@@ -140,6 +140,85 @@ test('a key main does not take stops the core before it ever binds', { skip, tim
     assert.equal(await bound(publicPort), false);
   } finally {
     stop(core);
+    await ts.close();
+  }
+});
+
+test('a main slow to take the key is waited for, as TypeScript waits for its stdin line; nothing binds meanwhile, and a main that goes away ends the core (ACH-490)', { skip, timeout: 30_000 }, async () => {
+  const ts = await upstream();
+  const publicPort = await freePort();
+  const core = start(publicPort, ts.port, tempDir('core-protocol-slow'));
+  const main: { answer?: () => void } = {};
+  new CoreChannel(core.child.stdout!, core.child.stdin!, {
+    request(payload, reply) { if (payload.type === 'podcode:user-token') main.answer = () => reply({ type: 'podcode:user-token', ok: true }); },
+  });
+  try {
+    // Past the 3 s seal deadline it once had: still waiting for main, not gone and not bound.
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    assert.ok(main.answer, 'the core asked');
+    assert.equal(core.child.exitCode, null, `still waiting for main: ${core.stderr()}`);
+    assert.equal(await bound(publicPort), false, 'nothing binds before main took the key');
+    main.answer();
+    const until = Date.now() + 10_000;
+    while (!(await bound(publicPort))) {
+      assert.ok(Date.now() < until, `it binds once main answers: ${core.stderr()}`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  } finally {
+    stop(core);
+  }
+  // A main that goes away without answering: no key, no core.
+  const gonePort = await freePort();
+  const gone = start(gonePort, ts.port, tempDir('core-protocol-gone'));
+  let asked = false;
+  new CoreChannel(gone.child.stdout!, gone.child.stdin!, { request() { asked = true; } });
+  try {
+    const until = Date.now() + 10_000;
+    while (!asked) { assert.ok(Date.now() < until, 'the core asked'); await new Promise(resolve => setTimeout(resolve, 50)); }
+    gone.child.stdin!.end();
+    assert.equal(await gone.exited, 1);
+    assert.match(gone.stderr(), /did not take the user's key/);
+    assert.equal(await bound(gonePort), false);
+  } finally {
+    stop(gone);
+    await ts.close();
+  }
+});
+
+test('a core waiting for main\'s answer still stops on a SIGTERM, having bound nothing (ACH-490)', { skip, timeout: 30_000 }, async () => {
+  const ts = await upstream();
+  const publicPort = await freePort();
+  const core = start(publicPort, ts.port, tempDir('core-protocol-term'));
+  let asked = false;
+  new CoreChannel(core.child.stdout!, core.child.stdin!, { request() { asked = true; } });
+  try {
+    const until = Date.now() + 10_000;
+    while (!asked) { assert.ok(Date.now() < until, 'the core asked'); await new Promise(resolve => setTimeout(resolve, 50)); }
+    core.child.kill('SIGTERM');
+    const ended = await Promise.race([core.exited.then(() => true), new Promise<boolean>(resolve => setTimeout(() => resolve(false), 3000))]);
+    assert.ok(ended, 'it ends promptly, never waiting on main past a TERM');
+    assert.equal(await bound(publicPort), false);
+  } finally {
+    stop(core);
+    await ts.close();
+  }
+});
+
+test('main\'s own start timeout ends a core whose key main never took: it rejects, the core is gone, nothing bound (ACH-490)', { skip, timeout: 30_000 }, async () => {
+  const ts = await upstream();
+  const publicPort = await freePort();
+  const home = tempDir('core-protocol-main-timeout');
+  try {
+    await assert.rejects(startFrontDoor({ binary: BINARY, publicPort, upstreamPort: ts.port, dataDir: home, timeoutMs: 1500, channel: (from, to) => void new CoreChannel(from, to, { request() {} }) }), /did not start in time/);
+    assert.equal(await bound(publicPort), false);
+    // Rejected only once the core exited (startCoreSidecar stops it first): no process holds this data
+    // folder. Windows has no `ps`, and no portable way to read another process's command line without
+    // PowerShell: there the check is left out, the rest of the case runs (ACH-496).
+    if (process.platform !== 'win32') {
+      const left = execFileSync('ps', ['-A', '-o', 'command='], { encoding: 'utf8' }).split('\n').filter(line => line.includes(home));
+      assert.deepEqual(left, []);
+    }
+  } finally {
     await ts.close();
   }
 });
