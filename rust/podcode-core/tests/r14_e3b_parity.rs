@@ -178,3 +178,152 @@ fn the_file_list_follows_git_in_a_repository_leaving_ignored_files_out() {
     files.sort();
     assert_eq!(files, [".gitignore", "dir/new.ts", "kept.ts"]);
 }
+
+// ---- tests/walkthroughs.test.ts (ACH-537) ------------------------------------------------------------
+
+mod walkthroughs_ts {
+    use podcode_core::dreams::walkthroughs::{create, image, list, markdown, read_walkthrough, Context, Host, StepRoot};
+    use serde_json::{json, Value};
+    use std::{fs, path::{Path, PathBuf}, process::Command};
+
+    /// The test's 1x1 PNG (walkthroughs.test.ts:11), as bytes.
+    const PNG: [u8; 70] = [
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+        0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xfc, 0xcf, 0xc0, 0x50, 0x0f, 0x00, 0x04, 0x85, 0x01, 0x80, 0x84, 0xa9, 0x8c, 0x21, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+        0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    fn git(repo: &Path, args: &[&str]) -> Option<String> {
+        let mut command = Command::new("git");
+        command.args(args).current_dir(repo).stdin(std::process::Stdio::null());
+        for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"] { command.env_remove(name); }
+        let out = command.output().ok().filter(|o| o.status.success())?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    /// The test's rootOf (walkthroughs.test.ts:26), with the diff and head the core's own host gives
+    /// (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `rev-parse --short HEAD`).
+    struct RepoHost { repo: PathBuf }
+    impl Host for RepoHost {
+        fn root_of(&self, target: &Path) -> Option<StepRoot> {
+            (target != self.repo && target.starts_with(&self.repo)).then(|| StepRoot { root: self.repo.clone(), open: json!({ "project": "p" }), project_id: json!("p") })
+        }
+        fn diff(&self, root: &Path, relative: &str) -> podcode_core::dreams::Result<String> {
+            match podcode_core::git::git_diff(root, relative) {
+                Ok(v) => Ok(v["diff"].as_str().unwrap_or("").to_string()),
+                Err(e) => Err(podcode_core::dreams::Error::new(e.status, e.message)),
+            }
+        }
+        fn head(&self, root: &Path) -> (Option<String>, Option<String>) {
+            let text = |args: &[&str]| git(root, args).filter(|t| !t.is_empty());
+            (text(&["branch", "--show-current"]), text(&["rev-parse", "--short", "HEAD"]))
+        }
+    }
+
+    struct Setup { _dir: tempfile::TempDir, base: PathBuf, repo: PathBuf, dir: PathBuf, host: RepoHost }
+    impl Setup {
+        fn ctx(&self) -> Context<'_> {
+            Context { agent_id: "a1", agent_name: "Fen", dir: &self.dir, cwd: &self.repo, home: None, fallback: json!({ "projectId": null, "root": null, "branch": null }), host: &self.host }
+        }
+    }
+
+    /// setup() (walkthroughs.test.ts:13-30).
+    fn setup() -> Setup {
+        let dir = tempfile::Builder::new().prefix("walk-").tempdir().unwrap();
+        let base = fs::canonicalize(dir.path()).unwrap();
+        let repo = base.join("repo");
+        fs::create_dir(&repo).unwrap();
+        for args in [&["init", "-q", "-b", "main"][..], &["config", "user.email", "t@t"], &["config", "user.name", "t"]] { git(&repo, args).expect("git"); }
+        let lines: Vec<String> = (1..=50).map(|i| format!("line {i}")).collect();
+        fs::write(repo.join("a.ts"), lines.join("\n") + "\n").unwrap();
+        git(&repo, &["add", "."]).unwrap();
+        git(&repo, &["commit", "-qm", "init"]).unwrap();
+        let mut text = fs::read_to_string(repo.join("a.ts")).unwrap();
+        text.push_str("added\n");
+        fs::write(repo.join("a.ts"), text).unwrap();
+        fs::write(base.join("shot.png"), PNG).unwrap();
+        Setup { _dir: dir, dir: base.join("home").join("walkthroughs"), host: RepoHost { repo: repo.clone() }, base, repo }
+    }
+
+    /// walkthroughs.test.ts:32-59.
+    #[test]
+    fn a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first() {
+        let s = setup();
+        let ctx = s.ctx();
+        let input = json!({
+            "title": "Lines", "summary": "What changed.",
+            "steps": [
+                { "kind": "note", "title": "Why", "body": "Because." },
+                { "kind": "code", "title": "The lines", "body": "", "path": "a.ts", "start_line": 3, "end_line": 5 },
+                { "kind": "diff", "title": "The change", "body": "", "path": s.repo.join("a.ts") },
+                { "kind": "command", "title": "Tests", "body": "", "command": "npm test", "output": "ok" },
+                { "kind": "image", "title": "Screen", "body": "", "path": s.base.join("shot.png") },
+            ],
+        });
+        let w = create(&ctx, &input, 1_794_139_200_000, "20261108-abcdef12").unwrap(); // Date.UTC(2026, 10, 8, 12)
+        assert_eq!(w["stepCount"], 5);
+        assert_eq!(w["branch"], "main");
+        assert!(w["commit"].as_str().is_some_and(|c| !c.is_empty()));
+        assert_eq!(w["projectId"], "p");
+        assert_eq!(w["steps"][1]["excerpt"], "line 3\nline 4\nline 5");
+        assert_eq!(w["steps"][1]["root"], json!({ "project": "p" }));
+        assert!(w["steps"][2]["excerpt"].as_str().unwrap_or("").contains("+added"));
+        assert_eq!(w["steps"][4]["image"]["mediaType"], "image/png");
+        let id = w["id"].as_str().unwrap();
+        assert!(image(&s.dir, id, w["steps"][4]["image"]["file"].as_str().unwrap()).unwrap().exists());
+        assert_eq!(read_walkthrough(&s.dir, id).unwrap(), w);
+        assert_eq!(list(&s.dir)[0]["id"], w["id"]);
+        let md = markdown(&w);
+        assert!(md.starts_with("# Lines"), "{md}");
+        let at = md.find("## 2. The lines").expect("the second step's heading");
+        assert!(md[at..].contains("```ts\nline 3"), "{md}");
+        assert!(s.dir.join(id).join("walkthrough.md").exists());
+    }
+
+    /// walkthroughs.test.ts:61-79.
+    #[test]
+    fn bad_steps_are_all_reported_and_nothing_is_saved() {
+        let s = setup();
+        let error = create(&s.ctx(), &json!({
+            "title": "Bad", "summary": "s",
+            "steps": [
+                { "kind": "code", "title": "Outside", "body": "", "path": "/etc/hosts", "start_line": 1 },
+                { "kind": "code", "title": "Too far", "body": "", "path": "a.ts", "start_line": 999 },
+                { "kind": "note", "title": "Empty", "body": "" },
+                { "kind": "diff", "title": "Missing", "body": "" },
+            ],
+        }), 0, "20261108-abcdef12").expect_err("bad steps are refused");
+        let said = |pattern: &str| assert!(regex::Regex::new(pattern).unwrap().is_match(&error.message), "{pattern}: {}", error.message);
+        said(r"Step 1 .*outside");
+        said(r"Step 2 .*no line 999");
+        said(r"Step 3 .*needs a body");
+        said(r"Step 4 .*needs a path");
+        assert_eq!(list(&s.dir), Vec::<Value>::new());
+    }
+
+    /// walkthroughs.test.ts:81-85.
+    #[test]
+    fn ids_and_image_names_from_outside_cannot_reach_other_files() {
+        let s = setup();
+        assert!(read_walkthrough(&s.dir, "../../etc").unwrap_err().message.contains("No such walkthrough"));
+        assert!(image(&s.dir, "20261108-abcdef12", "../walkthrough.json").unwrap_err().message.contains("No such image"));
+    }
+
+    /// walkthroughs.test.ts:87-100.
+    #[test]
+    fn a_diagram_step_keeps_its_mermaid_source_without_a_pasted_fence() {
+        let s = setup();
+        let w = create(&s.ctx(), &json!({
+            "title": "Flow", "summary": "s",
+            "steps": [
+                { "kind": "diagram", "title": "Calls", "body": "", "source": "```mermaid\nsequenceDiagram\n  A->>B: hi\n```" },
+                { "kind": "diagram", "title": "Plain", "body": "", "source": "flowchart LR\n  A --> B" },
+            ],
+        }), 0, "20261108-abcdef12").unwrap();
+        assert_eq!(w["steps"][0]["source"], "sequenceDiagram\n  A->>B: hi");
+        assert_eq!(w["steps"][1]["source"], "flowchart LR\n  A --> B");
+        assert!(markdown(&w).contains("```mermaid\nsequenceDiagram"));
+        let empty = create(&s.ctx(), &json!({ "title": "x", "summary": "s", "steps": [{ "kind": "diagram", "title": "Empty", "body": "" }] }), 0, "20261108-abcdef13").unwrap_err();
+        assert!(empty.message.contains("needs Mermaid source"), "{}", empty.message);
+    }
+}

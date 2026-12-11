@@ -7,6 +7,10 @@
 
 mod cache;
 mod gh;
+// The looking tools find a project's repo the same way (core/gh_tools.rs, ACH-535).
+pub(crate) use gh::repo_of;
+#[cfg(test)]
+pub(crate) use gh::repo_from_remote;
 mod normalize;
 
 use crate::family::{Context, Family, Reply};

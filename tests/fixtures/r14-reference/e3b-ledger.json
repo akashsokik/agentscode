@@ -1,8 +1,8 @@
 {
   "issue": "ACH-534",
-  "batch": 1,
+  "batch": 2,
   "source": "2b88d57e086d4ea5c961e3e25c2f5b6db205b401",
-  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 maps two files; the other 62 keep every assertion byte for byte and stay pending.",
+  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) mapped two files and batch 2 (ACH-537) two more; the files under pending keep every assertion byte for byte.",
   "assertionConvention": "As e3-ledger.json: original source lines identify each assertion call site (assert.* calls and calls of a file's own assertion helper); a loop's assertion covers every original loop input. Only the files under entries are mapped.",
   "validationRequired": [
     "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
@@ -301,6 +301,477 @@
           "reason": "Skips when git is not installed, as the original did."
         }
       ]
+    },
+    {
+      "file": "tests/restartGrants.test.ts",
+      "originalSha256": "a732cfd7c9d29de36dca4ed3762343f562452b93f7a102269ec1a6ca1c858c39",
+      "originalGitBlob": "1778927560103a492d838c0cfeaa76bfabd495a6",
+      "action": "deleted-after-exact-port",
+      "assertions": [
+        {
+          "line": 16,
+          "source": "assert.deepEqual([...tccFailures(log)].sort(), ['com.agentscode.app kTCCServiceScreenCapture', 'com.agentscode.app kTCCServiceSystemPolicyAllFiles']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::tcc_failures_reads_each_subject_and_service_once"
+          }
+        },
+        {
+          "line": 17,
+          "source": "assert.equal(tccFailures(header).size, 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::tcc_failures_reads_each_subject_and_service_once"
+          }
+        },
+        {
+          "line": 22,
+          "source": "assert.equal(verdict.ok, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_failure_that_was_already_there_before_the_restart_passes_with_a_notice_to_re_grant"
+          },
+          "reason": "The three regexes have no wildcard, so each is checked as the exact substring it spells."
+        },
+        {
+          "line": 23,
+          "source": "assert.match(verdict.detail, /new since restart: 0\\./);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_failure_that_was_already_there_before_the_restart_passes_with_a_notice_to_re_grant"
+          },
+          "reason": "The three regexes have no wildcard, so each is checked as the exact substring it spells."
+        },
+        {
+          "line": 24,
+          "source": "assert.match(verdict.detail, /Notice: already refused before the restart, not a regression: Screen Recording \\(com\\.agentscode\\.app kTCCServiceScreenCapture\\)/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_failure_that_was_already_there_before_the_restart_passes_with_a_notice_to_re_grant"
+          },
+          "reason": "The three regexes have no wildcard, so each is checked as the exact substring it spells."
+        },
+        {
+          "line": 25,
+          "source": "assert.match(verdict.detail, /Re-add PodCode in System Settings > Privacy & Security to restore it\\./);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_failure_that_was_already_there_before_the_restart_passes_with_a_notice_to_re_grant"
+          },
+          "reason": "The three regexes have no wildcard, so each is checked as the exact substring it spells."
+        },
+        {
+          "line": 30,
+          "source": "assert.equal(verdict.ok, false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_new_failure_fails_the_check_even_beside_one_that_was_already_there"
+          }
+        },
+        {
+          "line": 31,
+          "source": "assert.match(verdict.detail, /new since restart: 1: Full Disk Access \\(com\\.agentscode\\.app kTCCServiceSystemPolicyAllFiles\\)\\./);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_new_failure_fails_the_check_even_beside_one_that_was_already_there"
+          }
+        },
+        {
+          "line": 32,
+          "source": "assert.match(verdict.detail, /Notice: .*Screen Recording/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_new_failure_fails_the_check_even_beside_one_that_was_already_there"
+          }
+        },
+        {
+          "line": 34,
+          "source": "assert.equal(alone.ok, false, 'no failure before the restart: this one is new');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_new_failure_fails_the_check_even_beside_one_that_was_already_there"
+          }
+        },
+        {
+          "line": 35,
+          "source": "assert.doesNotMatch(alone.detail, /Notice/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::a_new_failure_fails_the_check_even_beside_one_that_was_already_there"
+          }
+        },
+        {
+          "line": 40,
+          "source": "assert.equal(verdict.ok, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::no_failures_at_all_passes_without_a_notice"
+          }
+        },
+        {
+          "line": 41,
+          "source": "assert.doesNotMatch(verdict.detail, /Notice/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::no_failures_at_all_passes_without_a_notice"
+          }
+        },
+        {
+          "line": 58,
+          "source": "assert.equal(verdict.ok, true, verdict.detail);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 60,
+          "source": "assert.equal(after[0], '/usr/bin/log');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 61,
+          "source": "assert.equal(after[after.indexOf('--start') + 1], '2026-12-05 11:28:00');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 62,
+          "source": "assert.equal(before[before.indexOf('--end') + 1], '2026-12-05 11:28:00');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 63,
+          "source": "assert.equal(before[before.indexOf('--start') + 1], '2026-11-28 11:28:00', 'seven days before the restart');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 64,
+          "source": "assert.equal(GRANTS_BASELINE_MS, 7 * 24 * 60 * 60_000);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 67,
+          "source": "assert.equal(closed.ok, false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        },
+        {
+          "line": 68,
+          "source": "assert.match(closed.detail, /Could not read tccd grants evidence/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/restart_slot/tests.rs",
+            "test": "restart_slot::tests::the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_fails_closed_when_the_restart_window_is_unreadable"
+          },
+          "reason": "The same scripted `log show` answers through native::Execute. The original stamped new Date(2026, 11, 5, 11, 28, 0) in the machine's zone; the port pins the zone to UTC and the restart to 11:28:00 UTC, so the three stamps are the same strings. Rust's Options needs an appPath (the original cast a partial object); the check never reads it."
+        }
+      ]
+    },
+    {
+      "file": "tests/walkthroughs.test.ts",
+      "originalSha256": "06ae93515008d81f3397a411d72e034ac88d7bbad0f2dab609511e2bc23fd661",
+      "originalGitBlob": "b558eb2657b09ce081d2ac74fb8a64b4bc4381f6",
+      "action": "deleted-after-exact-port",
+      "assertions": [
+        {
+          "line": 44,
+          "source": "assert.equal(w.stepCount, 5);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 45,
+          "source": "assert.equal(w.branch, 'main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 46,
+          "source": "assert.ok(w.commit);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 47,
+          "source": "assert.equal(w.projectId, 'p');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 48,
+          "source": "assert.equal(w.steps[1].excerpt, 'line 3\\nline 4\\nline 5');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 49,
+          "source": "assert.deepEqual(w.steps[1].root, { project: 'p' });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 50,
+          "source": "assert.match(w.steps[2].excerpt ?? '', /\\+added/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 51,
+          "source": "assert.equal(w.steps[4].image?.mediaType, 'image/png');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 52,
+          "source": "assert.ok(fs.existsSync(walkthroughImage(ctx.dir, w.id, w.steps[4].image!.file)));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 53,
+          "source": "assert.deepEqual(readWalkthrough(ctx.dir, w.id), w);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 54,
+          "source": "assert.equal(listWalkthroughs(ctx.dir)[0].id, w.id);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 56,
+          "source": "assert.match(md, /^# Lines/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 57,
+          "source": "assert.match(md, /## 2\\. The lines[\\s\\S]*```ts\\nline 3/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 58,
+          "source": "assert.ok(fs.existsSync(path.join(ctx.dir, w.id, 'walkthrough.md')));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_walkthrough_captures_code_diffs_commands_and_images_and_lists_newest_first"
+          },
+          "reason": "The same repository, steps and PNG bytes. dreams::walkthroughs::create takes its id and time from the caller and its diff, branch and commit from a Host; the port's Host uses what the core's own does (core/dream_tools.rs WalkHost: git::git_diff, `git branch --show-current`, `git rev-parse --short HEAD`). /## 2\\. The lines[\\s\\S]*```ts\\nline 3/ is checked as the heading, then the fence after it."
+        },
+        {
+          "line": 63,
+          "source": "await assert.rejects(createWalkthrough(ctx, {",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::bad_steps_are_all_reported_and_nothing_is_saved"
+          },
+          "reason": "The four message regexes run unchanged (regex crate) on the error's message."
+        },
+        {
+          "line": 72,
+          "source": "assert.match(error.message, /Step 1 .*outside/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::bad_steps_are_all_reported_and_nothing_is_saved"
+          },
+          "reason": "The four message regexes run unchanged (regex crate) on the error's message."
+        },
+        {
+          "line": 73,
+          "source": "assert.match(error.message, /Step 2 .*no line 999/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::bad_steps_are_all_reported_and_nothing_is_saved"
+          },
+          "reason": "The four message regexes run unchanged (regex crate) on the error's message."
+        },
+        {
+          "line": 74,
+          "source": "assert.match(error.message, /Step 3 .*needs a body/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::bad_steps_are_all_reported_and_nothing_is_saved"
+          },
+          "reason": "The four message regexes run unchanged (regex crate) on the error's message."
+        },
+        {
+          "line": 75,
+          "source": "assert.match(error.message, /Step 4 .*needs a path/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::bad_steps_are_all_reported_and_nothing_is_saved"
+          },
+          "reason": "The four message regexes run unchanged (regex crate) on the error's message."
+        },
+        {
+          "line": 78,
+          "source": "assert.deepEqual(listWalkthroughs(ctx.dir), []);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::bad_steps_are_all_reported_and_nothing_is_saved"
+          },
+          "reason": "The four message regexes run unchanged (regex crate) on the error's message."
+        },
+        {
+          "line": 83,
+          "source": "assert.throws(() => readWalkthrough(ctx.dir, '../../etc'), /No such walkthrough/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::ids_and_image_names_from_outside_cannot_reach_other_files"
+          }
+        },
+        {
+          "line": 84,
+          "source": "assert.throws(() => walkthroughImage(ctx.dir, '20261108-abcdef12', '../walkthrough.json'), /No such image/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::ids_and_image_names_from_outside_cannot_reach_other_files"
+          }
+        },
+        {
+          "line": 96,
+          "source": "assert.equal(w.steps[0].source, 'sequenceDiagram\\n  A->>B: hi');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_diagram_step_keeps_its_mermaid_source_without_a_pasted_fence"
+          }
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(w.steps[1].source, 'flowchart LR\\n  A --> B');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_diagram_step_keeps_its_mermaid_source_without_a_pasted_fence"
+          }
+        },
+        {
+          "line": 98,
+          "source": "assert.match(walkthroughMarkdown(w), /```mermaid\\nsequenceDiagram/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_diagram_step_keeps_its_mermaid_source_without_a_pasted_fence"
+          }
+        },
+        {
+          "line": 99,
+          "source": "await assert.rejects(createWalkthrough(ctx, { title: 'x', summary: 's', steps: [{ kind: 'diagram', title: 'Empty', body: '' }] }), /needs Mermaid source/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "walkthroughs_ts::a_diagram_step_keeps_its_mermaid_source_without_a_pasted_fence"
+          }
+        }
+      ]
     }
   ],
   "pendingDisposition": {
@@ -426,10 +897,6 @@
       "sha256": "05db08bc83d2b5d7f376a8acb2dc7feb40b8039b25ce7ea59866f422db3aa6b3"
     },
     {
-      "file": "tests/restartGrants.test.ts",
-      "sha256": "a732cfd7c9d29de36dca4ed3762343f562452b93f7a102269ec1a6ca1c858c39"
-    },
-    {
       "file": "tests/restartSlot.test.ts",
       "sha256": "ac52fe87119a14dab31d9dd6a655289046b84c32c094bb63f3160d3ad48d689f"
     },
@@ -544,10 +1011,6 @@
     {
       "file": "tests/wakeups.test.ts",
       "sha256": "bf590c14974c7c643fc00f8058dace387e72197085954cfceab729ed93b51e31"
-    },
-    {
-      "file": "tests/walkthroughs.test.ts",
-      "sha256": "06ae93515008d81f3397a411d72e034ac88d7bbad0f2dab609511e2bc23fd661"
     },
     {
       "file": "tests/websocket.test.ts",

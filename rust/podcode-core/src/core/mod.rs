@@ -23,6 +23,9 @@ pub mod comms_tools;
 pub mod paired_mail;
 pub mod issue_tools;
 pub mod eyes_tools;
+// ACH-535: the GitHub looking tools (gh_prs, gh_pr, gh_runs, gh_run, gh_issues) and app_screenshot.
+pub mod gh_tools;
+pub mod app_screenshot;
 pub mod issue_merge;
 // R9b-6 (ACH-426): the review_sandbox tool over /api/comms, on review_sandbox.rs's executor.
 pub mod sandbox_tool;
