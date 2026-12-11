@@ -72,7 +72,9 @@ fn replays_typescripts_remote_edge() {
             peer: Some("127.0.0.1"),
             body: body.as_bytes(),
         };
-        let verdict = request_verdict(&mut access, &binding, &identity, &req).expect("no IO failure");
+        // Who answers goes only where the edge names it (ACH-481): every other answer must match
+        // TypeScript's without it.
+        let verdict = request_verdict(&mut access, &binding, needs_identity(req.method, req.target).then_some(&identity), &req).expect("no IO failure");
         if case["forward"] == json!(true) {
             assert!(matches!(verdict, Verdict::Forward(_)), "{name}: TypeScript let it through; the edge answered {verdict:?}");
             continue;
