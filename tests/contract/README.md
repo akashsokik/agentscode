@@ -1,11 +1,12 @@
 # Contract tests (ACH-256, Rust migration R0a)
 
-These tests pin the server's behaviour through what any client sees: HTTP, the app's WebSocket, and files in its data folder. The same tests run against the TypeScript server and, slice by slice, the Rust one (docs/rust-migration/PLAN.md section 5; the design is in inputs/tests.md (c), with Ivy's corrections in inputs/tests-check.md).
+These tests pin the server's behaviour through what any client sees: HTTP, the app's WebSocket, and files in its data folder. Rust is the default target and runs without a TypeScript backend (ACH-517). The explicit TypeScript child is retained only for the rollback gate until R14-J (docs/rust-migration/PLAN.md section 5; the design is in inputs/tests.md (c), with Ivy's corrections in inputs/tests-check.md).
 
 ## Running
 
 ```sh
-npm run test:contract                                  # inproc, through scripts/heavy.mjs
+cargo build --release --locked --workspace --bins --manifest-path rust/Cargo.toml
+npm run test:contract                                  # Rust core, no TypeScript backend
 PODCODE_CONTRACT_TARGET=ts npm run test:contract       # `node server/index.ts` as a child server
 PODCODE_CONTRACT_TARGET=rust PODCODE_RUST_BIN=… npm run test:contract
 PODCODE_CONTRACT_TARGET=rust PODCODE_RUST_BIN=… PODCODE_CONTRACT_FAMILIES=terminals npm run test:contract   # those families on Rust (rust.json)
@@ -14,11 +15,11 @@ PODCODE_CONTRACT_TARGET=url PODCODE_CONTRACT_URL=http://127.0.0.1:4320 PODCODE_C
 
 `PODCODE_CONTRACT_KEEP=1` keeps each run folder (server log, stand-in log, data folder) for a look afterwards.
 
-`npm run contract:record` re-records the goldens (below) from the TS server. Any other run compares with them.
+The existing goldens, dated homes and route manifest are frozen compatibility evidence. Ordinary runs compare with them. The historical home generator is archival; do not regenerate expected results from the Rust implementation under test. See `reference/README.md`.
 
 These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are typechecked with the server sources (`tsconfig.server.json` includes `tests/`).
 
-`test:contract:now` passes `--test-force-exit`. Under `inproc`, a route that starts model discovery arms the Claude probe's 45 s timer (`models.ts` `withTimeout` never clears it), and that would hold a test file's process open long after its tests. A child server is simply killed.
+`test:contract:now` passes `--test-force-exit`; each child has a parent-liveness pipe and its own process group. `stop()` waits for exit before removing its own run folder.
 
 ## The harness: `target.ts`
 
@@ -66,11 +67,9 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 
 It runs in its own process group. `stop()` sends TERM and then KILL to the whole group.
 
-**`inproc`** builds the same `createServer` the app runs, in this process, without Electron or remote access. Paired machines are wired as `server/index.ts` wires them, with none paired, so its `/api/state` (its `machines` list included) matches a child server's.
-- It sets this process's `HOME`, `PODCODE_HOME` and `PATH` once, before any server module loads, because some read the data folder at import.
-- It runs no model discovery: the Claude probe's 45 s timer would hold the process open.
+**`inproc` is retired.** It fails with a message naming the Rust target. `startRust()` explicitly starts a Rust-only peer regardless of the compatibility target selected for the main test.
 
-## The server's contract mode (`server/contract.ts`)
+## Historical TypeScript rollback contract mode
 
 It is on only when all of these hold:
 - `PODCODE_CONTRACT=1`;
@@ -131,20 +130,23 @@ Breaking each legacy reader fails the matching era: projectId, first-set looks, 
 
 Found while recording, and pinned as it is today: a home from before project codes (2026-11-09) gets ALL- keys for its project issues. Its issues are migrated before the start gives its projects their codes.
 
-## The Rust target: podcode-core as the launcher (R1, ACH-258)
+## The Rust target (default since ACH-517)
 
-`PODCODE_CONTRACT_TARGET=rust` starts `PODCODE_RUST_BIN` exactly as `ts` starts `node server/index.ts`: the same environment, with `PORT` set and no arguments.
+`start()` defaults to target=rust, core=rust, TS server=none. It uses
+`PODCODE_RUST_BIN` or `rust/target/release/podcode-core`. Build the whole release
+workspace, including engine-host, podcode-engines and podcode-mcp, before running.
+A missing binary fails before allocating the run; it is never a skip.
 
-- **Build it first:** `(cd rust && cargo build --release -p podcode-core)`, then point `PODCODE_RUST_BIN` at `rust/target/release/podcode-core`.
-- **A path that is not an executable file fails the run** and says how to build it. It is never skipped.
+The no-TS tripwire below stays active. The main target and paired-machine peers
+run real Rust processes; only provider CLIs and network addresses are stand-ins.
+The copied-tree regression imports helpers and starts a real child without any
+`server/` folder. `tests/helpers.ts` keeps a lazy, synchronous `harness()` bridge
+solely for remaining TS unit tests (slice E/J); importing neutral helpers never
+loads that bridge. Type-only legacy declarations retire with those callers.
 
-In that mode podcode-core is the server:
-- **The front door on `PORT`.** It runs `node server/index.ts` behind it, from the checkout, on a free loopback port with `PODCODE_PUBLIC_PORT=PORT`. So every URL the TS server builds (MCP tools, push-guard hooks, sign-in links) names the front door.
-- **What it proxies.** Every request and upgrade that no Rust family owns goes through byte for byte. The families in the run's `rust.json` are answered in Rust: `PODCODE_CONTRACT_FAMILIES=terminals[,…]` writes that file for a run, unless a test seeded its own.
-- **The environment passes through.** The TS server gets the contract key and mode from it. podcode-core takes the same key as its own user key (ACH-N198, only in this mode, only with `PODCODE_CONTRACT=1`), so families serve exactly what the TS server would.
-- **The TS server's output passes through,** so `loginCode()` reads sign-in codes as it does under `ts`.
-- **A taken port** prints `Port N is busy (…; EADDRINUSE)` and exits 1. The harness then retries on another port.
-- **TERM stops both;** the TS server gets 4 s before KILL. If the TS server ends, the core ends with its code.
+The explicit rollback control remains available with `PODCODE_CONTRACT_TARGET=ts`,
+or `PODCODE_CONTRACT_CORE=ts PODCODE_CONTRACT_TS_SERVER=behind` for the front door.
+No ordinary Rust contract run starts the TS server.
 
 ### The remote family (R12d, ACH-373)
 
@@ -159,7 +161,7 @@ setting is ignored and loopback is never bound; no test binds a real address (AL
 
 ### Core=rust (R11, ACH-340)
 
-`PODCODE_CONTRACT_CORE=rust`, with `PODCODE_CONTRACT_TARGET=rust`, switches the core to Rust for a run (ACH-276):
+`PODCODE_CONTRACT_CORE=rust`, with `PODCODE_CONTRACT_TARGET=rust` (both defaults), switches the core to Rust for a run (ACH-276):
 - **rust.json** gets `"front": "rust"` and `"core": "rust"`, merged into whatever the test seeded, so its families stay as it wrote them.
 - **The Rust core must say so.** Every answer of its own carries `x-podcode-core: rust` (ACH-339). If `/api/health` lacks it after start, the run fails with `core not active`. It never counts as a pass measured against TypeScript.
 - **An unported core route** answers 503 `{"error":"core route not ported"}`. With `PODCODE_CONTRACT_CORE_LOG` set, the harness's requests and socket upgrades write each one there. Direct `fetch` calls in a test are not counted, but the report still notes the text in that file's output.

@@ -1,0 +1,200 @@
+[
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",null]",
+    "status": 200,
+    "bytes": 102,
+    "sha256": "218936fdeb2c77917ebd74ee8434d5be1802f908e806767ad36b4e444028f5f5"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",null]",
+    "status": 200,
+    "bytes": 102,
+    "sha256": "218936fdeb2c77917ebd74ee8434d5be1802f908e806767ad36b4e444028f5f5"
+  },
+  {
+    "label": "[\"commit\",\"38b256e07cc6a63cad025e5688b0cbd647f9c4c0\",null]",
+    "status": 200,
+    "bytes": 102,
+    "sha256": "487dbd25f836ffe65fabff805ae0836fa960b20c1ecb64531557416f6f43ea52"
+  },
+  {
+    "label": "[\"commit\",\"38b256e07cc6a63cad025e5688b0cbd647f9c4c0\",\"merged.txt\"]",
+    "status": 200,
+    "bytes": 202,
+    "sha256": "a952399b34696128f869849c544fa8180a6ba2224c5a52e234ce4c0f91f03a43"
+  },
+  {
+    "label": "[\"commit\",\"88387d4370a99b84aa904af05227d856c8df4251\",null]",
+    "status": 200,
+    "bytes": 102,
+    "sha256": "487dbd25f836ffe65fabff805ae0836fa960b20c1ecb64531557416f6f43ea52"
+  },
+  {
+    "label": "[\"commit\",\"88387d4370a99b84aa904af05227d856c8df4251\",\"merged.txt\"]",
+    "status": 200,
+    "bytes": 202,
+    "sha256": "a952399b34696128f869849c544fa8180a6ba2224c5a52e234ce4c0f91f03a43"
+  },
+  {
+    "label": "[\"commit\",\"3aebbba37e9703048852ba2d56b5b669b244d1af\",null]",
+    "status": 200,
+    "bytes": 100,
+    "sha256": "502155e001d54a9e109455fe85a35dbdfb0c5493a74ea493558a94fb7bcbbc40"
+  },
+  {
+    "label": "[\"commit\",\"3aebbba37e9703048852ba2d56b5b669b244d1af\",\"base.txt\"]",
+    "status": 200,
+    "bytes": 192,
+    "sha256": "300175bc9edfbde70f25fd8172c7da866403f165fe7d8f7c13269ef27c40fa11"
+  },
+  {
+    "label": "[\"merge\",\"38b256e07cc6a63cad025e5688b0cbd647f9c4c0\",null]",
+    "status": 200,
+    "bytes": 102,
+    "sha256": "487dbd25f836ffe65fabff805ae0836fa960b20c1ecb64531557416f6f43ea52"
+  },
+  {
+    "label": "[\"merge\",\"38b256e07cc6a63cad025e5688b0cbd647f9c4c0\",\"merged.txt\"]",
+    "status": 200,
+    "bytes": 202,
+    "sha256": "a952399b34696128f869849c544fa8180a6ba2224c5a52e234ce4c0f91f03a43"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",null]",
+    "status": 200,
+    "bytes": 637,
+    "sha256": "8401ca77ecf98bdf1f89619c56e50295dec7dac2073a3de5cbcf49f9f5939cb4"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"branch.txt\"]",
+    "status": 200,
+    "bytes": 200,
+    "sha256": "b0035b78bca34dddfaf8912d02d6a815706f0134ef7ddb75148a165b26d34d4f"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\":(glob)*.txt\"]",
+    "status": 200,
+    "bytes": 134,
+    "sha256": "fc3e382b96a64ea1b5b3f7aaefd2e9cb3ecbde9b605f62e6e7a7ee8be20accb1"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"astral.txt\"]",
+    "status": 200,
+    "bytes": 400072,
+    "sha256": "95126c340d3dbd0ff12d335da871d04c968f7b5198552bc612e904012ea0f373"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"binary.bin\"]",
+    "status": 200,
+    "bytes": 115,
+    "sha256": "3f8e33631a49b7ffeed504c7647effb6b0668dd9d01fab58ad1804eb588db295"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"empty.txt\"]",
+    "status": 200,
+    "bytes": 117,
+    "sha256": "61d29a350946e0e300897e876f51ee1ed0eff68f0905b013936dea1bb2f5ed47"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"line\\nname.txt\"]",
+    "status": 200,
+    "bytes": 139,
+    "sha256": "2f7cca846bae3e40291a3ee8a0531c9a160dc64bad577e69bd3051cdf8141815"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"linked.txt\"]",
+    "status": 200,
+    "bytes": 150,
+    "sha256": "31dec889015b4c03c2b60e109f1ce303c526fecb21c9beb9d0da42469d44eb89"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"new.txt\"]",
+    "status": 200,
+    "bytes": 124,
+    "sha256": "3b125e426353bf844f3afff083a808ea1adefecaceaeb02bec4ae735d9cd2189"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"oversized.txt\"]",
+    "status": 200,
+    "bytes": 400070,
+    "sha256": "8cc4fff511e0f20606674b517c28b2b9b9df2287894855dcb58d1eabd40d3832"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"tab\\tname.txt\"]",
+    "status": 200,
+    "bytes": 137,
+    "sha256": "3056300b5b453229bbcc09d1daebe7f804a14c44c658bf84ef8b344214d6ee29"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"linked.txt\"]",
+    "status": 200,
+    "bytes": 150,
+    "sha256": "31dec889015b4c03c2b60e109f1ce303c526fecb21c9beb9d0da42469d44eb89"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/unlisted\",null]",
+    "status": 404,
+    "bytes": 67,
+    "sha256": "3b55acd0c72798b193cd851334c2eda1376210164ac862d27250ff64245c9118"
+  },
+  {
+    "label": "[\"commit\",\"--output=oops\",null]",
+    "status": 404,
+    "bytes": 64,
+    "sha256": "2a2fa70b7945e4ef2cbbc11ec8753897f2ac2299736a41bb0472e3a33d984229"
+  },
+  {
+    "label": "[\"merge\",\"gone\",null]",
+    "status": 404,
+    "bytes": 81,
+    "sha256": "fcf35a779b6d1964aeb448b3d88a960035eaceb6afc0c9fc7f7704443dba2f29"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"../secret.txt\"]",
+    "status": 404,
+    "bytes": 46,
+    "sha256": "337cdc5e6513ec3b3bdad94619d1c6eb5a747b11c419330a84f234ecd6a01e2f"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",null]",
+    "status": 200,
+    "bytes": 27551,
+    "sha256": "87c885f6ec15f068c18b67043fe38f385fd2a6eb55862149074383cc3971cba4"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/checkouts/open\",\"509.txt\"]",
+    "status": 404,
+    "bytes": 46,
+    "sha256": "337cdc5e6513ec3b3bdad94619d1c6eb5a747b11c419330a84f234ecd6a01e2f"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/filtered-checkouts/open\",null]",
+    "status": 200,
+    "bytes": 171,
+    "sha256": "75f04849508e3f7c6cf880d98f52955b1c077a8699dd55d6ced7746308e85e3f"
+  },
+  {
+    "label": "[\"branch\",\"<RUN>/files/filtered-checkouts/open\",\"filtered.txt\"]",
+    "status": 200,
+    "bytes": 206,
+    "sha256": "d43a6b0a87636e89eb6788c8bec022adb0b6f9fc4fa5d33c0a658629efe88129"
+  },
+  {
+    "label": "{\"folders\":[\"<RUN>/podcode/agents/fixture/workspace/clean\",\"<RUN>/podcode/agents/fixture/workspace/dirty\",\"<RUN>/podcode/agents/fixture/workspace/linked\",\"<RUN>/podcode/agents/fixture/workspace/missing\",\"<RUN>/podcode/agents/fixture/workspace/locked\",\"<RUN>/podcode/agents/fixture/workspace/submodule\",\"<RUN>/files/actual/foreign\"],\"branches\":[\"feat/clean\",\"feat/dirty\",\"feat/linked\",\"feat/missing\",\"feat/locked\",\"feat/submodule\",\"main\",\"backup/keep\",\"fresh\",\"feat/foreign\"],\"forceFolders\":[\"<RUN>/files/actual/foreign\",\"<RUN>/podcode/agents/fixture/workspace/submodule\"]}",
+    "status": 200,
+    "bytes": 855,
+    "sha256": "23deb66381561d9cf007d058abb5e347585bc5f9718a7ad1b54ddbac1e13c85c"
+  },
+  {
+    "label": "{\"folders\":[\"<RUN>/podcode/agents/fixture/workspace/dirty\"],\"branches\":[\"feat/dirty\"],\"forceFolders\":[\"<RUN>/podcode/agents/fixture/workspace/dirty\"]}",
+    "status": 200,
+    "bytes": 84,
+    "sha256": "65681ee7f7a99c23da0170c0596def5a7245afb6822c4900cb5fecbd5f3cee43"
+  },
+  {
+    "label": "{\"folders\":[\"<RUN>/podcode/agents/fixture/workspace/clean\",\"<RUN>/podcode/agents/fixture/workspace/dirty\",\"<RUN>/podcode/agents/fixture/workspace/linked\",\"<RUN>/podcode/agents/fixture/workspace/missing\",\"<RUN>/podcode/agents/fixture/workspace/locked\",\"<RUN>/podcode/agents/fixture/workspace/submodule\",\"<RUN>/files/actual/foreign\"],\"branches\":[\"feat/clean\",\"feat/dirty\",\"feat/linked\",\"feat/missing\",\"feat/locked\",\"feat/submodule\",\"main\",\"backup/keep\",\"fresh\",\"feat/foreign\"],\"forceFolders\":[\"<RUN>/files/actual/foreign\",\"<RUN>/podcode/agents/fixture/workspace/submodule\"]}",
+    "status": 200,
+    "bytes": 1095,
+    "sha256": "75ef393a59bcf1d0b1fb698f1cf7db6124892959db4c9d7a1511e4a9445a687b"
+  }
+]

@@ -1,17 +1,15 @@
-// ACH-406: the shared merge lock between merges on either side. With podcode-core owning the "process"
-// family, merge_issue's merges run in Rust; TypeScript's mergeIssue still exists (the family off, an
-// older build). Both take <common git dir>/podcode-merge.lock, so a merge on one side stops the other's.
-// Real processes, real git, a fixture repository in the run's own folder (ALL-D20).
+// ACH-406/ACH-517: two Rust processes contend for the same repository merge lock.
+// Keep the recorded refusal text, verify ownership in both directions, then release and retry.
+// Real processes and Git operate only on this test's disposable repository (ALL-D20).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { mergeIssue } from '../../server/mergeIssue.ts';
-import { start, type Target } from './target.ts';
+import { coreKind, targetKind, start, startRust, type Target } from './target.ts';
 
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(f => f.trim());
-const rustMerges = process.env.PODCODE_CONTRACT_TARGET === 'rust' && (process.env.PODCODE_CONTRACT_CORE === 'rust' || families.includes('process'));
+const rustMerges = targetKind() === 'rust' && (coreKind() === 'rust' || families.includes('process'));
 const LOCKED = 'Another PodCode merge is holding the repository lock.';
 
 /** main with checks that wait for a gate file; two branches to merge. */
@@ -60,42 +58,50 @@ async function until<T>(what: string, probe: () => Promise<T | undefined> | T | 
   }
 }
 
-test('a Rust merge holds the lock against TypeScript\'s, and TypeScript\'s against Rust\'s', { skip: rustMerges ? false : 'podcode-core merges only on target=rust with the process family (core=rust or PODCODE_CONTRACT_FAMILIES=process)', timeout: 240_000 }, async () => {
+test('two Rust processes share the merge lock and preserve the recorded refusal bytes', { skip: rustMerges ? false : 'podcode-core merges only on target=rust with the process family (core=rust or PODCODE_CONTRACT_FAMILIES=process)', timeout: 240_000 }, async () => {
   const t = await start();
+  const peer = await startRust();
   try {
     const f = fixture(t);
     const lock = path.join(f.repo, '.git', 'podcode-merge.lock');
     // The core merges only a project's repository (ACH-419): add it, and wait until the core knows it
-    // (under core=ts it reads TypeScript's state.json, saved a moment after the change).
+    // (under the explicit rollback target it reads the saved state.json).
     const added = await t.http('POST', '/api/projects', { path: f.repo });
     assert.ok(added.status < 300, `adding the project: ${added.status} ${added.text}`);
+    await peer.api.addProject({ path: f.repo });
     await until('the core to know the project', async () => (await fetch(`${t.base}/__core/process/merge/status`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-podcode-user': t.key }, body: JSON.stringify({ repo: f.repo, sha: f.one }) })).status === 200 || undefined, 10_000);
-    // 1. Rust's merge, held at its typecheck: TypeScript's merge is refused, and touches nothing.
+    // The first core holds its typecheck; the peer is refused and touches nothing.
     const one = { repo: f.repo, branch: 'one', sha: f.one, issueKey: 'ACH-1' };
     assert.equal((await core(t, 'start', one)).state, 'running');
     await until('the Rust merge to hold the lock', () => fs.existsSync(lock) || undefined);
     const held = fs.readFileSync(lock, 'utf8');
-    await assert.rejects(mergeIssue({ repo: f.repo, branch: 'two', sha: f.two, check: async () => assert.fail('never checked') }), new RegExp(`^Error: ${LOCKED}$`));
+    const two = { repo: f.repo, branch: 'two', sha: f.two, issueKey: 'ACH-2' };
+    await core(peer, 'start', two);
+    const blocked = await until('the peer refusal', async () => { const s = await core(peer, 'status', two); return s.state === 'running' ? undefined : s; });
+    assert.deepEqual([blocked.state, blocked.error], ['failed', LOCKED]);
     assert.equal(fs.readFileSync(lock, 'utf8'), held, 'the Rust merge still holds it');
     fs.writeFileSync(f.gate, '');
     const merged = await until('the Rust merge', async () => { const s = await core(t, 'status', one); return s.state === 'running' ? undefined : s; });
     assert.equal(merged.state, 'merged', merged.error ?? '');
     assert.equal(f.git('rev-parse', 'main'), merged.result!.mergeSha);
     assert.ok(!fs.existsSync(lock), 'released');
-    // 2. TypeScript's merge, held at its check: the Rust merge is refused with the same words.
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    const typescript = mergeIssue({ repo: f.repo, branch: 'two', sha: f.two, issueKey: 'ACH-2', check: async (name, cwd) => { if (name === 'typecheck') await gate; return { name, exitCode: 0, log: path.join(cwd, `${name}.log`) }; } });
-    await until('the TypeScript merge to hold the lock', () => fs.existsSync(lock) || undefined);
-    const two = { repo: f.repo, branch: 'two', sha: f.two, issueKey: 'ACH-2' };
+    // Reverse the owner: the second process can retry after the first releases the lock.
+    fs.rmSync(f.gate);
+    await core(peer, 'start', two);
+    await until('the peer to hold the lock', () => fs.existsSync(lock) || undefined);
+    const peerHeld = fs.readFileSync(lock, 'utf8');
     await core(t, 'start', two);
-    const refused = await until('the Rust merge to finish', async () => { const s = await core(t, 'status', two); return s.state === 'running' ? undefined : s; });
+    const refused = await until('the first process refusal', async () => { const s = await core(t, 'status', two); return s.state === 'running' ? undefined : s; });
     assert.deepEqual([refused.state, refused.error], ['failed', LOCKED]);
-    release();
-    const result = await typescript;
-    assert.equal(f.git('rev-parse', 'main'), result.mergeSha, 'TypeScript\'s merge went through');
+    assert.equal(fs.readFileSync(lock, 'utf8'), peerHeld, 'the peer still owns the lock');
+    fs.writeFileSync(f.gate, '');
+    const result = await until('the peer merge', async () => { const s = await core(peer, 'status', two); return s.state === 'running' ? undefined : s; });
+    assert.equal(result.state, 'merged', result.error ?? '');
+    assert.equal(f.git('rev-parse', 'main'), result.result!.mergeSha);
     assert.ok(!fs.existsSync(lock));
+
   } finally {
+    await peer.stop();
     await t.stop();
   }
 });
