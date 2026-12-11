@@ -438,3 +438,18 @@ mod in_core_bridge {
         assert_eq!(answer, Some((StatusCode::NO_CONTENT, Value::Null)));
     }
 }
+
+/// ACH-499 (Kai's Low): the core hub copies an event for this family only when it may patch it
+/// (`patches_event`). The first snapshot and each terminals frame carry the paired machines' part,
+/// so both must say yes, or a paired machine's terminals never reach this Mac's windows; any other
+/// event passes through uncopied.
+#[test]
+fn the_family_patches_snapshot_and_terminals_frames_and_nothing_else() {
+    let family = MachinesFamily::new();
+    let hooks: &dyn crate::events::EventHooks = family.shared.as_ref();
+    assert!(hooks.patches_event("terminals"), "a paired machine's terminals are merged into each terminals frame");
+    assert!(hooks.patches_event("snapshot"), "and its objects into the snapshot");
+    for other in ["agent", "entry", "superPatch", "message", "conversation", "refs", "machines"] {
+        assert!(!hooks.patches_event(other), "{other} passes through");
+    }
+}

@@ -207,7 +207,17 @@ async function serveWithoutSwitches(behind: boolean) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   const write = () => fetch(`http://127.0.0.1:${port}/api/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-podcode-user': key, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ superWake: false }) });
-  return { data: env.PODCODE_HOME!, out: () => out, write, stop: () => { child.kill('SIGKILL'); fs.rmSync(home, { recursive: true, force: true }); } };
+  // The kill lands asynchronously: wait for the exit before removing the folder, or a last write of
+  // the server's can land mid-removal (ENOTEMPTY, ACH-499's merge gate); retries cover the rest.
+  const stop = async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGKILL');
+      await exited;
+    }
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  };
+  return { data: env.PODCODE_HOME!, out: () => out, write, stop };
 }
 
 // ACH-350 (R11-11): with no rust.json, a server behind podcode-core takes the core to be Rust's, as the
@@ -221,7 +231,7 @@ test('with no rust.json, a server behind podcode-core refuses the core\'s writes
     const refused = await behind.write();
     assert.equal(refused.status, 503, await refused.text());
     assert.equal(fs.existsSync(path.join(behind.data, 'state.json')), false, 'nothing written: the core files are the core\'s');
-  } finally { behind.stop(); }
+  } finally { await behind.stop(); }
   const alone = await serveWithoutSwitches(false);
   try {
     assert.doesNotMatch(alone.out(), /\[core\] "core": "rust"/);
@@ -232,5 +242,5 @@ test('with no rust.json, a server behind podcode-core refuses the core\'s writes
       assert.ok(Date.now() < until, 'the TypeScript core saves state.json');
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-  } finally { alone.stop(); }
+  } finally { await alone.stop(); }
 });
