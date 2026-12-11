@@ -26,6 +26,11 @@ pub struct Switches {
     pub engines: BTreeMap<String, String>,
     #[serde(default = "ts")]
     pub core: String,
+    /// R13c (ACH-447): "none" with "core": "rust" runs podcode-core alone, with no TypeScript server
+    /// behind it (Electron starts none, and neither does the server mode). Any other value, or "none"
+    /// under "core": "ts", keeps the TypeScript server: without the Rust core nothing else serves the app.
+    #[serde(default = "ts")]
+    pub server: String,
 }
 
 fn ts() -> String {
@@ -34,7 +39,7 @@ fn ts() -> String {
 
 impl Default for Switches {
     fn default() -> Self {
-        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: ts() }
+        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: ts(), server: ts() }
     }
 }
 
@@ -42,6 +47,12 @@ impl Switches {
     /// The file families this process owns (and writes), in name order.
     pub fn rust_families(&self) -> Vec<String> {
         self.families.iter().filter(|(_, owner)| owner.as_str() == "rust").map(|(name, _)| name.clone()).collect()
+    }
+
+    /// Whether a TypeScript server runs behind the front door: always, unless "server": "none" under
+    /// "core": "rust" (R13c, ACH-447). server/rustSwitches.ts typescriptServer is the same rule.
+    pub fn typescript_server(&self) -> bool {
+        !(self.core == "rust" && self.server == "none")
     }
 }
 
@@ -59,7 +70,8 @@ pub fn data_dir(explicit: Option<PathBuf>) -> PathBuf {
     home.join(".podcode")
 }
 
-/// The switches in `dir`, and a warning when the file was there but could not be used.
+/// The switches in `dir`, and a warning when the file was there but could not be used, or when a
+/// switch in it does not count ("server": "none" without the Rust core).
 pub fn read(dir: &Path) -> (Switches, Option<String>) {
     let file = dir.join(SWITCHES_FILE);
     let text = match std::fs::read_to_string(&file) {
@@ -68,6 +80,10 @@ pub fn read(dir: &Path) -> (Switches, Option<String>) {
         Err(err) => return (Switches::default(), Some(format!("cannot read {}: {err}; using the defaults", file.display()))),
     };
     match serde_json::from_str::<Switches>(&text) {
+        // "server": "none" is read only under the Rust core (R13c, ACH-447): say so rather than ignore it.
+        Ok(switches) if switches.server == "none" && switches.core != "rust" => {
+            (switches, Some(format!("{}: \"server\": \"none\" counts only with \"core\": \"rust\"; the TypeScript server still starts", file.display())))
+        }
         Ok(switches) => (switches, None),
         Err(err) => (Switches::default(), Some(format!("{} is not valid: {err}; using the defaults", file.display()))),
     }
@@ -155,6 +171,29 @@ mod tests {
         assert_eq!(s.front, "rust");
         assert_eq!(s.rust_families(), vec!["files".to_string(), "transcripts".to_string()]);
         assert_eq!(s.engines["claude"], "node-worker");
+    }
+
+    #[test]
+    fn no_typescript_server_only_with_server_none_under_the_rust_core() {
+        let dir = temp("server");
+        let with = |text: &str| {
+            std::fs::write(dir.join(SWITCHES_FILE), text).unwrap();
+            read(&dir)
+        };
+        assert!(Switches::default().typescript_server(), "the default keeps it");
+        assert_eq!(Switches::default().server, "ts");
+        let (s, warning) = with(r#"{ "core": "rust" }"#);
+        assert!(warning.is_none() && s.typescript_server(), "no server key: as before");
+        let (s, _) = with(r#"{ "core": "rust", "server": "none" }"#);
+        assert_eq!(s.server, "none");
+        assert!(!s.typescript_server(), "none under the Rust core: podcode-core alone");
+        let (s, warning) = with(r#"{ "core": "ts", "server": "none" }"#);
+        assert!(s.typescript_server(), "read only when core=rust: the TypeScript core needs its server");
+        assert!(warning.unwrap().contains(r#""server": "none" counts only with "core": "rust""#), "and it says so");
+        assert!(with(r#"{ "server": "none" }"#).0.typescript_server(), "core defaults to ts");
+        for other in ["ts", "off", "None", ""] {
+            assert!(with(&format!(r#"{{ "core": "rust", "server": "{other}" }}"#)).0.typescript_server(), "{other:?} is not none");
+        }
     }
 
     #[test]

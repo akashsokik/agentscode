@@ -83,6 +83,10 @@ pub trait TurnHost: Send + Sync {
     /// manager.ts `stop(id)` or `newSession(id)`, for the SuperAgent's stop_agent and new_session
     /// (ACH-411): the turn loop's own Stop and NewSession, answered when done. None without one.
     fn agent_command(&self, _agent: &str, _new_session: bool) -> Option<CommandDone> { None }
+    /// manager.ts sandboxDone's hand-off (ACH-426): a review_sandbox run ended, with its line and the
+    /// reviewer's prompt. The reviewer gets it as a turn of its own once free (deliverSandbox, retried
+    /// by the claim upkeep's settleClaims); nothing without a turn loop.
+    fn sandbox_result(&self, _agent: &str, _line: &str, _prompt: &str) {}
 }
 
 /// The turn loop's answer to [`TurnHost::agent_command`], when it is done.

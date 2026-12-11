@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { drive, pick, type OpRecord } from '../scripts/rust-soak/driver.ts';
 import { assertScratch, buildTemplate, hashDir, prose, rng, seedSoakHome } from '../scripts/rust-soak/home.ts';
+import { hourly, ownStalls, renderComparison, stalls, steadyByName, type Loaded } from '../scripts/rust-soak/compare.ts';
 import { parseArgs } from '../scripts/rust-soak/run.ts';
 import { cpuSeconds, quantile, renderSummary, sample, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
 import { tempDir } from './helpers.ts';
@@ -66,6 +67,9 @@ test('soak sampler: ps times, the process tree, quantiles', () => {
   // A ps the server runs is a helper, never the server's memory; a stand-in engine is counted apart.
   const s = sample(10, [...rows, { pid: 13, ppid: 11, rssKb: 70, cpuSec: 0, command: '(ps)' }]);
   assert.deepEqual([s.server.pids, s.server.byName, s.engines.count, s.helpers], [[10, 11], { 'podcode-core': 100, 'ts-server': 200 }, 1, { count: 1, rssKb: 70 }]);
+  // Under core=rust the engine host is the server's, and the stand-ins it starts are still engines (ACH-349).
+  const host = sample(10, [...rows, { pid: 14, ppid: 10, rssKb: 30, cpuSec: 1, command: '/x/rust/target/release/podcode-engines' }, { pid: 15, ppid: 14, rssKb: 40, cpuSec: 0, command: '/run/bin/agy acp' }]);
+  assert.deepEqual([host.server.pids, host.server.byName, host.engines.count], [[10, 11, 14], { 'podcode-core': 100, 'ts-server': 200, 'podcode-engines': 30 }, 2]);
   assert.equal(quantile([5, 1, 3, 2, 4], 0.5), 3);
   assert.equal(quantile([], 0.5), 0);
 });
@@ -106,4 +110,33 @@ test('soak driver: against a server that ports nothing (every answer 503), it co
   assert.ok(records.some(r => r.error?.includes('core route not ported')));
   const mix = new Set(Array.from({ length: 400 }, (_, i) => pick(rng(i))));
   assert.ok(mix.size >= 6, 'every kind of traffic comes up');
+});
+
+test('soak comparison: steady by process, hours, stalls with their load, both runs side by side (ACH-349)', () => {
+  const t0 = 1_000_000;
+  const run = (core: string, rss: number[], cpu: number[], probeMs: number[]): Loaded => {
+    const samples: Sample[] = rss.map((mbs, i) => {
+      const byName: Record<string, number> = core === 'rust' ? { 'podcode-core': (mbs - 100) * 1024, 'ts-server': 100 * 1024 } : { 'ts-server': mbs * 1024 };
+      return { at: t0 + i * 1_800_000, load1: 10 + i, server: { pids: [1], rssKb: mbs * 1024, cpuSec: cpu[i], byName }, engines: { count: 1, rssKb: 0, cpuSec: 0 } };
+    });
+    const probes = probeMs.map((ms, i) => ({ at: t0 + i * 1_200_000, ms, status: 200 }));
+    return { label: `core=${core}`, run: {}, samples, probes, summary: summarise(samples, probes, [], [{ op: 'turn', status: 202, ms: 5 }], null) };
+  };
+  // Five samples half an hour apart: two hours. core=rust has one stall in its first minute, one later.
+  const rust = run('rust', [200, 300, 250, 250, 250], [0, 36, 72, 108, 144], [300, 5, 5, 250, 5, 5, 5]);
+  const ts = run('ts', [300, 400, 350, 350, 350], [0, 72, 144, 216, 288], [5, 5, 5, 5, 5, 5, 5]);
+  assert.deepEqual(steadyByName(rust.samples), { 'podcode-core': 150, 'ts-server': 100 });
+  const hours = hourly(rust.samples);
+  assert.deepEqual(hours.map(h => [h.hour, h.rssMax, h.cpuPercent]), [[1, 300, 2], [2, 250, 2]]);
+  assert.deepEqual(stalls(rust.probes, rust.samples).map(s => [s.minute, s.ms, s.load]), [[0, 300, 10], [60, 250, 12]]);
+  const md = renderComparison(rust, ts, { warmupMinutes: 10 });
+  assert.match(md, /\| Server RSS steady \| 250 MB \| 350 MB \| 71% \|/);
+  assert.match(md, /\| Server CPU, mean \(one core = 100%\) \| 2% \| 4% \| 50% \|/);
+  assert.match(md, /\| Stalls over 200 ms: all \/ after the first 10 min \| 2 \/ 1 \| 0 \/ 0 \|/);
+  assert.match(md, /\| podcode-core: steady \/ peak \| 150 \/ 200 MB \| - \|/);
+  assert.match(md, /core=ts: probes over 200 ms\*\* \(0\): none\./);
+  assert.match(md, /the other run did not have \(within 5 s\): all \/ after the first 10 min \| 2 \/ 1 \| 0 \/ 0 \|/);
+  // A pause both runs saw within 5 s is the machine's: it is marked shared, and not counted as the run's own.
+  const mine = [{ at: 10_000, ms: 300, load: 1, minute: 0 }, { at: 100_000, ms: 300, load: 1, minute: 1 }];
+  assert.deepEqual(ownStalls(mine, [{ at: 14_000, ms: 250, load: 1, minute: 0 }]).map(s => s.at), [100_000]);
 });

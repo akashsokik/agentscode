@@ -27,8 +27,21 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 /// Every response body the front door sends: the TypeScript server's (hyper), its own, or a family's.
 pub type Body = UnsyncBoxBody<Bytes, BoxError>;
 
+/// The front door's upstream when no TypeScript server runs behind it: "server": "none" under "core":
+/// "rust" (R13c, ACH-447). Nothing can listen on port 0, so no request, key or token the core would
+/// pass to TypeScript (a forwarded route, the renderer error, the bridge token lookup) ever reaches
+/// another process; a route the core does not answer gets [`no_typescript`] instead.
+pub const NO_TYPESCRIPT: u16 = 0;
+
+/// The no-TypeScript answer, as the contract harness's stand-in gives it (tests/contract/target.ts
+/// NO_TS_ERROR, ACH-446): 503, naming the route.
+pub(crate) fn no_typescript<B>(req: &Request<B>) -> Response<Body> {
+    let route = format!("{} {}", req.method(), req.uri().path());
+    full(StatusCode::SERVICE_UNAVAILABLE, "application/json; charset=utf-8", serde_json::json!({ "error": "no TypeScript server behind podcode-core", "route": route }).to_string())
+}
+
 pub struct Front {
-    /// The TypeScript server, on loopback.
+    /// The TypeScript server, on loopback; [`NO_TYPESCRIPT`] when there is none.
     pub upstream: u16,
     pub hooks: Arc<dyn EventHooks>,
     /// The route families rust.json gives to Rust (family.rs); empty: everything goes to TypeScript.
@@ -106,6 +119,9 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
                 Err(declined) => req = declined,
             }
         }
+    }
+    if front.upstream == NO_TYPESCRIPT {
+        return Ok(no_typescript(&req));
     }
     Ok(forward(front.upstream, front.hooks.clone(), req).await)
 }

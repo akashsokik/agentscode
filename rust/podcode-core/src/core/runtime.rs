@@ -110,8 +110,9 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         super_commands,
         // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
         Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
-        // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
-        Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
+        // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor; R9b-6
+        // (ACH-426): review_sandbox's, on review_sandbox.rs's.
+        Arc::new(super::eyes_tools::EyesToolsService::new(issues.clone(), comms.clone())),
         // R13b (ACH-445): the browser tools over /api/comms, asked of main over the core's bridge.
         Arc::new(super::browser_bridge::BrowserToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
