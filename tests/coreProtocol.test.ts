@@ -193,15 +193,18 @@ test('a main slow to take the key is waited for, as TypeScript waits for its std
 test('a core waiting for main\'s answer still stops on a SIGTERM, having bound nothing (ACH-490)', { skip, timeout: 30_000 }, async () => {
   const ts = await upstream();
   const publicPort = await freePort();
-  const core = start(publicPort, ts.port, tempDir('core-protocol-term'));
+  const home = tempDir('core-protocol-term');
+  const core = start(publicPort, ts.port, home);
   let asked = false;
   new CoreChannel(core.child.stdout!, core.child.stdin!, { request() { asked = true; } });
   try {
     const until = Date.now() + 10_000;
     while (!asked) { assert.ok(Date.now() < until, 'the core asked'); await new Promise(resolve => setTimeout(resolve, 50)); }
+    assert.ok(fs.existsSync(path.join(home, 'rust-core.lock')), 'startup holds the data folder lock');
     core.child.kill('SIGTERM');
-    const ended = await Promise.race([core.exited.then(() => true), new Promise<boolean>(resolve => setTimeout(() => resolve(false), 3000))]);
-    assert.ok(ended, 'it ends promptly, never waiting on main past a TERM');
+    const code = await Promise.race([core.exited, new Promise(resolve => setTimeout(() => resolve('still running'), 3000))]);
+    assert.equal(code, 0, 'it cleans up promptly, never waiting on main past a TERM (ACH-519)');
+    assert.equal(fs.existsSync(path.join(home, 'rust-core.lock')), false, 'startup TERM releases the lock');
     assert.equal(await bound(publicPort), false);
   } finally {
     stop(core);

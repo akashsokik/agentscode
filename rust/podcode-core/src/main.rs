@@ -205,18 +205,23 @@ fn contract_upstream(contract: Option<&str>, upstream: Option<&str>) -> Option<u
     upstream.and_then(|p| p.parse::<u16>().ok()).filter(|p| *p > 0)
 }
 
-async fn terminated() {
+// Register TERM when this is constructed, not when its future is first polled (ACH-519).
+// A caller can signal us as soon as a startup listener binds, before the final select! runs.
+fn terminated() -> impl std::future::Future<Output = ()> {
     #[cfg(unix)]
-    {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler");
-        tokio::select! {
-            _ = term.recv() => {}
-            _ = tokio::signal::ctrl_c() => {}
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler");
+    async move {
+        #[cfg(unix)]
+        {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
         }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
     }
 }
 
@@ -248,6 +253,8 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    let terminated = terminated();
+    tokio::pin!(terminated);
     if args.core_only { switches::force_core_only(); }
     // The server mode: the public port first (a taken one is reported as the harness expects), then
     // the TypeScript server on a free loopback port behind it.
@@ -358,7 +365,21 @@ async fn main() {
                 let door = door.clone();
                 tokio::spawn(async move { desktop::tell_typescript(&door, "/api/internal/renderer-error", serde_json::json!({ "error": error })).await });
             };
-            match desktop::Desktop::connect(move |key| context.context.set_user_key(Some(key)), on_error).await {
+            let connected = tokio::select! {
+                connected = desktop::Desktop::connect(move |key| context.context.set_user_key(Some(key)), on_error) => connected,
+                _ = &mut terminated => {
+                    // No family has booted yet. TERM still ends a core whose parent never
+                    // acknowledges its key, now through cleanup rather than the default signal.
+                    if let Some(core) = front.context.core() {
+                        core.shutdown();
+                        if let Err(err) = core.flush().await { eprintln!("podcode-core: could not save state.json on the way out: {err}"); }
+                    }
+                    drop(_lock);
+                    // The pending desktop handshake may have started tokio's blocking stdin reader.
+                    std::process::exit(0);
+                }
+            };
+            match connected {
                 Ok(desktop) => Some(desktop),
                 Err(err) => {
                     eprintln!("podcode-core: the desktop app did not take the user's key ({err}); not starting");
@@ -446,7 +467,7 @@ async fn main() {
         // TypeScript server ending ends this too, with its code. A contract run's harness gone too.
         let stop = async {
             tokio::select! {
-                _ = terminated() => {}
+                _ = &mut terminated => {}
                 _ = harness_gone => {}
             }
         };
@@ -485,7 +506,7 @@ async fn main() {
     tokio::select! {
         _ = serve => {}
         _ = parent => {}
-        _ = terminated() => {}
+        _ = &mut terminated => {}
         _ = harness_gone => {}
     }
     if let Some(core) = &core { core.shutdown(); }
@@ -522,6 +543,26 @@ fn signal(_pid: u32, _sig: i32) {}
 mod tests {
     use super::{contract_key, contract_parent_fd, contract_upstream, parse_args, typescript_command};
     use std::ffi::OsStr;
+
+    #[cfg(unix)]
+    #[test]
+    fn sigterm_is_registered_before_the_shutdown_future_is_polled() {
+        const CHILD: &str = "PODCODE_TEST_EARLY_SIGTERM";
+        if std::env::var_os(CHILD).is_some() {
+            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+                let terminated = super::terminated();
+                // With the old async fn, this kills the subprocess before its first poll.
+                super::signal(std::process::id(), super::SIGTERM);
+                tokio::time::timeout(std::time::Duration::from_secs(2), terminated).await.expect("queued SIGTERM reaches the shutdown waiter");
+            });
+            return;
+        }
+        // Signal handlers are process-global. Isolate this from every other test and handler.
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::sigterm_is_registered_before_the_shutdown_future_is_polled", "--nocapture"])
+            .env(CHILD, "1").output().unwrap();
+        assert!(result.status.success(), "child exited {}: {}", result.status, String::from_utf8_lossy(&result.stderr));
+    }
 
     #[test]
     fn core_only_requires_an_explicit_absent_upstream() {
