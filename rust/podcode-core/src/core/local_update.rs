@@ -1,14 +1,13 @@
-//! ACH-456: manager.localUpdate, its status row and the restart journal follower.
+//! ACH-456: manager.localUpdate and its status row. Its restart entry is followed by ACH-430's
+//! RestartDesk (restart_arming.rs), the one follower, as manager.ts's localUpdate arms through
+//! restartSlotStart and watchRestart (ACH-474).
 use super::{
     issues::IssuesService,
     router::{CoreRequest, CoreRouter, Handler},
+    restart_arming::{restart_line, restart_link, RestartDesk},
     runtime::{Runtime, Service},
-    wakeups::WakeupsService,
 };
-use crate::{
-    proxy::{full, Body},
-    restart_slot,
-};
+use crate::proxy::{full, Body};
 use hyper::{Method, Response, StatusCode};
 use podcode_core::statics::AssetRoots;
 use serde_json::{json, Value};
@@ -26,56 +25,19 @@ static POST_VERSION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::ne
 static GET_VERSION: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new(r"^[0-9]+\.[0-9]+\.[0-9]+").unwrap());
 
-type Paths = Arc<dyn Fn() -> Result<(String, String), String> + Send + Sync>;
-type Start = Arc<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 pub struct LocalUpdateService {
     core: Arc<OnceLock<Weak<Runtime>>>,
     issues: Arc<IssuesService>,
-    wakeups: Arc<WakeupsService>,
+    /// The restart slot's desk: its slot starts the run, and it follows the entry (ACH-474).
+    restart: Arc<RestartDesk>,
     serial: Arc<tokio::sync::Mutex<()>>,
-    start: Start,
-    paths: Paths,
 }
 impl LocalUpdateService {
-    pub fn new(issues: Arc<IssuesService>, wakeups: Arc<WakeupsService>) -> Self {
-        Self {
-            core: Default::default(),
-            issues,
-            wakeups,
-            serial: Default::default(),
-            paths: Arc::new(|| {
-                let runtime = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].into_iter().find(|p| Path::new(p).exists())
-                    .ok_or("The restart slot needs Node installed outside PodCode (Homebrew or /usr/local); none was found.")?;
-                Ok(("/Applications/PodCode.app".into(), runtime.into()))
-            }),
-            start: Arc::new(|options| {
-                // A contract host must never stage a native updater, even if a fixture looks like our source.
-                if cfg!(test) || super::wakeups::contract_run() {
-                    return Err(
-                        "The restart slot runs only in the PodCode app; it is not set up here."
-                            .into(),
-                    );
-                }
-                let binary = std::env::current_exe().map_err(|e| e.to_string())?;
-                restart_slot::worker::start(
-                    options,
-                    &binary,
-                    &std::env::vars().collect::<Vec<_>>(),
-                    cfg!(target_os = "macos"),
-                )
-                .map(|s| s.state)
-            }),
-        }
+    pub fn new(issues: Arc<IssuesService>, restart: Arc<RestartDesk>) -> Self {
+        Self { core: Default::default(), issues, restart, serial: Default::default() }
     }
     fn clone_service(&self) -> Self {
-        Self {
-            core: self.core.clone(),
-            issues: self.issues.clone(),
-            wakeups: self.wakeups.clone(),
-            serial: self.serial.clone(),
-            start: self.start.clone(),
-            paths: self.paths.clone(),
-        }
+        Self { core: self.core.clone(), issues: self.issues.clone(), restart: self.restart.clone(), serial: self.serial.clone() }
     }
     fn entries(&self) -> Vec<Value> {
         self.issues
@@ -83,11 +45,6 @@ impl LocalUpdateService {
             .and_then(|i| i.store.view(None).ok())
             .and_then(|v| v["log"].as_array().cloned())
             .unwrap_or_default()
-    }
-    fn open(&self) -> Option<Value> {
-        self.entries()
-            .into_iter()
-            .find(|e| e["restartSlot"].is_object() && e["restartSlot"]["done"] != true)
     }
     async fn status(&self, core: &Runtime, version: &str) -> Value {
         let entry = self
@@ -191,25 +148,18 @@ impl LocalUpdateService {
                 }
             }
         }
-        self.sync(core).await;
-        if self.open().is_none() {
-            // Like the TS harness's null restartSlotStart; before even looking for installed app paths.
-            if super::wakeups::contract_run() {
-                return fail(
-                    "The restart slot runs only in the PodCode app; it is not set up here.".into(),
-                );
+        // manager.ts localUpdate: the open entry as its slot stands now, then a new run if none is open.
+        if self.restart.open_entry().is_some() {
+            self.restart.sync(core).await;
+        }
+        if self.restart.open_entry().is_none() {
+            // TypeScript's null restartSlotStart: before even looking for the app's paths.
+            if !self.restart.slot().on() {
+                return fail("The restart slot runs only in the PodCode app; it is not set up here.".into());
             }
-            let (app_path, runtime) = match (self.paths)() {
-                Ok(paths) => paths,
-                Err(e) => return fail(format!("The restart slot did not start: {e}")),
-            };
-            let Some(port) = core.public_port() else {
-                return fail(
-                    "The restart slot runs only in the PodCode app; it is not set up here.".into(),
-                );
-            };
-            let options = json!({"repo":repo,"dataDir":core.data_dir,"appPath":app_path,"runtime":runtime,"origin":format!("http://127.0.0.1:{port}")});
-            let state = match (self.start)(&options) {
+            let repo_text = repo.to_string_lossy().into_owned();
+            let started = self.restart.options(core, &repo_text).and_then(|options| self.restart.slot().start(&options));
+            let state = match started {
                 Ok(state) => state,
                 Err(e) => return fail(format!("The restart slot did not start: {e}")),
             };
@@ -229,7 +179,9 @@ impl LocalUpdateService {
                     s(&state, "id")
                 ),
             );
-            self.sync(core).await;
+            // manager.ts watchRestart: a pass now, then the desk follows it until its slot is done.
+            self.restart.sync(core).await;
+            self.restart.watch();
         } else {
             log(
                 core,
@@ -241,52 +193,6 @@ impl LocalUpdateService {
             );
         }
         self.status(core, version.unwrap_or("the update")).await
-    }
-    async fn sync(&self, core: &Runtime) {
-        // A finished entry may uncover an older open entry, as manager.syncRestart recurses.
-        while let Some(entry) = self.open() {
-            let slot = &entry["restartSlot"];
-            let state = crate::restart_state::read(&core.data_dir);
-            let next = match &state {
-                Ok(Some(state)) if state["id"] == slot["id"] => {
-                    json!({"summary":restart_line(state),"restartSlot":restart_link(state,s(slot,"repo"))})
-                }
-                _ => {
-                    let why = state
-                        .err()
-                        .map(|e| format!("unreadable ({})", clip(&e, 160)))
-                        .unwrap_or_else(|| "gone or replaced by another run".into());
-                    let mut slot = slot.clone();
-                    slot["done"] = json!(true);
-                    json!({"summary":format!("Restart: its slot record is {why}, so it is no longer followed. Check PodCode by hand."),"restartSlot":slot})
-                }
-            };
-            if next["summary"] == entry["summary"] && next["restartSlot"] == entry["restartSlot"] {
-                return;
-            }
-            let Some(issues) = self.issues.issues() else {
-                return;
-            };
-            if issues
-                .store
-                .update_action(s(&entry, "id"), next.as_object().unwrap())
-                .is_err()
-            {
-                return;
-            }
-            let _ = issues.publish(core).await;
-            if next["restartSlot"]["done"] != true {
-                return;
-            }
-            self.wakeups
-                .note(
-                    core,
-                    "restart_slot",
-                    &format!("restart:{}", s(slot, "id")),
-                    &restart_report(s(&next, "summary"), &next["restartSlot"]),
-                )
-                .await;
-        }
     }
 }
 impl Service for LocalUpdateService {
@@ -341,29 +247,8 @@ impl Service for LocalUpdateService {
         Ok(())
     }
     fn start(&self, core: Arc<Runtime>) {
+        // The open restart entry is followed by the RestartDesk, from start-up too (ACH-474).
         let _ = self.core.set(Arc::downgrade(&core));
-        let service = self.clone_service();
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        runtime.spawn(async move {
-            loop {
-                let Some(core) = service
-                    .core
-                    .get()
-                    .and_then(Weak::upgrade)
-                    .filter(|c| !c.shutting_down())
-                else {
-                    break;
-                };
-                {
-                    let _serial = service.serial.lock().await;
-                    service.sync(&core).await;
-                }
-                drop(core);
-                tokio::time::sleep(Duration::from_secs(3)).await;
-            }
-        });
     }
 }
 fn answer(value: Value, method: &Method, headers: &hyper::HeaderMap) -> Response<Body> {
@@ -530,91 +415,6 @@ fn name_list(names: &[String]) -> String {
         _ => format!("{} and {} more", names[..3].join(", "), names.len() - 3),
     }
 }
-fn clean(text: &str, limit: usize) -> String {
-    clip(
-        &text.split_whitespace().collect::<Vec<_>>().join(" "),
-        limit,
-    )
-}
-fn restart_link(state: &Value, repo: &str) -> Value {
-    let checks:Vec<_>=restart_slot::CHECKS.iter().map(|name|{let check=&state["checks"][name];json!({"name":name,"status":check["status"].as_str().unwrap_or("pending"),"detail":clean(s(check,"detail"),300)})}).collect();
-    let mut link = json!({"id":state["id"],"repo":repo,"phase":state["phase"]});
-    if !s(state, "target").is_empty() {
-        link["target"] = state["target"].clone()
-    }
-    link["checks"] = json!(checks);
-    let backup = &state["checks"]["backup"];
-    if backup["status"] == "passed" && !s(backup, "detail").is_empty() {
-        link["backup"] = backup["detail"].clone()
-    }
-    link["done"] = json!(matches!(s(state, "phase"), "complete" | "needs_attention"));
-    link
-}
-fn check_name(name: &str) -> &str {
-    match name {
-        "bundle" => "bundle guard",
-        "idle" => "no agent mid-turn",
-        "window_before" => "signed-in window",
-        "unlocked" => "screen unlocked",
-        "mail_before" => "mail before the quit",
-        "mail_after" => "mail after the start",
-        "served_commit" => "served commit",
-        "window_after" => "window after the start",
-        _ => name,
-    }
-}
-fn restart_line(state: &Value) -> String {
-    let target = s(state, "target");
-    let to = if target.is_empty() {
-        "the newest main".into()
-    } else {
-        target.chars().take(7).collect::<String>()
-    };
-    let checks = &state["checks"];
-    match s(state,"phase"){
-        "queued"=>"Restart to the newest main: armed. The slot builds it, waits for no agent mid-turn and a signed-in window, then restarts PodCode and checks it.".into(),
-        "building"=>format!("Restart to {to}: building it."),
-        "waiting"=>format!("Restart to {to}: built, waiting{}.",restart_slot::CHECKS.iter().find(|n|checks[n]["status"]=="waiting").map(|n|format!(" for {} ({})",check_name(n),clean(s(&checks[n],"detail"),160))).unwrap_or_default()),
-        "restarting"=>format!("Restart to {to}: restarting PodCode."),
-        "verifying"=>format!("Restart to {to}: restarted, checking it ({} of 15 checks passed).",restart_slot::CHECKS.iter().filter(|n|checks[n]["status"]=="passed").count()),
-        "complete"=>format!("Restart to {to}: verified, all 15 checks passed."),
-        _=>{
-            let what=restart_slot::CHECKS.iter().find(|n|checks[n]["status"]=="failed").map(|n|format!("the {} check failed: {}",check_name(n),clean(s(&checks[n],"detail"),160))).unwrap_or_else(||{let e=clean(s(state,"error"),160);if e.is_empty(){"it stopped".into()}else{e}});
-            let backup=if checks["backup"]["status"]=="passed"{s(&checks["backup"],"detail")}else{""};
-            let fallback=if checks["restart"]["status"]=="passed"{if backup.is_empty(){"PodCode was replaced, and no backup was recorded.".into()}else{format!("The last good build is the backup at {backup}.")}}else{format!("Nothing was replaced: the installed app is still the last good build{}.",if backup.is_empty(){String::new()}else{format!(" (backed up at {backup} too)")})};
-            format!("Restart to {to} failed: {what}. {fallback}")
-        }
-    }
-}
-fn restart_report(summary: &str, slot: &Value) -> String {
-    let notable = slot["checks"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .filter(|c| c["status"] != "passed")
-        .map(|c| {
-            format!(
-                "{}: {}{}",
-                check_name(s(c, "name")),
-                s(c, "status"),
-                if s(c, "detail").is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({})", s(c, "detail"))
-                }
-            )
-        })
-        .collect::<Vec<_>>();
-    format!(
-        "{summary}{}",
-        if notable.is_empty() {
-            String::new()
-        } else {
-            format!(" Checks not passed: {}.", notable.join("; "))
-        }
-    )
-}
 
 #[cfg(test)]
 mod tests {
@@ -658,75 +458,96 @@ mod tests {
             );
         }
     }
+    use super::super::restart_arming::Slot;
+    use super::super::wakeups::WakeupsService;
+    use std::sync::Mutex;
+
+    /// A stand-in restart slot: on, with fixture paths; a start writes the run's state, which reads give back.
+    struct Stand {
+        state: Mutex<Option<Value>>,
+        starts: Mutex<Vec<Value>>,
+        start_with: Value,
+    }
+    impl Slot for Arc<Stand> {
+        fn on(&self) -> bool { true }
+        fn paths(&self) -> (String, Option<String>) { ("/fixture/app".into(), Some("/fixture/node".into())) }
+        fn start(&self, options: &Value) -> Result<Value, String> {
+            assert!(!self.start_with.is_null(), "an update worker must never start");
+            self.starts.lock().unwrap().push(options.clone());
+            *self.state.lock().unwrap() = Some(self.start_with.clone());
+            Ok(self.start_with.clone())
+        }
+        fn read(&self, _options: &Value) -> Result<Option<Value>, String> { Ok(self.state.lock().unwrap().clone()) }
+    }
+
+    /// The core on `dir` with this home, the desk on the stand-in slot, and the update service on the desk.
+    fn rig(dir: &Path, home: Value, start_with: Value) -> (Arc<Runtime>, Arc<Stand>, Arc<RestartDesk>, LocalUpdateService) {
+        fs::write(dir.join("state.json"), home.to_string()).unwrap();
+        let issues = Arc::new(IssuesService::default());
+        let comms = Arc::new(super::super::comms::CommsService::new(issues.clone()));
+        let wakeups = Arc::new(WakeupsService::new(issues.clone(), comms.clone()));
+        let core = Runtime::boot(dir, vec![issues.clone(), comms, wakeups.clone()]).unwrap();
+        core.set_public_port(12345);
+        let stand = Arc::new(Stand { state: Mutex::new(None), starts: Mutex::new(Vec::new()), start_with });
+        let desk = RestartDesk::new(issues.clone(), wakeups, Arc::new(stand.clone()), false);
+        desk.set_core(&core);
+        let service = LocalUpdateService::new(issues, desk.clone());
+        (core, stand, desk, service)
+    }
+
+    /// ACH-474: the update arms through the RestartDesk's slot and the desk is its one follower; a
+    /// finished run reaches the SuperAgent once, by the watcher's keyed note.
     #[tokio::test]
-    async fn one_mock_worker_is_followed_to_completion_and_a_missing_record_is_final() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
+    async fn the_update_arms_through_the_desk_which_follows_it_to_one_report() {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path().join("source");
         fs::create_dir_all(repo.join("scripts")).unwrap();
         fs::create_dir_all(repo.join("server")).unwrap();
         fs::write(repo.join("scripts/restart-desktop.sh"), "fixture").unwrap();
         fs::write(repo.join("server/restartSlot.ts"), "fixture").unwrap();
-        fs::write(
-            dir.path().join("state.json"),
-            json!({"projects":[{"id":"p","name":"PodCode","path":repo}]}).to_string(),
-        )
-        .unwrap();
-        let issues = Arc::new(IssuesService::default());
-        let comms = Arc::new(super::super::comms::CommsService::new(issues.clone()));
-        let wakeups = Arc::new(WakeupsService::new(issues.clone(), comms.clone()));
-        let core = Runtime::boot(dir.path(), vec![issues.clone(), comms]).unwrap();
-        core.set_public_port(12345);
-        let golden: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/local-update/golden.json"
-        ))
-        .unwrap();
-        let state = golden["slots"][0]["state"].clone();
-        let count = Arc::new(AtomicUsize::new(0));
-        let counted = count.clone();
-        let home = dir.path().to_path_buf();
-        let mut service = LocalUpdateService::new(issues, wakeups);
-        service.paths = Arc::new(|| Ok(("/fixture/app".into(), "/fixture/node".into())));
-        service.start = Arc::new(move |options| {
-            assert_eq!(options["origin"], "http://127.0.0.1:12345");
-            counted.fetch_add(1, Ordering::SeqCst);
-            crate::restart_state::write(&home, &state).unwrap();
-            Ok(state.clone())
+        let golden: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/local-update/golden.json")).unwrap();
+        let home = json!({
+            "projects": [{ "id": "p", "name": "PodCode", "path": repo }],
+            "agents": [{ "id": "s9", "name": "SuperAgent", "role": "super", "engine": "claude", "status": "idle", "autonomy": "readonly" }],
+            "settings": { "superPaused": true },
         });
+        let (core, stand, desk, service) = rig(dir.path(), home, golden["slots"][0]["state"].clone());
         assert_eq!(service.update(&core, None).await["phase"], "building");
-        assert_eq!(service.update(&core, None).await["phase"], "building");
-        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(service.update(&core, None).await["phase"], "building", "armed already: followed, not started again");
+        assert_eq!(stand.starts.lock().unwrap().len(), 1);
+        assert_eq!(stand.starts.lock().unwrap()[0]["origin"], "http://127.0.0.1:12345");
         assert_eq!(service.entries().len(), 1);
-        crate::restart_state::write(dir.path(), &golden["slots"][5]["state"]).unwrap();
-        service.sync(&core).await;
+        assert_eq!(service.entries()[0]["tool"], "update");
+
+        *stand.state.lock().unwrap() = Some(golden["slots"][5]["state"].clone());
+        desk.sync(&core).await;
+        desk.sync(&core).await;
         assert_eq!(service.status(&core, "0.4.3").await["phase"], "done");
-        assert!(service.open().is_none());
+        assert!(desk.open_entry().is_none());
+        let reports = |core: Arc<Runtime>| async move {
+            core.store.lock().await.super_pending().iter().filter(|n| n.get("agentId").and_then(Value::as_str) == Some("restart_slot")).count()
+        };
+        assert_eq!(reports(core.clone()).await, 1, "one follower: the SuperAgent hears a finished run once");
+
         assert_eq!(service.update(&core, None).await["phase"], "building");
-        assert_eq!(count.load(Ordering::SeqCst), 2);
-        fs::remove_file(crate::restart_state::state_path(dir.path())).unwrap();
-        service.sync(&core).await;
-        assert!(service.open().is_none());
-        assert!(service.entries()[0]["summary"]
-            .as_str()
-            .unwrap()
-            .contains("gone or replaced"));
+        assert_eq!(stand.starts.lock().unwrap().len(), 2);
+        *stand.state.lock().unwrap() = None;
+        desk.sync(&core).await;
+        assert!(desk.open_entry().is_none());
+        assert!(service.entries()[0]["summary"].as_str().unwrap().contains("gone or replaced"));
         core.shutdown();
     }
+
     #[tokio::test]
     async fn no_source_refuses_without_ever_invoking_the_worker() {
         let dir = tempfile::tempdir().unwrap();
-        let issues = Arc::new(IssuesService::default());
-        let comms = Arc::new(super::super::comms::CommsService::new(issues.clone()));
-        let wakeups = Arc::new(WakeupsService::new(issues.clone(), comms.clone()));
-        let core = Runtime::boot(dir.path(), vec![issues.clone(), comms]).unwrap();
-        let mut service = LocalUpdateService::new(issues, wakeups);
-        service.start = Arc::new(|_| panic!("an update worker must never start"));
+        let (core, stand, _desk, service) = rig(dir.path(), json!({}), Value::Null);
         assert_eq!(
             service.update(&core, Some("0.4.3")).await,
             json!({"phase":"failed","detail":"PodCode's own source is not one of the projects here, so it cannot build the update."})
         );
         assert!(service.entries().is_empty());
-        assert!(!dir.path().join("restart-slot").exists());
+        assert!(stand.starts.lock().unwrap().is_empty());
         core.shutdown();
     }
 }

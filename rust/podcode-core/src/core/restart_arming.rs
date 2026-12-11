@@ -235,8 +235,13 @@ impl RestartDesk {
         let _ = self.core.set(Arc::downgrade(core));
     }
 
+    /// The slot this desk arms and reads (local_update.rs starts through it too, ACH-474).
+    pub(crate) fn slot(&self) -> &Arc<dyn Slot> {
+        &self.slot
+    }
+
     /// manager.ts restartOptions: the slot's paths for a repository, or why there is none.
-    fn options(&self, core: &Runtime, repo: &str) -> Result<Value, String> {
+    pub(crate) fn options(&self, core: &Runtime, repo: &str) -> Result<Value, String> {
         let (app_path, runtime) = self.slot.paths();
         let Some(runtime) = runtime else { return Err("The restart slot needs Node installed outside PodCode (Homebrew or /usr/local); none was found.".into()) };
         let port = core.public_port().map(|p| p.to_string()).unwrap_or_default();
@@ -244,7 +249,7 @@ impl RestartDesk {
     }
 
     /// manager.ts openRestartEntry: the restart entry still following its slot, newest first.
-    fn open_entry(&self) -> Option<Value> {
+    pub(crate) fn open_entry(&self) -> Option<Value> {
         let issues = self.issues.issues()?;
         let view = issues.store.view(None).ok()?;
         view.get("log").and_then(Value::as_array)?.iter().find(|a| a.get("restartSlot").is_some_and(|s| s.is_object() && !js::truthy(s.get("done")))).cloned()
