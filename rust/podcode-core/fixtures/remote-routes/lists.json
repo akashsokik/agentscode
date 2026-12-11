@@ -71,8 +71,8 @@
  ],
  "localOnly": [
   [
-   "GET /api/internal/browser/tabs",
-   "podcode-core reads main's browser tabs under core=rust; the local run key only (ACH-378)"
+   "GET /api/internal/browser/bridge-token",
+   "podcode-core reads main's browser bridge token under core=rust; the local run key only (ACH-445)"
   ],
   [
    "POST /api/internal/work/:operation",
