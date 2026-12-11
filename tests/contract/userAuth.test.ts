@@ -82,6 +82,34 @@ test('browser sign-in never issues a usable cookie or the desktop key; legacy co
   }
 });
 
+// ACH-454 with ACH-452: under core=rust the core holds browser sessions and issues /ws's tickets, and
+// a terminal's or a browser tab's ticket still comes from TypeScript; a signed-in page gets all three.
+test('a signed-in browser\'s session gets socket tickets: /ws\'s opens the app socket once; a terminal\'s and a tab\'s too', async () => {
+  const t = await start();
+  try {
+    const base = t.base;
+    const html = await (await fetch(`${base}/login?code=${await t.loginCode()}`)).text();
+    const session = /token: '([a-f0-9]{64})'/.exec(html)![1];
+    const ticket = (path: string, user: string) => fetch(`${base}/api/auth/socket-ticket`, { method: 'POST', headers: { [USER_HEADER]: user, Origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ path }) });
+    assert.equal((await ticket('/ws', 'f'.repeat(64))).status, 401, 'not a session');
+    for (const path of ['/ws', '/ws/terminal/t1', '/ws/browser/tab-1']) {
+      const answer = await ticket(path, session);
+      assert.equal(answer.status, 200, `${path}: ${answer.status}`);
+      assert.match(((await answer.json()) as { ticket: string }).ticket, /^[0-9a-f]{64}$/, path);
+    }
+    const issued = ((await (await ticket('/ws', session)).json()) as { ticket: string }).ticket;
+    const open = () => new Promise<'open' | 'refused'>(resolve => {
+      const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`, [`podcode-ticket.${issued}`], { headers: { Origin: base } });
+      ws.on('open', () => { ws.close(); resolve('open'); });
+      ws.on('error', () => resolve('refused'));
+    });
+    assert.equal(await open(), 'open');
+    assert.equal(await open(), 'refused', 'once only');
+  } finally {
+    await t.stop();
+  }
+});
+
 test('a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in', async () => {
   const t = await start();
   try {

@@ -155,6 +155,40 @@ impl WorkViewService {
 }
 
 impl Inner {
+    async fn project(&self, core: &Runtime, id: &str) -> Result<Project, (u16, String)> {
+        let p = core.store.lock().await.project(id).cloned().ok_or((404, "No project with that id.".to_string()))?;
+        Ok(Project { id: s(&p, "id").into(), name: p.get("name").cloned().unwrap_or(Value::Null), code: p.get("code").and_then(Value::as_str).map(str::to_string), path: s(&p, "path").into() })
+    }
+    async fn project_row(&self, core: &Runtime, id: &str, fresh: bool) -> Result<Value, (u16, String)> {
+        let view = self.view(core, Some(id), fresh).await?;
+        Ok(view["projects"][0].clone())
+    }
+    async fn checkout(&self, project_id: &str, folder: &str) -> Result<String, (u16, String)> {
+        let core = self.core.get().ok_or((503, "core route not ported".to_string()))?;
+        let project = self.project(core, project_id).await?;
+        let view = self.project_row(core, project_id, false).await?;
+        crate::work::inspection::checkout(&project, &view, folder).await.map_err(|e| (e.status, e.message))
+    }
+    async fn inspect(&self, core: &Runtime, project_id: &str, kind: &str, id: &str, file: Option<&str>) -> Result<String, (u16, String)> {
+        let project = self.project(core, project_id).await?;
+        if id.is_empty() || !["branch", "commit", "merge"].contains(&kind) { return Err((400, "Choose a branch or commit.".into())) }
+        let view = self.project_row(core, project_id, false).await?;
+        let result = match file {
+            Some(file) => crate::work::inspection::diff(&project, &view, kind, id, file).await,
+            None => crate::work::inspection::changes(&project, &view, kind, id).await.map(|v| js::stringify(&v)),
+        };
+        result.map_err(|e| (e.status, e.message))
+    }
+    async fn cleanup(&self, core: &Runtime, body: Value) -> Result<String, (u16, String)> {
+        let id = body.get("projectId").filter(|v| !v.is_null()).map(js::js_string).unwrap_or_default();
+        let project = self.project(core, &id).await?;
+        let view = self.project_row(core, &id, true).await?;
+        let list = |key: &str| body.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).take(500).map(str::to_string).collect::<Vec<_>>();
+        let request = json!({"folders":list("folders"),"branches":list("branches"),"forceFolders":list("forceFolders")});
+        let result = crate::work::inspection::cleanup(&project, &view, &request).await.map_err(|e| (e.status, e.message))?;
+        self.state.lock().await.cache.remove(&id);
+        Ok(js::stringify(&result))
+    }
     /// `view(projects, fresh)`: every project's row, built or from the cache, and the time. A project
     /// id the Store does not have is TypeScript's 404.
     pub async fn view(&self, core: &Runtime, project: Option<&str>, fresh: bool) -> Result<Value, (u16, String)> {
@@ -245,6 +279,11 @@ fn owner_of(folder: &Path, agents: &[Value], agents_dir: &Path) -> Option<String
 struct Notes(Arc<Inner>);
 
 impl WorkNotes for Notes {
+    fn checkout(&self, project_id: &str, folder: &str) -> super::runtime::WorkCheckout {
+        let (inner, project_id, folder) = (self.0.clone(), project_id.to_string(), folder.to_string());
+        Box::pin(async move { inner.checkout(&project_id, &folder).await })
+    }
+
     fn note_branch(&self, project_id: &str, folder: &str, branch: Option<&str>, agent_id: &str, agent_name: &str) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
         let inner = self.0.clone();
@@ -259,24 +298,36 @@ impl Service for WorkViewService {
     }
 
     fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
-        let inner = self.inner.clone();
-        let handler: Handler = Arc::new(move |r: CoreRequest| {
-            let inner = inner.clone();
-            Box::pin(async move {
-                let Some(core) = inner.core.get().cloned() else { return super::router::not_ported() };
-                let raw = r.req.uri().query();
-                let project = query(raw, "project");
-                let fresh = query(raw, "fresh") == "1";
-                let answer = inner.view(&core, (!project.is_empty()).then_some(project.as_str()), fresh).await;
-                let (status, body) = match answer {
-                    Ok(view) => (StatusCode::OK, view),
-                    Err((code, message)) => (StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), json!({ "error": message })),
-                };
-                let response: Response<Body> = full(status, "application/json; charset=utf-8", js::stringify(&body));
-                response
-            })
-        });
-        router.register(Method::GET, "/api/work", handler)
+        for (method, path) in [(Method::GET, "/api/work"), (Method::GET, "/api/work/changes"), (Method::GET, "/api/work/diff"), (Method::POST, "/api/work/cleanup")] {
+            let inner = self.inner.clone();
+            let handler: Handler = Arc::new(move |r: CoreRequest| {
+                let inner = inner.clone();
+                Box::pin(async move {
+                    let Some(core) = inner.core.get().cloned() else { return super::router::not_ported() };
+                    let raw = r.req.uri().query();
+                    let project = query(raw, "project");
+                    let answer = match path {
+                        "/api/work" => inner.view(&core, (!project.is_empty()).then_some(project.as_str()), query(raw, "fresh") == "1").await.map(|v| js::stringify(&v)),
+                        "/api/work/changes" | "/api/work/diff" => {
+                            let (kind, id, file) = (query(raw, "kind"), query(raw, "id"), query(raw, "path"));
+                            inner.inspect(&core, &project, &kind, &id, (path == "/api/work/diff").then_some(file.as_str())).await
+                        }
+                        _ => {
+                            let body = match super::routes::read_json(r.req).await { Ok(body) => body.unwrap_or_else(|| json!({})), Err(response) => return response };
+                            inner.cleanup(&core, body).await
+                        }
+                    };
+                    let (status, body) = match answer {
+                        Ok(body) => (StatusCode::OK, body),
+                        Err((code, message)) => (StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), js::stringify(&json!({"error":message}))),
+                    };
+                    let response: Response<Body> = full(status, "application/json; charset=utf-8", body);
+                    response
+                })
+            });
+            router.register(method, path, handler)?;
+        }
+        Ok(())
     }
 
     fn start(&self, core: Arc<Runtime>) {

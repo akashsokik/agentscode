@@ -315,7 +315,7 @@ impl Family for MachinesFamily {
         let key: Key = Arc::new(move || door.upgrade()?.context.bridge_key());
         let _ = self.shared.key.set(key.clone());
         let at = Arc::downgrade(front);
-        let bridge = Bridge { key, door: Arc::new(move || at.upgrade()?.context.public_port()), upstream: front.upstream };
+        let bridge = Bridge { key, door: Arc::new(move || at.upgrade()?.context.public_port()), upstream: front.upstream, in_core: front.context.core().is_some() };
         let mut store = MachineStore::new(&front.context.data_dir, Box::new(BridgeSealer(bridge.clone())), system_clock());
         store.load();
         let (lan_tx, lan_rx) = mpsc::unbounded_channel();
@@ -370,8 +370,12 @@ impl Family for MachinesFamily {
                 core.set_paired_mentions(Arc::new(move || paired.upgrade().map_or_else(|| json!({ "agents": [], "projects": [] }), |m| m.paired())));
             }
             machines.start();
-            tokio::spawn(push_mirror(Arc::downgrade(&machines), bridge, mirror.clone()));
-            mirror.notify_one();
+            // The mirror is for TypeScript's readers (rustMachines.ts RustMachines), which only a
+            // TypeScript core asks; under "core": "rust" the core serves them itself (ACH-453).
+            if core.is_none() {
+                tokio::spawn(push_mirror(Arc::downgrade(&machines), bridge, mirror.clone()));
+                mirror.notify_one();
+            }
         }
     }
 
@@ -509,6 +513,9 @@ struct Bridge {
     /// The front door's own port, once it listens.
     door: Arc<dyn Fn() -> Option<u16> + Send + Sync>,
     upstream: u16,
+    /// Under "core": "rust" (ACH-453): the desktop app's services are asked over the core's own
+    /// channel to it, never through TypeScript (rustMachines.ts mountRustMachines, answered here).
+    in_core: bool,
 }
 
 impl Bridge {
@@ -516,8 +523,14 @@ impl Bridge {
         (self.key)()
     }
 
-    /// POST /api/internal/machines/<operation> on TypeScript: its status and JSON (Null for none).
+    /// POST /api/internal/machines/<operation> on TypeScript: its status and JSON (Null for none). Under
+    /// "core": "rust" the core answers it itself, as TypeScript did (ACH-453).
     async fn call(&self, operation: &str, body: Value) -> Option<(StatusCode, Value)> {
+        if self.in_core {
+            if let Some(answer) = in_core(crate::desktop::client(), operation, &body).await {
+                return Some(answer);
+            }
+        }
         tokio::time::timeout(BRIDGE_TIME, async {
             let request = Request::builder()
                 .method(Method::POST)
@@ -552,6 +565,98 @@ impl Bridge {
         .await
         .ok()
         .flatten()
+    }
+}
+
+/// rustMachines.ts mountRustMachines, answered in the core (ACH-453, the R13 gate): the desktop app's
+/// safeStorage and LAN relays over the core's own channel to it (desktop.rs, ACH-397); with no app
+/// (headless, a contract run) what TypeScript answered without one: nothing sealed or opened
+/// (plainSealer), connections direct, the app's notices dropped. The mirror has no reader under
+/// "core": "rust" (the core serves the machines' mail and usage itself): taken and dropped. Mail goes
+/// to the core in process (CoreSink), so it never comes here; None leaves it to TypeScript.
+async fn in_core(client: Option<podcode_core::desktop_channel::Client>, operation: &str, body: &Value) -> Option<(StatusCode, Value)> {
+    use podcode_core::desktop_channel::{Sealer as _, LAN_MESSAGE, LAN_TIMEOUT, SEAL_TIMEOUT};
+    use data_encoding::BASE64URL_NOPAD;
+    let refused = |message: &str| Some((StatusCode::BAD_REQUEST, json!({ "error": message })));
+    match operation {
+        "seal" | "open" => {
+            let Some(data) = body.get("data").and_then(Value::as_str) else { return refused("Give the text.") };
+            let out = match client {
+                Some(client) => {
+                    let sealer = podcode_core::desktop_channel::ChannelSealer::new(client);
+                    if operation == "seal" { sealer.seal(data).await } else { sealer.open(data).await }
+                }
+                None => None,
+            };
+            Some((StatusCode::OK, json!({ "data": out })))
+        }
+        "relay" => {
+            let (machine, host, port) = (body.get("machineId"), body.get("host").and_then(Value::as_str), body.get("port").and_then(Value::as_f64));
+            if !matches!(machine, Some(Value::Null | Value::String(_))) || host.is_none() || port.is_none() {
+                return refused("Give the machine and its address.");
+            }
+            let Some(client) = client else { return Some((StatusCode::OK, json!({ "direct": true }))) };
+            let failed = |message: &str, code: &str| Some((StatusCode::OK, json!({ "error": message, "code": code })));
+            match client.request(json!({ "type": LAN_MESSAGE, "op": "relay", "machineId": machine, "host": host, "port": body["port"] }), LAN_TIMEOUT).await {
+                Err(_) => failed("The PodCode app did not answer in time.", "ETIMEDOUT"),
+                Ok(reply) if !truthy(&reply["ok"]) => {
+                    // new Error(reply.error): no message is ""; `code ?? 'ERELAYREFUSED'`.
+                    let code = match &reply["code"] { Value::Null => json!("ERELAYREFUSED"), code => code.clone() };
+                    Some((StatusCode::OK, json!({ "error": reply["error"].as_str().unwrap_or(""), "code": code })))
+                }
+                Ok(reply) => {
+                    let secret = reply["secret"].as_str().and_then(|s| BASE64URL_NOPAD.decode(s.trim_end_matches('=').as_bytes()).ok()).filter(|b| b.len() == 32);
+                    match (reply["port"].as_f64(), secret) {
+                        (Some(_), Some(prefix)) => Some((StatusCode::OK, json!({ "host": "127.0.0.1", "port": reply["port"], "secret": BASE64URL_NOPAD.encode(&prefix) }))),
+                        _ => failed("No relay port.", "ERELAYREFUSED"),
+                    }
+                }
+            }
+        }
+        "probe" => {
+            let Some(client) = client else { return Some((StatusCode::OK, json!({ "direct": true }))) };
+            let status = match client.request(json!({ "type": LAN_MESSAGE, "op": "probe", "fresh": body.get("fresh") == Some(&Value::Bool(true)) }), LAN_TIMEOUT).await {
+                Ok(reply) if truthy(&reply["ok"]) && truthy(&reply["status"]) => reply["status"].clone(),
+                _ => json!({ "state": "unknown", "reason": "ambiguous", "message": "The check could not tell whether PodCode may reach the local network.", "checkedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }),
+            };
+            Some((StatusCode::OK, json!({ "status": status })))
+        }
+        "machines" => {
+            // Like parentPortLan.postMessage, notices have no reply. The native transport waits
+            // only for its bounded write/flush to preserve order; a closed channel drops the notice.
+            // desktop.rs relay uses SEAL_TIMEOUT for events, including LAN events (ACH-466).
+            if let (Some(client), Some(list)) = (client, body.get("machines").filter(|m| m.is_array())) {
+                let _ = client.notify(json!({ "type": LAN_MESSAGE, "op": "machines", "machines": list }), SEAL_TIMEOUT).await;
+            }
+            Some((StatusCode::NO_CONTENT, Value::Null))
+        }
+        "done" => {
+            if let (Some(client), Some(host), Some(port)) = (client, body.get("host").and_then(Value::as_str), body.get("port").filter(|p| p.is_number())) {
+                let _ = client.notify(json!({ "type": LAN_MESSAGE, "op": "done", "host": host, "port": port }), SEAL_TIMEOUT).await;
+            }
+            Some((StatusCode::NO_CONTENT, Value::Null))
+        }
+        "mirror" => {
+            let mirror = &body["mirror"];
+            if !mirror.is_object() || !mirror["paired"].is_object() || !mirror["messageable"].is_array() || !mirror["usage"].is_array() {
+                return refused("Give the mirror.");
+            }
+            // Validated as mountRustMachines does; native readers use Machines directly, so there
+            // is no second mirror to store under core=rust (ACH-453, ACH-466).
+            Some((StatusCode::NO_CONTENT, Value::Null))
+        }
+        _ => None,
+    }
+}
+
+/// JavaScript truthiness, for the app's replies as TypeScript read them.
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
     }
 }
 
