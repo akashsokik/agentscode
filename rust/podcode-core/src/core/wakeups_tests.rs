@@ -248,6 +248,8 @@ async fn quiet_hours_hold_podcode_s_own_wake_up_but_not_the_user_s() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_contract_clock_and_tick_are_the_core_s_in_a_contract_run_only() {
+    // It moves the process's clock: never under a test that reads it across awaits (ACH-434).
+    let _clock = super::TEST_CLOCK.lock().await;
     assert_eq!(super::super::router::lane_for("/__contract/tick", false), super::super::router::Lane::Typescript, "not a contract run: TypeScript's (its 404)");
     set_contract_run(true);
     assert_eq!(super::super::router::lane_for("/__contract/tick", false), super::super::router::Lane::Core);

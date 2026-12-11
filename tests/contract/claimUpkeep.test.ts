@@ -4,7 +4,13 @@
 // the oracle: the same steps, the same turns.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { start, type Target } from './target.ts';
+import { atLocalNoon } from './clock.ts';
+import { start as startAnyTime, type StartOptions, type Target } from './target.ts';
+
+// The default quiet hours (22:00 to 08:00) hold every prompt these cases wait for: each server starts at
+// local noon (ACH-441), so they pass at any hour.
+const AT_NOON = atLocalNoon();
+const start = (options: StartOptions = {}) => startAnyTime({ ...options, env: { ...AT_NOON, ...options.env } });
 
 const MINUTE = 60_000;
 type Turn = Awaited<ReturnType<Target['engines']['nextTurn']>>;
@@ -27,6 +33,17 @@ async function addIssue(t: Target, projectId: string, title: string) {
 /** The claim prompt for an issue, if the engine got one by now. */
 const claimPrompts = (t: Target, key: string) => t.engines.turns.filter(turn => turn.prompt.includes(`PodCode (ACH-131): you are idle, and ${key}`));
 
+/**
+ * The server with quiet hours off (shared/superAgent.ts QUIET_HOURS_OFF): a fresh home has them on
+ * from 22:00, and these cases move the clock 26 minutes, so run in the evening they held the
+ * warnings (ACH-434).
+ */
+async function startAwake(): Promise<Target> {
+  const t = await start();
+  await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  return t;
+}
+
 async function settle(t: Target) {
   await t.idle();
   await new Promise(resolve => setTimeout(resolve, 300));
@@ -34,7 +51,7 @@ async function settle(t: Target) {
 }
 
 test('an idle developer is asked once to claim the ready issue in its project', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'web');
     await developer(t, p.id);
@@ -51,7 +68,7 @@ test('an idle developer is asked once to claim the ready issue in its project', 
 });
 
 test('no claim prompt while PodCode is paused or the agent was stopped; a busy agent is asked after its turn', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'api');
     await t.api.settings({ superPaused: true });
@@ -92,7 +109,7 @@ test('no claim prompt while PodCode is paused or the agent was stopped; a busy a
 });
 
 test('a claim about to lapse is warned of once per lease, as a turn', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'lapse');
     const dev = await developer(t, p.id, 'Holder');
@@ -116,5 +133,56 @@ test('a claim about to lapse is warned of once per lease, as a turn', async () =
     const warnings = t.engines.turns.filter(turn => turn.prompt.includes(`PodCode (ACH-150): your claim on ${issue.key}`));
     assert.equal(warnings.length, 1, 'once per lease');
     assert.ok((await t.api.state()).agents.some((a: { id: string }) => a.id === dev.id));
+  } finally { await t.stop(); }
+});
+
+// ACH-434 (Ivy's L2 on ACH-388): lapse warnings go out CLAIM_PROMPTS_IN_FLIGHT (2) at a time on the
+// minute tick. An Antigravity agent's own turn ending just before must not take a slot ahead of them:
+// on the TS core its runner is still closing agy at the turn end's prompt, so that prompt waits.
+test('lapse warnings go out two at a time; an agent whose turn just ended takes no slot ahead of them', async () => {
+  const t = await startAwake();
+  try {
+    const p = await project(t, 'lapses');
+    for (const name of ['H1', 'H2', 'H3', 'H4']) await developer(t, p.id, name);
+    for (let n = 1; n <= 4; n++) await addIssue(t, p.id, `Lapse ${n}`);
+    // Each holder claims the issue its prompt names.
+    for (let claimed = 0; claimed < 4; claimed++) {
+      const turn: Turn = await t.engines.nextTurn({ engine: 'agy', text: 'you are idle, and' });
+      const key = /you are idle, and (\S+)/.exec(turn.prompt)![1];
+      const res = await t.http('POST', '/api/comms', { tool: 'claim_issue', args: { issue_id: key } }, { 'x-podcode-user': '', Authorization: `Bearer ${turn.token}` });
+      assert.equal(res.status, 200, res.text);
+      await turn.complete('Claimed.');
+      await settle(t);
+    }
+    // Another agent is busy with its own work while ready work waits for it.
+    const elsewhere = await project(t, 'elsewhere');
+    const idle = await developer(t, elsewhere.id, 'Idle');
+    await t.api.send(idle.id, 'Long work');
+    const work = await t.engines.nextTurn({ engine: 'agy', text: 'Long work' });
+    await addIssue(t, elsewhere.id, 'Ready for the idle one');
+    await settle(t);
+    // 26 minutes on, all four leases end within the warning's 5; the busy agent's turn ends first.
+    await t.advanceClock(26 * MINUTE);
+    await work.complete('Done.');
+    await settle(t);
+    await t.http('POST', '/__contract/tick');
+    await settle(t);
+    const warned = () => t.engines.turns.filter(turn => turn.prompt.includes('PodCode (ACH-150): your claim on'));
+    assert.equal(warned().length, 2, `the first batch is two warnings: ${warned().map(turn => /your claim on (\S+)/.exec(turn.prompt)?.[1])}`);
+    // Later rounds tell the rest.
+    const drain = async () => {
+      for (;;) {
+        let turn: Turn;
+        try { turn = await t.engines.nextTurn({ engine: 'agy' }, 400); } catch { return; }
+        await turn.complete('Noted.');
+        await settle(t);
+      }
+    };
+    for (let round = 0; round < 4 && warned().length < 4; round++) {
+      await drain();
+      await t.http('POST', '/__contract/tick');
+      await settle(t);
+    }
+    assert.equal(warned().length, 4, 'every holder is told once');
   } finally { await t.stop(); }
 });
