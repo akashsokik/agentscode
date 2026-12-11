@@ -83,6 +83,11 @@ fn hang() -> ! {
         #[cfg(unix)]
         {
             // Its parent is gone when it changed since main began, or when it is init already.
+            // Not covered (ACH-498, Ivy's L2 on ACH-495): on Linux an orphan goes to the nearest
+            // subreaper (PR_SET_CHILD_SUBREAPER: systemd --user, some container inits), not to pid 1.
+            // A fake orphaned before main read its parent then takes the subreaper for its launcher
+            // and waits until it is killed. Tests start the fake and read it at once, so this is an
+            // edge we leave.
             let now = std::os::unix::process::parent_id();
             if Some(&now) != PARENT.get() || now == 1 {
                 std::process::exit(0);
