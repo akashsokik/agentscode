@@ -24,6 +24,8 @@ pub mod paired_mail;
 pub mod issue_tools;
 pub mod eyes_tools;
 pub mod issue_merge;
+// R11-7e (ACH-430): take_action restart's slot: arming, and the entry that follows it.
+pub mod restart_arming;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;
