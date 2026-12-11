@@ -28,7 +28,7 @@ function startRemote(): Promise<Target> {
 }
 
 /** Pairs a device with the target's listener: its LAN port and bearer token. */
-async function pairDevice(t: Target): Promise<{ lan: number; token: string }> {
+async function pairDevice(t: Target): Promise<{ lan: number; token: string; deviceId: string }> {
   const lan = await freePort();
   const on = await t.http('PATCH', '/api/remote', { enabled: true, port: lan });
   assert.equal(on.json.state, 'listening', on.text);
@@ -43,7 +43,7 @@ async function pairDevice(t: Target): Promise<{ lan: number; token: string }> {
     req.on('error', reject);
     req.end(body);
   });
-  return { lan, token: paired.token as string };
+  return { lan, token: paired.token as string, deviceId: paired.device.id as string };
 }
 
 /** Electron main on the bridge: what it heard, and what it says. */
@@ -158,6 +158,72 @@ test('a paired device views an agent\'s tab live: state, size, start, frames, no
     assert.equal(stop.tabId, 't1');
     main.close();
   } finally {
+    await t.stop();
+  }
+});
+
+
+// ACH-470: the remote listener's revoke wiring must close all of the device's streams and hand
+// back control immediately, rather than waiting for the normal disconnected-controller timeout.
+test('revoking a paired device closes every browser view and immediately returns control', rustOnly, async () => {
+  const t = await startRemote();
+  const views: View[] = [];
+  let main: StubMain | undefined;
+  try {
+    const project = await t.api.addProject({ path: t.dir('revoke-streams-project') });
+    const agent = await t.api.createAgent({ name: 'Mo', projectId: project.id, engine: 'claude', worktree: false });
+    const { lan, token, deviceId } = await pairDevice(t);
+    main = await connectMain(t);
+    main.send({ type: 'browser:tabs', tabs: ['t1', 't2'].map(id => ({ id, agentId: agent.id, url: 'https://example.com/', title: id, loading: false })) });
+    // The report travels over the main socket; wait for the target to have consumed it.
+    const deadline = Date.now() + 8000;
+    while ((await t.http('GET', '/api/browser/tabs')).json.length !== 2) {
+      assert.ok(Date.now() < deadline, 'main tabs reached the target');
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    for (const tabId of ['t1', 't2']) {
+      const opened = await openView(lan, token, tabId);
+      assert.ok('socket' in opened, `${tabId} opens`);
+      views.push(opened);
+      await received(opened, m => !Buffer.isBuffer(m) && m.t === 'state', 'state');
+      opened.socket.send(JSON.stringify({ t: 'size', w: 800, h: 600, dpr: 1 }));
+      const start = await main.next(m => m.type === 'browser:stream' && m.op === 'start' && m.tabId === tabId, 'start');
+      main.send({ type: 'browser:response', id: start.id, ok: true, result: {} });
+      main.frame(tabId, Buffer.from(`before-revoke-${tabId}`));
+      assert.equal((await received<Buffer>(opened, Buffer.isBuffer, 'frame')).toString(), `before-revoke-${tabId}`);
+      const ack = await main.next(m => m.type === 'browser:stream' && m.op === 'ack' && m.tabId === tabId, 'ack');
+      assert.deepEqual(ack.args, {});
+    }
+    views[0].socket.send(JSON.stringify({ t: 'take-over' }));
+    const control = await main.next(m => m.type === 'browser:stream' && m.op === 'control' && m.tabId === 't1', 'control');
+    assert.deepEqual(control.args, { takenBy: 'M3 laptop' });
+    main.send({ type: 'browser:response', id: control.id, ok: true, result: {} });
+    const viewport = await main.next(m => m.type === 'browser:stream' && m.op === 'viewport' && m.tabId === 't1', 'confirmed control');
+    assert.deepEqual(viewport.args, { w: 800, h: 600 });
+    views[0].socket.send(JSON.stringify({ t: 'text', text: 'test input' }));
+    const input = await main.next(m => m.type === 'browser:stream' && m.op === 'input' && m.tabId === 't1', 'input');
+    assert.deepEqual(input.args, { input: { t: 'text', text: 'test input' } });
+    main.send({ type: 'browser:response', id: input.id, ok: true, result: {} });
+
+    const closed = views.map(view => new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('revoked browser view stayed open')), 8000);
+      view.socket.once('close', () => { clearTimeout(timer); resolve(); });
+    }));
+    assert.equal((await t.http('DELETE', `/api/remote/devices/${deviceId}`)).status, 204);
+    await Promise.all(closed);
+    const handBack = await main.next(m => m.type === 'browser:stream' && m.op === 'control' && m.tabId === 't1', 'immediate hand-back');
+    assert.deepEqual(handBack.args, { takenBy: null });
+    main.send({ type: 'browser:response', id: handBack.id, ok: true, result: {} });
+    for (const tabId of ['t1', 't2']) {
+      const stop = await main.next(m => m.type === 'browser:stream' && m.op === 'stop' && m.tabId === tabId, `stop ${tabId}`);
+      assert.deepEqual(stop.args, {});
+      const refused = await openView(lan, token, tabId);
+      assert.ok('status' in refused, 'a revoked token cannot reopen a view');
+      assert.equal(refused.status, 401);
+    }
+  } finally {
+    for (const view of views) view.socket.terminate();
+    main?.close();
     await t.stop();
   }
 });
