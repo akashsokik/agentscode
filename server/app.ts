@@ -173,6 +173,8 @@ export function createApp(
   rustMachines?: RustMachinesBridge,
   // ACH-397: the renderer error podcode-core passes on from the desktop app (no parentPort).
   onRendererError?: (error: RendererError | null) => void,
+  // ACH-445: main's browser bridge token, which podcode-core reads under "core": "rust".
+  bridgeToken?: string,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -187,7 +189,7 @@ export function createApp(
   // Under "core": "rust" the Rust core answers every /api route outside this server's lane (ACH-355).
   if (manager.coreIsRust) app.use(coreRoutesElsewhere);
   mountCoreRefs(app, manager, auth);
-  mountCoreBrowser(app, manager, auth);
+  mountCoreBrowser(app, auth, bridgeToken);
   if (onRendererError) mountRendererError(app, auth, onRendererError);
   mountCoreWork(app, manager, auth);
   mountRustMachines(app, auth, rustMachines);
@@ -758,7 +760,7 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote, options.rustMachines, options.onRendererError);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote, options.rustMachines, options.onRendererError, options.bridgeToken);
   // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
   if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame

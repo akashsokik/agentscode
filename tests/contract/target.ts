@@ -539,10 +539,10 @@ async function startInproc(options: StartOptions): Promise<Target> {
   const run = await makeRun();
   await seeded(run, options.seed);
   const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock, contractClockStart }, { MachineStore, plainSealer }, { Machines }, { linkMachines }] = await Promise.all([
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock, contractClockStart }, { MachineStore, plainSealer }, { Machines }, { linkMachines }, { writeBridgeToken }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
-    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'),
+    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'), import('../../server/browserBridge.ts'),
   ]);
   // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
   // and each server's turns reach its own hub (t.engines).
@@ -587,12 +587,14 @@ async function startInproc(options: StartOptions): Promise<Target> {
       localNetwork: async () => 'unknown',
     });
     linkMachines(m, machines);
-    // ACH-456: the update preflight sees the same disposable build stamp as the served page.
+    // ACH-456: update preflights use the same disposable build stamp as the served page.
     m.buildInfo = () => {
       try { return options.assets ? JSON.parse(fs.readFileSync(path.join(options.assets.dist, 'build.json'), 'utf8')) : null; }
       catch { return null; }
     };
-    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
+    // As server/index.ts does without a desktop app: a bridge token in the data folder for main (ACH-445).
+    const bridgeToken = writeBridgeToken(store.dataDir);
+    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, bridgeToken, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
     machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
