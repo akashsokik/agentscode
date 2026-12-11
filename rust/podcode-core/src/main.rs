@@ -208,22 +208,20 @@ fn contract_upstream(contract: Option<&str>, upstream: Option<&str>) -> Option<u
 
 // Register TERM when this is constructed, not when its future is first polled (ACH-519).
 // A caller can signal us as soon as a startup listener binds, before the final select! runs.
+#[cfg(unix)]
 fn terminated() -> impl std::future::Future<Output = ()> {
-    #[cfg(unix)]
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler");
     async move {
-        #[cfg(unix)]
-        {
-            tokio::select! {
-                _ = term.recv() => {}
-                _ = tokio::signal::ctrl_c() => {}
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = tokio::signal::ctrl_c().await;
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
         }
     }
+}
+
+#[cfg(not(unix))]
+async fn terminated() {
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 #[tokio::main(flavor = "current_thread")]
