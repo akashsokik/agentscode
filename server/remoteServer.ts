@@ -165,12 +165,6 @@ export interface RemoteServerDeps {
   now?: () => number;
   /** Under "core": "rust" (ACH-355): paired mail goes to the Rust core, never this server's Mailbox. */
   core?: CoreMail;
-  /**
-   * Under "core": "rust" (ACH-427): a device's feed is the core's, so a change in the agents' browser
-   * tabs (Electron's bridge reports them here until R13) is told to the core, which sends devices
-   * their part. `opened`: the tab just opened, if any.
-   */
-  coreTabs?: (opened?: string) => void;
 }
 
 export interface RemoteServer {
@@ -738,7 +732,6 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     const send = () => hub.broadcastRemote(browserTabs(change.opened));
     if (!manager.coreIsRust) send();
     else manager.coreReads.load().then(send, () => undefined);
-    deps.coreTabs?.(change.opened);
   });
   const ping = setInterval(() => {
     for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.ping();
