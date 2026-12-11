@@ -23,12 +23,15 @@ test('core kind: ts by default; rust only with the rust target; anything else re
 test('core=rust seeding: front and core on Rust, merged into what a test seeded, its families kept', () => {
   const fresh = tempDir('core-seed-fresh');
   seedRustCore(fresh);
-  assert.equal(fs.readFileSync(path.join(fresh, 'rust.json'), 'utf8'), '{"front":"rust","core":"rust"}\n');
+  assert.equal(fs.readFileSync(path.join(fresh, 'rust.json'), 'utf8'), '{"server":"behind","front":"rust","core":"rust"}\n');
 
   const seeded = tempDir('core-seed-merge');
   fs.writeFileSync(path.join(seeded, 'rust.json'), JSON.stringify({ front: 'ts', families: { prs: 'rust' }, engines: { codex: 'rust' } }));
   seedRustCore(seeded);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')), { front: 'rust', families: { prs: 'rust' }, engines: { codex: 'rust' }, core: 'rust' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')), { server: 'behind', front: 'rust', families: { prs: 'rust' }, engines: { codex: 'rust' }, core: 'rust' });
+  fs.writeFileSync(path.join(seeded, 'rust.json'), JSON.stringify({ server: 'none' }));
+  seedRustCore(seeded);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')).server, 'none', 'an explicit no-TS startup case stays alone');
 });
 
 test('an unported core route goes on the log: only the exact 503, the route without its query', () => {

@@ -6,9 +6,8 @@ import path from 'node:path';
 // server (which file families it must not write). podcode-core reads the same file
 // (rust/podcode-core/src/switches.rs) with the same defaults.
 //
-// A missing file means this build's defaults: everything on TypeScript, the front door included (a
-// slice ships off until its contract files pass against Rust). A malformed file is reported and
-// treated as missing.
+// A missing file means this build's defaults: the Rust core alone behind the front door (ACH-506),
+// or TypeScript for a standalone TS server. A malformed file is reported and treated as missing.
 
 export const RUST_SWITCHES_FILE = 'rust.json';
 /** Held by a running podcode-core front door: its pid and the families it owns (switches.rs). */
@@ -25,14 +24,15 @@ export interface RustSwitches {
   core: Owner;
   /**
    * R13c (ACH-447): 'none' with core 'rust' runs podcode-core alone, with no TypeScript server behind
-   * it (electron/main.ts starts none). Left out, or anything but "none" in the file: 'ts', as before.
+   * it (electron/main.ts starts none). Left out: none under core=rust (ACH-506), ts under core=ts.
+   * Explicit "behind" or anything but "none" keeps the TypeScript server.
    */
   server?: ServerKind;
   /** Why the file was not used, when it was there but unreadable or malformed, or a switch in it does not count. */
   warning?: string;
 }
 
-/** Whether a TypeScript server runs behind podcode-core: 'ts' (the default), or 'none' (R13c). */
+/** Whether a TypeScript server runs behind podcode-core: 'ts', or 'none' (default under core=rust). */
 export type ServerKind = 'ts' | 'none';
 
 export const DEFAULT_SWITCHES: RustSwitches = Object.freeze({ front: 'ts', families: {}, engines: {}, core: 'ts', server: 'ts' }) as RustSwitches;
@@ -48,7 +48,7 @@ const owner = (value: unknown): Owner => (value === 'rust' ? 'rust' : 'ts');
  */
 export function readRustSwitches(dataDir: string, options: { frontDoor?: boolean } = {}): RustSwitches {
   const file = path.join(dataDir, RUST_SWITCHES_FILE);
-  const defaults: RustSwitches = { ...DEFAULT_SWITCHES, core: options.frontDoor ? 'rust' : 'ts' };
+  const defaults: RustSwitches = { ...DEFAULT_SWITCHES, core: options.frontDoor ? 'rust' : 'ts', server: options.frontDoor ? 'none' : 'ts' };
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -65,12 +65,13 @@ export function readRustSwitches(dataDir: string, options: { frontDoor?: boolean
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...defaults, warning: `${file} is not an object; using the defaults` };
   const r = raw as Record<string, unknown>;
   const map = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
+  const core = r.core === undefined ? defaults.core : owner(r.core);
   const switches: RustSwitches = {
     front: owner(r.front),
     families: Object.fromEntries(Object.entries(map(r.families)).map(([k, v]) => [k, owner(v)])),
     engines: Object.fromEntries(Object.entries(map(r.engines)).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
-    core: r.core === undefined ? defaults.core : owner(r.core),
-    server: r.server === 'none' ? 'none' : 'ts',
+    core,
+    server: r.server === undefined ? (core === 'rust' ? 'none' : 'ts') : r.server === 'none' ? 'none' : 'ts',
   };
   // "server": "none" is read only under the Rust core (switches.rs read says the same).
   if (switches.server === 'none' && switches.core !== 'rust') switches.warning = `${file}: "server": "none" counts only with "core": "rust"; the TypeScript server still starts`;
@@ -83,7 +84,7 @@ export function readRustSwitches(dataDir: string, options: { frontDoor?: boolean
  * server by it.
  */
 export function typescriptServer(switches: Pick<RustSwitches, 'core' | 'server'>): boolean {
-  return !(switches.core === 'rust' && switches.server === 'none');
+  return !(switches.core === 'rust' && (switches.server ?? 'none') === 'none');
 }
 
 /** Who writes a file family now: what rust.json says, else TypeScript. */
