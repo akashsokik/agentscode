@@ -458,6 +458,10 @@ pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -
         return Err(err(e.status, e.message));
     }
     store.set_agent(agent.clone());
+    // Its worktree's branch is its own (ACH-D34), recorded now so the Work graph can show it (ACH-457).
+    if let (Some(p), Some(w), Some(work)) = (&project, &worktree, core.work()) {
+        work.note_branch(p["id"].as_str().unwrap_or_default(), &w.path, Some(&w.branch), &id, &name);
+    }
     let text = match (&project, &worktree) {
         (None, _) => format!("{name} works across all projects from {}.", home.join("workspace").to_string_lossy()),
         (Some(p), Some(w)) => format!("{name} works on {} in its own worktree on branch {} (from {}) at {}.", p["name"].as_str().unwrap_or_default(), w.branch, w.base, w.cwd),

@@ -175,7 +175,14 @@ async fn facts(project: &Project) -> Result<Option<(Repo, Vec<text::Worktree>)>,
 /// One project's row of the Work view, or why TypeScript must answer it.
 #[cfg(test)]
 pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Value, Declined> {
-    project_view_live(project, facts_in, None).await.map(|built| built.row)
+    project_view_live(project, facts_in, None, None).await.map(|built| built.row)
+}
+
+/// Under core=rust the core is the Work files' writer (ACH-457): the build writes where TypeScript's
+/// does, in its order, instead of declining. `known_ref` is `refs.get(id) !== null`.
+pub struct Writes<'a> {
+    pub writer: &'a mut crate::core_runtime::work_writer::Writer,
+    pub known_ref: &'a (dyn Fn(&str) -> bool + Sync),
 }
 
 /// A row Rust built, and what TypeScript's build would have handed `onMerges`: the repository and the
@@ -186,15 +193,22 @@ pub struct Built {
 }
 
 /// With a current TS bridge snapshot this slice also proves open worktree rows.
-pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Option<&worktrees::Live>) -> Result<Built, Declined> {
+pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Option<&worktrees::Live>, mut writes: Option<&mut Writes<'_>>) -> Result<Built, Declined> {
     let Some((repo, worktrees)) = facts(project).await? else { return Ok(Built { row: empty(project), merges: None }) };
     let Repo { root, default_branch: db, remote } = repo.clone();
     let cwd = PathBuf::from(&root);
 
     // captureMerges and captureOwners: what is recorded, unless TypeScript would write first.
     let reflog = run(&["reflog", "show", "--date=unix", "--format=%H%x1f%gd%x1f%gs", &format!("refs/heads/{db}")], &cwd).await?;
-    let all_records = merges::capture(&reflog, facts_in, &root, &db, &cwd, live).await?;
-    merges::owners_unchanged(&reflog, &facts_in.owners[&project.id], &db)?;
+    let all_records = match (writes.as_deref_mut(), live) {
+        (Some(w), Some(live)) => merges::record(&reflog, w, &root, &db, &cwd, live).await?,
+        (Some(_), None) => return decline("the core's build needs its live context"),
+        (None, _) => {
+            let records = merges::capture(&reflog, facts_in, &root, &db, &cwd, live).await?;
+            merges::owners_unchanged(&reflog, &facts_in.owners[&project.id], &db)?;
+            records
+        }
+    };
 
     // The default branch's recent first-parent history; what local main has that origin's does not.
     let log = run(&["log", "--first-parent", "-200", "--format=%H%x1f%T%x1f%P%x1f%s%x1f%ct", &db], &cwd).await?;
@@ -221,7 +235,7 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     let merged = merges::merged_list(&records, &mapped, &evidence, remote.is_some(), &local, facts_in.agents)?;
 
     let (in_progress, folders) = if let Some(live) = live {
-        worktrees::rows(project, &repo, &worktrees, facts_in, live, &|name| record_of(name).is_some()).await?
+        worktrees::rows(project, &repo, &worktrees, facts_in, live, &|name| record_of(name).is_some(), writes.as_deref_mut().map(|w| &mut w.writer.owners)).await?
     } else {
         let real_root = real_or_self(Path::new(&root));
         for wt in &worktrees {
@@ -236,7 +250,9 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
 
     // Branches whose work is on main, by a record or by git; never main itself or backup/*.
     let heads = run(&["for-each-ref", "--format=%(refname:short)%1f%(objectname)", "refs/heads"], &cwd).await?;
-    worktrees::unchanged_owners(project, &repo, &in_progress, &heads.out, facts_in).await?;
+    if writes.is_none() {
+        worktrees::unchanged_owners(project, &repo, &in_progress, &heads.out, facts_in).await?;
+    }
     let mut branches = Vec::new();
     for line in heads.out.split('\n').filter(|l| !l.is_empty()) {
         let mut parts = line.split('\x1f');
@@ -277,6 +293,26 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     // Code-point order (ACH-354): `str`'s own order, as TypeScript's codePointCompare.
     branches.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
 
+    // The core's writes (ACH-457): an owned open branch's commits are its owner's, then main's merges
+    // since the last look; then owners.json is saved, before the graph reads it.
+    if let Some(w) = writes.as_deref_mut() {
+        let owners = &mut w.writer.owners;
+        for b in &in_progress {
+            let (Some(agent_id), Some(name)) = (b["agentId"].as_str().filter(|s| !s.is_empty()), b["agentName"].as_str().filter(|s| !s.is_empty())) else { continue };
+            let branch = b["branch"].as_str().unwrap_or_default();
+            let tip = format!("refs/heads/{branch}");
+            let mut args = vec!["rev-list".to_string(), "--max-count=200".into(), tip.clone(), "--not".into(), format!("refs/heads/{db}")];
+            args.extend(merges::others(&cwd, &heads.out, &db, &tip, branch).await?);
+            let ahead = run(&args.iter().map(String::as_str).collect::<Vec<_>>(), &cwd).await?;
+            if ahead.ok {
+                let hashes: Vec<String> = ahead.out.split('\n').filter(|h| !h.is_empty()).map(str::to_string).collect();
+                owners.note_commits(&project.id, &hashes, &crate::core_runtime::work_writer::Owner { agent_id: agent_id.into(), name: name.into() }).map_err(Declined)?;
+            }
+        }
+        merges::capture_owners(&project.id, &reflog, &cwd, &heads.out, &db, owners).await?;
+        owners.save().map_err(|e| Declined(e.to_string()))?;
+    }
+
     let tips: Vec<&Value> = in_progress.iter().filter(|r| !worktrees::stale(r, live.map(|l| l.now).unwrap_or(0))).collect();
     let format = "--format=%H%x1f%P%x1f%T%x1f%s%x1f%ct%x1f%D";
     let mut args = vec!["log".into(), "--topo-order".into(), format!("-{GRAPH_ROWS}"), "--decorate=full".into(), format.into(), db.clone()];
@@ -297,7 +333,7 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     let main_line: HashSet<&str> = history.iter().copied().collect();
     // WorkOwners' `project()`: a project entry that is not an object makes its `??=` throw in TypeScript.
     let owned = facts_in.owners.get(&project.id);
-    if owned.is_some_and(|p| matches!(p, Value::Bool(_) | Value::Number(_) | Value::String(_))) {
+    if writes.is_none() && owned.is_some_and(|p| matches!(p, Value::Bool(_) | Value::Number(_) | Value::String(_))) {
         return decline("work/owners.json has a project entry that is not an object");
     }
     let owners = owned.and_then(|p| p.get("commits"));
@@ -316,7 +352,16 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
             None => names_in_merge_subject(subject),
         };
         let reviewer = record.and_then(|r| r.value.get("reviewer")).filter(|v| truthy(v)).cloned();
-        let recorded = if named.is_empty() { owners.and_then(|c| c.get(hash)).filter(|o| truthy(o)) } else { None };
+        let written;
+        let recorded = match (named.is_empty(), writes.as_deref_mut()) {
+            (false, _) => None,
+            // ownerOf: the core's owners as just saved.
+            (true, Some(w)) => {
+                written = w.writer.owners.commit_owner(&project.id, hash).map_err(Declined)?;
+                written.as_ref().filter(|o| truthy(o))
+            }
+            (true, None) => owners.and_then(|c| c.get(hash)).filter(|o| truthy(o)),
+        };
         let (names, agent_ids): (Vec<Value>, Vec<Value>) = match recorded {
             Some(owner) => (vec![owner.get("name").cloned().unwrap_or(Value::Null)], vec![owner.get("agentId").cloned().unwrap_or(Value::Null)]),
             None => (named.iter().map(|n| json!(n)).collect(), named.iter().filter_map(|n| by_name(facts_in.agents, n)).map(|a| a.id.clone()).collect()),

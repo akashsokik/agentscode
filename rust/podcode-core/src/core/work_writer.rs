@@ -381,6 +381,77 @@ impl WorkOwners {
     }
 }
 
+/// The three Work files of one data dir, as WorkService holds them (`records`, `issueRecords`, `owners`).
+pub struct Writer {
+    pub merges: MergeRecords,
+    pub forwards: MergeRecords,
+    pub owners: WorkOwners,
+}
+
+impl Writer {
+    pub fn new(data_dir: &Path) -> Writer {
+        Writer {
+            merges: MergeRecords::new(&data_dir.join("work"), "merges.json"),
+            forwards: MergeRecords::new(&data_dir.join("issue-links"), "fast-forwards.json"),
+            owners: WorkOwners::new(Some(&data_dir.join("work"))),
+        }
+    }
+}
+
+/// server/work.ts `taskRefs(task)`: the ids a task's own words name, not the "Decisions in force"
+/// list a lead appends; at most three, each once. The task splits at `/\n\s*\n|\n(?=Decisions in force)/`.
+pub fn task_refs(task: &str) -> Vec<String> {
+    let chars: Vec<(usize, char)> = task.char_indices().collect();
+    let mut parts = Vec::new();
+    let (mut start, mut i) = (0, 0);
+    while i < chars.len() {
+        let (at, c) = chars[i];
+        if c != '\n' {
+            i += 1;
+            continue;
+        }
+        // `\n\s*\n`, greedy: the last newline in the whitespace run after this one.
+        let mut j = i + 1;
+        let mut last_newline = None;
+        while j < chars.len() && js::is_space(chars[j].1) {
+            if chars[j].1 == '\n' {
+                last_newline = Some(j);
+            }
+            j += 1;
+        }
+        if let Some(end) = last_newline {
+            parts.push(&task[start..at]);
+            let next = chars.get(end + 1).map_or(task.len(), |(p, _)| *p);
+            start = next;
+            i = end + 1;
+        } else if task[at + 1..].starts_with("Decisions in force") {
+            parts.push(&task[start..at]);
+            start = at + 1;
+            i += 1;
+        } else {
+            i += 1;
+        }
+    }
+    parts.push(&task[start..]);
+    // `/^\s*Decisions in force/i`: without the u flag only ASCII letters fold, so this is ASCII's.
+    let lead = "decisions in force";
+    let own: Vec<&str> = parts
+        .into_iter()
+        .filter(|part| {
+            let rest = part.trim_start_matches(js::is_space);
+            !(rest.len() >= lead.len() && rest.is_char_boundary(lead.len()) && rest[..lead.len()].eq_ignore_ascii_case(lead))
+        })
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    for id in podcode_core::ref_mentions::find_ref_ids(&own.join("\n")) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out.truncate(3);
+    out
+}
+
 #[cfg(test)]
 #[path = "work_writer_tests.rs"]
 mod tests;
