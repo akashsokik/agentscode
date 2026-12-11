@@ -43,6 +43,59 @@
      "where": "same test (seeded log lines read back through GET /api/super)"
     }
    ]
+  },
+  "tests/localUpdate.test.ts": {
+   "serverImportsLeft": [
+    "restartSlot.ts (types)",
+    "superAgent.ts (type)",
+    "tests/helpers.ts harness (three kept tests)"
+   ],
+   "tests": [
+    {
+     "title": "the row says each phase of a local update plainly, naming whom it waits for",
+     "disposition": "ui",
+     "where": "same test (shared/updates.ts)"
+    },
+    {
+     "title": "a local build behind the release: the click arms the restart slot once and the row follows it to the end",
+     "disposition": "covered + kept",
+     "where": "rust local_update.rs the_update_arms_through_the_desk_which_follows_it_to_one_report (arms once, a second click follows, done, one entry) and typescript_update_rows_and_journal_are_byte_identical (waiting on Ada, restarting, done rows from tests/fixtures/local-update/golden.json)",
+     "kept": "the start's repo, the entry's 'why' wording and the two updater.log lines have no native assertion yet; needs a stand-in restart slot, which only an in-crate Rust test can give (rust/podcode-core/src/core/local_update.rs tests' Stand): not a file this issue owns"
+    },
+    {
+     "title": "a failed run shows its reason (and the row offers the download); the next click starts a new run",
+     "disposition": "covered + kept",
+     "where": "rust local_update.rs typescript_update_rows_and_journal_are_byte_identical (the failed row); the_update_arms... (a new run after a finished one, there after 'complete')",
+     "kept": "a new run after a failed one has no native assertion yet; needs a stand-in restart slot, which only an in-crate Rust test can give (rust/podcode-core/src/core/local_update.rs tests' Stand): not a file this issue owns"
+    },
+    {
+     "title": "a build that already includes the release says so and builds nothing",
+     "disposition": "native",
+     "where": "same test (native core with dist/build.json and the source repository; the updater.log line; no restart-slot folder, an empty log)"
+    },
+    {
+     "title": "the update does not start, and says why, when it cannot do what was asked",
+     "disposition": "native + kept",
+     "where": "new test 'on the native core: a main without the release, and a host with no restart slot, refuse and say why' (both refusals and the warn line); also tests/contract/localUpdate.test.ts",
+     "kept": "the original stays for its third refusal, no Node outside the app ('The restart slot did not start: ...'); needs a stand-in restart slot, which only an in-crate Rust test can give (rust/podcode-core/src/core/local_update.rs tests' Stand): not a file this issue owns"
+    },
+    {
+     "title": "without PodCode's own source among the projects there is nothing to build",
+     "disposition": "native",
+     "where": "same test; also rust local_update.rs no_source_refuses_without_ever_invoking_the_worker and tests/contract/localUpdate.test.ts"
+    },
+    {
+     "title": "the row sends a local build's click to the restart slot and shows its phase inline; a release build installs",
+     "disposition": "ui + covered",
+     "where": "same test for web/sidebar/SidebarUpdate.tsx; its two reads of server/app.ts and server/index.ts (the route, build.json) are the native cases above and tests/contract/localUpdate.test.ts"
+    }
+   ]
   }
- }
+ },
+ "followUps": [
+  {
+   "file": "tests/localUpdate.test.ts",
+   "needs": "in-crate Rust tests in rust/podcode-core/src/core/local_update.rs (its Stand slot): the start options' repo, the Decisions entry's why ('clicked \"Update to X\" on a local build'), the updater.log lines for armed and for following, a new run after needs_attention, and the no-Node refusal. Then the three kept TypeScript tests can go."
+  }
+ ]
 }
