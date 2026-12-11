@@ -335,3 +335,42 @@ async fn stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight() {
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// manager.ts withSkills through the core's send (ACH-528): a message naming a skill with /name
+/// carries the skill's body to an engine that does not run skills itself (Codex), found from the
+/// agent's workspace; Claude Code runs skills as typed, and a missing workspace leaves the text.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_carries_the_body_of_a_skill_it_names_to_codex() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    let agent = |id: &str, engine: &str, projects: Value| json!({ "id": id, "name": id, "engine": engine, "role": "dev", "autonomy": "full", "projectIds": projects, "status": "idle" });
+    std::fs::write(dir.path().join("state.json"), json!({
+        "projects": [{ "id": "p1", "name": "Project", "path": project }],
+        "agents": [agent("cx", "codex", json!(["p1"])), agent("home", "codex", Value::Null), agent("cl", "claude", json!(["p1"])), agent("gone", "codex", json!(["nope"]))],
+    }).to_string()).unwrap();
+    let skill = |root: &std::path::Path, name: &str, body: &str| {
+        let at = root.join(".codex/skills").join(name);
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("SKILL.md"), format!("---\nname: {name}\ndescription: A test skill.\n---\n{body}\n")).unwrap();
+    };
+    skill(&project, "ship", "Run the release checklist first.");
+    skill(&dir.path().join("agents/home/workspace"), "tidy", "Sort the imports.");
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), comms.clone()]).unwrap();
+    let (back, _cmds) = tokio::sync::mpsc::unbounded_channel();
+    let turn_loop = Loop::new(core.clone(), comms.comms(), issues, back, Arc::new(RwLock::new(View::default())));
+    let store = core.store.lock().await;
+    let prompt = |id: &str, text: &str| {
+        let agent = store.agent(id).cloned().unwrap();
+        turn_loop.prepared(&store, id, &agent, &json!({ "text": text }), "local").unwrap()
+    };
+    let sent = prompt("cx", "/ship the fix");
+    assert_eq!(sent.text, "/ship the fix", "the transcript shows what was typed");
+    assert!(sent.prompt.contains("## /ship\n\nRun the release checklist first."), "{}", sent.prompt);
+    assert!(sent.prompt.ends_with("/ship the fix"), "{}", sent.prompt);
+    assert!(prompt("home", "/tidy this").prompt.contains("## /tidy\n\nSort the imports."), "an agent with no project: its own workspace");
+    assert!(!prompt("cx", "/unknown thing").prompt.contains("Follow every instruction"), "no such skill: the text as it is");
+    assert!(!prompt("cl", "/ship the fix").prompt.contains("Run the release checklist"), "Claude Code runs skills itself");
+    assert!(!prompt("gone", "/ship the fix").prompt.contains("Run the release checklist"), "no workspace: the text as it is");
+}

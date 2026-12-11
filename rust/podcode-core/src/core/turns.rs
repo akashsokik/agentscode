@@ -1330,23 +1330,36 @@ impl Loop {
             let file = store.data_dir().join("transcripts").join(format!("{id}.jsonl"));
             if self.st.taken.has(entry) || entry_near_end(&file, entry, TAIL_BYTES).unwrap_or(false) { return Ok(()); }
         }
+        let prepared = self.prepared(store, id, &agent, body, origin)?;
+        let images: Vec<Value> = prepared.images.iter().map(|i| json!({ "attachment": serde_json::to_value(&i.attachment).unwrap_or(Value::Null), "path": i.path.to_string_lossy() })).collect();
+        self.start_user_task(store, id, &prepared.text, &prepared.prompt, prepared.task.clone(), None, images, prepared.mentions_json(), entry_id.clone())?;
+        if let Some(entry) = entry_id { self.st.taken.note(&entry); }
+        Ok(())
+    }
+
+    /// A user's message made ready for its turn (prompts/send.rs prepare_send) with what the core
+    /// holds: the mention records, the attachments, and the skills the agent's engine finds from its
+    /// workspace (manager.ts withSkills: commandsFor(engine, workspaceOf(id).root, os.homedir())).
+    fn prepared(&self, store: &Store, id: &str, agent: &Value, body: &Value, origin: &str) -> Result<podcode_core::prompts::send::PreparedSend, TurnError> {
         let agents: Vec<MentionAgent> = store.agents().map(MentionAgent::from_record).collect();
         let projects: Vec<MentionProject> = store.projects().map(MentionProject::from_record).collect();
         let issues = self.comms.as_ref().map(|c| c.mention_issues()).unwrap_or_default();
         let attachments = Attachments { root: self.core.data_dir.join("attachments"), runtime: Arc::new(super::dreams::SystemClock) };
-        let none = || None;
+        // None when the workspace folder is missing (workspaceOf throws; withSkills leaves the text).
+        let engine = str_of(agent, "engine");
+        let home = self.core.presentation.home();
+        let skills = || {
+            let root = workspace_root(store, &self.core.data_dir, agent).filter(|root| root.is_dir())?;
+            Some(podcode_core::core_routes::skills::discover(engine, &root, &home))
+        };
         // manager.ts pairedMentions: a local send's only (ACH-428).
         let paired = if origin == "local" { self.core.paired_mentions() } else { None };
         let records = |key: &str| paired.as_ref().and_then(|p| p.get(key)).and_then(Value::as_array).cloned().unwrap_or_default();
         let paired_agents: Vec<MentionAgent> = records("agents").iter().map(MentionAgent::from_record).collect();
         let paired_projects: Vec<MentionProject> = records("projects").iter().map(MentionProject::from_record).collect();
-        let inputs = SendInputs { agent_id: id, engine: str_of(&agent, "engine"), agents: &agents, projects: &projects, issues: &issues, paired: paired.is_some().then_some((&paired_agents[..], &paired_projects[..])), attachments: &attachments, skills: &none };
+        let inputs = SendInputs { agent_id: id, engine, agents: &agents, projects: &projects, issues: &issues, paired: paired.is_some().then_some((&paired_agents[..], &paired_projects[..])), attachments: &attachments, skills: &skills };
         let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: origin.into() };
-        let prepared = prepare_send(&inputs, &raw)?;
-        let images: Vec<Value> = prepared.images.iter().map(|i| json!({ "attachment": serde_json::to_value(&i.attachment).unwrap_or(Value::Null), "path": i.path.to_string_lossy() })).collect();
-        self.start_user_task(store, id, &prepared.text, &prepared.prompt, prepared.task.clone(), None, images, prepared.mentions_json(), entry_id.clone())?;
-        if let Some(entry) = entry_id { self.st.taken.note(&entry); }
-        Ok(())
+        Ok(prepare_send(&inputs, &raw)?)
     }
 
     /// manager.ts switchEngine after the runner is gone: the agent on its new engine with a fresh
@@ -2302,6 +2315,16 @@ impl ScopedHost for SHost<'_> {
     fn settled(&mut self, handle: u64, outcome: Result<Option<bool>, Failure>) {
         let outcome = outcome.map(|v| v.map(Value::Bool).unwrap_or(Value::Null)).map_err(|f| TurnError::new(500, f.message));
         self.work.push(Work::Settled { handle, outcome });
+    }
+}
+
+/// manager.ts workspaceOf's root: the agent's worktree, else its start project's folder, else its
+/// own workspace under its home. None when its start project is gone.
+fn workspace_root(store: &Store, data_dir: &std::path::Path, agent: &Value) -> Option<std::path::PathBuf> {
+    if let Some(cwd) = agent["worktree"]["cwd"].as_str() { return Some(cwd.into()); }
+    match agent["projectIds"].as_array().and_then(|ids| ids.first()).and_then(Value::as_str) {
+        Some(project) => store.project(project).and_then(|p| p["path"].as_str()).map(Into::into),
+        None => Some(data_dir.join("agents").join(agent["id"].as_str()?).join("workspace")),
     }
 }
 
