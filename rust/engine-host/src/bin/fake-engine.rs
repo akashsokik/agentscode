@@ -8,10 +8,11 @@
 //!   {"$sleep": <ms>}           wait
 //!   {"$stderr": "text"}        write a line to stderr
 //!   {"$exit": <code>}          exit with that code (default 0 at the end)
-//!   {"$hang": true}            wait until killed (to test interrupts)
+//!   {"$hang": true}            wait until killed (to test interrupts), or until its parent is gone
+//!                              (ACH-491: a host killed outright never leaves its fake behind)
 //!   {"$prompt": true}          read stdin's lines up to the turn's prompt (`"type": "user"`) and keep its
 //!                              `uuid`: later lines write it wherever they say $PROMPT_UUID (ACH-450)
-//! It records its argv and stdin to $FAKE_ENGINE_RECORD (JSON) when set. With $FAKE_ENGINE_VERSION set,
+//! It records its argv, stdin and pid to $FAKE_ENGINE_RECORD (JSON) when set. With $FAKE_ENGINE_VERSION set,
 //! `--version` prints it and exits (claude.rs checks `claude --version` before a turn, ACH-442).
 
 use std::io::{BufRead, Read, Write};
@@ -27,7 +28,7 @@ fn main() {
     let mut stdin_text = String::new();
     let record = |stdin_text: &str| {
         if let Ok(file) = std::env::var("FAKE_ENGINE_RECORD") {
-            let body = serde_json::json!({ "args": args, "stdin": stdin_text, "cwd": std::env::current_dir().ok(), "env": { "NO_COLOR": std::env::var("NO_COLOR").ok(), "FAKE_MARK": std::env::var("FAKE_MARK").ok() } });
+            let body = serde_json::json!({ "args": args, "stdin": stdin_text, "cwd": std::env::current_dir().ok(), "pid": std::process::id(), "env": { "NO_COLOR": std::env::var("NO_COLOR").ok(), "FAKE_MARK": std::env::var("FAKE_MARK").ok() } });
             let _ = std::fs::write(file, body.to_string());
         }
     };
@@ -57,12 +58,27 @@ fn main() {
             Some(d) if d.get("$sleep").is_some() => std::thread::sleep(std::time::Duration::from_millis(d["$sleep"].as_u64().unwrap_or(0))),
             Some(d) if d.get("$stderr").is_some() => eprintln!("{}", d["$stderr"].as_str().unwrap_or("")),
             Some(d) if d.get("$exit").is_some() => std::process::exit(d["$exit"].as_i64().unwrap_or(0) as i32),
-            Some(d) if d.get("$hang").is_some() => loop { std::thread::sleep(std::time::Duration::from_secs(60)); },
+            Some(d) if d.get("$hang").is_some() => hang(),
             _ => {
                 let line = line.replace("$PROMPT_UUID", &prompt_uuid);
                 let _ = writeln!(stdout, "{line}");
                 let _ = stdout.flush();
             }
+        }
+    }
+}
+
+/// `$hang`: waits until it is killed, or until whoever started it is gone (ACH-491). A test that ends
+/// its engine host with SIGKILL (kill_on_drop, a panic's unwinding) leaves the host no way to stop its
+/// engines, and a hanging fake lived on with init as its parent.
+fn hang() -> ! {
+    #[cfg(unix)]
+    let parent = std::os::unix::process::parent_id();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        #[cfg(unix)]
+        if std::os::unix::process::parent_id() != parent {
+            std::process::exit(0);
         }
     }
 }
