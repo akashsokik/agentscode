@@ -190,6 +190,8 @@ pub struct Runtime {
     tickets: Arc<super::socket_auth::SocketTickets>,
     /// Main's browser bridge, served at /browser-bridge (R13b, ACH-445).
     pub browser: super::browser_bridge::BrowserBridge,
+    /// Paired devices' live views of the agents' tabs (ACH-451), fed by the browser bridge.
+    pub streams: Arc<super::browser_live::LiveStreams>,
 }
 
 impl Runtime {
@@ -235,7 +237,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }

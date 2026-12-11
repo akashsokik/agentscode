@@ -2,29 +2,9 @@
 //! `/browser-bridge` itself, Electron main's end of the browser bridge (electron/bridge.ts, protocol
 //! v2), and answers the agents' browser_* tool calls through it (manager.ts browserTool).
 //!
-//! - **The socket.** A local Host, no Origin (main sends none; a web page always does) and the token
-//!   main holds, compared in constant time; anything else is refused before the handshake (a bare
-//!   403 and the connection closed, where TypeScript destroys the socket: main retries either way).
-//!   The core pings once the socket opens, as main may say hello before it listens.
-//! - **The token (ACH-397).** Main gives it to the TypeScript server it starts, over its stdin, or a
-//!   TypeScript started without main writes one to the data folder for main to read (`npm run dev`).
-//!   Until R13c hands it to the core, the core asks TypeScript for it over the run-key lane
-//!   ([`TOKEN_ROUTE`], TypeScript's own port) and keeps it; a token that differs from the one kept is
-//!   checked against a fresh read, as TypeScript writes a new one each start.
-//! - **What main says.** `browser:hello` makes the browser available; `browser:tabs` replaces the
-//!   tabs and `browser:event` opens, changes or closes one, and paired devices are sent their part
-//!   (remoteServer.ts onTabs); `browser:response` answers an ask. The newest connection wins: asks
-//!   over an older one fail, as do those open when it closes, and one main leaves for 45 s.
-//! - **Paired devices' live views of tabs** (server/browserStreams.ts) stay TypeScript's until the
-//!   core runs browser_streams.rs. So the core relays to TypeScript's own `/browser-bridge`, as main
-//!   would reach it, all main says except the answers to the core's own asks (screencast frames
-//!   included), and sends main what TypeScript says (its ping, stream ops, agent removals). Without
-//!   TypeScript the bridge still serves the agents; the relay tries again every 3 s.
-//! - **The tools.** browserTool's checks, in its order: the arguments as zod reads them (400), a
-//!   plan-only agent's writes (403), scripts while Settings has them off (403), an address the
-//!   browser may open (400: never PodCode itself, on the front door's port or TypeScript's), a
-//!   screenshot's file in the agent's home; then main's answer, a console one compacted
-//!   ([`compact_console`]), or its refusal as a 409 with main's text.
+//! Paired devices' live views of the agents' tabs (screencast frames, notices and the stream ops) are
+//! the core's own since ACH-451: main's frames and notices go to core/browser_live.rs, and its stream
+//! ops are asks over this bridge (BrowserBridge::stream). Nothing is relayed to TypeScript.
 //!
 //! Under "core": "ts" none of this runs: the front door forwards `/browser-bridge` to TypeScript.
 
@@ -47,7 +27,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{
-    handshake::client::generate_key,
     protocol::{Role, WebSocketConfig},
     Message,
 };
@@ -69,8 +48,6 @@ pub const WRITE_OPS: [&str; 5] = ["click", "type", "press", "eval", "close"];
 const MAX_PAYLOAD: usize = 4 * 1024 * 1024;
 /// How long an ask waits for main (BrowserBridge's default timeoutMs).
 const ANSWER_TIME: Duration = Duration::from_secs(45);
-/// How long the relay waits before it tries TypeScript again (electron/bridge.ts RECONNECT_MS).
-const RELAY_AGAIN: Duration = Duration::from_secs(3);
 const PING: &str = r#"{"type":"browser:ping"}"#;
 /// About 12k characters of console per call (CONSOLE_BUDGET).
 pub const CONSOLE_BUDGET: usize = 12_000;
@@ -91,8 +68,8 @@ pub enum Received {
     Stale,
     /// The answer to one of the core's own asks.
     Answer,
-    /// Anything else: TypeScript's relay gets it; `Some` when the tabs changed.
-    Relay(Option<TabsChange>),
+    /// Anything else (a notice, a hello, a stray answer): `Some` when the tabs changed.
+    Seen(Option<TabsChange>),
 }
 
 struct Ask {
@@ -198,6 +175,23 @@ impl BrowserBridge {
         self.state.lock().unwrap().tabs.values().cloned().collect()
     }
 
+    /// One of main's tabs, as it last said (BrowserBridge.tab).
+    pub fn tab(&self, id: &str) -> Option<Value> {
+        self.state.lock().unwrap().tabs.get(id).cloned()
+    }
+
+    /// Whether main is there to do browser ops (BrowserBridge.available: ready, with a connection).
+    pub fn available(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.ready && state.connection.is_some()
+    }
+
+    /// Asks main to do one op on a tab's stream for a paired device (BrowserBridge.stream, ACH-96);
+    /// never an agent's op.
+    pub async fn stream(&self, op: &str, tab_id: &str, args: Value) -> Result<Value, String> {
+        self.ask(json!({ "type": "browser:stream", "op": op, "tabId": tab_id, "args": args })).await
+    }
+
     /// One message from main, parsed (BrowserBridge.receive).
     pub fn receive(&self, raw: &Value, from: u64) -> Received {
         let mut state = self.state.lock().unwrap();
@@ -214,7 +208,7 @@ impl BrowserBridge {
                     for tab in list.iter().filter(|tab| is_tab(tab)) {
                         state.tabs.insert(tab["id"].as_str().unwrap_or_default().to_string(), tab.clone());
                     }
-                    return Received::Relay(Some(TabsChange::default()));
+                    return Received::Seen(Some(TabsChange::default()));
                 }
             }
             "browser:event" => {
@@ -224,12 +218,12 @@ impl BrowserBridge {
                     if let Some(tab) = event.get("tab").filter(|tab| is_tab(tab)) {
                         let id = tab["id"].as_str().unwrap_or_default().to_string();
                         state.tabs.insert(id.clone(), tab.clone());
-                        return Received::Relay(Some(TabsChange { opened: (t == "opened").then_some(id) }));
+                        return Received::Seen(Some(TabsChange { opened: (t == "opened").then_some(id) }));
                     }
                 } else if let (Some(event), Some("closed")) = (event, event_type) {
                     if let Some(id) = event.get("id").and_then(Value::as_str) {
                         if state.tabs.shift_remove(id).is_some() {
-                            return Received::Relay(Some(TabsChange::default()));
+                            return Received::Seen(Some(TabsChange::default()));
                         }
                     }
                 }
@@ -247,7 +241,7 @@ impl BrowserBridge {
             }
             _ => {}
         }
-        Received::Relay(None)
+        Received::Seen(None)
     }
 
     /// Asks main to do one browser op for an agent; main's error text is written for the agent.
@@ -347,11 +341,10 @@ pub async fn upgrade(core: &Arc<Runtime>, mut req: Request<Incoming>, ctx: &Cont
         Err(status) => return full(status, "text/plain; charset=utf-8", ""),
     };
     let opening = hyper::upgrade::on(&mut req);
-    let token = String::from_utf8_lossy(&given).into_owned();
-    let (core, upstream) = (core.clone(), ctx.upstream);
+    let core = core.clone();
     tokio::spawn(async move {
         if let Ok(io) = opening.await {
-            serve(core, WebSocketStream::from_raw_socket(TokioIo::new(io), Role::Server, Some(socket_config())).await, upstream, token).await;
+            serve(core, WebSocketStream::from_raw_socket(TokioIo::new(io), Role::Server, Some(socket_config())).await).await;
         }
     });
     answer
@@ -361,16 +354,14 @@ fn socket_config() -> WebSocketConfig {
     WebSocketConfig::default().max_message_size(Some(MAX_PAYLOAD)).max_frame_size(Some(MAX_PAYLOAD))
 }
 
-/// One connection from main, until it closes; TypeScript's relay runs beside it.
-pub async fn serve<S>(core: Arc<Runtime>, socket: WebSocketStream<S>, upstream: u16, token: String)
+/// One connection from main, until it closes. Main's frames and notices go to the live streams.
+pub async fn serve<S>(core: Arc<Runtime>, socket: WebSocketStream<S>)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let (mut sink, mut stream) = socket.split();
     let (outbox, mut out) = mpsc::unbounded_channel::<Message>();
     let connection = core.browser.connect(outbox.clone());
-    let (to_typescript, for_typescript) = mpsc::unbounded_channel::<Message>();
-    let relay = tokio::spawn(relay(upstream, token, for_typescript, outbox.clone()));
     // Main says hello on open too; this covers a race.
     let _ = outbox.send(Message::text(PING));
     loop {
@@ -384,18 +375,25 @@ where
                     let Some(value) = js::parse(text.as_str()) else { continue };
                     match core.browser.receive(&value, connection) {
                         Received::Stale | Received::Answer => {}
-                        Received::Relay(change) => {
-                            let _ = to_typescript.send(Message::Text(text));
+                        Received::Seen(change) => {
+                            // A note for a tab's viewers (BrowserBridge's notice listeners), 300 at most.
+                            if value.get("type").and_then(Value::as_str) == Some("browser:notice") {
+                                if let (Some(tab), Some(text)) = (value.get("tabId").and_then(Value::as_str), value.get("text").and_then(Value::as_str)) {
+                                    core.streams.notice(&core, tab, crate::state::js::slice_to(text, 300));
+                                }
+                            }
                             if let Some(change) = change {
                                 tabs_changed(&core, change.opened).await;
                             }
                         }
                     }
                 }
-                // A screencast frame for a paired device's view of a tab: TypeScript's, for now.
+                // A screencast frame for a paired device's view of a tab (packFrame).
                 Some(Ok(Message::Binary(bytes))) => {
                     if core.browser.in_use(connection) {
-                        let _ = to_typescript.send(Message::Binary(bytes));
+                        if let Some((tab, frame)) = unpack_frame(&bytes) {
+                            core.streams.frame(&core, &tab, frame.to_vec());
+                        }
                     }
                 }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
@@ -403,62 +401,18 @@ where
             },
         }
     }
-    relay.abort();
     if core.browser.detach(connection) {
         tabs_changed(&core, None).await;
     }
 }
 
-/// Main's connection to TypeScript's `/browser-bridge`, as main would make it, while main's to the
-/// core is open: main's messages one way, TypeScript's the other; again after 3 s when it drops.
-pub async fn relay(upstream: u16, token: String, mut from_main: mpsc::UnboundedReceiver<Message>, to_main: Outbox) {
-    loop {
-        if let Some(socket) = typescript_socket(upstream, &token).await {
-            let (mut sink, mut stream) = socket.split();
-            loop {
-                tokio::select! {
-                    next = from_main.recv() => match next {
-                        Some(message) => if sink.send(message).await.is_err() { break },
-                        None => return,
-                    },
-                    incoming = stream.next() => match incoming {
-                        Some(Ok(message @ (Message::Text(_) | Message::Binary(_)))) => {
-                            if to_main.send(message).is_err() { return }
-                        }
-                        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                        Some(Ok(_)) => {}
-                    },
-                }
-            }
-        }
-        tokio::time::sleep(RELAY_AGAIN).await;
-        // What main said meanwhile is stale: TypeScript's ping on the next connection asks again.
-        loop {
-            match from_main.try_recv() {
-                Ok(_) => {}
-                Err(mpsc::error::TryRecvError::Empty) => break,
-                Err(mpsc::error::TryRecvError::Disconnected) => return,
-            }
-        }
-    }
-}
-
-async fn typescript_socket(upstream: u16, token: &str) -> Option<WebSocketStream<tokio::net::TcpStream>> {
-    let open = async {
-        let stream = tokio::net::TcpStream::connect(("127.0.0.1", upstream)).await.ok()?;
-        let request = http::Request::builder()
-            .uri(format!("ws://127.0.0.1:{upstream}{BRIDGE_PATH}"))
-            .header("Host", format!("127.0.0.1:{upstream}"))
-            .header("Connection", "Upgrade")
-            .header("Upgrade", "websocket")
-            .header("Sec-WebSocket-Version", "13")
-            .header("Sec-WebSocket-Key", generate_key())
-            .header(BRIDGE_HEADER, token)
-            .body(())
-            .ok()?;
-        tokio_tungstenite::client_async_with_config(request, stream, Some(socket_config())).await.ok().map(|(socket, _)| socket)
-    };
-    tokio::time::timeout(Duration::from_secs(10), open).await.ok().flatten()
+/// server/browserBridge.ts unpackFrame: a 4-byte big-endian length, a JSON header naming the tab
+/// (1024 bytes at most), then the JPEG.
+pub fn unpack_frame(buf: &[u8]) -> Option<(String, &[u8])> {
+    let length = u32::from_be_bytes(buf.get(..4)?.try_into().ok()?) as usize;
+    if length > 1024 || buf.len() < 4 + length { return None; }
+    let header: Value = serde_json::from_slice(&buf[4..4 + length]).ok()?;
+    Some((header.get("tabId")?.as_str()?.to_string(), &buf[4 + length..]))
 }
 
 /// The agents' tabs a paired device may see (remoteBrowserTabs against the core's agents).
@@ -470,7 +424,9 @@ pub async fn device_tabs(core: &Runtime) -> Value {
 
 /// The tabs changed: paired devices get the list, with `opened` when that tab is one they may see
 /// (remoteServer.ts onTabs, broadcastRemote).
-pub async fn tabs_changed(core: &Runtime, opened: Option<String>) {
+pub async fn tabs_changed(core: &Arc<Runtime>, opened: Option<String>) {
+    // A stream whose tab is gone, or no longer an agent's, ends (BrowserStreams.tabsChanged).
+    core.streams.tabs_changed(core).await;
     let tabs = device_tabs(core).await;
     let opened = opened.filter(|id| tabs.as_array().is_some_and(|t| t.iter().any(|tab| tab["id"] == id.as_str())));
     let mut event = json!({ "type": "browserTabs", "tabs": tabs });
