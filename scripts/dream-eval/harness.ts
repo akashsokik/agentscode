@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { EngineKind } from '../../shared/types.ts';
 import type { DreamRecord, Writer } from './dream.ts';
 import { play } from './fake.ts';
 import type { ProjectFiles, Scenario } from './scenario.ts';
@@ -10,19 +9,13 @@ import { sessionView, writeSeed } from './view.ts';
 
 export type Arm = 'off' | 'none' | 'dream-only' | 'on';
 export const ARMS: Arm[] = ['off', 'none', 'dream-only', 'on'];
-const DREAMING: Record<Arm, boolean> = { off: false, none: false, 'dream-only': true, on: true };
 
 export interface RunOptions {
-  engine: EngineKind;
   dry: boolean;
-  model?: string;
-  turnTimeoutMs: number;
   /** /tmp/dream-eval/<ts>; each arm keeps links to its folders in <outDir>/<scenario>-<arm>-s<n>/. */
   outDir: string;
   /** Stop at the first turn boundary where spent() plus this arm's cost so far passes cap. */
   budget: { cap: number; spent: () => number };
-  /** The manager of the arm in progress (null between arms), so a signal handler can shut it down. */
-  onManager(manager: { shutdown(): Promise<void> } | null): void;
   log(line: string): void;
 }
 
@@ -44,7 +37,7 @@ export interface ArmResult {
   memory: { text: string; why?: string; by: Writer; rewritten: boolean }[];
   /** Entries the arm removed: the agent's own before the dream (dream-only), or everything (none). */
   removed: { beforeDream: number; beforeSession2: number };
-  /** The session-end dream (dreaming arms): ran, or skipped by the gate. */
+  /** Historical session-end dream record; never a new execution. */
   gate: 'ran' | 'skipped' | 'off';
   dream: DreamRecord | null;
   /** Dreams beyond the session-end one (there should be none). */
@@ -66,12 +59,7 @@ function packageName(scenario: Scenario): string {
   }
 }
 
-/**
- * Folders whose paths give nothing away, kept apart. The agent sees its project path, and the dream runs
- * in the agent's home under the data dir, so neither may name the scenario or the eval; and the data dir
- * (transcripts, memory.md) is not next to the project, where `ls ..` would show it. The project is
- * <tmp>/ws-XXXXXX/<package name>, the data dir <tmp>/st-XXXXXX. <workDir> links to both.
- */
+/** Preserve the historical result folder layout, with isolated projects and links for inspection. */
 function neutralFolders(scenario: Scenario, workDir: string): { project: string; data: string } {
   const project = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ws-')), packageName(scenario));
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'st-'));

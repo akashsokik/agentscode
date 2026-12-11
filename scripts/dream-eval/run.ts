@@ -97,7 +97,6 @@ const jsonlFile = path.join(OUT_ROOT, `${ts}.jsonl`);
 
 const claudeAutoMemory = false; // No provider process runs in fixture mode.
 const { runArm } = await import('./harness.ts');
-type Manager = { shutdown(): Promise<void> };
 
 // ---- the plan: blocks of (scenario, sample), shuffled, each running its arms in shuffled order ----
 
@@ -132,7 +131,6 @@ console.log(`Work dirs: ${outDir}/  Results: ${jsonFile} (rewritten after each a
 // ---- run, saving after every arm ------------------------------------------------------------------
 
 const results: ArmResult[] = [];
-let current: Manager | null = null;
 let interrupted: string | null = null;
 const started = Date.now();
 const spent = () => results.reduce((sum, r) => sum + r.cost.sessionsUsd + r.cost.dreamUsd, 0);
@@ -149,10 +147,7 @@ function save(complete: boolean): void {
 async function onSignal(signal: NodeJS.Signals): Promise<void> {
   if (interrupted) return;
   interrupted = signal;
-  console.log(`\n${signal}: shutting the running agent down and saving what finished.`);
-  try {
-    await current?.shutdown();
-  } catch { /* already closing */ }
+  console.log(`\n${signal}: saving completed fixture scores.`);
   save(false);
   console.log(`Saved ${results.length} run(s) to ${jsonFile}`);
   process.exit(signal === 'SIGINT' ? 130 : 143);
@@ -165,9 +160,8 @@ for (const [i, unit] of plan.entries()) {
   if (stoppedAt) break;
   console.log(`[${i + 1}/${plan.length}] ${unit.scenario.id} [${unit.arm}] sample ${unit.sample}`);
   const result = await runArm(unit.scenario, unit.arm, unit.sample, {
-    engine, dry, model: values.model, turnTimeoutMs: turnTimeout * 1000, outDir,
+    dry, outDir,
     budget: { cap: maxCost, spent },
-    onManager: manager => { current = manager; },
     log: line => console.log(line),
   });
   const verdict = result.status === 'scored' ? (result.pass ? 'PASS' : 'FAIL') : result.status.toUpperCase();

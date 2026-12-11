@@ -66,7 +66,7 @@ try {
 console.log('Rust capture and soak without server: passed');
 `;
     fs.writeFileSync(path.join(copy, 'check.mjs'), child);
-    const env = { ...process.env, PODCODE_RUST_BIN: bin };
+    const env = { ...process.env, PODCODE_RUST_BIN: bin, PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'behind' };
     const out = execFileSync(process.execPath, ['check.mjs'], { cwd: copy, env, encoding: 'utf8', timeout: 90_000 });
     assert.match(out, /without server: passed/);
     const replay = execFileSync(process.execPath, ['scripts/dream-eval/run.ts', '--dry', '--seed', '518'], { cwd: copy, env, encoding: 'utf8', timeout: 15_000 });
