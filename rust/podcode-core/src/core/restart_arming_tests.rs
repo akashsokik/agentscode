@@ -9,6 +9,25 @@ use super::*;
 use crate::core_runtime::comms::CommsService;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[test]
+fn source_discovery_survives_ts_retirement_and_preserves_legacy_checkouts() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    assert!(!is_source_repo(dir));
+    std::fs::create_dir_all(dir.join("scripts")).unwrap();
+    std::fs::write(dir.join("scripts/restart-desktop.sh"), "fixture").unwrap();
+    assert!(!is_source_repo(dir), "a similarly named script is not enough");
+    std::fs::create_dir_all(dir.join("rust/podcode-core")).unwrap();
+    std::fs::write(dir.join("rust/podcode-core/Cargo.toml"), "native marker").unwrap();
+    assert!(is_source_repo(dir), "native checkout without any server directory");
+    std::fs::remove_file(dir.join("rust/podcode-core/Cargo.toml")).unwrap();
+    std::fs::create_dir_all(dir.join("server")).unwrap();
+    std::fs::write(dir.join("server/restartSlot.ts"), "legacy marker").unwrap();
+    assert!(is_source_repo(dir), "explicit source rollback until slice J");
+    std::fs::remove_file(dir.join("scripts/restart-desktop.sh")).unwrap();
+    assert!(!is_source_repo(dir));
+}
+
 fn cases() -> Value {
     serde_json::from_str(include_str!("../../testdata/restart_arming/cases.json")).expect("restart_arming/cases.json")
 }
