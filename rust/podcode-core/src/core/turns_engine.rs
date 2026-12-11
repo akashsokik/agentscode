@@ -92,7 +92,7 @@ pub struct TurnContext {
     pub claude: Option<Value>,
 }
 
-/// commsMcpConfig's launch: the Rust MCP binary, or the Node runtime with server/comms/mcp.ts.
+/// The native comms MCP launch used by every Rust-core turn (ACH-514).
 #[derive(Clone, Debug)]
 pub struct McpLaunch {
     pub command: String,
@@ -100,6 +100,7 @@ pub struct McpLaunch {
     pub env: Vec<(String, String)>,
     /// PODCODE_TOOLS_URL.
     pub tools_url: String,
+    pub unavailable: Option<String>,
 }
 
 impl McpLaunch {
@@ -247,6 +248,9 @@ impl Provider {
             // earlier turn's host still running (ACH-473), as antigravity.ts with no child.
             return self.finish_unsent(failed(missing), out);
         };
+        if let Some(error) = cx.mcp.unavailable.as_deref().filter(|_| cx.token.is_some()) {
+            return self.finish_unsent(failed(error), out);
+        }
         let session = agent.get("sessionId").filter(|v| v.as_str().is_some_and(|s| !s.is_empty())).cloned();
         let role = s(agent, "role");
         let mut env = cx.env.clone();
@@ -314,6 +318,9 @@ impl Provider {
         self.running = true;
         out.push(Event::TurnStart(input.task.clone()));
         let Some(bin) = cx.bin.clone().filter(|b| !b.is_empty()) else { return self.finish(failed(CLAUDE_MISSING), out) };
+        if let Some(error) = cx.mcp.unavailable.as_deref().filter(|_| cx.token.is_some()) {
+            return self.finish_unsent(failed(error), out);
+        }
         if !self.ensure_host(back, out) { return; }
         if !self.session_open {
             self.started_dirs = dirs;
@@ -697,34 +704,21 @@ pub fn engines_binary() -> Option<PathBuf> {
     beside.into_iter().chain(under_root).find(|p| p.is_file())
 }
 
-/// comms/tools.ts commsMcpConfig's launch, under core=rust: podcode-mcp when rust.json switches the
-/// MCP family to Rust, or runs no TypeScript server ("server": "none", R13c: no Node runtime is left
-/// to run mcp.ts with), and the binary is there; else the Node runtime with server/comms/mcp.ts from
-/// the folder podcode-core starts the TypeScript server in.
-pub fn mcp_launch(data_dir: &Path, public_port: Option<u16>) -> McpLaunch {
-    mcp_launch_for(data_dir, public_port, crate::switches::core_only())
+/// Rust-core turns always use native MCP, including with a TS server explicitly behind them.
+/// Legacy MCP family settings do not re-enable an implicit Node fallback. The TS-core source
+/// rollback itself remains until R14 slice J; see docs/rust-migration/R11.md.
+pub fn mcp_launch(_data_dir: &Path, public_port: Option<u16>) -> McpLaunch {
+    native_mcp_launch(public_port, std::env::current_exe().ok().as_deref(), std::env::current_dir().ok().as_deref())
 }
 
-fn mcp_launch_for(data_dir: &Path, public_port: Option<u16>, required: bool) -> McpLaunch {
-    let tools_url = format!("http://127.0.0.1:{}/api/comms", public_port.unwrap_or(0));
-    let rust = required || mcp_in_rust(std::fs::read_to_string(data_dir.join("rust.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).as_ref());
+fn native_mcp_launch(public_port: Option<u16>, executable: Option<&Path>, cwd: Option<&Path>) -> McpLaunch {
     let name = if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" };
-    // A core-only package has no Node MCP fallback. If its binary is missing, surface that missing
-    // executable instead of trying the retired server/comms/mcp.ts (ACH-510).
-    let binary = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| required || p.is_file());
-    if let (true, Some(binary)) = (rust, binary) {
-        return McpLaunch { command: binary.to_string_lossy().into_owned(), args: Vec::new(), env: Vec::new(), tools_url };
-    }
-    let entry = std::env::current_dir().unwrap_or_default().join("server").join("comms").join("mcp.ts");
-    McpLaunch { command: "node".into(), args: vec![entry.to_string_lossy().into_owned()], env: Vec::new(), tools_url }
-}
-
-/// Whether rust.json puts the agents' comms MCP on podcode-mcp: the MCP family on Rust, or no
-/// TypeScript server ("server": "none" with "core": "rust", as switches.rs typescript_server says).
-fn mcp_in_rust(switches: Option<&Value>) -> bool {
-    let Some(v) = switches else { return false };
-    let text = |key: &str| v.get(key).and_then(Value::as_str);
-    v.get("families").and_then(|f| f.get("mcp")).and_then(Value::as_str) == Some("rust") || (text("core") == Some("rust") && text("server") == Some("none"))
+    let beside = executable.and_then(Path::parent).map(|dir| dir.join(name));
+    let source = cwd.map(|dir| dir.join("rust/target/release").join(name));
+    let binary = beside.iter().chain(source.iter()).find(|path| path.is_file()).cloned();
+    let unavailable = binary.is_none().then(|| "The comms MCP could not start: podcode-mcp was not found beside podcode-core or in rust/target/release. Build the native binaries with cargo build --release --workspace.".to_string());
+    let command = binary.or(beside).or(source).unwrap_or_else(|| PathBuf::from(name));
+    McpLaunch { command: command.to_string_lossy().into_owned(), args: Vec::new(), env: Vec::new(), tools_url: format!("http://127.0.0.1:{}/api/comms", public_port.unwrap_or(0)), unavailable }
 }
 
 #[cfg(test)]
@@ -732,33 +726,59 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_core_only_launch_never_uses_the_retired_node_mcp() {
-        let dir = std::env::temp_dir().join(format!("podcode-core-only-mcp-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("rust.json"), r#"{"core":"ts","server":"behind","families":{"mcp":"ts"}}"#).unwrap();
-        let launch = mcp_launch_for(&dir, Some(4321), true);
-        let name = if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" };
-        assert_eq!(Path::new(&launch.command).file_name().unwrap(), name);
-        assert!(launch.args.is_empty());
-        assert_eq!(launch.tools_url, "http://127.0.0.1:4321/api/comms");
-        assert_eq!(mcp_launch_for(&dir, Some(4321), false).command, "node", "source rollback is unchanged");
-        std::fs::remove_dir_all(dir).unwrap();
+    fn every_rust_core_launch_ignores_legacy_node_mcp_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        for settings in ["{}", r#"{"core":"ts","server":"behind","families":{"mcp":"ts"}}"#, r#"{"core":"rust","server":"none"}"#] {
+            std::fs::write(dir.path().join("rust.json"), settings).unwrap();
+            let launch = mcp_launch(dir.path(), Some(4321));
+            assert_eq!(Path::new(&launch.command).file_name().unwrap(), if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" });
+            assert!(launch.args.is_empty());
+            assert_eq!(launch.tools_url, "http://127.0.0.1:4321/api/comms");
+        }
     }
 
-    /// Each line is TypeScript's own (server/comms/tools.ts COMMS_INSTRUCTIONS, its notes): the
-    /// literal is found in the source, quotes as TypeScript escapes them.
     #[test]
-    fn the_comms_rules_are_typescripts() {
-        let tools = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/comms/tools.ts")).unwrap();
-        for line in COMMS_INSTRUCTIONS {
-            let typed = line.replace("podcode MCP tools", "${COMMS_SERVER} MCP tools");
-            let quoted = typed.replace('\'', "\\'");
-            assert!(tools.contains(&typed) || tools.contains(&quoted), "not in tools.ts: {line}");
+    fn native_mcp_prefers_the_bundle_then_the_source_build_and_reports_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("bundle/podcode-core");
+        let name = if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" };
+        let beside = exe.parent().unwrap().join(name);
+        let source = dir.path().join("rust/target/release").join(name);
+        let launch = || native_mcp_launch(Some(4321), Some(&exe), Some(dir.path()));
+        let missing = launch();
+        assert!(missing.unavailable.unwrap().contains("podcode-mcp was not found"));
+        assert_eq!(missing.command, beside.to_string_lossy());
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, "native fixture").unwrap();
+        assert_eq!(launch().command, source.to_string_lossy());
+        assert!(launch().unavailable.is_none());
+        std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
+        std::fs::write(&beside, "bundled fixture").unwrap();
+        assert_eq!(launch().command, beside.to_string_lossy());
+        assert!(launch().unavailable.is_none());
+    }
+
+    #[test]
+    fn a_missing_native_mcp_ends_the_turn_before_any_provider_is_started() {
+        let (back, _rx) = mpsc::unbounded_channel();
+        for engine in ["claude", "codex", "orcacode", "antigravity"] {
+            let mut provider = Provider::new("a1", 1, "/tmp", None, engine);
+            let mcp = McpLaunch { command: "missing-podcode-mcp".into(), args: vec![], env: vec![], tools_url: String::new(), unavailable: Some("native MCP missing".into()) };
+            let cx = TurnContext { agent: json!({ "id": "a1", "engine": engine }), bin: Some("unused-cli".into()), cwd: "/tmp".into(), env: Vec::new(), token: Some("fixture".into()), mcp, instructions: String::new(), prepared: "Hi.".into(), directories: Vec::new(), orcacode_windows: json!({}), claude: None };
+            let mut out = Vec::new();
+            provider.send(Input { text: "Hi.".into(), ..Default::default() }, &cx, &back, &mut out);
+            assert!(matches!(out.as_slice(), [Event::TurnStart(_), Event::TurnEnd(result), Event::Ready] if result.get("error") == Some(&json!("native MCP missing"))), "{engine}: {out:?}");
+            assert!(!provider.busy() && provider.host.is_none());
         }
-        let agy = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/agents/antigravity.ts")).unwrap();
-        assert!(agy.contains(&ANTIGRAVITY_COMMS_NOTE.replace("mcp_podcode_", "mcp_${COMMS_SERVER}_")));
-        let orca = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/agents/orcacode.ts")).unwrap();
-        assert!(orca.contains(&ORCACODE_COMMS_NOTE.replace("mcp__podcode__", "mcp__${COMMS_SERVER}__")));
+    }
+
+    /// The pinned wire/prompt contract survives removal of the original TS implementation.
+    #[test]
+    fn the_comms_rules_match_the_recorded_protocol() {
+        let reference: Value = serde_json::from_str(include_str!("../../protocols/reference.json")).unwrap();
+        assert_eq!(json!(COMMS_INSTRUCTIONS), reference["comms"]);
+        assert_eq!(ANTIGRAVITY_COMMS_NOTE, reference["antigravityNote"].as_str().unwrap());
+        assert_eq!(ORCACODE_COMMS_NOTE, reference["orcacodeNote"].as_str().unwrap());
     }
 
     fn claude_session(bypass: bool, running: bool) -> Provider {
@@ -875,7 +895,7 @@ mod tests {
         let (back, _back_rx) = mpsc::unbounded_channel();
         let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
         agy.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
-        let mcp = McpLaunch { command: String::new(), args: Vec::new(), env: Vec::new(), tools_url: String::new() };
+        let mcp = McpLaunch { command: String::new(), args: Vec::new(), env: Vec::new(), tools_url: String::new(), unavailable: None };
         let cx = TurnContext { agent: json!({ "id": "a1", "engine": "antigravity" }), bin: None, cwd: "/tmp".into(), env: Vec::new(), token: None, mcp, instructions: String::new(), prepared: "Hi.".into(), directories: Vec::new(), orcacode_windows: json!({}), claude: None };
         let mut out = Vec::new();
         agy.send(Input { text: "Hi.".into(), ..Default::default() }, &cx, &back, &mut out);
@@ -937,18 +957,8 @@ mod tests {
     }
 
     #[test]
-    fn the_mcp_is_podcode_mcp_with_its_family_on_rust_or_no_typescript_server() {
-        assert!(!mcp_in_rust(None), "no rust.json");
-        assert!(!mcp_in_rust(Some(&json!({ "core": "rust" }))));
-        assert!(mcp_in_rust(Some(&json!({ "families": { "mcp": "rust" } }))));
-        assert!(mcp_in_rust(Some(&json!({ "core": "rust", "server": "none" }))), "R13c: no Node to run mcp.ts with");
-        assert!(!mcp_in_rust(Some(&json!({ "core": "ts", "server": "none" }))), "server none counts only under the Rust core");
-        assert!(!mcp_in_rust(Some(&json!({ "core": "rust", "server": "ts", "families": { "mcp": "ts" } }))));
-    }
-
-    #[test]
     fn the_comms_server_carries_the_token_and_the_roles() {
-        let launch = McpLaunch { command: "node".into(), args: vec!["mcp.ts".into()], env: vec![], tools_url: "http://127.0.0.1:9/api/comms".into() };
+        let launch = McpLaunch { command: "podcode-mcp".into(), args: vec![], env: vec![], tools_url: "http://127.0.0.1:9/api/comms".into(), unavailable: None };
         assert_eq!(launch.servers(None, "dev", None), json!([]));
         let servers = launch.servers(Some("t"), "super", Some(340));
         assert_eq!(servers[0]["env"], json!({ "PODCODE_TOKEN": "t", "PODCODE_TOOLS_URL": "http://127.0.0.1:9/api/comms", "PODCODE_EXECUTIVE": "1", "PODCODE_EYES": "1" }));

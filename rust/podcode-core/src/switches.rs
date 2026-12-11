@@ -66,6 +66,7 @@ impl Switches {
         self.families.iter().filter(|(_, owner)| owner.as_str() == "rust").map(|(name, _)| name.clone()).collect()
     }
 
+    /// Explicit legacy rollback is retained until R14 slice J; see docs/rust-migration/R11.md.
     /// Whether a TypeScript server runs behind the front door: always, unless "server": "none" under
     /// "core": "rust" (the default since ACH-506). server/rustSwitches.ts uses the same rule.
     pub fn typescript_server(&self) -> bool {

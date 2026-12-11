@@ -9,9 +9,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { start } from './target.ts';
+import { coreKind, targetKind } from './target.ts';
 
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(f => f.trim());
-const rustProcess = process.env.PODCODE_CONTRACT_TARGET === 'rust' && (process.env.PODCODE_CONTRACT_CORE === 'rust' || families.includes('process'));
+const rustProcess = targetKind() === 'rust' && (coreKind() === 'rust' || families.includes('process'));
 const skip = process.platform !== 'darwin' ? 'the native restart slot is macOS only'
   : !rustProcess ? 'podcode-core starts the worker only on target=rust with the process family (core=rust or PODCODE_CONTRACT_FAMILIES=process)' : false;
 
