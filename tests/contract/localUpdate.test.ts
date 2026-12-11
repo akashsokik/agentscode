@@ -22,7 +22,7 @@ test('local update: authenticated status and safe refusal are served without a r
     }
     assert.equal((await t.http('HEAD','/api/update/local')).status,200);
     const oversized = await t.http('POST','/api/update/local',{version:'x'.repeat(2*1024*1024)});
-    assert.equal(oversized.status,413);assert.equal(oversized.text,'{"error":"request entity too large"}');
+    assert.equal(oversized.status,413);assert.equal(oversized.text,'{"error":"That upload is too large."}');
     for (const route of ['/API/UPDATE/LOCAL','/Api/update/local']) assert.equal((await t.http('GET',route)).status,404);
     assert.equal(fs.existsSync(path.join(t.home,'restart-slot')),false);
     assert.deepEqual((await t.api.superView()).log,[]);

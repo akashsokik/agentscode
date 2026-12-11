@@ -104,6 +104,10 @@ fn initial(assets: Option<&AssetRoots>, method: &Method, uri: &Uri) -> Response 
                         "Redirecting",
                         &format!("Redirecting to {}", escape(&location)),
                     );
+                    r.headers_mut().insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("text/html; charset=UTF-8"),
+                    );
                     r.headers_mut()
                         .insert(header::LOCATION, HeaderValue::from_str(&location).unwrap());
                     return r;

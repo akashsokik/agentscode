@@ -310,6 +310,12 @@ impl Service for LocalUpdateService {
                                 .await
                             {
                                 Ok(body) => body.unwrap_or(Value::Null),
+                                Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                                    return super::routes::json(
+                                        StatusCode::PAYLOAD_TOO_LARGE,
+                                        json!({"error":"That upload is too large."}),
+                                    );
+                                }
                                 Err(e) => return e,
                             };
                         service.update(&core, body["version"].as_str()).await
