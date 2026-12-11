@@ -163,6 +163,98 @@
      "notes": "Without the direct noteBranch call, as above."
     }
    ]
+  },
+  "tests/multiProject.test.ts": {
+   "serverImportsLeft": [
+    "errors.ts, github.ts (type), tests/helpers.ts harness: the one kept test"
+   ],
+   "tests": [
+    {
+     "title": "project choices: null is every project, the first is the start folder, overlap decides sharing",
+     "disposition": "ui",
+     "where": "same test (shared/agentProjects.ts)"
+    },
+    {
+     "title": "stored agents with the old projectId load as projectIds; save writes both, consistent",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP (seeded state.json, GET /api/state, the state.json it then saves)"
+    },
+    {
+     "title": "an unreadable project choice narrows to the old project if it exists, else to none, never to every project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP (seeded state.json, the saved file, a restart)",
+     "notes": "NO_PROJECT_LEGACY is the literal 'no-project' here, an expected value of its own."
+    },
+    {
+     "title": "an agent with no projects works only in its own folder, reaches no project, and is asked to get some",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP",
+     "notes": "The test emptied the agent's projects in the Store by hand; here the stored choice is empty at start. The folder, the added folders and the instructions are read off the stand-in engine's process and first prompt (Antigravity, whose prompt carries the instructions)."
+    },
+    {
+     "title": "an agent on two projects runs in the first, reaches the other, and is told both",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP",
+     "notes": "cwd and --add-dir from a Claude session's process; the instruction lines from an Antigravity agent on the same two projects."
+    },
+    {
+     "title": "a Codex agent on two projects writes only in its start folder, and is told so",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "visibility on Same project is any shared project; agents on every project see everyone",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "notes and decisions: an agent on two projects is given both indexes and ALL, not others",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "GitHub and checks: an agent on two projects looks at both, and only those",
+     "disposition": "kept",
+     "where": "same test, unchanged, on the TypeScript reference",
+     "kept": "runtime gap: the native core has no handler for gh_prs or gh_runs (POST /api/comms answers 503 'gh_prs is not live in the Rust core yet.', rust/podcode-core/src/core/comms_tools.rs other_tool). Reported to the SuperAgent."
+    },
+    {
+     "title": "changing projects: the same start goes on; a new start begins a fresh session there; a worktree keeps its start",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP",
+     "notes": "Three stand-ins became the real thing: the session id is the finished turn's own (was set by hand), the worktree is one PodCode made for an agent (was a fake record), and a fresh session is the next process not resumed, in the new folder, with the old start folder added. Not carried over: a running session's directories read again mid-turn, which a started process cannot show; the next session's --add-dir is asserted instead."
+    },
+    {
+     "title": "removing a project: refused while it is someone's start folder, dropped from the others' lists",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "the SuperAgent creates an agent on several projects, by name, and the log names them",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "a lesson from an agent on two projects goes to its start folder's project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "the Projects picker: tick, make start, remove, All and back, and what it sends",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "All projects from the picker (projectIds null) makes an agent on every project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "note_add and decision_add default to the start folder's project; an agent on every project names one",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    }
+   ]
   }
  },
  "followUps": [
@@ -173,6 +265,12 @@
   {
    "file": "tests/workGraphCalm.test.ts",
    "needs": "in-crate Rust tests: work/merges.rs for a reflog merge's before, fastForward and time; work/worktrees.rs ownable for main, backup/, a detached hash and a branch; core/work_writer.rs for an owner of a reused branch name at an earlier time and main never owned. Then the two kept TypeScript unit tests can go."
+  }
+ ],
+ "runtimeGaps": [
+  {
+   "found in": "tests/multiProject.test.ts 'GitHub and checks: ...'",
+   "gap": "POST /api/comms gh_prs answers 503 on the native core: no handler is registered (comms_tools.rs comms_tool sends EYES_TOOLS to other_tool; nothing calls register_tool for gh_prs, gh_pr, gh_runs, gh_run, gh_issues or app_screenshot)."
   }
  ]
 }
