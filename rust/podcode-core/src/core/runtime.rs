@@ -101,6 +101,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
         Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
+        // R13b (ACH-445): the browser tools over /api/comms, asked of main over the core's bridge.
+        Arc::new(super::browser_bridge::BrowserToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
@@ -162,6 +164,8 @@ pub struct Runtime {
     shutting_down: std::sync::atomic::AtomicBool,
     /// What the services do when PodCode closes, in the order they asked (the prompt queues freeze).
     on_shutdown: std::sync::Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
+    /// Main's browser bridge, served at /browser-bridge (R13b, ACH-445).
+    pub browser: super::browser_bridge::BrowserBridge,
 }
 
 impl Runtime {
@@ -188,7 +192,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), browser: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -299,6 +303,7 @@ impl Runtime {
     pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
         let mut response = match super::router::lane(&req) {
             Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
+            Lane::Bridge => super::browser_bridge::upgrade(self, req, ctx).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
