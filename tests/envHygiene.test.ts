@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SCRIPT_OVERRIDE_NAMES, scrubScriptOverrides, withoutScriptOverrides } from '../server/envHygiene.ts';
+import { SCRIPT_OVERRIDE_NAMES, scrubScriptOverrides, withoutScriptOverrides } from '../shared/envHygiene.ts';
 import { GIT_REPO_ENV, gitEnv, tempDir, withoutGitRepoEnv } from './helpers.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

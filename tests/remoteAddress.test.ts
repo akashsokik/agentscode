@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type os from 'node:os';
 import test from 'node:test';
-import { candidateAddresses, checkBindAddress, hostFor } from '../server/remoteAddress.ts';
+import { candidateAddresses, checkBindAddress, hostFor } from '../electron/remoteAddress.ts';
 
 // ACH-85: the remote listener binds only a private-network address of this Mac (docs/ACH-85-threat-model.md).
 

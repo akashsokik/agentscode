@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CACHE_MS, LocalNetworkCheck, parseDefaultGateway, PROBE_PORT, stateForOutcome, type ProbeOutcome } from '../server/localNetwork.ts';
+import { CACHE_MS, LocalNetworkCheck, parseDefaultGateway, PROBE_PORT, stateForOutcome, type ProbeOutcome } from '../electron/localNetwork.ts';
 
 // ACH-D124: the Local Network permission probe, with an injected connect: never the real network.
 
