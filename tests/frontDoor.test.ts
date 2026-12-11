@@ -136,6 +136,7 @@ async function typescriptServer(upstream: number, publicPort: number, home: stri
 
 test('the real TypeScript server behind podcode-core: guards, tickets, /ws and handed-out URLs all go by the public port', { skip: fs.existsSync(BINARY) ? false : `No Rust build at ${path.relative(ROOT, BINARY)} (npm run build:core).`, timeout: 60_000 }, async () => {
   const home = tempDir('front-home');
+  fs.writeFileSync(path.join(home, RUST_SWITCHES_FILE), JSON.stringify({ server: 'behind' })); // ACH-506: this case tests the TS rollback.
   const [upstream, pub] = [await freePort(), await freePort()];
   const ts = await typescriptServer(upstream, pub, home);
   let front: CoreSidecar | null = null;

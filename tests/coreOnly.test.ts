@@ -25,18 +25,20 @@ const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 test('rust.json "server": "none" counts only under the Rust core, as switches.rs reads it', () => {
   const dir = tempDir('core-only-switches');
   const write = (value: unknown) => { fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), JSON.stringify(value)); return readRustSwitches(dir); };
-  assert.equal(DEFAULT_SWITCHES.server, 'ts', 'the default keeps the TypeScript server');
+  assert.equal(DEFAULT_SWITCHES.server, 'ts', 'standalone TS keeps its server');
+  const defaults = readRustSwitches(dir, { frontDoor: true });
+  assert.deepEqual([defaults.core, defaults.server, typescriptServer(defaults)], ['rust', 'none', false], 'Electron starts only the Rust core by default');
   assert.equal(typescriptServer(readRustSwitches(dir)), true, 'no rust.json: as today');
-  assert.equal(typescriptServer(write({ core: 'rust' })), true, 'no server key: as today');
+  assert.equal(typescriptServer(write({ core: 'rust' })), false, 'ACH-506: Rust runs alone when server is absent');
   const alone = write({ core: 'rust', server: 'none' });
   assert.deepEqual([alone.server, typescriptServer(alone), alone.warning], ['none', false, undefined]);
   const tsCore = write({ core: 'ts', server: 'none' });
   assert.equal(typescriptServer(tsCore), true, 'the TypeScript core needs its server');
   assert.match(tsCore.warning ?? '', /"server": "none" counts only with "core": "rust"; the TypeScript server still starts/);
   assert.equal(typescriptServer(write({ server: 'none' })), true, 'core defaults to ts');
-  for (const other of ['ts', 'off', 'None', '', 0, null]) assert.equal(typescriptServer(write({ core: 'rust', server: other })), true, `${JSON.stringify(other)} is not none`);
+  for (const other of ['behind', 'ts', 'off', 'None', '', 0, null]) assert.equal(typescriptServer(write({ core: 'rust', server: other })), true, `${JSON.stringify(other)} is not none`);
   // The switches tests in other files build switches without the key: it may be left out.
-  assert.equal(typescriptServer({ core: 'rust' }), true);
+  assert.equal(typescriptServer({ core: 'rust' }), false);
 });
 
 test('wiring: main starts the core alone with "server": "none", and quitting and the updater stop the core', () => {
@@ -73,7 +75,7 @@ test('wiring: main starts the core alone with "server": "none", and quitting and
 /** A scratch data dir with a rust.json, and an environment that finds no engine CLI and no real home. */
 function home(switches: unknown): { dir: string; env: Record<string, string> } {
   const dir = tempDir('core-only');
-  fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), JSON.stringify(switches));
+  if (switches !== undefined) fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), JSON.stringify(switches));
   const scratchHome = tempDir('core-only-home');
   return { dir, env: { PATH: '/usr/bin:/bin', HOME: scratchHome, PODCODE_HOME: dir } };
 }
@@ -227,7 +229,7 @@ test('alone: main\'s bridge token reaches the core over the channel alone, and t
 });
 
 test('behind TypeScript too (the switch off), main\'s token is the core\'s and TypeScript is never asked for one (ACH-476)', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
-  const { dir, env } = home({ core: 'rust' });
+  const { dir, env } = home({ core: 'rust', server: 'behind' });
   const asked: string[] = [];
   const typescript = http.createServer((req, res) => { asked.push(`${req.method} ${req.url}`); res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ token: 'e'.repeat(64) })); });
   await new Promise<void>(resolve => typescript.listen(0, '127.0.0.1', resolve));
@@ -244,8 +246,8 @@ test('behind TypeScript too (the switch off), main\'s token is the core\'s and T
   }
 });
 
-test('the server mode starts no TypeScript server with "server": "none", answers /api/health, and TERM ends it', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
-  const { dir, env } = home({ core: 'rust', server: 'none' });
+for (const switches of [undefined, { core: 'rust' }, { core: 'rust', server: 'none' }]) test(`the server mode starts no TypeScript server for ${JSON.stringify(switches) ?? 'a missing rust.json'} (ACH-506), answers /api/health, and TERM ends it`, { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
+  const { dir, env } = home(switches);
   const port = await freePort();
   const child = spawn(BINARY, [], { cwd: ROOT, env: { ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';

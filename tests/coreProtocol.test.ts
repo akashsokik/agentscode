@@ -253,7 +253,9 @@ test('the server\'s LAN and sealing messages reach main through the core with th
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const publicPort = await freePort();
-  const core = start(publicPort, (server.address() as net.AddressInfo).port, tempDir('core-protocol-relay'));
+  const home = tempDir('core-protocol-relay');
+  fs.writeFileSync(path.join(home, 'rust.json'), JSON.stringify({ server: 'behind' })); // ACH-506: the TS relay control.
+  const core = start(publicPort, (server.address() as net.AddressInfo).port, home);
   const events: Payload[] = [];
   let key = '';
   let relayKey = '';
