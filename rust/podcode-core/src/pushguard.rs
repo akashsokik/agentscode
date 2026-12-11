@@ -380,6 +380,25 @@ mod tests {
         assert_eq!(cksum(b"123456789"), "930766865 9");
         let binary: Vec<u8> = (0..70_000u32).map(|i| ((i * 7 + 3) % 256) as u8).collect();
         assert_eq!(cksum(&binary).split(' ').nth(1), Some("70000"));
+        // ACH-527: preserve the exact additional POSIX vectors from tests/cksum.test.ts.
+        assert_eq!(
+            cksum(
+                "PodCode push guard: a line of the pre-push hook.\n"
+                    .repeat(160)
+                    .as_bytes()
+            ),
+            "1885696400 7840"
+        );
+        assert_eq!(
+            cksum(
+                "pr\u{e9}-push \u{2014} \u{1f512} hook\n"
+                    .repeat(300)
+                    .as_bytes()
+            ),
+            "1686840354 7200"
+        );
+        let binary: Vec<u8> = (0..70_000u32).map(|i| ((i * 31 + 7) & 255) as u8).collect();
+        assert_eq!(cksum(&binary), "927589609 70000");
     }
 
     #[cfg(unix)]

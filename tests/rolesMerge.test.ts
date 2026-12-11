@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createCommsMcpServer } from '../server/comms/tools.ts';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import path from 'node:path';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 import { roleInstructions, SUPER_MERGE } from '../shared/roles.ts';
+
+await ensureRustTestBinaries();
+const binary = path.resolve(import.meta.dirname, '../rust/target/release', process.platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp');
 
 // ACH-222: the SuperAgent merges a passed issue with take_action merge and its issue field (ACH-213), so
 // PodCode merges it itself, locked and checked, rather than handing the merge to an agent.
@@ -23,17 +27,19 @@ test('it is the SuperAgent\'s own line, right after review and merge; no other r
 });
 
 test('take_action is the SuperAgent\'s, with a merge kind and an issue field; the tools the line names are registered', async () => {
-  const server = createCommsMcpServer(async () => ({}), { executive: true });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
+  const transport = new StdioClientTransport({ command: binary, args: [],
+    env: { PODCODE_TOKEN: 'scratch-role-merge', PODCODE_TOOLS_URL: 'http://127.0.0.1:1/api/comms', PODCODE_EXECUTIVE: '1', PODCODE_EYES: '0' }, stderr: 'pipe' });
   const client = new Client({ name: 'test', version: '1.0.0' });
-  await client.connect(clientTransport);
-  const tools = (await client.listTools()).tools;
-  const take = tools.find(t => t.name === 'take_action');
-  assert.ok(take, 'take_action is registered');
-  const props = (take.inputSchema as { properties?: Record<string, { enum?: string[] }> }).properties ?? {};
-  assert.ok('issue' in props, 'take_action has the issue field');
-  assert.ok(props.kind?.enum?.includes('merge'), 'and a merge kind');
-  for (const name of SUPER_MERGE.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) assert.ok(tools.some(t => t.name === name), `${name} is registered`);
-  await client.close();
+  try {
+    await client.connect(transport);
+    const tools = (await client.listTools()).tools;
+    const take = tools.find(t => t.name === 'take_action');
+    assert.ok(take, 'take_action is registered');
+    const props = (take.inputSchema as { properties?: Record<string, { enum?: string[] }> }).properties ?? {};
+    assert.ok('issue' in props, 'take_action has the issue field');
+    assert.ok(props.kind?.enum?.includes('merge'), 'and a merge kind');
+    for (const name of SUPER_MERGE.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) assert.ok(tools.some(t => t.name === name), `${name} is registered`);
+  } finally {
+    try { await client.close(); } finally { await transport.close(); }
+  }
 });
