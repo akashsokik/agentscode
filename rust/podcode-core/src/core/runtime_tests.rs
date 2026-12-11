@@ -273,8 +273,12 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": true, "rendererError": null }), "the key was used: a window is signed in (UserKey.windowSignedIn)");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
     assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
-    assert_eq!(send(door.port, "GET", "/issues", &[]).await, (200, None, "ts /issues".into()), "the web app stays TypeScript's");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 2);
+    // The web app's pages are the core's statics (ACH-456) and /login the core's sign-in (ACH-454):
+    // with no built app here, a page is Express's 404, from the core.
+    let (status, _, body) = send(door.port, "GET", "/issues", &[]).await;
+    assert_eq!(status, 404);
+    assert!(body.contains("Cannot GET /issues"), "{body}");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "only R12's route reached TypeScript");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
