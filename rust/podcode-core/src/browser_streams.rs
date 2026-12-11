@@ -9,8 +9,9 @@
 //! [`Streams::settle`]) and the timers to set and clear ([`Streams::fire`] when one is due). The
 //! TypeScript's trace (tests/browserStreamsTrace.test.ts) is replayed against it byte for byte.
 //!
-//! Until R13 gives podcode-core main's browser, the live streams stay TypeScript's: frames reach this
-//! Mac only through TypeScript's browser bridge. This is the port R13 wires in.
+//! The live streams stay TypeScript's for now: since R13b (ACH-445) the core serves main's browser
+//! bridge and relays the stream ops and frames to TypeScript's own bridge for them. This is the port
+//! that replaces that relay.
 //!
 //! - Only an agent's tab, never the user's own or the SuperAgent's, checked before the socket opens.
 //! - A socket starts watching; its input is dropped, and counted, until its device takes the tab
