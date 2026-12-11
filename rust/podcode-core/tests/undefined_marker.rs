@@ -1,7 +1,7 @@
 //! ACH-550: JavaScript's undefined, as the core's Store holds it (js::UNDEFINED), never leaves the
 //! core as JSON: an answer and an event are what JSON.stringify would have sent.
 use podcode_core::core_routes::events::ServerEvent;
-use podcode_core::js::{answer_json, is_undefined, strip_undefined, UNDEFINED};
+use podcode_core::js::{answer_json, is_undefined, stringify, stringify_pretty, strip_undefined, UNDEFINED};
 use serde_json::{json, Value};
 
 fn marker() -> Value { Value::String(UNDEFINED.into()) }
@@ -35,4 +35,15 @@ fn an_event_never_carries_the_marker_and_still_needs_its_fields() {
     assert_eq!(event.value()["message"].get("replyTo"), None);
     // A required field is checked as it came: one set to undefined still counts as given, and goes out absent.
     assert!(ServerEvent::parse(json!({ "type": "message" })).is_err());
+}
+
+/// js::stringify is JSON.stringify: the machines family writes the merged /api/state with it.
+#[test]
+fn stringify_writes_the_marker_as_json_stringify_writes_undefined() {
+    let value = json!({ "a": marker(), "messages": [{ "id": "m1", "replyTo": marker(), "text": "hi" }], "list": [marker(), 1], "z": marker() });
+    assert_eq!(stringify(&value), r#"{"messages":[{"id":"m1","text":"hi"}],"list":[null,1]}"#);
+    assert_eq!(stringify(&marker()), "null");
+    assert_eq!(stringify_pretty(&json!({ "a": marker(), "b": 1 })), "{\n  \"b\": 1\n}");
+    assert_eq!(stringify(&json!({ "only": marker() })), "{}");
+    assert_eq!(stringify_pretty(&json!({ "only": marker() })), "{}");
 }

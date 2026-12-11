@@ -54,7 +54,7 @@ pub fn answer_json(value: &Value) -> String {
     serde_json::to_string(&clean).unwrap_or_default()
 }
 
-/// `JSON.stringify(value)` for JSON data.
+/// `JSON.stringify(value)` for JSON data; the [`UNDEFINED`] marker is written as undefined is.
 pub fn stringify(value: &Value) -> String {
     let mut out = String::new();
     write_value(&mut out, value);
@@ -87,9 +87,9 @@ fn write_pretty(out: &mut String, value: &Value, depth: usize) {
             pad(out, depth);
             out.push(']');
         }
-        Value::Object(map) if !map.is_empty() => {
+        Value::Object(map) if map.values().any(|item| !is_undefined(item)) => {
             out.push('{');
-            for (i, (key, item)) in ordered(map).into_iter().enumerate() {
+            for (i, (key, item)) in ordered(map).into_iter().filter(|(_, item)| !is_undefined(item)).enumerate() {
                 if i > 0 {
                     out.push(',');
                 }
@@ -110,6 +110,8 @@ fn write_value(out: &mut String, value: &Value) {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Number(n) => out.push_str(&number_text(n)),
+        // JavaScript's undefined (the marker): null here and in an array, left out of an object.
+        Value::String(s) if s == UNDEFINED => out.push_str("null"),
         Value::String(s) => write_string(out, s),
         Value::Array(items) => {
             out.push('[');
@@ -123,7 +125,7 @@ fn write_value(out: &mut String, value: &Value) {
         }
         Value::Object(map) => {
             out.push('{');
-            for (i, (key, item)) in ordered(map).into_iter().enumerate() {
+            for (i, (key, item)) in ordered(map).into_iter().filter(|(_, item)| !is_undefined(item)).enumerate() {
                 if i > 0 {
                     out.push(',');
                 }
