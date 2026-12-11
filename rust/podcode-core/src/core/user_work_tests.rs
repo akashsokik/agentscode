@@ -25,6 +25,11 @@ fn user_work_answers_as_typescripts_is_user_work() {
 /// The core with a SuperAgent, a developer and two conversations to the SuperAgent: one the user began
 /// (userStarted), one the SuperAgent began on its own. Its turn loop past its boot.
 async fn core_with_mail() -> (tempfile::TempDir, Arc<Runtime>, Arc<IssuesService>, Arc<TurnsService>) {
+    let (dir, core, issues, _comms, turns) = core_with_mail_and_comms().await;
+    (dir, core, issues, turns)
+}
+
+async fn core_with_mail_and_comms() -> (tempfile::TempDir, Arc<Runtime>, Arc<IssuesService>, Arc<CommsService>, Arc<TurnsService>) {
     let dir = tempfile::tempdir().unwrap();
     let agent = |id: &str, name: &str, role: &str| json!({ "id": id, "name": name, "engine": "antigravity", "role": role, "autonomy": "full", "projectIds": null, "status": "idle" });
     std::fs::write(dir.path().join("state.json"), json!({
@@ -43,9 +48,9 @@ async fn core_with_mail() -> (tempfile::TempDir, Arc<Runtime>, Arc<IssuesService
     let issues = Arc::new(IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
     let turns = Arc::new(TurnsService::new(comms.clone(), issues.clone()));
-    let core = Runtime::boot(dir.path(), vec![issues.clone(), comms, turns.clone()]).unwrap();
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), comms.clone(), turns.clone()]).unwrap();
     idle(&turns).await;
-    (dir, core, issues, turns)
+    (dir, core, issues, comms, turns)
 }
 
 async fn idle(turns: &TurnsService) {
@@ -80,4 +85,38 @@ async fn a_superagent_mail_turn_counts_a_wake_only_outside_the_users_work() {
     assert_eq!(wakes(), 0, "only the SuperAgent's own turns count");
     peer(&turns, "s1", "m-auto").await;
     assert_eq!(wakes(), 1, "work the SuperAgent began on its own counts like an update");
+}
+
+/// manager.ts turnEnded's cost split through the core's own GlueHost (ACH-472; Ivy's B1). A SuperAgent
+/// turn begun by mail about work it started on its own adds its cost to today's autonomous spend; one
+/// about work the user asked for adds nothing. The host's user_work and add_autonomous_cost are what the
+/// glue asks here: glue_tests drive the glue through a mock host, and contracts never charge a cost.
+#[tokio::test]
+async fn a_superagent_mail_turns_cost_counts_only_outside_the_users_work() {
+    let (_dir, core, issues, comms, _turns) = core_with_mail_and_comms().await;
+    let spent = || issues.issues().unwrap().store.spent_today(&chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone())).unwrap();
+    let (back, _cmds) = tokio::sync::mpsc::unbounded_channel();
+    let mut turn_loop = Loop::new(core.clone(), comms.comms(), issues.clone(), back, Arc::new(RwLock::new(View::default())));
+    // The SuperAgent ends a mail turn about `message_id`; its process has spent `total` so far.
+    let end = |turn_loop: &mut Loop, store: &mut Store, message_id: &str, total: f64| {
+        let agent = store.agent_mut("s1").unwrap();
+        js::set(agent, "status", json!("working"));
+        js::set(agent, "turnStartedAt", json!(now_ms()));
+        js::set(agent, "currentTask", json!({ "summary": "Mail", "source": "agent", "messageId": message_id, "fromAgentId": "d1" }));
+        let result = json!({ "ok": true, "summary": "Done.", "costUsd": total });
+        turn_loop.glue_call(store, |glue, host, agents| glue.turn_end(host, agents, "s1", &result));
+    };
+    assert_eq!(spent(), 0.0);
+    {
+        let mut store = core.store.lock().await;
+        end(&mut turn_loop, &mut store, "m-auto", 0.25);
+    }
+    assert_eq!(spent(), 0.25, "work the SuperAgent began on its own is in its daily budget");
+    {
+        let mut store = core.store.lock().await;
+        end(&mut turn_loop, &mut store, "m-user", 0.75);
+    }
+    assert_eq!(spent(), 0.25, "work the user asked for never counts (this turn cost 0.5)");
+    let cost = core.store.lock().await.agent("s1").and_then(|a| a.get("costUsd")).and_then(Value::as_f64);
+    assert_eq!(cost, Some(0.75), "the agent's own cost counts both turns");
 }
