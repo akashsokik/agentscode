@@ -1,0 +1,1633 @@
+{
+  "issue": "ACH-536",
+  "batch": 3,
+  "source": "d42960289bc44725921013d6a7f5ae0eecf433d0",
+  "previousBatch": "b0817487677c9c7f858110ae0c35b7260674e139",
+  "scope": "Three-file batch from 40 pending a-l files. changesStatus is fully native; issueModel retains shared cases; http uses native stdio MCP and existing Rust contracts; the MCP success flag is normalized according to its documented false default. Other 37 files remain unchanged and pending. ACH-534 owns m-z. No production behavior changes.",
+  "assertionConvention": "Every original assertion call site is listed with its source line and specific replacement test. Loop vectors and expected results are retained. The one protocol-equivalent false-versus-absent success field mapping is documented explicitly.",
+  "validationRequired": [
+    "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
+    "npm run typecheck",
+    "npm test with no Git identity",
+    "PODCODE_CONTRACT_TARGET=rust PODCODE_CONTRACT_TS_SERVER=none npm run test:contract",
+    "tests/http.test.ts and tests/issueModel.test.ts plus contract/http.test.ts in a copied tree with server/ absent"
+  ],
+  "entries": [
+    {
+      "file": "tests/changesStatus.test.ts",
+      "originalSha256": "429984d9acdd2d9b161b7bee3bf0d1b1afac61ff0db13e092ce3cc8fa88b86a5",
+      "originalGitBlob": "e81349162933f257031a94e2b41024e7e88c2804",
+      "action": "retired",
+      "assertions": [
+        {
+          "line": 35,
+          "source": "assert.deepEqual(parsePorcelainZ('R  new.ts\\0old.ts\\0 M a b.ts\\0?? c.ts\\0'), [",
+          "test": "test('porcelain -z keeps a rename\\'s old path; numstat -z keys a rename by its new path', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/git.rs::r14_e3c_porcelain_vector",
+          "reason": "Identical NUL-delimited input and ordered rename/status/path/from tuples in cfg(test)-only private-parser test."
+        },
+        {
+          "line": 39,
+          "source": "assert.deepEqual(stats.get('src/new.ts'), { added: 1, removed: 0 });",
+          "test": "test('porcelain -z keeps a rename\\'s old path; numstat -z keys a rename by its new path', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::numstat_keeps_new_name_counts_and_binary_zero",
+          "reason": "Native numstat parsing is private inside git_status. Real Git emits the equivalent rename 1/0, pkg 2/3 and binary -/- records, with new-name lookup and old-name exclusion; expected counts unchanged."
+        },
+        {
+          "line": 40,
+          "source": "assert.deepEqual(stats.get('pkg.json'), { added: 2, removed: 3 });",
+          "test": "test('porcelain -z keeps a rename\\'s old path; numstat -z keys a rename by its new path', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::numstat_keeps_new_name_counts_and_binary_zero",
+          "reason": "Native numstat parsing is private inside git_status. Real Git emits the equivalent rename 1/0, pkg 2/3 and binary -/- records, with new-name lookup and old-name exclusion; expected counts unchanged."
+        },
+        {
+          "line": 41,
+          "source": "assert.deepEqual(stats.get('img.png'), { added: 0, removed: 0 }, 'binary counts as no lines');",
+          "test": "test('porcelain -z keeps a rename\\'s old path; numstat -z keys a rename by its new path', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::numstat_keeps_new_name_counts_and_binary_zero",
+          "reason": "Native numstat parsing is private inside git_status. Real Git emits the equivalent rename 1/0, pkg 2/3 and binary -/- records, with new-name lookup and old-name exclusion; expected counts unchanged."
+        },
+        {
+          "line": 42,
+          "source": "assert.equal(stats.has('src/old.ts'), false);",
+          "test": "test('porcelain -z keeps a rename\\'s old path; numstat -z keys a rename by its new path', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::numstat_keeps_new_name_counts_and_binary_zero",
+          "reason": "Native numstat parsing is private inside git_status. Real Git emits the equivalent rename 1/0, pkg 2/3 and binary -/- records, with new-name lookup and old-name exclusion; expected counts unchanged."
+        },
+        {
+          "line": 48,
+          "source": "assert.equal(status.isRepo, true);",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 49,
+          "source": "assert.equal(status.branch, 'feat/x');",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 51,
+          "source": "assert.deepEqual(byPath['src/index/search-index.worker.ts'], { path: 'src/index/search-index.worker.ts', status: 'R', added: 1, removed: 0, from: 'src/index/worker.ts' });",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 52,
+          "source": "assert.equal(byPath['docs/keyboard.md'].status, 'D');",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 53,
+          "source": "assert.equal(byPath['docs/keyboard.md'].removed, 3);",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 54,
+          "source": "assert.equal(byPath['package.json'].status, 'M');",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 55,
+          "source": "assert.equal(byPath['src/index/new.ts'].status, '??');",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 56,
+          "source": "assert.equal(byPath['src/index/new.ts'].added, 2);",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 57,
+          "source": "assert.equal(Object.values(byPath).filter(f => f.from).length, 1, 'only the rename has an old name');",
+          "test": "test('the git changes endpoint reports renames old to new, with counts, branch and every kind', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::changes_report_all_kinds_and_rename_counts",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 65,
+          "source": "assert.deepEqual(rename && { path: rename.path, from: rename.from }, { path: 'index/search-index.worker.ts', from: 'index/worker.ts' });",
+          "test": "test('a folder inside the repository sees paths, old paths included, relative to itself', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::a_subfolder_uses_relative_paths_including_rename_source",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 66,
+          "source": "assert.equal(status.files.some(f => f.path === 'package.json'), false, 'only changes under the folder');",
+          "test": "test('a folder inside the repository sees paths, old paths included, relative to itself', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::a_subfolder_uses_relative_paths_including_rename_source",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 77,
+          "source": "assert.ok(status.files.length > 0);",
+          "test": "test('reading changes runs no fsmonitor program set in the repository config (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_does_not_run_repository_fsmonitor",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 78,
+          "source": "assert.equal(fs.existsSync(marker), false, 'the fsmonitor hook did not run');",
+          "test": "test('reading changes runs no fsmonitor program set in the repository config (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_does_not_run_repository_fsmonitor",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 86,
+          "source": "assert.deepEqual({ isRepo: status.isRepo, files: status.files }, { isRepo: false, files: [] });",
+          "test": "test('outside git: not a repository, nothing listed', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::outside_git_is_empty",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 109,
+          "source": "assert.ok(status.files.some(f => f.path === 'package.json'));",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 112,
+          "source": "assert.equal(tracked.status, 'M');",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 113,
+          "source": "assert.match(tracked.diff, /^-\\{\\}$/m);",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 114,
+          "source": "assert.match(tracked.diff, /^\\+\\{\"a\":1\\}$/m);",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 116,
+          "source": "assert.equal(untracked.status, '??');",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 117,
+          "source": "assert.match(untracked.diff, /^\\+one$/m);",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 119,
+          "source": "assert.match(renamed.diff, /^\\+i$/m);",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 120,
+          "source": "assert.equal(probe.ran(), 0, `a repository-configured program ran ${probe.ran()} times`);",
+          "test": "test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::status_and_diff_never_run_repository_programs",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 132,
+          "source": "assert.equal(fresh.branch, 'main');",
+          "test": "test('the branch shows before the first commit, and none when detached', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::unborn_and_detached_branches_keep_the_original_shape",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 133,
+          "source": "assert.deepEqual(fresh.files.map(f => f.status), ['??']);",
+          "test": "test('the branch shows before the first commit, and none when detached', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::unborn_and_detached_branches_keep_the_original_shape",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        },
+        {
+          "line": 138,
+          "source": "assert.equal((await gitStatus(dir)).branch, null);",
+          "test": "test('the branch shows before the first commit, and none when detached', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::unborn_and_detached_branches_keep_the_original_shape",
+          "reason": "Same fixture inputs and exact expected result; helper setup uses explicit Git identity and disposable directories."
+        }
+      ]
+    },
+    {
+      "file": "tests/issueModel.test.ts",
+      "originalSha256": "05bf80cfa996c43fe4db63294a9b5b7b6671f082ddf9226cba133bcd0855cb17",
+      "originalGitBlob": "d4efcae2c78724f541c16bc59afdc5e4c55e1ca1",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 18,
+          "source": "assert.deepEqual(issueKeysIn('feat/ACH-25-linear-style-issues'), ['ACH-25']);",
+          "test": "test('issue keys: a project code and a number; decision and note ids are not keys', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 19,
+          "source": "assert.deepEqual(issueKeysIn('Fixes ACH-25 and OBX-3; see ACH-D41, ALL-N3 and ALL-D9. Again ACH-25.'), ['ACH-25', 'OBX-3']);",
+          "test": "test('issue keys: a project code and a number; decision and note ids are not keys', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 20,
+          "source": "assert.deepEqual(issueKeysIn('ACH-25x, xACH-25, ach-25, A-1, TOOLONG-1, ACH-007'), ['ACH-7']);",
+          "test": "test('issue keys: a project code and a number; decision and note ids are not keys', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 21,
+          "source": "assert.deepEqual(issueKeysIn(''), []);",
+          "test": "test('issue keys: a project code and a number; decision and note ids are not keys', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 22,
+          "source": "assert.equal(issueBranchName('ACH-25', 'Linear-style Issues: proposal and HTML demo!'), 'feat/ACH-25-linear-style-issues-proposal-and-html');",
+          "test": "test('issue keys: a project code and a number; decision and note ids are not keys', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 23,
+          "source": "assert.equal(issueBranchName('ACH-3', '  '), 'feat/ACH-3');",
+          "test": "test('issue keys: a project code and a number; decision and note ids are not keys', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 30,
+          "source": "assert.deepEqual([one.key, two.key], ['ACH-1', 'ACH-2']);",
+          "test": "test('a key is never reused: past every number given and every key in use', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 31,
+          "source": "assert.equal(nextIssueKey('OBX', counters).key, 'OBX-1', 'each project counts on its own');",
+          "test": "test('a key is never reused: past every number given and every key in use', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 32,
+          "source": "assert.equal(nextIssueKey('ACH', counters, ['ACH-9', 'OBX-40']).key, 'ACH-10');",
+          "test": "test('a key is never reused: past every number given and every key in use', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 36,
+          "source": "assert.deepEqual(['queued', 'in_progress', 'blocked', 'done'].map(issueStatusFrom), ['todo', 'in_progress', 'needs_you', 'done']);",
+          "test": "test('statuses: the old names map to the new ones and back; anything else is refused', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 37,
+          "source": "assert.deepEqual(['backlog', 'in_review', 'waiting', 'canceled'].map(issueStatusFrom), ['backlog', 'in_review', 'waiting', 'canceled']);",
+          "test": "test('statuses: the old names map to the new ones and back; anything else is refused', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 38,
+          "source": "assert.equal(issueStatusFrom('later'), null);",
+          "test": "test('statuses: the old names map to the new ones and back; anything else is refused', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 39,
+          "source": "assert.equal(issueStatusFrom('toString'), null, 'no prototype keys');",
+          "test": "test('statuses: the old names map to the new ones and back; anything else is refused', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 40,
+          "source": "assert.deepEqual(['needs_you', 'waiting', 'in_review', 'in_progress', 'todo', 'backlog', 'done', 'canceled'].map(s => legacyIssueStatus(s as never)), ['blocked', 'blocked', 'in_progress', 'in_progress', 'queued', 'queued', 'done', 'done']);",
+          "test": "test('statuses: the old names map to the new ones and back; anything else is refused', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 46,
+          "source": "assert.equal(issue.key, 'ACH-4');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 47,
+          "source": "assert.equal(issue.status, 'needs_you');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 48,
+          "source": "assert.equal(issue.title, 'Issue a1.');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 49,
+          "source": "assert.equal(issue.text, old.text, 'the whole text is kept as the description');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 50,
+          "source": "assert.deepEqual([issue.priority, issue.labels, issue.relations], ['none', [], []]);",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 51,
+          "source": "assert.deepEqual([issue.agentId, issue.delegationId, issue.notes, issue.by, issue.order, issue.createdAt, issue.updatedAt], ['ada', 'm1', 'Waiting for the API key', 'user', 0, 1000, 2000]);",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 52,
+          "source": "assert.deepEqual(issue.activity.map(e => [e.kind, e.by.kind, e.text ?? '']), [['created', 'user', ''], ['comment', 'user', 'Waiting for the API key'], ['migrated', 'podcode', 'Status blocked became needs_you; key ACH-4.']]);",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 54,
+          "source": "assert.deepEqual(legacyIssue(issue), { ...old, key: 'ACH-4' });",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 56,
+          "source": "assert.deepEqual([done.status, done.doneAt], ['done', 3000]);",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 57,
+          "source": "assert.equal(issueTitle('x'.repeat(200)).length, 118, '117 characters and an ellipsis');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 60,
+          "source": "assert.equal(emoji, `${'x'.repeat(116)}\u2026`);",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 61,
+          "source": "assert.ok(!/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])/.test(emoji), 'no lone high surrogate');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 62,
+          "source": "assert.equal(issueTitle(`${'x'.repeat(115)}\\u{1F600}${'y'.repeat(10)}`), `${'x'.repeat(115)}\\u{1F600}\u2026`, 'a whole emoji before the cut stays');",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 63,
+          "source": "assert.equal(issueTitle(`${'x'.repeat(110)}      ${'y'.repeat(20)}`), `${'x'.repeat(110)} ${'y'.repeat(6)}\u2026`);",
+          "test": "test('migrating an old record loses nothing: status by its new name, title, text, notes as a comment, agent, links, dates', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 79,
+          "source": "assert.deepEqual([byId.get('a')!.text, byId.get('a')!.title, byId.get('a')!.status, byId.get('a')!.priority, byId.get('a')!.key], ['A reworded.', 'Issue a.', 'in_review', 'high', 'ACH-1'], 'in_review still reads as in_progress, so it stays; new fields and the title are kept');",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 80,
+          "source": "assert.equal(byId.get('b')!.status, 'needs_you');",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 81,
+          "source": "assert.equal(byId.get('b')!.activity.at(-1)!.text, 'Changed by an older PodCode build.');",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 82,
+          "source": "assert.equal(byId.has('c'), false, 'removed by the older build');",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 83,
+          "source": "assert.equal(byId.get('d')!.key, 'ACH-11');",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 85,
+          "source": "assert.deepEqual(reconcileIssues(current, current.map(legacyIssue), keyFor, 3000), current);",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 86,
+          "source": "assert.deepEqual(reconcileIssues(current, null, keyFor, 3000), current);",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 87,
+          "source": "assert.deepEqual(reconcileIssues(null, null, keyFor, 3000), []);",
+          "test": "test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 105,
+          "source": "assert.deepEqual(['early', 'late', 'other', 'gone', 'none'].map(id => byId.get(id)!.key), ['ACH-1', 'ACH-2', 'OBX-1', 'ALL-1', 'ALL-2'], 'in creation order (gone was made first); no project or an unknown one is ALL');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 106,
+          "source": "assert.deepEqual(issues.map(i => i.id), ['early', 'late', 'other', 'none', 'gone'], 'backlog order, closed last');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 107,
+          "source": "assert.deepEqual([byId.get('early')!.status, byId.get('other')!.status, byId.get('gone')!.status], ['in_progress', 'needs_you', 'done']);",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 108,
+          "source": "assert.equal(byId.get('early')!.agentId, 'ada');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 109,
+          "source": "assert.equal(byId.get('early')!.notes, 'Ada has it');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 112,
+          "source": "assert.equal(own.issues.length, 5, 'written back once, to issues.json');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 113,
+          "source": "assert.deepEqual(own.issueKeys, { ACH: 2, OBX: 1, ALL: 2 });",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 114,
+          "source": "assert.equal(raw.issues2, undefined, 'super.json holds only what older builds know');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 115,
+          "source": "assert.deepEqual(raw.issueKeys, { ACH: 2, OBX: 1, ALL: 2 }, 'a copy of the counters, in case issues.json is lost');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 116,
+          "source": "assert.deepEqual(raw.issues.map((g: LegacyIssue) => [g.id, g.status]), [['early', 'in_progress'], ['late', 'queued'], ['other', 'blocked'], ['none', 'queued'], ['gone', 'done']], 'the old format for older builds');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 117,
+          "source": "assert.deepEqual(raw.goals, raw.issues);",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 121,
+          "source": "assert.equal(fs.readFileSync(file, 'utf8'), written, 'a second read changes nothing');",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 122,
+          "source": "assert.equal(fs.readFileSync(path.join(dir, 'issues.json'), 'utf8'), writtenOwn);",
+          "test": "test('the store migrates super.json once: keys by project code in the order made, both formats written, nothing lost', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::store_migrates_once_in_creation_order_without_loss",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 130,
+          "source": "assert.deepEqual([a.key, b.key, a.status, b.priority, b.dueDate, b.labels], ['ACH-1', 'ACH-2', 'todo', 'high', '2026-11-20', ['ui']]);",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 132,
+          "source": "assert.equal(store.addIssue({ text: 'Three', projectId: 'p', by: 'user' }).key, 'ACH-3', 'ACH-2 is not reused');",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 133,
+          "source": "assert.throws(() => store.addIssue({ text: 'Bad', projectId: 'p', by: 'user', status: 'someday' }), /status is one of/);",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 134,
+          "source": "assert.throws(() => store.addIssue({ text: 'Bad', projectId: 'p', by: 'user', dueDate: '2026-02-30' }), /due date/);",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 135,
+          "source": "assert.throws(() => store.addIssue({ text: 'Bad', projectId: 'p', by: 'user', priority: 'asap' }), /priority is one of/);",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 138,
+          "source": "assert.equal(canceled.canceledAt, 3000);",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 139,
+          "source": "assert.deepEqual(canceled.activity.slice(1).map(e => [e.kind, e.by.kind, e.from ?? '', e.to ?? '']), [",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 142,
+          "source": "assert.equal(store.issues().at(-1)!.id, a.id, 'canceled is closed: after the open ones');",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 145,
+          "source": "assert.equal(store.updateIssue(c.id, { text: 'Three, reworded. More.' }).title, 'Three');",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 147,
+          "source": "assert.equal(store.updateIssue(c.id, { text: 'Changed again.' }).title, 'My own title');",
+          "test": "test('new issues get the next key, never a removed one; status, priority, due date and labels are checked; activity records changes', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::new_keys_validation_activity_and_titles",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 157,
+          "source": "assert.deepEqual([back.status, back.text, back.key.startsWith('ACH-')], ['needs_you', 'Keep me', true]);",
+          "test": "test('an undo record from before ACH-D41 (the old format) still puts the issue back', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::old_format_undo_restores_the_issue",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 161,
+          "source": "assert.deepEqual(issueKeysIn('UTF-8, ISO-9001, SHA-256 and ACH-9', ['ACH', 'ALL']), ['ACH-9'], 'with codes, only known ones');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 162,
+          "source": "assert.deepEqual(issueKeysIn('UTF-8 and ACH-9'), ['UTF-8', 'ACH-9'], 'without codes, any code (your own text only)');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 163,
+          "source": "assert.deepEqual(issueKeysIn('feat/OBX2-3 and ABCDEF-4', ['OBX2', 'ABCDEF']), ['OBX2-3', 'ABCDEF-4'], 'codes like server/projectRefs.ts allows: [A-Z][A-Z0-9]{1,5}');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 164,
+          "source": "assert.deepEqual(issueKeysIn('2AB-1, ABCDEFG-1'), [], 'a code starts with a letter and is at most 6 long');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 165,
+          "source": "assert.deepEqual(issueKeysIn('ACH-012 and ACH-12, ACH-0, ACH-000'), ['ACH-12'], 'ACH-012 is ACH-12; keys start at 1, so ACH-0 is none');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 166,
+          "source": "assert.deepEqual(findIssueKeys('see ALL-3', ['ACH', 'ALL']), [{ key: 'ALL-3', code: 'ALL', num: 3, index: 4 }]);",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 167,
+          "source": "assert.equal(firstIssueKey(['main', 'Title with OSI-2', 'Body with ACH-1'], ['ACH', 'OSI']), 'OSI-2', 'branch, then title, then body');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 168,
+          "source": "assert.equal(firstIssueKey(['feat/ACH-25-x', 'OSI-2'], ['ACH', 'OSI']), 'ACH-25');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 169,
+          "source": "assert.equal(firstIssueKey(['main', '', undefined, null]), null);",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 170,
+          "source": "assert.equal(nextIssueKey('OBX2', {}, ['OBX2-7']).key, 'OBX2-8', 'keys in use are read with the same grammar');",
+          "test": "test('one key matcher: known codes only when given, the project-code grammar, leading zeros dropped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 193,
+          "source": "assert.equal(d.key, 'ACH-4');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 200,
+          "source": "assert.ok(fs.existsSync(path.join(dir, 'issues.json')), 'the older build never touches issues.json');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 205,
+          "source": "assert.deepEqual([back.title, back.priority, back.labels, back.dueDate, back.branch, back.status], ['Custom title', 'urgent', ['infra'], '2026-12-01', 'feat/thing', 'needs_you'], 'its status change wins; title, priority, labels, due date and branch stay');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 206,
+          "source": "assert.deepEqual(back.activity.map(e => e.kind), ['created', 'comment', 'status', 'status'], 'activity kept, and the older build\\'s change recorded');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 207,
+          "source": "assert.equal(byId.has(b.id), false, 'removed by the older build');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 208,
+          "source": "assert.equal(byId.get(c.id)!.key, 'ACH-3');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 209,
+          "source": "assert.equal(byId.get('added-old')!.key, 'ACH-5', 'never ACH-4, given before and removed');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 210,
+          "source": "assert.equal(new SuperStore(dir, () => 'ACH').addIssue({ text: 'Next', projectId: 'p', by: 'user' }).key, 'ACH-6');",
+          "test": "test('a downgrade loses nothing: an older build\\'s edits, additions and removals come through, and every new field stays', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::downgrade_keeps_new_fields_keys_activity_and_removals",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 221,
+          "source": "assert.equal(new SuperStore(dir, () => 'ACH').issue(a.id).priority, 'high');",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 224,
+          "source": "assert.equal(new SuperStore(dir, () => 'ACH').issue(a.id).priority, 'high');",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 231,
+          "source": "assert.equal(moved.issue(a.id).priority, 'high');",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 232,
+          "source": "assert.equal(moved.addIssue({ text: 'Two', projectId: 'p', by: 'user' }).key, 'ACH-8', 'its counters move too');",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 234,
+          "source": "assert.equal(sup.issues2, undefined);",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 235,
+          "source": "assert.deepEqual(sup.issueKeys, { ACH: 8 }, 'only the copy of the counters stays');",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 242,
+          "source": "assert.ok(fs.readdirSync(bad).some(f => f.startsWith('issues.json.unreadable-')));",
+          "test": "test('issues.json: used as it is while super.json\\'s copy is unchanged; a d2d597e list in super.json moves over; no super.json keeps the issues', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::own_file_d2d_migration_missing_super_and_corrupt_file",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 251,
+          "source": "assert.equal(done.branch, 'feat/other-name');",
+          "test": "test('git closes an issue: its own actor, the reason on the status change, the branch kept', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::git_close_actor_reason_branch_and_comment",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 252,
+          "source": "assert.deepEqual(done.activity.at(-1), { at: 1200, by: { kind: 'git' }, kind: 'status', from: 'todo', to: 'done', text: 'Merged abc123 from feat/other-name.' });",
+          "test": "test('git closes an issue: its own actor, the reason on the status change, the branch kept', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::git_close_actor_reason_branch_and_comment",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 254,
+          "source": "assert.deepEqual(again.activity.at(-1), { at: 1300, by: { kind: 'git' }, kind: 'comment', text: 'Merged def456 in o/r#3.' }, 'no status change: the reason is its own entry');",
+          "test": "test('git closes an issue: its own actor, the reason on the status change, the branch kept', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::git_close_actor_reason_branch_and_comment",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 255,
+          "source": "assert.equal(store.updateIssue(a.id, { branch: '' }).branch, undefined);",
+          "test": "test('git closes an issue: its own actor, the reason on the status change, the branch kept', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::git_close_actor_reason_branch_and_comment",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 264,
+          "source": "assert.equal(a.text, kept, 'line breaks, indentation and inner spacing kept; trailing spaces and extra blank lines go');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 265,
+          "source": "assert.equal(a.title, 'Steps to reproduce:', 'the first line titles it');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 266,
+          "source": "assert.equal(new SuperStore(dir, () => 'ACH').issue(a.id).text, kept, 'read back from issues.json as written');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 268,
+          "source": "assert.equal(edited.title, 'Steps to reproduce:');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 269,
+          "source": "assert.equal(edited.text, 'Something else entirely.\\n\\nMore.');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 270,
+          "source": "assert.equal(store.addIssue({ text: 'x'.repeat(ISSUE_TEXT_MAX), projectId: 'p', by: 'user' }).text.length, ISSUE_TEXT_MAX);",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 271,
+          "source": "assert.throws(() => store.addIssue({ text: 'y'.repeat(ISSUE_TEXT_MAX + 1), projectId: 'p', by: 'user' }), /under 4000/);",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 272,
+          "source": "assert.throws(() => store.updateIssue(a.id, { title: 't'.repeat(ISSUE_TITLE_MAX + 1) }), /under 120/);",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 273,
+          "source": "assert.equal(issueDescription('  \\n  '), '');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/issueModel.test.ts",
+          "reason": "Original shared assertion and input retained unchanged; no server dependency."
+        },
+        {
+          "line": 275,
+          "source": "assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'super.json'), 'utf8')).issues.find((g: LegacyIssue) => g.id === a.id).text, 'Something else entirely.\\n\\nMore.');",
+          "test": "test('a description is Markdown: line breaks survive a round trip through the store, and editing it never re-titles the issue', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::markdown_roundtrip_titles_and_length_limits",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 286,
+          "source": "assert.deepEqual(sup.issues.map((g: LegacyIssue) => g.key), ['ACH-1', 'ACH-3'], 'the old-format copy carries the keys');",
+          "test": "test('keys are never handed out again when issues.json is lost: the old copy keeps each key, super.json a copy of the counters (P2)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::lost_issues_file_never_reissues_keys",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 287,
+          "source": "assert.deepEqual(sup.issueKeys, { ACH: 3 });",
+          "test": "test('keys are never handed out again when issues.json is lost: the old copy keeps each key, super.json a copy of the counters (P2)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::lost_issues_file_never_reissues_keys",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 292,
+          "source": "assert.deepEqual([back.issue(a.id).key, back.issue(c.id).key], ['ACH-1', 'ACH-3'], 'each issue keeps its own key');",
+          "test": "test('keys are never handed out again when issues.json is lost: the old copy keeps each key, super.json a copy of the counters (P2)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::lost_issues_file_never_reissues_keys",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 293,
+          "source": "assert.equal(back.addIssue({ text: 'Four', projectId: 'p', by: 'user' }).key, 'ACH-4', 'never ACH-2 (removed) or ACH-3 again');",
+          "test": "test('keys are never handed out again when issues.json is lost: the old copy keeps each key, super.json a copy of the counters (P2)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::lost_issues_file_never_reissues_keys",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 304,
+          "source": "assert.equal(back.issue(two.id).key, 'ACH-2');",
+          "test": "test('a d2d597e move cut short (super.json rewritten, issues.json never written) keeps every key (P4)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_d2d_move_keeps_keys_and_counters",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 305,
+          "source": "assert.equal(back.addIssue({ text: 'Next', projectId: 'p', by: 'user' }).key, 'ACH-4', 'past ACH-3, removed before the cut');",
+          "test": "test('a d2d597e move cut short (super.json rewritten, issues.json never written) keeps every key (P4)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_d2d_move_keeps_keys_and_counters",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 316,
+          "source": "assert.equal(back.status, 'needs_you');",
+          "test": "test('a save cut short between the two files reads as that, not as an older build; closed dates stay consistent (L2, L3)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_save_and_older_closed_dates_remain_consistent",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 317,
+          "source": "assert.equal(back.activity.at(-1)!.text, 'Recovered after a save was cut short.');",
+          "test": "test('a save cut short between the two files reads as that, not as an older build; closed dates stay consistent (L2, L3)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_save_and_older_closed_dates_remain_consistent",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 328,
+          "source": "assert.deepEqual([after.issue(x.id).status, after.issue(x.id).canceledAt, after.issue(x.id).doneAt], ['canceled', 1100, undefined]);",
+          "test": "test('a save cut short between the two files reads as that, not as an older build; closed dates stay consistent (L2, L3)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_save_and_older_closed_dates_remain_consistent",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 329,
+          "source": "assert.deepEqual([after.issue(y.id).status, after.issue(y.id).canceledAt, after.issue(y.id).doneAt], ['todo', undefined, undefined]);",
+          "test": "test('a save cut short between the two files reads as that, not as an older build; closed dates stay consistent (L2, L3)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_save_and_older_closed_dates_remain_consistent",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 330,
+          "source": "assert.equal(after.issue(y.id).activity.at(-1)!.text, 'Changed by an older PodCode build.');",
+          "test": "test('a save cut short between the two files reads as that, not as an older build; closed dates stay consistent (L2, L3)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::interrupted_save_and_older_closed_dates_remain_consistent",
+          "reason": "Original on-disk migration/recovery scenario, inputs and exact expected fields ported to public SuperStore API; optional fields assert absence explicitly."
+        },
+        {
+          "line": 335,
+          "source": "assert.ok(updateIssueInput.safeParse({ issue_id: 'abc', title: 'Fixed title', why: 'stale' }).success);",
+          "test": "test('update_issue takes a title, since a new text never changes it (L4)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::update_issue_title_schema_and_native_validation_agree",
+          "reason": "The retired TS Zod validator is replaced by checking the shipped native update_issue title schema (string, minLength 1, maxLength 120), then accepting Fixed title and rejecting the original 121-character title through native SuperStore validation. The original issue_id abc was only a schema placeholder, replaced by a created issue id for the real store call."
+        },
+        {
+          "line": 336,
+          "source": "assert.ok(!updateIssueInput.safeParse({ issue_id: 'abc', title: 't'.repeat(121), why: 'x' }).success);",
+          "test": "test('update_issue takes a title, since a new text never changes it (L4)', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/issue_model.rs::update_issue_title_schema_and_native_validation_agree",
+          "reason": "The retired TS Zod validator is replaced by checking the shipped native update_issue title schema (string, minLength 1, maxLength 120), then accepting Fixed title and rejecting the original 121-character title through native SuperStore validation. The original issue_id abc was only a schema placeholder, replaced by a created issue id for the real store call."
+        }
+      ]
+    },
+    {
+      "file": "tests/http.test.ts",
+      "originalSha256": "afad2bc1ace9b7c06b6b4dc8c363199d78a4fa7bf59f3fae68302ce1a8196ddd",
+      "originalGitBlob": "d45d2a8f615536cb6ea3f49bff140785e95b754c",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 41,
+          "source": "assert.equal(await statusWithHost(port, 'evil.example'), 403);",
+          "test": "test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 42,
+          "source": "assert.equal(await statusWithHost(port, `localhost:${port}`), 200);",
+          "test": "test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 46,
+          "source": "assert.equal(crossOrigin.status, 403);",
+          "test": "test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 48,
+          "source": "assert.equal(local.status, 200);",
+          "test": "test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the API refuses foreign hosts and cross-origin writes', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 60,
+          "source": "assert.equal(response.status, 401);",
+          "test": "test('the comms endpoint rejects calls without a valid token', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the comms endpoint rejects calls without a valid token', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 70,
+          "source": "assert.equal(ok.status, 200);",
+          "test": "test('the file API reads inside the project and nowhere else', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the file API reads inside the project and nowhere else', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 71,
+          "source": "assert.equal((await ok.json() as { text: string }).text, 'export const x = 1;\\n');",
+          "test": "test('the file API reads inside the project and nowhere else', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the file API reads inside the project and nowhere else', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 73,
+          "source": "assert.equal(escape.status, 403);",
+          "test": "test('the file API reads inside the project and nowhere else', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the file API reads inside the project and nowhere else', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 75,
+          "source": "assert.deepEqual(tree.entries.map(e => e.name), ['index.ts']);",
+          "test": "test('the file API reads inside the project and nowhere else', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('the file API reads inside the project and nowhere else', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 86,
+          "source": "assert.throws(() => resolveInside(root, 'link.txt'), e => e instanceof HttpError && e.status === 403);",
+          "test": "test('symlinks cannot reach outside the workspace', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::http_workspace_symlinks_and_traversal_stay_inside",
+          "reason": "Identical outside.txt, link.txt, ../outside.txt and empty-path cases; native ApiError status403 and canonical root match the original boundary assertions."
+        },
+        {
+          "line": 87,
+          "source": "assert.throws(() => resolveInside(root, '../outside.txt'), e => e instanceof HttpError && e.status === 403);",
+          "test": "test('symlinks cannot reach outside the workspace', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::http_workspace_symlinks_and_traversal_stay_inside",
+          "reason": "Identical outside.txt, link.txt, ../outside.txt and empty-path cases; native ApiError status403 and canonical root match the original boundary assertions."
+        },
+        {
+          "line": 88,
+          "source": "assert.equal(resolveInside(root, ''), fs.realpathSync(root));",
+          "test": "test('symlinks cannot reach outside the workspace', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3c/changes_status.rs::http_workspace_symlinks_and_traversal_stay_inside",
+          "reason": "Identical outside.txt, link.txt, ../outside.txt and empty-path cases; native ApiError status403 and canonical root match the original boundary assertions."
+        },
+        {
+          "line": 113,
+          "source": "assert.deepEqual(roster.map(r => r.id), [bo.id]);",
+          "test": "test('the stdio comms MCP server reaches the IDE as the calling agent', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/http.test.ts",
+          "reason": "Same roster, real caller token and Hello from Ada message identity through podcode-mcp and core. For isError only: protocol-equivalent, MCP CallToolResult.isError defaults to false; assert equal(sent.isError ?? false, false). Local SDK types.js documents the default. Accepted by SuperAgent message bd629096-17db-49a7-9585-0789a88a00a7; no production edit or runtime gap."
+        },
+        {
+          "line": 115,
+          "source": "assert.equal(sent.isError, undefined);",
+          "test": "test('the stdio comms MCP server reaches the IDE as the calling agent', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/http.test.ts",
+          "reason": "Same roster, real caller token and Hello from Ada message identity through podcode-mcp and core. For isError only: protocol-equivalent, MCP CallToolResult.isError defaults to false; assert equal(sent.isError ?? false, false). Local SDK types.js documents the default. Accepted by SuperAgent message bd629096-17db-49a7-9585-0789a88a00a7; no production edit or runtime gap."
+        },
+        {
+          "line": 116,
+          "source": "assert.equal(h.store.messages.at(-1)?.fromAgentId, ada.id);",
+          "test": "test('the stdio comms MCP server reaches the IDE as the calling agent', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/http.test.ts",
+          "reason": "Same roster, real caller token and Hello from Ada message identity through podcode-mcp and core. For isError only: protocol-equivalent, MCP CallToolResult.isError defaults to false; assert equal(sent.isError ?? false, false). Local SDK types.js documents the default. Accepted by SuperAgent message bd629096-17db-49a7-9585-0789a88a00a7; no production edit or runtime gap."
+        },
+        {
+          "line": 117,
+          "source": "assert.equal(h.store.messages.at(-1)?.text, 'Hello from Ada');",
+          "test": "test('the stdio comms MCP server reaches the IDE as the calling agent', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/http.test.ts",
+          "reason": "Same roster, real caller token and Hello from Ada message identity through podcode-mcp and core. For isError only: protocol-equivalent, MCP CallToolResult.isError defaults to false; assert equal(sent.isError ?? false, false). Local SDK types.js documents the default. Accepted by SuperAgent message bd629096-17db-49a7-9585-0789a88a00a7; no production edit or runtime gap."
+        },
+        {
+          "line": 136,
+          "source": "assert.equal(created.status, 201);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 138,
+          "source": "assert.equal(image.name, 'shot.png');",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 141,
+          "source": "assert.equal(served.status, 200);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 142,
+          "source": "assert.equal(served.headers.get('content-type'), 'image/png');",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 143,
+          "source": "assert.equal(served.headers.get('x-content-type-options'), 'nosniff');",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 144,
+          "source": "assert.match(served.headers.get('cache-control') ?? '', /immutable/);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 145,
+          "source": "assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 146,
+          "source": "assert.equal((await fetch(url(`/api/agents/${bo.id}/attachments/${image.id}`))).status, 404);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 149,
+          "source": "assert.doesNotMatch(missing.headers.get('cache-control') ?? '', /immutable/);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 150,
+          "source": "assert.doesNotMatch(missing.headers.get('content-type') ?? '', /^image\\//);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 153,
+          "source": "assert.equal(svg.status, 415);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 155,
+          "source": "assert.equal(huge.status, 413);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 156,
+          "source": "assert.match((await huge.json() as { error: string }).error, /too large/);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 161,
+          "source": "assert.equal(sent.status, 202);",
+          "test": "test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('images upload as raw bytes and come back typed by their content, to their own agent only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 177,
+          "source": "assert.equal(created.status, 201);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 181,
+          "source": "assert.equal(served.status, 200);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 182,
+          "source": "assert.equal(served.headers.get('content-type'), 'image/png');",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 183,
+          "source": "assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 184,
+          "source": "assert.equal((await fetch(url(`/api/channels/${other.id}/attachments/${image.id}`))).status, 404);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 185,
+          "source": "assert.equal((await fetch(url(`/api/channels/nope/attachments/${image.id}`))).status, 404);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 191,
+          "source": "assert.equal(posted.status, 201);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        },
+        {
+          "line": 193,
+          "source": "assert.deepEqual(post.images?.map(i => i.id), [image.id]);",
+          "test": "test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "disposition": "existing-contract",
+          "target": "tests/contract/http.test.ts::test('channel images upload as raw bytes, post with the message, and are served from that channel only', async () => {",
+          "reason": "Existing ACH-256 direct port of this case preserves the expected status, text, headers, image bytes and ownership checks; executed with core=rust/server=none."
+        }
+      ]
+    }
+  ],
+  "partialFiles": [],
+  "pendingDisposition": "Still pending; no retirement claimed for these 37 files.",
+  "pending": [
+    {
+      "file": "tests/agentArchive.test.ts",
+      "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8"
+    },
+    {
+      "file": "tests/agentHome.test.ts",
+      "sha256": "42da28340de214054a9e43f2a588ec71083e88ab047654b5e8b8c572db7c4bb0"
+    },
+    {
+      "file": "tests/antigravity.test.ts",
+      "sha256": "36dd6da890b7213435c8ab211dcb0f2962ba409cc1d3e7f5ddc06069c9acbad9"
+    },
+    {
+      "file": "tests/askUserGuard.test.ts",
+      "sha256": "e61fbfd9c1bc54797d2e77bcb4ceccf808edd3b910220a70df64f89807555fc1"
+    },
+    {
+      "file": "tests/askingUser.test.ts",
+      "sha256": "37f1de8b8d52572984a56225a03d9355dd3982aad290330ca77ce95b11e3d338"
+    },
+    {
+      "file": "tests/attachments.test.ts",
+      "sha256": "6994b067e7b126e3b0d037b01f2987624cf4c976478554f0f127ae9b89b65919"
+    },
+    {
+      "file": "tests/autonomy.test.ts",
+      "sha256": "8596276d06ada984c5d10aee794000f86f49507656d83b47db96cd72ad0bb130"
+    },
+    {
+      "file": "tests/batchedMail.test.ts",
+      "sha256": "1ddeae9b9e0b2340d31078730a6b5b4264335eb4a195017d03d5c2591e7058a0"
+    },
+    {
+      "file": "tests/browserStreams.test.ts",
+      "sha256": "2ed44384f3df8479cbe65ac1f74d75efd6bb20ddbb7b39381a8f5641ebd44d4c"
+    },
+    {
+      "file": "tests/channels.test.ts",
+      "sha256": "e112b7fd2e94a33ba383298e543ff007396891068cabbacca44766a7c80e0a09"
+    },
+    {
+      "file": "tests/checkbackSlots.test.ts",
+      "sha256": "d2f95c64dd1f7a32461bb6724d635c3295b1bd48faa6de6f7d10168da4680327"
+    },
+    {
+      "file": "tests/checks.test.ts",
+      "sha256": "4e065965736983feeb9097657631db30ac60c5a1b6d82c0879f554c23250f2c2"
+    },
+    {
+      "file": "tests/claimConflicts.test.ts",
+      "sha256": "48e3661815ee54427c4011c84025cfdc5c8f2486814eece2a189a3a3eea2d035"
+    },
+    {
+      "file": "tests/claimFollowups.test.ts",
+      "sha256": "758d88c1105c3ad0fe779e5639cfac7c6b5d28b0a3964cddc895a7f0a74f908d"
+    },
+    {
+      "file": "tests/claude-runner.test.ts",
+      "sha256": "4df82d66a5f08e66125a7b8748fb166f57c59a8f4ebbc8461189d2782b2cd81c"
+    },
+    {
+      "file": "tests/contextUsage.test.ts",
+      "sha256": "fd7175c3f940e95bf19f359427262618a75d23a7fef42336d3abff94f5028bd7"
+    },
+    {
+      "file": "tests/decisionIssuesStall.test.ts",
+      "sha256": "705e95bb57842e6deeaf26a85d50d6f7b2cb9492e175ab8f8bfe9ce30891cda0"
+    },
+    {
+      "file": "tests/desktopChannel.test.ts",
+      "sha256": "9692cc1eae3eb9a5f8fb02c1cee362f0144ed0602df3b300d91e5415959caf3c"
+    },
+    {
+      "file": "tests/dreaming.test.ts",
+      "sha256": "87b81f7cf5b7754de8171f395038d2805f7f649d5ccba93e31cb953cc3dce734"
+    },
+    {
+      "file": "tests/engineLimitRouting.test.ts",
+      "sha256": "b7e8bd42e7b043f64cc8a165ef0b5661613f2613b3544735e325ba2dfbd46e2e"
+    },
+    {
+      "file": "tests/engineSwitch.test.ts",
+      "sha256": "588a4142b17aa04230aeb6c274b4dbf57010ea7efe519aa2de741060095cac41"
+    },
+    {
+      "file": "tests/engineUsage.test.ts",
+      "sha256": "f2b6a54eb30d685b7672573b886ca81efe257f1e31d6da2533ab28a8743f4121"
+    },
+    {
+      "file": "tests/engines.test.ts",
+      "sha256": "54296e146c140bd08406e8e8516ee4181d62eb33f36392f38cb88e02db89bb38"
+    },
+    {
+      "file": "tests/externalClaude.test.ts",
+      "sha256": "32a2b2f01a2479d4c4623ca563f3745b3582268609dec431a385c13596dcd7e6"
+    },
+    {
+      "file": "tests/externalEngines.test.ts",
+      "sha256": "fee9d869af09f51678b808ef8789bed47bbda414c082e0ea8ed43f6b0e80f2f1"
+    },
+    {
+      "file": "tests/externalRunner.test.ts",
+      "sha256": "3c8ff387bb79e6c961984f54e260b4b3a38e8da756b9ea070e4a85801bc33c03"
+    },
+    {
+      "file": "tests/eyes.test.ts",
+      "sha256": "37b6b1004ff69fcddaa10ebfd7cc669aa85b61186dbbc27d85f62f3ce97f113f"
+    },
+    {
+      "file": "tests/fileCache.test.ts",
+      "sha256": "d1263bdb00fce89aa683a2bcd1ee1b19ce60d2e1dca337dafef029032376639f"
+    },
+    {
+      "file": "tests/heavyFollowups.test.ts",
+      "sha256": "5df42a8fd25f4d51fe2247e9839b5b7eee2bbc78f7584f6d5eb508801d07630c"
+    },
+    {
+      "file": "tests/heldMailHealth.test.ts",
+      "sha256": "972cea353c1b6deb189716bcfab9bfe85690ee07ef90e22f06eeca41b15275b8"
+    },
+    {
+      "file": "tests/issueClaimHardening.test.ts",
+      "sha256": "b2aff18fcb19ae3ed85700addc01c3b9ada17fd7fb548f66461ffeffed1e0d84"
+    },
+    {
+      "file": "tests/issueClaimPrompts.test.ts",
+      "sha256": "5b17657286c62d74dd21261bf776663b2be1819139a99bac6956703768537a18"
+    },
+    {
+      "file": "tests/issueClaims.test.ts",
+      "sha256": "43d7b56dd26283e5957340d71b38727d1093e32be66871c095c865cb88df59ea"
+    },
+    {
+      "file": "tests/issueLinks.test.ts",
+      "sha256": "fd79a4a93dcbec34ea912a73f69381375fea41aea36315c35f0b68a66cbea680"
+    },
+    {
+      "file": "tests/issueLinksStall.test.ts",
+      "sha256": "074b993f23a865a1966ad049d84a55cfd6c0a907d104d68e8b630e067a0ed92e"
+    },
+    {
+      "file": "tests/issueTools.test.ts",
+      "sha256": "ecc258698cf1a58a2df85e68302661c202504c7abc31765b8e3c175d37a7d7a0"
+    },
+    {
+      "file": "tests/lateReports.test.ts",
+      "sha256": "5407a73c8cb58d45ab2d4a7e833df3d5a5bbdf458a0b946b6eabd7dce994d082"
+    }
+  ]
+}
