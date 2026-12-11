@@ -30,6 +30,11 @@ The instance never runs an engine and never reads your usage or logins:
 ## Use
 
 Build the native workspace first (`cargo build --release --locked --workspace --bins --manifest-path rust/Cargo.toml`).
+The capture/soak test files prepare missing `podcode-core`, `podcode-engines` and `podcode-mcp`
+executables through `tests/rustTestBinaries.ts`, including in a fresh pinned merge worktree.
+The helper builds this checkout's release outputs with `--locked`; calls within a test worker
+share a build and Cargo serializes concurrent workers. Standalone capture commands still require
+the explicit build above.
 `PODCODE_RUST_BIN` can select another built core; its sibling engine-host/MCP binaries must match.
 Run each shot in its own process; the kit owns a disposable home and only loopback listeners.
 

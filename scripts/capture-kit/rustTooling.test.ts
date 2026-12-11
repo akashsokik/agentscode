@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { ensureRustTestBinaries } from '../../tests/rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 test('capture, soak template and fixture evaluator run without server/', { timeout: 120_000 }, () => {

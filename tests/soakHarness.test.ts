@@ -10,6 +10,9 @@ import { hourly, ownStalls, renderComparison, stalls, steadyByName, type Loaded 
 import { parseArgs, provenance } from '../scripts/rust-soak/run.ts';
 import { cpuSeconds, quantile, renderSummary, sample, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
 import { tempDir } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-367 (R11-10a): the soak harness's own pieces. The soak itself (minutes to hours) never runs in
 // npm test; scripts/rust-soak/run.ts does, and docs/rust-migration/R11-soak.md has its numbers.
