@@ -3,6 +3,9 @@ import test from 'node:test';
 import type { Snapshot } from '../shared/types.ts';
 import { leadChoices, leadLine, leadTag } from '../web/sidebar/projectLead.ts';
 import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-206 / ACH-522: preserve both UI rules and persisted project-lead behavior through Rust HTTP.
 test('the Lead role alone does not make an agent the project\'s lead: the line says the SuperAgent stands in', async () => {

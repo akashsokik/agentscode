@@ -6,6 +6,9 @@ import { createElement } from 'react';
 import { inQuietHours, QUIET_HOURS_DEFAULT, QUIET_HOURS_OFF, quietHoursOn, WAKE_CAP_DEFAULT, wakeCapOn } from '../shared/superAgent.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-246: Settings > Limits has an Off switch for quiet hours and for the hourly wake cap (ALL-D19).
 // Off is stored as the server always read it, equal times and 0 an hour, so it survives a restart.

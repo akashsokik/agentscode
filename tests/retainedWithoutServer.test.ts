@@ -6,12 +6,15 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { manifest, ROOT } from './fixtures/r14-reference/check.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 const mixed = ['leadLineSource', 'quietOffSwitch', 'panelList', 'issueBoardFollowup', 'coreOnly', 'pushGuardTemplates'];
 test('ACH-522: retained references, UI behavior and native shell checks run with server/ absent', { timeout: 120_000 }, () => {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'ach522-retained-'));
   try {
-    const paths = ['package.json', 'shared', 'web', 'public', 'electron', 'tests/contract', 'tests/helpers.ts', 'tests/isolate.ts',
+    const paths = ['package.json', 'shared', 'web', 'public', 'electron', 'tests/contract', 'tests/helpers.ts', 'tests/isolate.ts', 'tests/rustTestBinaries.ts',
       'tests/fixtures/r14-reference', 'scripts/push-guard-templates.ts', 'rust/podcode-core/src/pushguard',
       ...manifest.entries.flatMap(entry => [entry.test, entry.fixture]), ...mixed.map(name => `tests/${name}.test.ts`)];
     for (const name of paths) {

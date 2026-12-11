@@ -39,7 +39,7 @@ No test file is deleted in this part. The retired code is the TS reference-gener
 - `frontDoor`: only its settings-reader import moves to Electron; explicit legacy TS bridge/rollback cases remain until J.
 - `pushGuardTemplates`: wording now describes the maintained native files and frozen reference; no longer tells readers to regenerate a removed TS implementation.
 
-`retainedWithoutServer.test.ts` runs the 18 retained golden files plus the six independent mixed/shell files in a copied tree with no `server/`, real native binaries and no test skips. It opens no visible window.
+`retainedWithoutServer.test.ts` runs the 18 retained golden files plus the six independent mixed/shell files in a copied tree with no `server/`, real native binaries and no test skips. It opens no visible window. The native callers use ACH-518's `ensureRustTestBinaries` before registering tests, so fresh merge worktrees prepare their own required executables. Integration includes main `298d565c` (ACH-518/519/520).
 
 ## Contract stand-in ordering regression
 
@@ -49,4 +49,4 @@ The full native contract run exposed a race in ACP cancellation: the stand-in wr
 
 `inventory.json` conservatively classifies every top-level test at the source commit, including direct imports, constructed/source reads and legacy-harness callers. It is an audit queue, not proof that a backend assertion has been ported or permission to delete it. Transitive and generated paths still need the per-assertion audit.
 
-The remaining TS-only/mixed backend tests, source readers, `remoteBrowserHelpers`, `tests/fixtures` generators and `tests/bench` are assigned to ACH-523 after this part merges. Explicit rollback adapters stay until J. Packaging tests belong to I; `contractCoreReport` belongs to D; `coreProtocol` remains Rex's ACH-519 ownership until consumed. No blanket deletion or skipping is introduced.
+The remaining TS-only/mixed backend tests, source readers, `remoteBrowserHelpers`, `tests/fixtures` generators and `tests/bench` are assigned to ACH-523 after this part merges. Explicit rollback adapters stay until J. Packaging tests belong to I; `contractCoreReport` belongs to D; `coreProtocol` is included through Rex's ACH-519 merge, with no local edits in this slice. No blanket deletion or skipping is introduced.

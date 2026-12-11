@@ -9,6 +9,9 @@ import { DEFAULT_SWITCHES, readRustSwitches, RUST_SWITCHES_FILE } from '../elect
 import { familyInRust, familyOwner } from '../server/rustSwitches.ts';
 import { CORE_BINARY, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { tempDir } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-258 (R1 of the Rust plan, docs/rust-migration/PLAN.md sections 4.1, 4.5, 4.6): podcode-core as
 // the front door on the public port, the TypeScript server behind it on its own, and every URL a

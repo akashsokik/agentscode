@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SuperAction, SuperAsk, SuperIssue, SuperRoutine } from '../shared/types.ts';
 import { authorLabel, cleanSummary, keepArmed, dayLabel, decisionGroups, decisionKind, focusAfterRemoval, isKeyboardFocus, issueGroups, issueMoves, groupByDay, isMenuKey, matches, notesSections, routineGroups, shortSchedule, shortWhen } from '../web/panelList.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // The SuperAgent's right-panel tabs read alike (ACH-D37): one line per item, grouped, searched and
 // filtered the same way.

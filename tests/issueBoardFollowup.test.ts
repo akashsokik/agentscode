@@ -4,6 +4,9 @@ import test from 'node:test';
 import type { SuperIssue } from '../shared/types.ts';
 import { boardKeyMove } from '../web/issues/issuesView.ts';
 import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-219, Rhea's notes on the ACH-207 board. N2: a column's add button makes the issue in that column's
 // status in the one add call, so an issue another hand adds at the same moment is never the one changed.

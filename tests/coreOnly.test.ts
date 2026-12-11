@@ -11,6 +11,9 @@ import { CoreChannel, type Payload } from '../electron/core-protocol.ts';
 import { CORE_BINARY, NO_TYPESCRIPT, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { DEFAULT_SWITCHES, readRustSwitches, RUST_SWITCHES_FILE, typescriptServer } from '../electron/coreSettings.ts';
 import { tempDir } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-447 (R13c): rust.json's "server": "none" under "core": "rust" runs podcode-core alone. Electron
 // main starts no TypeScript server, gives no stdin line, and quitting stops the core itself. The live
