@@ -72,7 +72,7 @@ fn not_modified(fresh: &axum::response::Response) -> axum::response::Response {
     response.body(Body::empty()).unwrap()
 }
 
-fn static_path(path: &str) -> bool {
+pub(crate) fn static_path(path: &str) -> bool {
     // API errors, sign-in, sockets and the contract/private routes always stay with their owner.
     let lower = path.to_ascii_lowercase();
     if lower == "/api"
@@ -82,11 +82,6 @@ fn static_path(path: &str) -> bool {
         || lower.starts_with("/__")
         || lower == "/ws"
         || lower.starts_with("/ws/")
-    {
-        return false;
-    }
-    if (lower == "/demos" || lower.starts_with("/demos/"))
-        && !(path == "/demos" || path.starts_with("/demos/"))
     {
         return false;
     }

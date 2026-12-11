@@ -36,7 +36,6 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
     ("/api/push-guard/", "R9b (ACH-310): the push guard"),
     ("/api/front/check", "R9b (ACH-310): the front-door check"),
-    ("/api/update/local", "R9b (ACH-310): the restart slot"),
     // But for the socket tickets ([`SOCKET_TICKET`], ACH-452), the core's.
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
     // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
