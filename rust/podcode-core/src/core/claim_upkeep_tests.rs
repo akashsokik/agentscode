@@ -20,6 +20,7 @@ struct Rig {
     path: std::path::PathBuf,
     turns: Arc<TurnsService>,
     issues: Arc<IssuesService>,
+    comms: Arc<CommsService>,
     core: Arc<Runtime>,
 }
 
@@ -54,8 +55,8 @@ async fn boot(path: &std::path::Path) -> Rig {
     let tools = Arc::new(crate::core_runtime::issue_tools::IssueToolsService::new(issues.clone(), comms.clone()));
     let turns = Arc::new(TurnsService::new(comms.clone(), issues.clone()));
     // As runtime.rs services() orders them: the issue tools give the upkeep its desk.
-    let core = Runtime::boot(path, vec![issues.clone(), comms, tools, turns.clone()]).unwrap();
-    let rig = Rig { _dir: None, path: path.to_path_buf(), turns, issues, core };
+    let core = Runtime::boot(path, vec![issues.clone(), comms.clone(), tools, turns.clone()]).unwrap();
+    let rig = Rig { _dir: None, path: path.to_path_buf(), turns, issues, comms, core };
     rig.idle().await;
     rig
 }
@@ -158,7 +159,7 @@ async fn a_lapsed_claim_is_told_to_its_holder() {
     let rig = rig(json!({})).await;
     let key = is(&rig.add("Let go", None), "key").to_string();
     rig.claim(&key, "a1", now() - 31.0 * MINUTE);
-    rig.desk().store.expire_claims(&|_, _| false, now()).unwrap();
+    rig.desk().store.expire_claims(&|_, _, _| false, now()).unwrap();
     rig.send(Cmd::IssuesChanged).await;
     assert_eq!(rig.told("a1", &format!("Ada's claim on {key} lapsed.")), 1, "{:?}", rig.lines("a1"));
     rig.idle_again("a1").await;
@@ -235,4 +236,29 @@ async fn a_warning_turn_that_does_nothing_leaves_the_lease_running_out() {
     let issue = rig.desk().store.issue(is(&added, "id")).unwrap();
     let left = (issue["claim"]["leaseUntil"].as_f64().unwrap() - now()) / MINUTE;
     assert!(left < 5.0, "the lease still ends within the warning's 5 minutes, not renewed: {left:.1} min left");
+}
+
+/// ACH-465: a claim past its lease whose holder is working is checked under the issue store's own
+/// lock (expire_claims' `working`). The check read the issues again, a second lock on the same thread
+/// that never returned: the core's one thread stopped, /api/health with it, whenever a list_ready_issues
+/// or the minute's tick met such a claim. Run on a thread of its own, so the old code fails here
+/// instead of hanging the suite.
+#[tokio::test]
+async fn an_expired_claim_of_a_working_holder_is_checked_without_taking_the_issue_lock_twice() {
+    let rig = rig(json!({})).await;
+    let key = rig.add("Held while working", None).get("key").and_then(Value::as_str).unwrap().to_string();
+    rig.claim(&key, "a1", now() - 31.0 * MINUTE);
+    rig.core.store.lock().await.agent_mut("a1").unwrap()["status"] = json!("working");
+    let desk = rig.comms.comms().and_then(|c| c.issue_desk()).expect("the issue tools' desk");
+    let core = rig.core.clone();
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(desk.expire_claims(&core, now()));
+        let _ = done.send(());
+    });
+    assert!(finished.recv_timeout(std::time::Duration::from_secs(10)).is_ok(), "expire_claims never returned: it took the issue store's lock twice");
+    // Its only claim, and it is working on it: kept, as TypeScript's claimTouched keeps it.
+    let issue = rig.desk().store.issues().unwrap().into_iter().find(|g| g.get("key").and_then(Value::as_str) == Some(key.as_str())).unwrap();
+    assert_eq!(issue.get("claim").and_then(|c| c.get("agentId")), Some(&json!("a1")));
 }

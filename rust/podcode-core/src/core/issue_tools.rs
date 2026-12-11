@@ -279,7 +279,13 @@ impl IssueTools {
 
     /// manager.ts heldIssues: claims in progress and reviews under way.
     fn held_issues(&self, agent_id: &str) -> Vec<Issue> {
-        self.issues.store.issues().unwrap_or_default().into_iter().filter(|g| {
+        Self::held_in(&self.issues.store.issues().unwrap_or_default(), agent_id)
+    }
+
+    /// heldIssues over issues already read: what runs under the issue store's own lock reads none
+    /// itself (ACH-465).
+    fn held_in(issues: &[Issue], agent_id: &str) -> Vec<Issue> {
+        issues.iter().cloned().filter(|g| {
             let status = issue_field(g, "status");
             let claim = g.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str);
             let review = g.get("review");
@@ -305,11 +311,13 @@ impl IssueTools {
     }
 
     /// manager.ts claimTouched: its only claim always counts; with several, one its turns touched or whose key its branch carries.
-    fn claim_touched(&self, store: &Store, agent_id: &str, issue_id: &str) -> bool {
+    /// `issues` are the issues as the caller read them: the issue store's expire_claims calls this
+    /// under its own lock, so it must not read them again (ACH-465).
+    fn claim_touched(&self, store: &Store, agent_id: &str, issue_id: &str, issues: &[Issue]) -> bool {
         if self.state.lock().unwrap().touches.get(agent_id).is_some_and(|t| t.contains(issue_id)) {
             return true;
         }
-        let held = self.held_issues(agent_id);
+        let held = Self::held_in(issues, agent_id);
         let issue = held.iter().find(|g| issue_field(g, "id") == Some(issue_id));
         let agent = store.agent(agent_id);
         let branch = agent.and_then(|a| a.get("workingIn")).and_then(|w| w.get("branch")).and_then(Value::as_str)
@@ -326,7 +334,7 @@ impl IssueTools {
     pub(crate) async fn expire_claims(&self, core: &Runtime, now: f64) {
         let expired = {
             let store = core.store.lock().await;
-            let working = |agent: &str, issue: &str| self.claim_working(&store, agent) && self.claim_touched(&store, agent, issue);
+            let working = |agent: &str, issue: &str, issues: &[Issue]| self.claim_working(&store, agent) && self.claim_touched(&store, agent, issue, issues);
             self.issues.store.expire_claims(&working, now).unwrap_or_default()
         };
         if !expired.is_empty() {
