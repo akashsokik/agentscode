@@ -38,7 +38,8 @@ fn copy_dir(src: &Path, dst: &Path) {
 
 #[test]
 fn the_lock_names_the_core_only_under_core_rust() {
-    let mut switches = Switches::default();
+    // The core is Rust's by default (ACH-350): the TypeScript core, as rust.json's rollback sets it.
+    let mut switches = Switches { core: "ts".into(), ..Switches::default() };
     switches.families.insert("files".into(), "rust".into());
     assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files"]);
     switches.core = "rust".into();

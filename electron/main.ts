@@ -78,7 +78,8 @@ const bridgeToken = randomBytes(32).toString('hex');
  */
 async function startCore(): Promise<void> {
   const dataDir = resolveDataDir();
-  const switches = readRustSwitches(dataDir);
+  // Main always starts podcode-core in front (ACH-397): the core is Rust's unless rust.json says "ts" (ACH-350).
+  const switches = readRustSwitches(dataDir, { frontDoor: true });
   if (switches.warning) console.error(`[podcode-core] ${switches.warning}`);
   const binary = coreBinaryPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: app.getAppPath() });
   if (!binary) throw new Error('podcode-core is not built here (npm run build:core).');

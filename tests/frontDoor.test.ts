@@ -42,7 +42,8 @@ test('a family is podcode-core\'s as family.rs enabled() says: its front door, a
   assert.equal(familyInRust(switches('rust', 'rust', { process: 'ts' }), 'process', true), true, 'even one listed as TypeScript\'s');
   assert.equal(familyInRust(switches('rust', 'ts'), 'process', true), false, 'off by default');
   assert.equal(familyInRust(switches('rust', 'ts', { process: 'ts' }), 'process', true), false);
-  assert.equal(familyInRust(switches('ts', 'rust', { process: 'rust' }), 'process', true), false, 'no front door on Rust');
+  assert.equal(familyInRust(switches('ts', 'rust'), 'process', true), true, 'core=rust: the core is the front door whatever "front" says, as switches.rs never reads it (ACH-350)');
+  assert.equal(familyInRust(switches('ts', 'ts', { process: 'rust' }), 'process', true), false, 'core=ts: a family needs the front door on Rust');
   assert.equal(familyInRust(switches('rust', 'rust', { process: 'rust' }), 'process', false), false, 'not behind it: nothing in Rust serves it');
 });
 
@@ -52,7 +53,8 @@ test('the usage reads are Rust\'s by familyInRust: core=rust with the usage swit
   assert.equal(familyInRust(switches('rust', { usage: 'ts' }), 'usage', true), true, 'core=rust, usage switched off');
   assert.equal(familyInRust(switches('ts', { usage: 'rust' }), 'usage', true), true, 'core=ts: the switch decides, as before');
   assert.equal(familyInRust(switches('ts'), 'usage', true), false, 'core=ts, usage not switched');
-  assert.match(read('server/index.ts'), /const rustReads = familyInRust\(switches, 'usage', PUBLIC_PORT !== PORT\) \?/);
+  assert.match(read('server/index.ts'), /const behindFrontDoor = PUBLIC_PORT !== PORT;/);
+  assert.match(read('server/index.ts'), /const rustReads = familyInRust\(switches, 'usage', behindFrontDoor\) \?/);
   // Every TypeScript read of a family switch goes through familyInRust; podcode-mcp's own switch
   // (comms/tools.ts rustMcpEnabled) picks an agent's tool binary, not a family behind the front door.
   for (const file of ['server/index.ts', 'server/app.ts', 'server/manager.ts', 'server/usage.ts']) assert.doesNotMatch(read(file), /switches\.families\b|familyOwner\(/, file);
@@ -180,4 +182,40 @@ test('the real TypeScript server behind podcode-core: guards, tickets, /ws and h
     await ts.stop();
   }
   assert.ok(!fs.existsSync(path.join(home, 'rust-core.lock')), 'the lock goes with it');
+});
+
+// ACH-350 (R11-11): behind podcode-core the core is Rust's by default, as switches.rs reads rust.json
+// (a missing file, or one without "core"); "core": "ts" rolls back. A server with no core in front
+// keeps the TypeScript core: nothing else would own the core files.
+test('behind the front door the core is Rust\'s by default; on its own, TypeScript\'s; "core": "ts" rolls back (ACH-350)', () => {
+  const dir = tempDir('ach350-default');
+  try {
+    assert.equal(readRustSwitches(dir, { frontDoor: true }).core, 'rust', 'no rust.json, behind the core');
+    assert.equal(readRustSwitches(dir).core, 'ts', 'no rust.json, on its own');
+    fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), JSON.stringify({ families: { files: 'rust' } }));
+    assert.equal(readRustSwitches(dir, { frontDoor: true }).core, 'rust', 'a rust.json without "core"');
+    fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), '{ not json');
+    assert.equal(readRustSwitches(dir, { frontDoor: true }).core, 'rust', 'an unreadable rust.json: the defaults, as switches.rs takes them');
+    fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), JSON.stringify({ core: 'ts' }));
+    assert.equal(readRustSwitches(dir, { frontDoor: true }).core, 'ts', 'the rollback');
+    assert.equal(readRustSwitches(dir, { frontDoor: true }).server, 'ts');
+    // The server decides with the front door it runs behind, and Electron main (which always starts the core) with it on.
+    assert.match(read('server/index.ts'), /coreOwnership\(DATA_DIR, undefined, behindFrontDoor\)/);
+    assert.match(read('server/index.ts'), /readRustSwitches\(DATA_DIR, \{ frontDoor: behindFrontDoor \}\)/);
+    assert.match(read('electron/main.ts'), /readRustSwitches\(dataDir, \{ frontDoor: true \}\)/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ACH-350 (Rhea's note): the same table switches.rs's test reads. Behind the front door this server
+// reads every rust.json as the core does, so a field of the wrong type never undoes a rollback in one
+// of them only.
+test('rust.json reads here as podcode-core reads it: the shared table (ACH-350)', () => {
+  const table = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'rust', 'podcode-core', 'testdata', 'switches', 'cases.json'), 'utf8')) as { cases: { text: string | null; want: Record<string, unknown> }[] };
+  const dir = tempDir('ach350-table');
+  for (const { text, want } of table.cases) {
+    fs.rmSync(path.join(dir, RUST_SWITCHES_FILE), { force: true });
+    if (text !== null) fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), text);
+    const s = readRustSwitches(dir, { frontDoor: true });
+    assert.deepEqual({ front: s.front, core: s.core, server: s.server, families: s.families, engines: s.engines }, want, `rust.json ${text}`);
+  }
 });

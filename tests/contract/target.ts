@@ -98,6 +98,23 @@ export function seedRustCore(data: string): void {
   fs.writeFileSync(file, `${JSON.stringify({ ...seeded, front: 'rust', core: 'rust' })}\n`);
 }
 
+/**
+ * Core=ts: the run's rust.json says "core": "ts", merged into what the test seeded, unless it names a
+ * core itself. Behind podcode-core the core is Rust's by default since R11-11 (ACH-350), so a TypeScript
+ * core is now asked for, as a rollback asks for it.
+ */
+export function seedTsCore(data: string): void {
+  const file = path.join(data, 'rust.json');
+  let seeded: Record<string, unknown> = {};
+  if (fs.existsSync(file)) {
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
+  }
+  if ('core' in seeded) return;
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ ...seeded, core: 'ts' })}\n`);
+}
+
 /** PODCODE_CONTRACT_TS_SERVER: `behind` (the default) or `none`, podcode-core alone (ACH-446). */
 export type TsServerKind = 'behind' | 'none';
 
@@ -731,6 +748,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
   const core = coreKind();
   if (kind === 'rust') seedRustFamilies(run.data);
   if (core === 'rust') seedRustCore(run.data);
+  else seedTsCore(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
