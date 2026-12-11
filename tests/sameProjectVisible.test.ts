@@ -24,9 +24,11 @@ async function tool(target: Target, token: string, name: string, args: Record<st
 /** Sends `text` to the agent and gives its turn's comms token. */
 async function tokenOf(target: Target, agentId: string, text: string): Promise<string> {
   await target.api.send(agentId, text);
-  const turn = await target.engines.nextTurn({ text, where: t => !taken.has(t.token) });
-  taken.add(turn.token);
-  return turn.token;
+  const turn = await target.engines.nextTurn({ text, where: t => t.token !== null && !taken.has(t.token) });
+  const token = turn.token;
+  assert.ok(token, 'the turn has its comms token');
+  taken.add(token);
+  return token;
 }
 const taken = new Set<string>();
 
