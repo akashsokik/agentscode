@@ -339,6 +339,126 @@
      "where": "same test, on a native core: the 'refs' events on the app's socket (/ws) after each tool call with real turn tokens"
     }
    ]
+  },
+  "tests/prPage.test.ts": {
+   "serverImportsLeft": [
+    "github.ts, githubPrs.ts: the two kept service tests"
+   ],
+   "tests": [
+    {
+     "title": "issue keys: code-hyphen-number, never a decision or note id, and only known codes when given",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the matcher agrees with shared/issueKeys.ts: ACH-0 is none, project codes may hold digits (Ivy M1)",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "checks: check runs and status contexts become success, failure, pending or skipped",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "reviews: each reviewer once, their latest verdict; a later comment does not undo an approval",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "a PR is normalised: state, draft, checks, the issue key and the agent behind the branch",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the agent behind a branch: its worktree branch, or agent/<name>",
+     "disposition": "covered",
+     "where": "rust/podcode-core/src/prs/normalize.rs matches_typescript_normalization_corpus (rust/podcode-core/tests/fixtures/prs-normalization.json carries the agents and their branches, agent/<name> forms included)"
+    },
+    {
+     "title": "views: Open, Needs review, Checks failing and Merged, with counts and newest first",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the service reads open and merged PRs per repo, once per shared repo, and lists projects not on GitHub",
+     "disposition": "native",
+     "where": "same test, on a native core with a run-local gh stand-in and real project folders with their git remotes, read through GET /api/github/prs; also tests/contract/prs.test.ts 'PR list mapping, same-repo deduplication and concurrent/immediate refresh caches'",
+     "notes": "The project codes are the ones the core derived (ACH for agent-comms-harness is asserted)."
+    },
+    {
+     "title": "the service caches for a minute, shares a read in flight, and reads again on refresh",
+     "disposition": "covered",
+     "where": "rust/podcode-core/src/prs/cache.rs cache_ttl_refresh_floor_and_first_insertion_eviction_match_ts (60 s, the 10 s refresh floor) and overlapping_reads_share_one_result; tests/contract/prs.test.ts 'PR list mapping, same-repo deduplication and concurrent/immediate refresh caches'"
+    },
+    {
+     "title": "gh missing or logged out is one error for the page; a repo that fails is skipped with its reason",
+     "disposition": "kept",
+     "where": "same test, unchanged, on the TypeScript reference; tests/contract/prs.test.ts 'gh authentication failures keep their public wording and are cached' covers the logged-out error natively",
+     "kept": "'gh is not installed' cannot be staged over HTTP without taking gh off the core's PATH, which on a developer's machine would let the real gh run; the wording is in rust/podcode-core/src/prs/gh.rs with no test, and a failing repo's skip has no native assertion either. Both need an in-crate test."
+    },
+    {
+     "title": "a merged PR carries its merge commit and body; the service tells onRead about fresh reads only",
+     "disposition": "kept",
+     "where": "same test, unchanged, on the TypeScript reference (its first half is shared/prs.ts); tests/contract/prs.test.ts 'merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes' touches the same hook",
+     "kept": "onRead told of fresh reads only, a throwing listener never failing the read, and nothing told when GitHub could not be read have no native assertion (Runtime::github_merges); they need an in-crate test."
+    },
+    {
+     "title": "only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "ghArgs.prsPage asks only for what the page shows, through a read-only command",
+     "disposition": "covered",
+     "where": "rust/podcode-core/src/prs/gh.rs repo_parsing_and_arguments_match_typescript (the list arguments and their fields constant, bad remotes refused); tests/contract/github.test.ts 'GET /api/github/prs/detail: a dotted repo is 400 before gh is asked'"
+    },
+    {
+     "title": "GET /api/github/prs serves the page data; ?refresh=1 is honoured, past the 10 s floor",
+     "disposition": "native",
+     "where": "same test, on a native core with the gh stand-in"
+    },
+    {
+     "title": "a GitHub App author reads as the app (dependabot), and is a bot",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "navigation: one Pull requests tab, whichever PR is selected",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "ALL is among the codes a PR key may name, so issues with no project link too",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "only http and https links from GitHub data become hrefs",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "polling: every 5 minutes with the page open, every 30 for the sidebar count, never with nothing showing",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "a saved tab of a kind this build does not know is dropped on load, and its pane shows nothing",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "a PR's detail: files with their counts, commits oldest first, capped with totals",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the detail is read read-only, only for a PR the list holds, cached and shared",
+     "disposition": "covered",
+     "where": "tests/contract/prs.test.ts 'PR details require a listed PR, preserve fields, and share concurrent reads and refresh cache' and 'a listed PR detail command failure is an error, not a lost-list 404'; rust prs/gh.rs repo_parsing_and_arguments_match_typescript (detail_args); prs/cache.rs for the floor"
+    }
+   ]
   }
  },
  "followUps": [
@@ -349,6 +469,10 @@
   {
    "file": "tests/workGraphCalm.test.ts",
    "needs": "in-crate Rust tests: work/merges.rs for a reflog merge's before, fastForward and time; work/worktrees.rs ownable for main, backup/, a detached hash and a branch; core/work_writer.rs for an owner of a reused branch name at an earlier time and main never owned. Then the two kept TypeScript unit tests can go."
+  },
+  {
+   "file": "tests/prPage.test.ts",
+   "needs": "in-crate Rust tests in rust/podcode-core/src/prs.rs: 'The GitHub CLI (gh) is not installed' as the page's one error, a failing repo skipped with its reason, and the fresh-read hook (github_merges) called once per fresh read, never for a cached or failed one. Then the two kept TypeScript tests can go."
   }
  ],
  "runtimeGaps": [
