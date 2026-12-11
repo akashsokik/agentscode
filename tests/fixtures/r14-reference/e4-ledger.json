@@ -696,6 +696,188 @@
      "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
     }
    ]
+  },
+  "tests/storageCleanup.test.ts": {
+   "serverImportsLeft": [
+    "storageCleanup.ts, storageAppProtection.ts (and storageCleanupRoutes.ts in the child script): the kept reference tests"
+   ],
+   "tests": [
+    {
+     "title": "lists recognised outputs only in an assigned workspace with adjacent package.json or clean Git repo",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "excludes working/waiting owners, original projects, forged homes and symlink paths",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "merged clean linked worktrees qualify; dirty, ignored, untracked, unmerged, main and unassigned roots do not",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "build outputs in a dirty repo or containing tracked files are excluded",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "only selected outputs move; bytes are retained in backups until explicitly emptied; links never reach outside",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "POST rechecks working, reassigned, replaced, symlinked, dirty and changed contexts",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "worktree removal creates a backup ref and a manifest before using Git removal; existing backup refs are kept",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a stale worktree selection cannot remove new changes or an unmerged commit",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "existing backup refs at another commit are preserved and a distinct backup is created",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "registered original folders added after GET, including folders nested in an output, are protected",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "cross-agent busy use of the same attributed worktree excludes its idle owner too",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "forged worktree attribution cannot name an original checkout or an external worktree",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a symlink .git, including a dangling marker, is not followed even with package.json",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "build-* folders that are repositories, or outputs containing repositories, are not disposable",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a symlink backups root blocks moving outputs, and malformed ids cannot name arbitrary paths",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "routes require an explicit selection and true confirmation before emptying backups",
+     "disposition": "native",
+     "where": "same test, as HTTP calls: the 400s and their words, and { freedBytes: 0 }"
+    },
+    {
+     "title": "route invalidation runs after cleanup and backup emptying, never on reads or refused confirmation",
+     "disposition": "native",
+     "where": "same test: what the routes invalidate is the storage source's generation (GET /api/internal/storage/source), unchanged by a read or a refused confirmation and moved on by a cleanup and by an emptying"
+    },
+    {
+     "title": "candidate reads never execute a repository-configured fsmonitor",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "candidate status never executes clean or process filters from config and attributes",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "backup refs and worktree removal never execute repository hooks",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "worktree removal never executes clean or process filters from config and attributes",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a configured symlink data root works but links below it remain excluded",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference for the link beside the output (runtimeGaps); the alias half is native as 'a configured symlink data root works on the native core'"
+    },
+    {
+     "title": "a refused Git removal records a skipped manifest outcome and keeps the worktree",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a raced directory replacement is rolled back after the move and never reported removed",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: the test changes the folder inside one fs.renameSync call of the cleanup, which cannot be done from outside a native core. The native code has the same two outcomes (storage/cleanup.rs 'the move was rolled back', 'retained in the backup for manual inspection', manifest outcome quarantined) with no test yet (followUps)"
+    },
+    {
+     "title": "a replacement that cannot be restored stays quarantined and empty-backups leaves it intact",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: the test changes the folder inside one fs.renameSync call of the cleanup, which cannot be done from outside a native core. The native code has the same two outcomes (storage/cleanup.rs 'the move was rolled back', 'retained in the backup for manual inspection', manifest outcome quarantined) with no test yet (followUps)"
+    },
+    {
+     "title": "original projects declared through aliases, including a restored backup, stay protected",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "both POST routes invalidate after a partial filesystem change followed by a service rejection",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it replaces the service module with one that fails part way, to see the route still invalidates. Natively the route invalidates after any cleanup that began (families/storage.rs cleanup_route, \"as the route's finally\"); a native test needs a failing service (followUps)"
+    },
+    {
+     "title": "a running build protects its entire worktree and rejects a previously listed worktree id",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "the running bundle protects candidate ancestors, descendants and sibling build outputs",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "unknown build source protects outputs beside packaged apps even when the bundle is inside another output",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "an installed copy protects the recorded source after the packaged output is gone",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "Electron dependencies stay eligible in a workspace and a merged worktree (headless | installed without provenance)",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "Electron run from a project's node_modules protects that whole project, .git or not; another project stays eligible (ACH-71)",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "a nested checkout hosting the running app leaves its sibling eligible",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "invalid recorded build roots keep the packaged-app fallback active",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    }
+   ]
   }
  },
  "followUps": [
@@ -714,6 +896,10 @@
   {
    "file": "tests/orcacode.test.ts",
    "needs": "in-crate Rust tests in rust/engine-host/src/orcacode.rs (the crate has no lib, so r14_e4_parity.rs cannot reach it): normalize_tool's input fields for read_file, edit_file and grep (file_path, old_string, new_string, pattern) as values, and orcacode_usage(None) == None. The native tests assert the names and the transcript summaries only."
+  },
+  {
+   "file": "tests/storageCleanup.test.ts",
+   "needs": "(1) a startRust option for the core's desktop runtime argument, so the nine running-app cases can run natively; (2) in-crate Rust tests in storage/cleanup_tests.rs for a folder replaced during the move (rolled back; quarantined when it cannot be restored, and empty-backups leaving it) and for the route invalidating after a cleanup that failed part way. Then the kept TypeScript tests can go."
   }
  ],
  "runtimeGaps": [
@@ -728,6 +914,10 @@
   {
    "found in": "tests/userProfile.test.ts 'a hand edit of user.md reaches the agents and the app'",
    "gap": "The native core sends no 'profile' event when user.md changed outside the app: manager.ts readProfile() broadcasts when the entries differ from the last it saw; core/dreams.rs broadcasts only from its own writes. Agents do get the edit on their next turn."
+  },
+  {
+   "found in": "tests/storageCleanup.test.ts 'a configured symlink data root works but links below it remain excluded'",
+   "gap": "With a symlink in the workspace that points at a build output (workspace/dist -> workspace/node_modules, any link name), GET /api/storage/cleanup/candidates on the native core lists nothing, where TypeScript still lists the real output (1 candidate) and only leaves the link out. Same on a plain and on an aliased data folder. rust/podcode-core/src/storage/cleanup.rs discover/build_output_check. It errs on the safe side (lists less), so nothing is removed wrongly."
   }
  ]
 }
