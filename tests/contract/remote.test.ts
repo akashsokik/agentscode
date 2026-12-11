@@ -32,8 +32,9 @@ const childOnly = {
 };
 
 /** The target with the remote family on Rust, its LAN listener on loopback standing in for STANDS_FOR. */
-function startRemote(): Promise<Target> {
+function startRemote(assets?: { dist: string; public: string; demos: string }): Promise<Target> {
   return start({
+    assets,
     seed: data => {
       fs.mkdirSync(data, { recursive: true });
       fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: { remote: 'rust' } })}\n`);
@@ -41,6 +42,69 @@ function startRemote(): Promise<Target> {
     env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: STANDS_FOR },
   });
 }
+
+// ACH-464: use the real TS internal endpoint as the identity oracle. The Rust front door must
+// still refuse /__remote/identity; compare the exact hello bytes that consume its replacement.
+test('on Rust: identity bytes match the TS /__remote/identity endpoint across build stamp changes', rustOnly, async () => {
+  const { createServer } = await import('../../server/app.ts');
+  const { Hub } = await import('../../server/hub.ts');
+  const { AgentManager } = await import('../../server/manager.ts');
+  const { RemoteAccess } = await import('../../server/remoteAccess.ts');
+  const { createInternalRemote } = await import('../../server/remoteServer.ts');
+  const { Store } = await import('../../server/store.ts');
+  const { Terminals } = await import('../../server/terminals.ts');
+  const { UserKey } = await import('../../server/userAuth.ts');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-identity-oracle-'));
+  const assets = { dist: path.join(root, 'dist'), public: path.join(root, 'public'), demos: path.join(root, 'demos') };
+  for (const dir of Object.values(assets)) fs.mkdirSync(dir, { recursive: true });
+  const data = path.join(root, 'oracle');
+  const store = new Store(data); store.load();
+  const hub = new Hub();
+  const unavailable = { available: false, path: null, version: null };
+  const manager = new AgentManager(store, hub, { claude: unavailable, codex: unavailable, orcacode: unavailable, antigravity: unavailable });
+  const terminals = new Terminals(id => manager.project(id));
+  const access = new RemoteAccess(data); access.load();
+  const auth = new UserKey();
+  const internalRemote = createInternalRemote({ manager, hub, terminals, access, distDir: assets.dist }, { auth, dataDir: data });
+  const oracle = createServer(manager, hub, { terminals, auth, internalRemote });
+  let t: Target | undefined;
+  try {
+    await new Promise<void>(resolve => oracle.listen(0, '127.0.0.1', resolve));
+    const address = oracle.address(); assert.ok(address && typeof address === 'object');
+    t = await startRemote(assets);
+    const lan = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const paired = await device(lan, 'POST', '/api/remote/pair', { body: { code, name: 'Identity oracle' } });
+    assert.equal(paired.status, 201, paired.text);
+    const stamps = [
+      undefined,
+      JSON.stringify({ version: '1.2.3', commit: 'first', date: '2026-12-11T01:00:00Z' }),
+      JSON.stringify({ version: '2.0.0-"quote"', commit: 'caf\u00e9\\branch', date: '2026-12-11T02:00:00Z' }),
+      JSON.stringify({ version: '', commit: '', date: '' }),
+      '{broken json',
+    ];
+    for (const stamp of stamps) {
+      if (stamp !== undefined) fs.writeFileSync(path.join(assets.dist, 'build.json'), stamp);
+      const expected = await fetch(`http://127.0.0.1:${address.port}/__remote/identity`, { headers: { 'x-podcode-user': auth.token } });
+      assert.equal(expected.status, 200);
+      const identity = JSON.parse(await expected.text());
+      const hello = await device(lan, 'GET', '/api/remote/hello', { token: paired.json.token });
+      assert.equal(hello.status, 200, hello.text);
+      assert.equal(hello.text, JSON.stringify({
+        device: hello.json.device, machine: identity.machine, capabilities: hello.json.capabilities,
+        instanceId: paired.json.instanceId, platform: identity.platform,
+        apiVersion: paired.json.apiVersion, server: identity.server,
+      }), `TS identity serialization for stamp ${stamp}`);
+      assert.equal((await t.http('GET', '/__remote/identity')).status, 404);
+    }
+  } finally {
+    await t?.stop();
+    await internalRemote.close(); terminals.closeAll();
+    await new Promise<void>(resolve => { oracle.close(() => resolve()); oracle.closeAllConnections(); });
+    await manager.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 type Answer = { status: number; headers: http.IncomingHttpHeaders; text: string; json: any };
 

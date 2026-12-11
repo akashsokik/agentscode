@@ -29,7 +29,7 @@ test('local update: authenticated status and safe refusal are served without a r
   } finally { await t.stop(); }
 });
 
-test('local update: an installed release or a release absent from main never starts a build', async () => {
+test('local update: own-source refuses a missing restart slot and release preflights never start a build', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'podcode-update-contract-'));
   const assets = {dist:path.join(root,'dist'),public:path.join(root,'public'),demos:path.join(root,'demos')};
   const repo=path.join(root,'source');
@@ -44,6 +44,11 @@ test('local update: an installed release or a release absent from main never sta
   const t=await start({assets});
   try {
     await t.api.addProject({path:repo});
+    // ACH-464: reach the restart-slot check with a recognized own-source project. No version
+    // preflight can short-circuit this request, and contract hosts have no real restart worker.
+    const refused = await t.http('POST','/api/update/local',{});
+    assert.equal(refused.status,200);
+    assert.equal(refused.text,JSON.stringify({phase:'failed',detail:'The restart slot runs only in the PodCode app; it is not set up here.'}));
     assert.equal((await t.http('POST','/api/update/local',{version:'1.0.0'})).text,'{"phase":"current","detail":"This build already includes 1.0.0."}');
     assert.equal((await t.http('POST','/api/update/local',{version:'2.0.0'})).text,JSON.stringify({phase:'failed',detail:'Your local main does not include 2.0.0 yet. Pull main first, or download the release.'}));
     assert.equal(fs.existsSync(path.join(t.home,'restart-slot')),false);
