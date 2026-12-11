@@ -422,3 +422,30 @@ fn a_crashed_acquires_leftovers_are_swept() {
 fn the_break_marker_is_named_as_typescript_names_it() {
     assert_eq!(marker_name("0e5f4b6a-dead-4000-8000-000000000000\n0\n"), ".podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6");
 }
+
+/// Rhea's B1 on b03fdab3: a break marker is a hard link to the stale lock, so its mtime is the
+/// lock's. A crashed merge's lock is usually older than LEFTOVER_MS, and sweeping markers by mtime
+/// deleted a breaker's marker in flight, so a rival re-linked it and broke the same lock: both held.
+/// A marker that is still the lock's inode, linked just now (its ctime), survives a rival's acquire,
+/// and the rival is refused.
+#[test]
+fn an_in_flight_break_of_an_old_lock_holds_a_rival_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(LOCK_FILE);
+    let text = "0e5f4b6a-dead-4000-8000-000000000000\n0\n";
+    std::fs::write(&file, text).unwrap();
+    let ten_minutes_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(ten_minutes_ago).unwrap();
+    // A breaker's step one: its marker, linked to the old lock (the same inode, the same old mtime).
+    let marker = dir.path().join(marker_name(text));
+    std::fs::hard_link(&file, &marker).unwrap();
+    assert_eq!(acquire(dir.path()).err().as_deref(), Some(LOCKED), "the rival is refused while the break is in flight");
+    assert!(marker.exists(), "the in-flight marker was not swept");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "the lock is the breaker's to break");
+    // The breaker goes on: the stale lock goes, its marker with it; then it takes the lock.
+    std::fs::remove_file(&file).unwrap();
+    // A marker left once its lock is gone (an abandoned break) is no longer the lock: swept.
+    let lock = acquire(dir.path()).expect("free once the stale lock is gone");
+    assert!(!marker.exists(), "a marker that is not the lock is swept");
+    lock.release();
+}

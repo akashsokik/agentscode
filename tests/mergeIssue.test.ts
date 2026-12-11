@@ -436,7 +436,7 @@ test('two rivals breaking one stale merge lock never both hold it (ACH-493)', as
     // podcode-core names the same marker for the same stale lock (merge_issue/mod.rs marker_name):
     // one being made there holds this one's break off.
     fs.writeFileSync(file, '0e5f4b6a-dead-4000-8000-000000000000\n0\n');
-    fs.writeFileSync(path.join(dir, '.podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6'), 'x');
+    fs.linkSync(file, path.join(dir, '.podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6'));
     await assert.rejects(acquire(dir), /holding the repository lock/, 'another breaker is at it');
     fs.unlinkSync(path.join(dir, '.podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6'));
     (await acquire(dir)).release();
@@ -454,5 +454,32 @@ test('a crashed acquire\'s leftover merge-lock files are swept (ACH-493)', async
     for (const name of ['.podcode-merge.lock.dead', '.podcode-merge.lock.breaking.0123', 'HEAD']) fs.utimesSync(at(name), longAgo, longAgo);
     (await acquire(dir)).release();
     assert.deepEqual(fs.readdirSync(dir).sort(), ['.podcode-merge.lock.live', 'HEAD']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Rhea's B1 on b03fdab3: a break marker is a hard link to the stale lock, so its mtime is the lock's.
+// A crashed merge's lock is usually older than five minutes, and sweeping markers by mtime deleted a
+// breaker's marker in flight, so a rival re-linked it and broke the same lock: both held. A marker
+// that is still the lock's inode, linked just now (its ctime), survives a rival's acquire, and the
+// rival is refused.
+test('an in-flight break of an old merge lock holds a rival off (ACH-493)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach493-inflight-'));
+  try {
+    const file = path.join(dir, 'podcode-merge.lock');
+    const text = '0e5f4b6a-dead-4000-8000-000000000000\n0\n';
+    fs.writeFileSync(file, text);
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(file, tenMinutesAgo, tenMinutesAgo);
+    // A breaker's step one: its marker, linked to the old lock (the same inode, the same old mtime).
+    const marker = path.join(dir, '.podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6');
+    fs.linkSync(file, marker);
+    await assert.rejects(acquire(dir), /holding the repository lock/, 'the rival is refused while the break is in flight');
+    assert.ok(fs.existsSync(marker), 'the in-flight marker was not swept');
+    assert.equal(fs.readFileSync(file, 'utf8'), text, 'the lock is the breaker\'s to break');
+    // The breaker goes on: the stale lock goes. A marker left once its lock is gone is no longer the lock: swept.
+    fs.unlinkSync(file);
+    const lock = await acquire(dir);
+    assert.ok(!fs.existsSync(marker), 'a marker that is not the lock is swept');
+    lock.release();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

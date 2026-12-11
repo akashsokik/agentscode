@@ -81,14 +81,30 @@ function createLock(file: string, token: string): void {
 /** Leftovers older than this are a crashed acquire's: its temporary lock, or a break it never finished (ACH-493). */
 const LEFTOVER_MS = 5 * 60 * 1000;
 
-/** The temporary lock files and break markers (`.podcode-merge.lock.*`) older than LEFTOVER_MS. */
+/**
+ * A crashed acquire's leftovers (Low 2). Temporary locks (`.podcode-merge.lock.<token>`) are swept
+ * once their mtime is older than LEFTOVER_MS: each is written fresh. A break marker is a hard link to
+ * the stale lock, so its mtime is that lock's, often old (Rhea's B1 on b03fdab3): one is swept only
+ * when it is no longer the lock's inode (its break finished or was abandoned), or, on Unix, when its
+ * ctime (which link() sets to now) is older than LEFTOVER_MS. Elsewhere a marker that still is the
+ * lock stays (merge_issue/mod.rs sweep_leftovers).
+ */
 function sweepLeftovers(lockDir: string): void {
   let names: string[];
   try { names = fs.readdirSync(lockDir); } catch { return; }
+  let lock: fs.Stats | null = null;
+  try { lock = fs.lstatSync(path.join(lockDir, 'podcode-merge.lock')); } catch { /* no lock */ }
+  const unix = process.platform !== 'win32';
   for (const name of names) {
     if (!name.startsWith('.podcode-merge.lock.')) continue;
     const file = path.join(lockDir, name);
-    try { if (Date.now() - fs.statSync(file).mtimeMs > LEFTOVER_MS) fs.unlinkSync(file); } catch { /* gone, or not ours to read */ }
+    try {
+      const meta = fs.lstatSync(file);
+      const leftover = name.startsWith('.podcode-merge.lock.breaking.')
+        ? !(lock && (!unix || (lock.dev === meta.dev && lock.ino === meta.ino))) || (unix && Date.now() - meta.ctimeMs > LEFTOVER_MS)
+        : Date.now() - meta.mtimeMs > LEFTOVER_MS;
+      if (leftover) fs.unlinkSync(file);
+    } catch { /* gone, or not ours to read */ }
   }
 }
 
@@ -110,7 +126,15 @@ function markerName(seen: string): string {
  */
 function breakStale(file: string, seen: string): boolean {
   const marker = path.join(path.dirname(file), markerName(seen));
-  try { fs.linkSync(file, marker); } catch { return false; }
+  try { fs.linkSync(file, marker); }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // Another breaker's marker, or no lock any more: not this one's to break.
+    if (code === 'EEXIST' || code === 'ENOENT') return false;
+    // No hard links here (Rhea's second finding): break it as before, unlink then create, as
+    // createLock writes in place there, rather than never break a dead owner's lock.
+    try { fs.unlinkSync(file); return true; } catch { return false; }
+  }
   let removed = false;
   try {
     if (fs.readFileSync(marker, 'utf8') === seen) { fs.unlinkSync(file); removed = true; }

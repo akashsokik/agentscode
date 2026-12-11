@@ -218,14 +218,57 @@ fn stale_text(text: &str) -> bool {
 /// finished (ACH-493). A live acquire holds either for well under a second.
 const LEFTOVER_MS: u64 = 5 * 60 * 1000;
 
-/// The temporary lock files and break markers (`.podcode-merge.lock.*`) older than [`LEFTOVER_MS`].
+/// A crashed acquire's leftovers (Low 2). Temporary locks (`.podcode-merge.lock.<token>`) are swept
+/// once their mtime is older than [`LEFTOVER_MS`]: each is written fresh. A break marker is a hard
+/// link to the stale lock, so its mtime is that lock's, often old (Rhea's B1 on b03fdab3): one is
+/// swept only when it is no longer the lock's inode (its break finished or was abandoned), or, on
+/// Unix, when its ctime (which link() sets to now) is older than LEFTOVER_MS. Elsewhere a marker
+/// that still is the lock stays.
 fn sweep_leftovers(lock_dir: &Path) {
     let Ok(entries) = std::fs::read_dir(lock_dir) else { return };
     let prefix = format!(".{LOCK_FILE}.");
+    let breaking = format!(".{LOCK_FILE}.breaking.");
+    let lock = std::fs::symlink_metadata(lock_dir.join(LOCK_FILE)).ok();
+    let older = |age: Option<std::time::Duration>| age.is_some_and(|age| age.as_millis() as u64 > LEFTOVER_MS);
     for entry in entries.flatten() {
-        if !entry.file_name().to_string_lossy().starts_with(&prefix) { continue; }
-        let old = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_millis() as u64 > LEFTOVER_MS);
-        if old { let _ = std::fs::remove_file(entry.path()); }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with(&prefix) { continue; }
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else { continue };
+        let leftover = if name.starts_with(&breaking) {
+            !lock.as_ref().is_some_and(|lock| same_file(lock, &meta)) || older(changed_age(&meta))
+        } else {
+            older(meta.modified().ok().and_then(|t| t.elapsed().ok()))
+        };
+        if leftover { let _ = std::fs::remove_file(entry.path()); }
+    }
+}
+
+/// Whether two files are one inode (on Unix; elsewhere, never known, so false).
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        a.dev() == b.dev() && a.ino() == b.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (a, b);
+        true
+    }
+}
+
+/// How long ago the inode last changed (its ctime: a link sets it), on Unix; None elsewhere.
+fn changed_age(meta: &std::fs::Metadata) -> Option<std::time::Duration> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let changed = std::time::UNIX_EPOCH + std::time::Duration::new(u64::try_from(meta.ctime()).ok()?, u32::try_from(meta.ctime_nsec()).ok()?);
+        changed.elapsed().ok()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        None
     }
 }
 
@@ -246,7 +289,14 @@ fn marker_name(seen: &str) -> String {
 /// none) leaves the lock alone. True when the stale lock is gone.
 fn break_stale(file: &Path, seen: &str) -> bool {
     let marker = file.with_file_name(marker_name(seen));
-    if std::fs::hard_link(file, &marker).is_err() { return false; }
+    match std::fs::hard_link(file, &marker) {
+        Ok(()) => {}
+        // Another breaker's marker, or no lock any more: not this one's to break.
+        Err(err) if matches!(err.kind(), std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::NotFound) => return false,
+        // No hard links here (Rhea's second finding): break it as before, unlink then create, as
+        // create_lock writes in place there, rather than never break a dead owner's lock.
+        Err(_) => return std::fs::remove_file(file).is_ok(),
+    }
     let ours = std::fs::read_to_string(&marker).is_ok_and(|text| text == seen);
     let removed = ours && std::fs::remove_file(file).is_ok();
     let _ = std::fs::remove_file(&marker);
