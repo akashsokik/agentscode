@@ -186,3 +186,6 @@ async fn main() {
     drop(out);
     let _ = writer.await;
 }
+
+#[cfg(test)]
+mod r14_e3d_tests;

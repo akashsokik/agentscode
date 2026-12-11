@@ -1,0 +1,1055 @@
+{
+  "issue": "ACH-543",
+  "batch": 4,
+  "source": "16fdeb45df0787ed2e1f18b75d5d1abf8ae37e67",
+  "previousBatch": "17169eae5a769aaa2fad27f46b80a11f4fc0e76c",
+  "scope": "Three-file batch: attachments byte/store/adapter vectors ported, two manager/channel cases retained unchanged; contextUsage keeps shared bodies and ports backend assertions; engines uses native argv/launch and MCP boundary checks. 34 other files unchanged and pending. No production behavior changes.",
+  "assertionConvention": "Every original assertion call site including the shared status helper is listed. Retained bodies are byte-identical. Multi-step manager context coverage is split across native Glue and Runtime seams as explicitly described.",
+  "validationRequired": [
+    "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
+    "npm run typecheck",
+    "npm test with no Git identity",
+    "PODCODE_CONTRACT_TARGET=rust PODCODE_CONTRACT_TS_SERVER=none npm run test:contract",
+    "all-target workspace Clippy -D warnings",
+    "contextUsage and engines in copied tree with server/ absent; attachments excluded explicitly because two TS cases remain"
+  ],
+  "toolNameReference": {
+    "source": "16fdeb45df0787ed2e1f18b75d5d1abf8ae37e67:server/comms/tools.ts",
+    "gitBlob": "40dfd3933aa53d5efe807a51eb63fadd1f91b20c",
+    "method": "COMMS_TOOLS string literals with REF_TOOLS, CLAIM_TOOLS, WAKE_TOOLS and BROWSER_TOOLS spreads expanded; no native catalog generation",
+    "names": [
+      "browser_click",
+      "browser_close",
+      "browser_console",
+      "browser_eval",
+      "browser_list",
+      "browser_open",
+      "browser_press",
+      "browser_screenshot",
+      "browser_snapshot",
+      "browser_type",
+      "cancel_checkback",
+      "cancel_issue",
+      "claim_issue",
+      "create_issues",
+      "create_walkthrough",
+      "decision_add",
+      "delegate_task",
+      "engine_usage",
+      "fail_issue",
+      "forget",
+      "list_agents",
+      "list_channels",
+      "list_delegations",
+      "list_ready_issues",
+      "note_add",
+      "openui_guide",
+      "post_progress",
+      "post_to_channel",
+      "read_channel",
+      "read_messages",
+      "ref_get",
+      "ref_search",
+      "release_issue",
+      "remember",
+      "reopen_issue",
+      "reply",
+      "report_result",
+      "review_issue",
+      "schedule_checkback",
+      "send_message",
+      "set_task_summary",
+      "submit_issue",
+      "unwatch_issue",
+      "watch_issue"
+    ]
+  },
+  "entries": [
+    {
+      "file": "tests/attachments.test.ts",
+      "originalSha256": "6994b067e7b126e3b0d037b01f2987624cf4c976478554f0f127ae9b89b65919",
+      "originalGitBlob": "7aa75027a9aecf302308db0370416ca0bcc4acd4",
+      "action": "partially-retained-TS",
+      "assertions": [
+        {
+          "line": 19,
+          "source": "assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`);",
+          "test": "status helper",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 22,
+          "source": "assert.fail('expected an error');",
+          "test": "status helper",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 26,
+          "source": "assert.equal(sniffImage(PNG), 'image/png');",
+          "test": "test('images are typed by their bytes, never by what the browser claimed', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::image_types_come_from_bytes",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 27,
+          "source": "assert.equal(sniffImage(JPEG), 'image/jpeg');",
+          "test": "test('images are typed by their bytes, never by what the browser claimed', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::image_types_come_from_bytes",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 28,
+          "source": "assert.equal(sniffImage(Buffer.from('<svg xmlns=\"http://www.w3.org/2000/svg\"/>')), null);",
+          "test": "test('images are typed by their bytes, never by what the browser claimed', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::image_types_come_from_bytes",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 29,
+          "source": "assert.equal(sniffImage(Buffer.from('hello')), null);",
+          "test": "test('images are typed by their bytes, never by what the browser claimed', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::image_types_come_from_bytes",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 35,
+          "source": "assert.match(saved.id, /^[0-9a-f-]{36}\\.png$/);",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 36,
+          "source": "assert.equal(saved.name, 'shot one.png');",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 37,
+          "source": "assert.equal(saved.mediaType, 'image/png');",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 38,
+          "source": "assert.equal(store.file('a1', saved.id).size, PNG.length);",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 39,
+          "source": "assert.equal(status(() => store.save('a1', Buffer.alloc(0))), 400);",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 40,
+          "source": "assert.equal(status(() => store.save('a1', Buffer.from('<svg/>'))), 415);",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 41,
+          "source": "assert.equal(status(() => store.save('a1', Buffer.concat([PNG, Buffer.alloc(MAX_IMAGE_BYTES)]))), 413);",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 43,
+          "source": "assert.equal(store.save('a1', JPEG, '../../etc/passwd').name, 'passwd');",
+          "test": "test('saving checks the bytes and the size, and stores under a generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::save_checks_bytes_size_and_generated_name",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 49,
+          "source": "assert.equal(status(() => store.file('a2', saved.id)), 404, \"another agent's image\");",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 50,
+          "source": "assert.equal(status(() => store.file('a1', `../a1/${saved.id}`)), 404);",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 51,
+          "source": "assert.equal(status(() => store.file('a1', 'notes.txt')), 404);",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 53,
+          "source": "assert.equal(resolved.attachment.name, 'mine.png');",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 54,
+          "source": "assert.ok(fs.existsSync(resolved.path));",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 55,
+          "source": "assert.equal(status(() => store.resolve('a2', [saved.id])), 400);",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 56,
+          "source": "assert.equal(status(() => store.resolve('a1', 'not a list')), 400);",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 57,
+          "source": "assert.equal(status(() => store.resolve('a1', Array(5).fill(saved.id))), 400, 'four images per message at most');",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 58,
+          "source": "assert.deepEqual(store.resolve('a1', undefined), []);",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 60,
+          "source": "assert.equal(status(() => store.file('a1', saved.id)), 404);",
+          "test": "test('an image is only reachable by its own agent and its generated name', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3d_attachments.rs::ownership_generated_names_resolution_and_removal",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 67,
+          "source": "assert.equal(userContent('hi'), 'hi');",
+          "test": "test('Claude gets images as blocks before the text, and no empty text block', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::claude_images_precede_text_and_omit_empty_text",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 69,
+          "source": "assert.deepEqual(withText.map(b => b.type), ['image', 'text']);",
+          "test": "test('Claude gets images as blocks before the text, and no empty text block', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::claude_images_precede_text_and_omit_empty_text",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 71,
+          "source": "assert.deepEqual(alone.map(b => b.type), ['image']);",
+          "test": "test('Claude gets images as blocks before the text, and no empty text block', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::claude_images_precede_text_and_omit_empty_text",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 73,
+          "source": "assert.match(gone[0].text ?? '', /could not be read/);",
+          "test": "test('Claude gets images as blocks before the text, and no empty text block', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::claude_images_precede_text_and_omit_empty_text",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 79,
+          "source": "assert.deepEqual(args.slice(0, 5), ['exec', 'resume', '--json', '--image=/tmp/a.png', '--image=/tmp/b.jpg']);",
+          "test": "test('Codex gets one --image=<file> each, before anything positional', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_images_precede_positionals",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 80,
+          "source": "assert.ok(args[5].startsWith('--'), 'another flag follows the images');",
+          "test": "test('Codex gets one --image=<file> each, before anything positional', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_images_precede_positionals",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 81,
+          "source": "assert.deepEqual(args.slice(-2), ['thread-1', '-']);",
+          "test": "test('Codex gets one --image=<file> each, before anything positional', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_images_precede_positionals",
+          "reason": "Same byte vectors, paths, names, statuses, ordering and expected values. Typed native Result errors replace the status helper; null represents omitted JS input for resolve. Unique disposable paths replace tempDir."
+        },
+        {
+          "line": 88,
+          "source": "assert.equal(status(() => h.manager.send(ada.id, '  ')), 400);",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 93,
+          "source": "assert.match(sent.text, /sent an image/);",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 94,
+          "source": "assert.equal(sent.images?.length, 1);",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 95,
+          "source": "assert.equal(sent.images?.[0].mediaType, 'image/png');",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 96,
+          "source": "assert.equal(sent.task?.summary, 'Sent an image');",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(entry?.text, '');",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 99,
+          "source": "assert.deepEqual(entry?.images?.map(i => i.name), ['screen.png']);",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 101,
+          "source": "assert.ok(fs.existsSync(file.path));",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 103,
+          "source": "assert.ok(!fs.existsSync(file.path), 'removing the agent deletes its images');",
+          "test": "test('a message can be images alone; the engine still gets a line of text', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 112,
+          "source": "assert.equal(status(() => h.manager.postToChannel(channel.id, '  ', [ada.id])), 400);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 117,
+          "source": "assert.equal(status(() => h.manager.postToChannel(other.id, 'look', [], undefined, [{ id: image.id }])), 400);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 118,
+          "source": "assert.equal(status(() => h.manager.attachmentFile(ada.id, image.id)), 404);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 123,
+          "source": "assert.deepEqual(post.images?.map(i => i.name), ['mock.png']);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 124,
+          "source": "assert.deepEqual(h.manager.channelPosts(channel.id).find(p => p.id === post.id)?.images?.map(i => i.id), [image.id]);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 127,
+          "source": "assert.match(sent.text, /posted an image with no text/);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 128,
+          "source": "assert.match(sent.text, /image is attached to this message/);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 129,
+          "source": "assert.equal(sent.task?.summary, 'Posted an image');",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 130,
+          "source": "assert.equal(sent.images?.length, 1);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 131,
+          "source": "assert.equal(sent.images?.[0].mediaType, 'image/png');",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 134,
+          "source": "assert.equal(sent.images?.[0].path, own.path);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 135,
+          "source": "assert.deepEqual(fs.readFileSync(own.path), PNG);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 137,
+          "source": "assert.deepEqual(entry?.images?.map(i => i.id), [image.id]);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 145,
+          "source": "assert.match(h.runner(ada.id).sent[1].text, /You: \\[an image, no text\\]/);",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 152,
+          "source": "assert.ok(!fs.existsSync(stored));",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        },
+        {
+          "line": 153,
+          "source": "assert.ok(fs.existsSync(h.manager.attachmentFile(ada.id, image.id).path));",
+          "test": "test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/attachments.test.ts",
+          "reason": "Original helper and two manager/channel test bodies remain unchanged. The current native HTTP fixture exposes image count but not all runner image path/mediaType/task fields. Keep these assertions until an equivalent recording seam is ported; no runtime mismatch found or parity claimed."
+        }
+      ]
+    },
+    {
+      "file": "tests/contextUsage.test.ts",
+      "originalSha256": "fd7175c3f940e95bf19f359427262618a75d23a7fef42336d3abff94f5028bd7",
+      "originalGitBlob": "cfd9f886bfdb834c8a0bb7de6aa7229fba155741",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 8,
+          "source": "assert.deepEqual(contextTooltip({ used: 176_000, window: 256_000 }), { headline: '69% context used', detail: '176K / 256K tokens' });",
+          "test": "test('the tooltip reads as MonoCode shows it', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 9,
+          "source": "assert.deepEqual(contextTooltip({ used: 980 }), { headline: 'Context used', detail: '980 tokens' });",
+          "test": "test('the tooltip reads as MonoCode shows it', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 10,
+          "source": "assert.equal(formatTokens(1500), '1.5K');",
+          "test": "test('the tooltip reads as MonoCode shows it', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 11,
+          "source": "assert.equal(formatTokens(1_000_000), '1M');",
+          "test": "test('the tooltip reads as MonoCode shows it', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 15,
+          "source": "assert.equal(contextRatio(undefined), null);",
+          "test": "test('an unknown window gives no ratio, and a full one is capped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 16,
+          "source": "assert.equal(contextRatio({ used: 5000 }), null);",
+          "test": "test('an unknown window gives no ratio, and a full one is capped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 17,
+          "source": "assert.equal(contextRatio({ used: 5000, window: 0 }), null);",
+          "test": "test('an unknown window gives no ratio, and a full one is capped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 18,
+          "source": "assert.equal(contextRatio({ used: 300_000, window: 200_000 }), 1);",
+          "test": "test('an unknown window gives no ratio, and a full one is capped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 19,
+          "source": "assert.equal(contextPercent({ used: 150_000, window: 200_000 }), 75);",
+          "test": "test('an unknown window gives no ratio, and a full one is capped', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 24,
+          "source": "assert.deepEqual(first, { used: 40_000 });",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 26,
+          "source": "assert.deepEqual(withWindow, { used: 40_000, window: 200_000 });",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 27,
+          "source": "assert.deepEqual(mergeContextUsage(withWindow, { used: 52_000 }), { used: 52_000, window: 200_000 });",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 28,
+          "source": "assert.deepEqual(dropContextWindow(withWindow), { used: 40_000 });",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 29,
+          "source": "assert.equal(dropContextWindow(undefined), undefined);",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 30,
+          "source": "assert.ok(sameContextUsage(withWindow, { used: 40_000, window: 200_000 }));",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 31,
+          "source": "assert.ok(!sameContextUsage(withWindow, first));",
+          "test": "test('a reading without a window keeps the last one; a model change drops only the window', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/contextUsage.test.ts",
+          "reason": "Original shared test body and literal inputs unchanged."
+        },
+        {
+          "line": 35,
+          "source": "assert.equal(promptTokens({ input_tokens: 12, cache_creation_input_tokens: 3000, cache_read_input_tokens: 40_000 }), 43_012);",
+          "test": "test('the prompt size counts fresh input and both cache fields, which may be null', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::prompt_size_counts_fresh_and_nullable_cache_fields",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 36,
+          "source": "assert.equal(promptTokens({ input_tokens: 7, cache_creation_input_tokens: null, cache_read_input_tokens: null }), 7);",
+          "test": "test('the prompt size counts fresh input and both cache fields, which may be null', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::prompt_size_counts_fresh_and_nullable_cache_fields",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 37,
+          "source": "assert.equal(promptTokens(undefined), 0);",
+          "test": "test('the prompt size counts fresh input and both cache fields, which may be null', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::prompt_size_counts_fresh_and_nullable_cache_fields",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 45,
+          "source": "assert.equal(contextWindow(usage, 'claude-opus-5-5'), 1_000_000);",
+          "test": "test('the window comes from the answering model, else the one that read the most', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::window_uses_answering_model_then_largest_reader",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 46,
+          "source": "assert.equal(contextWindow(usage, 'opus'), 200_000);",
+          "test": "test('the window comes from the answering model, else the one that read the most', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::window_uses_answering_model_then_largest_reader",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 47,
+          "source": "assert.equal(contextWindow({}, 'claude-opus-5-5'), undefined);",
+          "test": "test('the window comes from the answering model, else the one that read the most', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::window_uses_answering_model_then_largest_reader",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 48,
+          "source": "assert.equal(contextWindow(undefined, ''), undefined);",
+          "test": "test('the window comes from the answering model, else the one that read the most', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::window_uses_answering_model_then_largest_reader",
+          "reason": "Identical Claude usage/model vectors and expected values; native None is JS undefined."
+        },
+        {
+          "line": 63,
+          "source": "assert.equal(agentEvents(), before, 'an unchanged reading is not broadcast');",
+          "test": "test('readings reach the agent in the snapshot; a model change drops the window, New session clears it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/turns/glue_tests.rs::r14_e3d_context_readings_and_new_session",
+          "reason": "Split at native service seams: real Glue hooks merge 40000 and 200000 and suppress duplicate agent broadcasts; Runtime snapshot preserves the same payload; real update_agent(model=opus) retains only used=40000; Glue new_session/dispose completion removes that context field. No engine process is needed for these manager-hook assertions."
+        },
+        {
+          "line": 64,
+          "source": "assert.deepEqual(h.manager.snapshot().agents.find(a => a.id === ada.id)?.context, { used: 40_000, window: 200_000 });",
+          "test": "test('readings reach the agent in the snapshot; a model change drops the window, New session clears it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/lifecycle_tests.rs::r14_e3d_model_change_drops_only_context_window",
+          "reason": "Split at native service seams: real Glue hooks merge 40000 and 200000 and suppress duplicate agent broadcasts; Runtime snapshot preserves the same payload; real update_agent(model=opus) retains only used=40000; Glue new_session/dispose completion removes that context field. No engine process is needed for these manager-hook assertions.",
+          "alsoCoveredBy": "rust/podcode-core/src/turns/glue_tests.rs::r14_e3d_context_readings_and_new_session"
+        },
+        {
+          "line": 69,
+          "source": "assert.deepEqual(h.store.agents.get(ada.id)?.context, { used: 40_000 });",
+          "test": "test('readings reach the agent in the snapshot; a model change drops the window, New session clears it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/lifecycle_tests.rs::r14_e3d_model_change_drops_only_context_window",
+          "reason": "Split at native service seams: real Glue hooks merge 40000 and 200000 and suppress duplicate agent broadcasts; Runtime snapshot preserves the same payload; real update_agent(model=opus) retains only used=40000; Glue new_session/dispose completion removes that context field. No engine process is needed for these manager-hook assertions."
+        },
+        {
+          "line": 72,
+          "source": "assert.equal(h.store.agents.get(ada.id)?.context, undefined);",
+          "test": "test('readings reach the agent in the snapshot; a model change drops the window, New session clears it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/turns/glue_tests.rs::r14_e3d_context_readings_and_new_session",
+          "reason": "Split at native service seams: real Glue hooks merge 40000 and 200000 and suppress duplicate agent broadcasts; Runtime snapshot preserves the same payload; real update_agent(model=opus) retains only used=40000; Glue new_session/dispose completion removes that context field. No engine process is needed for these manager-hook assertions."
+        }
+      ]
+    },
+    {
+      "file": "tests/engines.test.ts",
+      "originalSha256": "54296e146c140bd08406e8e8516ee4181d62eb33f36392f38cb88e02db89bb38",
+      "originalGitBlob": "9fc619ffdf1be9c768a27bab6f3f86d2358ba3a8",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 18,
+          "source": "assert.deepEqual(codexArgs(base), ['exec', '--json', '--skip-git-repo-check', '-c', 'sandbox_mode=\"workspace-write\"', '-']);",
+          "test": "test('codex args map autonomy to a sandbox and read the prompt from stdin', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_autonomy_and_stdin",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 19,
+          "source": "assert.ok(codexArgs({ ...base, autonomy: 'readonly' }).includes('sandbox_mode=\"read-only\"'));",
+          "test": "test('codex args map autonomy to a sandbox and read the prompt from stdin', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_autonomy_and_stdin",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 20,
+          "source": "assert.ok(codexArgs({ ...base, autonomy: 'full' }).includes('sandbox_mode=\"danger-full-access\"'));",
+          "test": "test('codex args map autonomy to a sandbox and read the prompt from stdin', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_autonomy_and_stdin",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 25,
+          "source": "assert.deepEqual(args.slice(0, 2), ['exec', 'resume']);",
+          "test": "test('codex resume puts the thread id before the stdin marker', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_resume_model_and_effort",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 26,
+          "source": "assert.deepEqual(args.slice(-2), ['thread-1', '-']);",
+          "test": "test('codex resume puts the thread id before the stdin marker', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_resume_model_and_effort",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 27,
+          "source": "assert.ok(args.includes('-m') && args.includes('gpt-5'));",
+          "test": "test('codex resume puts the thread id before the stdin marker', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_resume_model_and_effort",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 28,
+          "source": "assert.ok(args.includes('model_reasoning_effort=\"high\"'));",
+          "test": "test('codex resume puts the thread id before the stdin marker', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_resume_model_and_effort",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately."
+        },
+        {
+          "line": 35,
+          "source": "assert.ok(config, 'the MCP override uses the shared server name');",
+          "test": "test('codex gets the comms server per process, with the worktree git dir writable', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_mcp_token_and_git_directory_are_per_process",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately. The native Provider send path receives the original worktree fields and writes /r/.git and secret-token to a recording host, proving the upstream projection too.",
+          "alsoCoveredBy": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::worktree_git_directory_and_token_reach_the_codex_adapter"
+        },
+        {
+          "line": 36,
+          "source": "assert.match(config!, /PODCODE_TOKEN=\"secret-token\"/);",
+          "test": "test('codex gets the comms server per process, with the worktree git dir writable', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_mcp_token_and_git_directory_are_per_process",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately. The native Provider send path receives the original worktree fields and writes /r/.git and secret-token to a recording host, proving the upstream projection too.",
+          "alsoCoveredBy": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::worktree_git_directory_and_token_reach_the_codex_adapter"
+        },
+        {
+          "line": 37,
+          "source": "assert.ok(args.includes('sandbox_workspace_write.writable_roots=[\"/r/.git\"]'));",
+          "test": "test('codex gets the comms server per process, with the worktree git dir writable', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_mcp_token_and_git_directory_are_per_process",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately. The native Provider send path receives the original worktree fields and writes /r/.git and secret-token to a recording host, proving the upstream projection too.",
+          "alsoCoveredBy": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::worktree_git_directory_and_token_reach_the_codex_adapter"
+        },
+        {
+          "line": 38,
+          "source": "assert.equal(codexCommsConfig('t'), config!.replace('secret-token', 't'));",
+          "test": "test('codex gets the comms server per process, with the worktree git dir writable', () => {",
+          "disposition": "ported-native",
+          "target": "rust/engine-host/src/r14_e3d_tests.rs::codex_mcp_token_and_git_directory_are_per_process",
+          "reason": "Exact argv expectations retained. Native TurnSpec is the split adapter input: writableRoots contains the original /r/.git and mcpServers carries the token. The retired TS config-helper equality maps to the two native process configs differing only in token. Native launch builder token/env checked separately. The native Provider send path receives the original worktree fields and writes /r/.git and secret-token to a recording host, proving the upstream projection too.",
+          "alsoCoveredBy": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::worktree_git_directory_and_token_reach_the_codex_adapter"
+        },
+        {
+          "line": 43,
+          "source": "assert.equal(config.env.PODCODE_TOKEN, 'tok');",
+          "test": "test('the comms MCP launch config passes the token and endpoint by env only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::token_and_endpoint_are_environment_only",
+          "reason": "Same token and loopback URL requirements through the production native launch builder. The TS mcp.ts filename assertion intentionally becomes podcode-mcp(.exe) with no arguments under already-merged ACH-514; token stays in env, no production change here."
+        },
+        {
+          "line": 44,
+          "source": "assert.match(config.env.PODCODE_TOOLS_URL, /^http:\\/\\/127\\.0\\.0\\.1:\\d+\\/api\\/comms$/);",
+          "test": "test('the comms MCP launch config passes the token and endpoint by env only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::token_and_endpoint_are_environment_only",
+          "reason": "Same token and loopback URL requirements through the production native launch builder. The TS mcp.ts filename assertion intentionally becomes podcode-mcp(.exe) with no arguments under already-merged ACH-514; token stays in env, no production change here."
+        },
+        {
+          "line": 45,
+          "source": "assert.ok(config.args[0].endsWith('mcp.ts'));",
+          "test": "test('the comms MCP launch config passes the token and endpoint by env only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3d_launch_tests.rs::token_and_endpoint_are_environment_only",
+          "reason": "Same token and loopback URL requirements through the production native launch builder. The TS mcp.ts filename assertion intentionally becomes podcode-mcp(.exe) with no arguments under already-merged ACH-514; token stays in env, no production change here."
+        },
+        {
+          "line": 56,
+          "source": "assert.deepEqual(tools.map(t => t.name).sort(), [...COMMS_TOOLS].sort());",
+          "test": "test('the MCP server registers exactly the comms tools and forwards calls', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/engines.test.ts",
+          "reason": "Same exact ordinary tool-name set and send_message payload/default/result check through shipped podcode-mcp and a disposable HTTP recorder. Expected names are independently frozen below from the base TS COMMS_TOOLS literals, not derived from the native catalog."
+        },
+        {
+          "line": 58,
+          "source": "assert.equal(calls[0][0], 'send_message');",
+          "test": "test('the MCP server registers exactly the comms tools and forwards calls', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/engines.test.ts",
+          "reason": "Same exact ordinary tool-name set and send_message payload/default/result check through shipped podcode-mcp and a disposable HTTP recorder. Expected names are independently frozen below from the base TS COMMS_TOOLS literals, not derived from the native catalog."
+        },
+        {
+          "line": 59,
+          "source": "assert.equal(calls[0][1].expects_reply, true, 'expects_reply defaults to true');",
+          "test": "test('the MCP server registers exactly the comms tools and forwards calls', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/engines.test.ts",
+          "reason": "Same exact ordinary tool-name set and send_message payload/default/result check through shipped podcode-mcp and a disposable HTTP recorder. Expected names are independently frozen below from the base TS COMMS_TOOLS literals, not derived from the native catalog."
+        },
+        {
+          "line": 60,
+          "source": "assert.match(JSON.stringify(result.content), /send_message/);",
+          "test": "test('the MCP server registers exactly the comms tools and forwards calls', async () => {",
+          "disposition": "ported-native-stdio",
+          "target": "tests/engines.test.ts",
+          "reason": "Same exact ordinary tool-name set and send_message payload/default/result check through shipped podcode-mcp and a disposable HTTP recorder. Expected names are independently frozen below from the base TS COMMS_TOOLS literals, not derived from the native catalog."
+        }
+      ]
+    }
+  ],
+  "partialFiles": [
+    {
+      "file": "tests/attachments.test.ts",
+      "remainingTests": [
+        "a message can be images alone; the engine still gets a line of text",
+        "a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel"
+      ],
+      "reason": "Retain original manager runner/task/path/mediaType observation until equivalent native fixture exists. This is test-port work, not an established runtime gap."
+    }
+  ],
+  "pendingDisposition": "34 untouched files plus the two retained attachment cases remain; no completion claim for the a-l share.",
+  "pending": [
+    {
+      "file": "tests/agentArchive.test.ts",
+      "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8"
+    },
+    {
+      "file": "tests/agentHome.test.ts",
+      "sha256": "42da28340de214054a9e43f2a588ec71083e88ab047654b5e8b8c572db7c4bb0"
+    },
+    {
+      "file": "tests/antigravity.test.ts",
+      "sha256": "36dd6da890b7213435c8ab211dcb0f2962ba409cc1d3e7f5ddc06069c9acbad9"
+    },
+    {
+      "file": "tests/askUserGuard.test.ts",
+      "sha256": "e61fbfd9c1bc54797d2e77bcb4ceccf808edd3b910220a70df64f89807555fc1"
+    },
+    {
+      "file": "tests/askingUser.test.ts",
+      "sha256": "37f1de8b8d52572984a56225a03d9355dd3982aad290330ca77ce95b11e3d338"
+    },
+    {
+      "file": "tests/autonomy.test.ts",
+      "sha256": "8596276d06ada984c5d10aee794000f86f49507656d83b47db96cd72ad0bb130"
+    },
+    {
+      "file": "tests/batchedMail.test.ts",
+      "sha256": "1ddeae9b9e0b2340d31078730a6b5b4264335eb4a195017d03d5c2591e7058a0"
+    },
+    {
+      "file": "tests/browserStreams.test.ts",
+      "sha256": "2ed44384f3df8479cbe65ac1f74d75efd6bb20ddbb7b39381a8f5641ebd44d4c"
+    },
+    {
+      "file": "tests/channels.test.ts",
+      "sha256": "e112b7fd2e94a33ba383298e543ff007396891068cabbacca44766a7c80e0a09"
+    },
+    {
+      "file": "tests/checkbackSlots.test.ts",
+      "sha256": "d2f95c64dd1f7a32461bb6724d635c3295b1bd48faa6de6f7d10168da4680327"
+    },
+    {
+      "file": "tests/checks.test.ts",
+      "sha256": "4e065965736983feeb9097657631db30ac60c5a1b6d82c0879f554c23250f2c2"
+    },
+    {
+      "file": "tests/claimConflicts.test.ts",
+      "sha256": "48e3661815ee54427c4011c84025cfdc5c8f2486814eece2a189a3a3eea2d035"
+    },
+    {
+      "file": "tests/claimFollowups.test.ts",
+      "sha256": "758d88c1105c3ad0fe779e5639cfac7c6b5d28b0a3964cddc895a7f0a74f908d"
+    },
+    {
+      "file": "tests/claude-runner.test.ts",
+      "sha256": "4df82d66a5f08e66125a7b8748fb166f57c59a8f4ebbc8461189d2782b2cd81c"
+    },
+    {
+      "file": "tests/decisionIssuesStall.test.ts",
+      "sha256": "705e95bb57842e6deeaf26a85d50d6f7b2cb9492e175ab8f8bfe9ce30891cda0"
+    },
+    {
+      "file": "tests/desktopChannel.test.ts",
+      "sha256": "9692cc1eae3eb9a5f8fb02c1cee362f0144ed0602df3b300d91e5415959caf3c"
+    },
+    {
+      "file": "tests/dreaming.test.ts",
+      "sha256": "87b81f7cf5b7754de8171f395038d2805f7f649d5ccba93e31cb953cc3dce734"
+    },
+    {
+      "file": "tests/engineLimitRouting.test.ts",
+      "sha256": "b7e8bd42e7b043f64cc8a165ef0b5661613f2613b3544735e325ba2dfbd46e2e"
+    },
+    {
+      "file": "tests/engineSwitch.test.ts",
+      "sha256": "588a4142b17aa04230aeb6c274b4dbf57010ea7efe519aa2de741060095cac41"
+    },
+    {
+      "file": "tests/engineUsage.test.ts",
+      "sha256": "f2b6a54eb30d685b7672573b886ca81efe257f1e31d6da2533ab28a8743f4121"
+    },
+    {
+      "file": "tests/externalClaude.test.ts",
+      "sha256": "32a2b2f01a2479d4c4623ca563f3745b3582268609dec431a385c13596dcd7e6"
+    },
+    {
+      "file": "tests/externalEngines.test.ts",
+      "sha256": "fee9d869af09f51678b808ef8789bed47bbda414c082e0ea8ed43f6b0e80f2f1"
+    },
+    {
+      "file": "tests/externalRunner.test.ts",
+      "sha256": "3c8ff387bb79e6c961984f54e260b4b3a38e8da756b9ea070e4a85801bc33c03"
+    },
+    {
+      "file": "tests/eyes.test.ts",
+      "sha256": "37b6b1004ff69fcddaa10ebfd7cc669aa85b61186dbbc27d85f62f3ce97f113f"
+    },
+    {
+      "file": "tests/fileCache.test.ts",
+      "sha256": "d1263bdb00fce89aa683a2bcd1ee1b19ce60d2e1dca337dafef029032376639f"
+    },
+    {
+      "file": "tests/heavyFollowups.test.ts",
+      "sha256": "5df42a8fd25f4d51fe2247e9839b5b7eee2bbc78f7584f6d5eb508801d07630c"
+    },
+    {
+      "file": "tests/heldMailHealth.test.ts",
+      "sha256": "972cea353c1b6deb189716bcfab9bfe85690ee07ef90e22f06eeca41b15275b8"
+    },
+    {
+      "file": "tests/issueClaimHardening.test.ts",
+      "sha256": "b2aff18fcb19ae3ed85700addc01c3b9ada17fd7fb548f66461ffeffed1e0d84"
+    },
+    {
+      "file": "tests/issueClaimPrompts.test.ts",
+      "sha256": "5b17657286c62d74dd21261bf776663b2be1819139a99bac6956703768537a18"
+    },
+    {
+      "file": "tests/issueClaims.test.ts",
+      "sha256": "43d7b56dd26283e5957340d71b38727d1093e32be66871c095c865cb88df59ea"
+    },
+    {
+      "file": "tests/issueLinks.test.ts",
+      "sha256": "fd79a4a93dcbec34ea912a73f69381375fea41aea36315c35f0b68a66cbea680"
+    },
+    {
+      "file": "tests/issueLinksStall.test.ts",
+      "sha256": "074b993f23a865a1966ad049d84a55cfd6c0a907d104d68e8b630e067a0ed92e"
+    },
+    {
+      "file": "tests/issueTools.test.ts",
+      "sha256": "ecc258698cf1a58a2df85e68302661c202504c7abc31765b8e3c175d37a7d7a0"
+    },
+    {
+      "file": "tests/lateReports.test.ts",
+      "sha256": "5407a73c8cb58d45ab2d4a7e833df3d5a5bbdf458a0b946b6eabd7dce994d082"
+    }
+  ]
+}
