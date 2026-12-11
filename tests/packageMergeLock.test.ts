@@ -3,18 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-// ACH-318: release builds must carry the merge-lock git hook. The compiled out/server/pushGuard.js
-// reads it from ../scripts/hooks/podcode-merge-lock and installs it as bin/podcode-merge-lock; the
-// packaged files were only out/**/* and package.json, so releases silently had no merge lock.
+// ACH-318/520: keep the standalone hook in the package for build tools. The Rust backend embeds
+// and installs the same hook; its byte-for-byte installation is covered by pushguard.rs tests.
 
 const root = path.join(import.meta.dirname, '..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
-
-test('pushGuard reads the hook next to its own folder, one level up', () => {
-  assert.match(read('server/pushGuard.ts'), /path\.resolve\(import\.meta\.dirname, '\.\.\/scripts\/hooks\/podcode-merge-lock'\)/);
-  // So in a package, from out/server/ it is out/scripts/hooks/podcode-merge-lock.
-  assert.equal(path.posix.resolve('/app/out/server', '../scripts/hooks/podcode-merge-lock'), '/app/out/scripts/hooks/podcode-merge-lock');
-});
 
 test('the packaged files put the hook at out/scripts/hooks, and only the hook', () => {
   const pkg = JSON.parse(read('package.json')) as { build: { files: (string | { from: string; to: string; filter: string[] })[] } };

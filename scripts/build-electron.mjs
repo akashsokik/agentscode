@@ -4,6 +4,7 @@ import { build } from 'rolldown';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { serverSourceGuard } from './bundle-guard.mjs';
 
 export async function buildElectron(root = path.resolve(import.meta.dirname, '..')) {
   const out = path.join(root, 'out');
@@ -12,11 +13,11 @@ export async function buildElectron(root = path.resolve(import.meta.dirname, '..
   const external = ['electron', 'electron-updater', 'ws'];
   await build({
     input: { main: path.join(root, 'electron/main.ts'), updater: path.join(root, 'electron/updater.ts') },
-    platform: 'node', external,
+    platform: 'node', external, plugins: [serverSourceGuard(root)],
     output: { dir: path.join(out, 'electron'), format: 'esm', entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' },
   });
   await build({
-    input: path.join(root, 'electron/preload.cts'), platform: 'node', external: ['electron'],
+    input: path.join(root, 'electron/preload.cts'), platform: 'node', external: ['electron'], plugins: [serverSourceGuard(root)],
     output: { file: path.join(out, 'electron/preload.cjs'), format: 'cjs' },
   });
 }
