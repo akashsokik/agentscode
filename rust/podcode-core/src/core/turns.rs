@@ -2265,3 +2265,7 @@ impl ScopedHost for SHost<'_> {
 #[cfg(test)]
 #[path = "turns_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "user_work_tests.rs"]
+mod user_work_tests;
