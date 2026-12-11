@@ -20,7 +20,7 @@ pub(super) fn valid_repo(repo: &str) -> bool {
         })
 }
 
-pub(super) fn repo_from_remote(remote: &str) -> Option<String> {
+pub(crate) fn repo_from_remote(remote: &str) -> Option<String> {
     let trimmed = remote.trim();
     let (_, suffix) = trimmed.rsplit_once("github.com")?;
     let path = suffix
@@ -164,7 +164,7 @@ pub(super) async fn run(args: &[String]) -> Option<Result<String, Failure>> {
     Some(Err(failure))
 }
 
-pub(super) async fn repo_of(path: &Path) -> Option<String> {
+pub(crate) async fn repo_of(path: &Path) -> Option<String> {
     let mut command = Command::new("git");
     command
         .args(["remote", "get-url", "origin"])

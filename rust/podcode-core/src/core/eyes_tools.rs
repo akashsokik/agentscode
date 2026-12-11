@@ -4,6 +4,9 @@
 //! runs the check in the caller's own worktree when it is for its start project, one check per folder,
 //! npm scripts only for an agent at Full access, and wraps the output as untrusted. The executor is
 //! run_check.rs's (ACH-310), given to the tool, so tests can stand in for it.
+//!
+//! The project scope here (eyes_projects, eyes_project) is the GitHub tools' too (gh_tools.rs), and the
+//! service at the end puts every looking tool on the comms dispatch.
 
 use super::comms::CommsTool;
 use super::lifecycle::start_project_id;
@@ -88,17 +91,22 @@ fn parse(args: &Value) -> Result<(String, String, Options), Vec<String>> {
     }
 }
 
-/// manager.ts eyesProjects and eyesProject: the project, if the caller's scope has it.
-fn eyes_project(store: &crate::state::store::Store, caller: &Value, reference: &str) -> Result<Value, MailError> {
-    let project = super::issue_tools::project_ref(store, reference)?;
-    let all = js::is(caller, "role", "super") || matches!(caller.get("projectIds"), Some(Value::Null));
-    if all {
-        return Ok(project);
+/// manager.ts eyesProjects: what an agent may look at with the eyes tools. None: every project (the
+/// SuperAgent, and an agent of all projects); else its own projects, those that still exist.
+pub(super) fn eyes_projects(store: &crate::state::store::Store, caller: &Value) -> Option<Vec<Value>> {
+    if js::is(caller, "role", "super") || matches!(caller.get("projectIds"), Some(Value::Null)) {
+        return None;
     }
-    let scope: Vec<Value> = match caller.get("projectIds") {
+    Some(match caller.get("projectIds") {
         Some(Value::Array(ids)) => ids.iter().filter_map(Value::as_str).filter_map(|id| store.project(id).cloned()).collect(),
         _ => Vec::new(),
-    };
+    })
+}
+
+/// manager.ts eyesProject: a project the agent may look at, by id or name; 403 for one outside its scope.
+pub(super) fn eyes_project(store: &crate::state::store::Store, caller: &Value, reference: &str) -> Result<Value, MailError> {
+    let project = super::issue_tools::project_ref(store, reference)?;
+    let Some(scope) = eyes_projects(store, caller) else { return Ok(project) };
     let id = js::string(jsjson::get(&project, "id"));
     if scope.iter().any(|p| js::string(jsjson::get(p, "id")) == id) {
         return Ok(project);
@@ -176,8 +184,8 @@ impl CommsTool for RunCheckTool {
     }
 }
 
-/// The eyes tools' service: registers run_check and review_sandbox (ACH-426) on the comms dispatch,
-/// each with its real executor.
+/// The eyes tools' service: registers run_check, review_sandbox (ACH-426), the five GitHub tools and
+/// app_screenshot (ACH-535) on the comms dispatch, each with its real executor.
 pub struct EyesToolsService {
     issues: Arc<super::issues::IssuesService>,
     comms: Arc<super::comms::CommsService>,
@@ -199,6 +207,8 @@ impl super::runtime::Service for EyesToolsService {
             let desk = super::sandbox_tool::SandboxDesk::new(self.issues.clone(), self.comms.clone(), super::sandbox_tool::real_runner(), Box::new(super::wakeups::now_ms));
             desk.set_core(&core);
             comms.register_tool("review_sandbox", Arc::new(super::sandbox_tool::ReviewSandboxTool(desk)));
+            super::gh_tools::register(&comms, super::gh_tools::Gh::new(super::gh_tools::real_exec(), super::gh_tools::real_repo_of()));
+            comms.register_tool("app_screenshot", Arc::new(super::app_screenshot::AppScreenshotTool));
         }
     }
 }
