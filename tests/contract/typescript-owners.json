@@ -3,8 +3,7 @@
   "owners": {
     "POST /api/auth/socket-ticket": "R13 follow-up: the app's socket in the core (socket tickets and WS /ws)",
     "WS /ws": "R13 follow-up: the app's socket in the core (socket tickets and WS /ws)",
-    "POST /api/internal/machines/*": "R13 follow-up: internal refs and machines (the core's own calls into TypeScript)",
-    "POST /api/internal/work/*": "R13 follow-up: internal refs and machines (the core's own calls into TypeScript)",
+    "POST /api/internal/work/*": "ACH-457: the Work writer in the core (owners, merges, fast-forwards, settleMergeCloses)",
     "GET /api/internal/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
     "GET /api/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
     "POST /api/front/check": "R13 follow-up: the front door's and push guard's checks in the core",
