@@ -24,6 +24,10 @@ pub mod paired_mail;
 pub mod issue_tools;
 pub mod eyes_tools;
 pub mod issue_merge;
+// R9b-6 (ACH-426): the review_sandbox tool over /api/comms, on review_sandbox.rs's executor.
+pub mod sandbox_tool;
+// R11-7e (ACH-430): take_action restart's slot: arming, and the entry that follows it.
+pub mod restart_arming;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;
@@ -38,6 +42,7 @@ pub mod super_commands;
 pub mod ref_reads;
 // R13b (ACH-445): /browser-bridge, main's tabs and the agents' browser tools.
 pub mod browser_bridge;
+pub mod browser_live;
 pub mod super_undo;
 pub mod user_routes;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.

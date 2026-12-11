@@ -155,7 +155,6 @@ pub struct Remote {
     inner: Mutex<Inner>,
     check: Arc<LocalNetworkCheck>,
     loopback: Option<String>,
-    identity: tokio::sync::OnceCell<Identity>,
     conns: Mutex<Conns>,
     retry: Mutex<Option<tokio::task::AbortHandle>>,
     /// Under core=rust: what a device's request reaches instead of TypeScript (ACH-420).
@@ -179,7 +178,6 @@ impl Remote {
             inner: Mutex::new(Inner { access, control: RemoteControl::new(), lan: Lan { remote: me.clone(), running: None, generation: 0 } }),
             check: Arc::new(check),
             loopback,
-            identity: tokio::sync::OnceCell::new(),
             conns: Mutex::new(Conns::default()),
             retry: Mutex::new(None),
             devices: super::remote_device::DeviceApp::default(),
@@ -237,6 +235,8 @@ impl Remote {
     /// When podcode-core stops: close the listener, keep the setting, write last-seen times.
     fn stop(&self) {
         self.with_control(|control, env| control.stop(env));
+        // Every live view ends with the listener (BrowserStreams.closeAll).
+        if let Some(core) = self.front.upgrade().and_then(|front| front.context.core().cloned()) { core.streams.close_all(&core); }
         if let Err(err) = self.inner.lock().unwrap().access.flush() {
             eprintln!("[remote] could not write remote.json: {err}");
         }
@@ -282,6 +282,8 @@ impl Remote {
         self.conns.lock().unwrap().close_device(id);
         let terminals = self.devices.revoked(id);
         let core = self.front.upgrade().and_then(|front| front.context.core().cloned());
+        // Its tabs are handed back at once and its views close (BrowserStreams.deviceRevoked).
+        if let Some(core) = &core { core.streams.device_revoked(core, id); }
         let (upstream, key, id) = (self.upstream, self.key(), id.to_string());
         tokio::spawn(async move {
             let Some(key) = key else { return };
@@ -309,21 +311,19 @@ impl Remote {
 
     // ---- the LAN listener's requests --------------------------------------------------------------
 
+    /// Who answers a device. Under core=rust the core's own (core_identity); else TypeScript's
+    /// /identity, asked on every request and never kept: TypeScript reads build.json on each hello
+    /// (remoteServer.ts serverBuild), so a rebuild while the server runs shows at once (ACH-471).
     async fn identity(&self, key: &str) -> Result<Identity, String> {
         if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
             return Ok(core_identity(front.context.assets.as_ref()));
         }
-        self.identity
-            .get_or_try_init(|| async {
-                let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
-                if status != StatusCode::OK {
-                    return Err(format!("identity: {status}"));
-                }
-                let value: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-                Ok(Identity { machine: value["machine"].as_str().unwrap_or_default().to_string(), platform: value["platform"].as_str().unwrap_or_default().to_string(), server: value["server"].clone() })
-            })
-            .await
-            .cloned()
+        let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
+        if status != StatusCode::OK {
+            return Err(format!("identity: {status}"));
+        }
+        let value: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+        Ok(Identity { machine: value["machine"].as_str().unwrap_or_default().to_string(), platform: value["platform"].as_str().unwrap_or_default().to_string(), server: value["server"].clone() })
     }
 
     async fn lan_request(self: Arc<Self>, lan: LanConn, req: Request<Incoming>) -> Result<Response<Body>, BoxError> {
@@ -398,11 +398,16 @@ impl Remote {
             Ok(UpgradeVerdict::Refuse(raw)) => return refusal(raw_status(&raw)),
             Ok(UpgradeVerdict::Forward { device, socket }) => (device, socket),
         };
-        // Under core=rust the feed and a terminal are the core's (ACH-427); an agent's browser tab
-        // stays TypeScript's until the core runs browser_streams.rs (the core relays Electron's bridge
-        // to TypeScript for it, ACH-445).
-        if let (Some(front), Socket::Feed | Socket::Terminal(_)) = (self.front.upgrade(), &socket) {
+        // Under core=rust the feed and a terminal are the core's (ACH-427), and so is an agent's
+        // browser tab (ACH-451): only an agent's tab, within the device's limits, checked before the
+        // socket opens, as remoteServer.ts asks BrowserStreams.admit.
+        if let Some(front) = self.front.upgrade() {
             if let Some(core) = front.context.core().cloned() {
+                if let Socket::Browser(tab) = &socket {
+                    if let Some(refused) = core.streams.admit(&core, tab, &device.id).await {
+                        return json_refusal(refused.status, &json!({ "error": refused.error, "code": refused.code }));
+                    }
+                }
                 return self.device_socket(&lan, req, front, core, device, socket);
             }
         }
@@ -475,7 +480,16 @@ impl Remote {
                             }
                         }
                     }
-                    Socket::Browser(_) => {}
+                    Socket::Browser(tab) => {
+                        let name = podcode_core::remote_view::friendly_machine_name(&device.name);
+                        let streams = core.streams.clone();
+                        let (id, out, buffered, _open) = streams.attach(&core, &tab, podcode_core::browser_streams::Device { id: device.id.clone(), name }).await;
+                        let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+                            .max_message_size(Some(crate::core_runtime::browser_live::MAX_PAYLOAD))
+                            .max_frame_size(Some(crate::core_runtime::browser_live::MAX_PAYLOAD));
+                        let socket = tokio_tungstenite::WebSocketStream::from_raw_socket(TokioIo::new(upgraded), tokio_tungstenite::tungstenite::protocol::Role::Server, Some(config)).await;
+                        crate::core_runtime::browser_live::serve(core, socket, id, out, buffered, cancel).await;
+                    }
                 }
             }
             if let Some(remote) = me.upgrade() {
@@ -527,6 +541,16 @@ fn edge_answer(answer: remote_edge::Answer) -> Response<Body> {
 /// No user key yet, or TypeScript not answering who it is: nothing is forwarded, and nothing guessed.
 fn starting() -> Response<Body> {
     json_response(StatusCode::SERVICE_UNAVAILABLE, true, &json!({ "error": "PodCode is starting. Try again in a moment." }), false)
+}
+
+/// A socket refused with a reason, as remoteServer.ts's refuse(status, body): Connection: close and JSON.
+fn json_refusal(status: u16, body: &Value) -> Response<Body> {
+    let text = body.to_string();
+    let length = text.len();
+    let mut response = crate::proxy::full(StatusCode::from_u16(status).unwrap_or(StatusCode::FORBIDDEN), "application/json", text);
+    response.headers_mut().insert(header::CONNECTION, header::HeaderValue::from_static("close"));
+    response.headers_mut().insert(header::CONTENT_LENGTH, header::HeaderValue::from(length));
+    response
 }
 
 /// A socket refused as TypeScript's listener refuses one: the status, Connection: close, no body.

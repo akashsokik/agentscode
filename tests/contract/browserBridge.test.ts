@@ -42,10 +42,7 @@ class StubMain {
     }
   }
 
-  /**
-   * What main heard and nobody took yet, but pings: under core=rust TypeScript's own ping reaches main
-   * too, through the core's relay for paired devices' live tabs (core/browser_bridge.rs).
-   */
+  /** What main heard and nobody took yet, but pings (a server may ping again). */
   pending(): Message[] {
     return this.heard.filter(m => m.type !== 'browser:ping');
   }

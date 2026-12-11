@@ -91,6 +91,11 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let wakeups_turns = wakeups.clone();
     // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
     let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
+    // R11-7e (ACH-430): take_action restart arms the slot through the SuperAgent's commands.
+    let restart = Arc::new(super::restart_arming::RestartArmingService::new(issues.clone(), wakeups.clone()));
+    let super_commands = Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone()));
+    super_commands.set_restart(restart.desk());
+    let restart_desk = restart.desk();
     let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
@@ -102,17 +107,20 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        super_commands,
         // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
         Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
-        // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
-        Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
+        // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor; R9b-6
+        // (ACH-426): review_sandbox's, on review_sandbox.rs's.
+        Arc::new(super::eyes_tools::EyesToolsService::new(issues.clone(), comms.clone())),
         // R13b (ACH-445): the browser tools over /api/comms, asked of main over the core's bridge.
         Arc::new(super::browser_bridge::BrowserToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
         issue_merge,
+        // R11-7e (ACH-430): the restart slot's desk; an entry a restart left open is followed again.
+        restart,
         // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
         Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
@@ -133,7 +141,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::turns::TurnsService::with_wakeups(comms, issues.clone(), wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
-        Arc::new(super::local_update::LocalUpdateService::new(issues, wakeups)),
+        // ACH-456: the local build's update row; its restart entry is the desk's to follow (ACH-474).
+        Arc::new(super::local_update::LocalUpdateService::new(issues, restart_desk)),
     ]
 }
 
@@ -184,6 +193,8 @@ pub struct Runtime {
     tickets: Arc<super::socket_auth::SocketTickets>,
     /// Main's browser bridge, served at /browser-bridge (R13b, ACH-445).
     pub browser: super::browser_bridge::BrowserBridge,
+    /// Paired devices' live views of the agents' tabs (ACH-451), fed by the browser bridge.
+    pub streams: Arc<super::browser_live::LiveStreams>,
 }
 
 impl Runtime {
@@ -207,29 +218,19 @@ impl Runtime {
             })
         });
         router.register(Method::GET, "/api/health", health)?;
-        // The socket tickets (ACH-452): /ws's the core issues; a terminal's or a browser tab's goes to
-        // TypeScript with its body, since TypeScript still checks those sockets' handshakes.
+        // The socket tickets: the core issues every one (ACH-452's /ws, ACH-455's terminals and tabs),
+        // since it checks every page socket's handshake.
         let tickets = Arc::new(super::socket_auth::SocketTickets::default());
         let issuing = tickets.clone();
         let socket_ticket: Handler = Arc::new(move |r: CoreRequest| {
             let tickets = issuing.clone();
-            Box::pin(async move {
-                let upstream = r.upstream;
-                match super::socket_auth::ticket_route(&tickets, r).await {
-                    super::socket_auth::TicketAnswer::Answer(answer) => answer,
-                    super::socket_auth::TicketAnswer::Typescript(parts, body) => {
-                        let mut answer = proxy::forward_buffered(upstream, parts, body).await;
-                        answer.extensions_mut().insert(super::socket_auth::Typescripts);
-                        answer
-                    }
-                }
-            })
+            Box::pin(async move { super::socket_auth::ticket_route(&tickets, r).await })
         });
         router.register(Method::POST, super::router::SOCKET_TICKET, socket_ticket)?;
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -360,12 +361,11 @@ impl Runtime {
         let mut response = match super::router::lane(&req) {
             Lane::Hub => self.socket(req, ctx, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
             Lane::Bridge => super::browser_bridge::upgrade(self, req, ctx).await,
+            Lane::PageSocket => self.page_socket(req, ctx, families).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
-        if response.extensions().get::<super::socket_auth::Typescripts>().is_none() {
-            response.headers_mut().insert(MARKER.0, HeaderValue::from_static(MARKER.1));
-        }
+        response.headers_mut().insert(MARKER.0, HeaderValue::from_static(MARKER.1));
         Ok(response)
     }
 
@@ -422,23 +422,8 @@ impl Runtime {
     /// Origin of PodCode's own (or none), then the user's key, a browser session, or a /ws ticket the
     /// core issued; refused, the connection closes with nothing sent, as TypeScript destroys it.
     async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, ctx: &Context, dist: Option<PathBuf>) -> Response<Body> {
-        use super::socket_auth::{destroyed, handshake, offered_ticket};
-        let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
-        let origin = match req.headers().get(hyper::header::ORIGIN).map(|o| o.to_str()) {
-            None => None,
-            Some(Ok(origin)) => Some(origin.to_string()),
-            Some(Err(_)) => return destroyed(),
-        };
-        if !crate::family::is_local_host(&host) || !super::router::local_origin(origin.as_deref(), &host, ctx.upstream) {
-            return destroyed();
-        }
-        // The key first: a ticket is used up only when it is what lets the window in (app.ts).
-        let allowed = self.user(&req, ctx).await || {
-            let redeemed = self.tickets.redeem(&offered_ticket(req.headers()), "/ws", origin.as_deref());
-            if redeemed { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
-            redeemed
-        };
-        if !allowed {
+        use super::socket_auth::{destroyed, handshake};
+        if !self.socket_allowed(&req, ctx, "/ws").await {
             return destroyed();
         }
         let answer = match handshake(req.method(), req.headers()) {
@@ -452,6 +437,60 @@ impl Runtime {
                 // The first frames, as server/app.ts sends them on connect (ACH-345).
                 let (id, rx) = core.join_events(dist).await;
                 core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
+            }
+        });
+        answer
+    }
+
+    /// app.ts's upgrade guard after the path (ACH-452, ACH-455): a local Host; an Origin of `http://<Host>`
+    /// or PodCode's own (or none); then the user's key or a browser session, or else a ticket the
+    /// core issued for this path from this Origin. The key first: a ticket is used up only when it
+    /// is what lets the window in. Either way the window counts as signed in (UserKey's `used`).
+    async fn socket_allowed(&self, req: &Request<Incoming>, ctx: &Context, path: &str) -> bool {
+        let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+        let origin = match req.headers().get(hyper::header::ORIGIN).map(|o| o.to_str()) {
+            None => None,
+            Some(Ok(origin)) => Some(origin),
+            Some(Err(_)) => return false,
+        };
+        if !crate::family::is_local_host(host) || !super::router::local_origin(origin, host, ctx.upstream) {
+            return false;
+        }
+        if self.user(req, ctx).await {
+            return true;
+        }
+        let redeemed = self.tickets.redeem(&super::socket_auth::offered_ticket(req.headers()), path, origin);
+        if redeemed { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
+        redeemed
+    }
+
+    /// A page's terminal socket, or a paired machine's browser tab (ACH-455): the path as app.ts reads
+    /// it (else the connection closes), its guard (socket_allowed), then which family serves it,
+    /// before the core answers the handshake: the terminals family this Mac's terminals, the
+    /// machines family a paired machine's terminal or tab. A terminal nobody serves opens and closes
+    /// with 4404, as TypeScript's terminals.attach; a tab nobody serves is refused, as app.ts refuses
+    /// one with no machines.
+    async fn page_socket(self: &Arc<Self>, mut req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Response<Body> {
+        use super::socket_auth::{destroyed, handshake, page_socket, PageSocket};
+        let path = req.uri().path().to_string();
+        let Some(kind) = page_socket(&path) else { return destroyed() };
+        if !self.socket_allowed(&req, ctx, &path).await {
+            return destroyed();
+        }
+        let family = families.iter().find(|f| f.takes_page_socket(&req)).cloned();
+        if family.is_none() && matches!(kind, PageSocket::Browser(_)) {
+            return destroyed();
+        }
+        let answer = match handshake(req.method(), req.headers()) {
+            Ok(answer) => answer,
+            Err(refused) => return refused,
+        };
+        let upgrading = hyper::upgrade::on(&mut req);
+        tokio::spawn(async move {
+            let Ok(io) = upgrading.await else { return };
+            match family {
+                Some(family) => family.serve_page_socket(path, io).await,
+                None => super::socket_auth::no_such_terminal(io).await,
             }
         });
         answer

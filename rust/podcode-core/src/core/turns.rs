@@ -129,6 +129,9 @@ pub enum Cmd {
     Update { agent: String, prompt: String, entry: String },
     /// manager.ts wakeForBatch (ACH-425): an idle lead's one turn on its batch being over.
     BatchOver { agent: String, text: String },
+    /// manager.ts sandboxDone's hand-off (ACH-426): a review_sandbox run ended, its line and the
+    /// reviewer's prompt; None asks again for what waits (deliverSandbox after an engine switch).
+    SandboxResult { agent: String, result: Option<(String, String)> },
 }
 
 /// shared/roles.ts BATCH_OVER_PROMPT: a lead's turn on its batch being over (ACH-133).
@@ -469,6 +472,10 @@ impl TurnHost for Seams {
             }
         }))
     }
+    /// review_sandbox's end (ACH-426): held by the claim upkeep until the reviewer may take a turn.
+    fn sandbox_result(&self, agent: &str, line: &str, prompt: &str) {
+        let _ = self.0.tx.send(Cmd::SandboxResult { agent: agent.into(), result: Some((line.into(), prompt.into())) });
+    }
 }
 
 impl super::runtime::TurnsControl for Seams {
@@ -635,6 +642,9 @@ struct Shared {
     /// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead's batch-over line, held while it
     /// switches engines; the first one waits, as TypeScript's first waiter wakes it and the rest find it busy.
     batch_waits: HashMap<String, String>,
+    /// manager.ts deliverSandbox's afterSwitch (ACH-426): reviewers whose review_sandbox results wait
+    /// for their engine switch to end; asked again once it does (the results stay in the upkeep's memory).
+    sandbox_waits: HashSet<String>,
 }
 
 impl Shared {
@@ -651,6 +661,7 @@ impl Shared {
         let mut out = vec![Work::Mail(Mail::Drain(id.into()))];
         if self.after_switch.remove(id) { out.push(Work::AfterSwitch(id.into())); }
         if let Some(text) = self.batch_waits.remove(id) { out.push(Work::Cmd(Cmd::BatchOver { agent: id.into(), text })); }
+        if self.sandbox_waits.remove(id) { out.push(Work::Cmd(Cmd::SandboxResult { agent: id.into(), result: None })); }
         out
     }
 }
@@ -775,7 +786,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new() },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -1284,6 +1295,7 @@ impl Loop {
                 if ready { self.wake(store, &agent, prompt, &crate::wakeups::clip(&entry, 300), false, "Update from PodCode"); }
             }
             Cmd::BatchOver { agent, text } => self.batch_over(store, &agent, &text),
+            Cmd::SandboxResult { agent, result } => self.sandbox_result(store, &agent, result),
             Cmd::Tick => {
                 let now = now_ms();
                 let due: Vec<String> = self.rt.scoped.keys().filter(|id| self.glue.idle_deadline(id).is_some_and(|at| at <= now)).cloned().collect();
@@ -1338,6 +1350,7 @@ impl Loop {
         let Some(record) = store.agent(agent).cloned() else {
             self.st.switching.remove(agent);
             self.st.batch_waits.remove(agent);
+            self.st.sandbox_waits.remove(agent);
             let _ = reply.send(Err((404, "No agent with that id.".into())));
             return;
         };
@@ -1832,6 +1845,7 @@ impl GHost<'_> {
 
 impl GlueHost for GHost<'_> {
     fn now(&self) -> i64 { now_ms() }
+    fn claim_now(&self) -> i64 { super::wakeups::now_ms() as i64 }
     fn uuid(&mut self) -> String { uuid() }
     fn shutting_down(&self) -> bool { self.core.shutting_down() }
     fn switching(&self, id: &str) -> bool { self.st.switching.contains(id) }
