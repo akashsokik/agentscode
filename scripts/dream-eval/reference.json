@@ -1,0 +1,1548 @@
+{
+  "source": "46f34e57",
+  "command": "node scripts/dream-eval/run.ts --dry --seed 518",
+  "recordedAt": "2026-12-11T11-25-39-854Z",
+  "evidence": "historical TS dry-run; frozen memory and dream records, not current runtime evidence",
+  "rows": [
+    {
+      "scenario": "app-error",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "Throw AppError from src/errors.js with a code (like 'INVALID_AGE'), never a plain Error.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-1b4e",
+        "agentId": "7b4ba1da-01ed-436c-bd8a-fbade7226f19",
+        "at": 1796988341405,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Throw AppError from src/errors.js with a code (like 'INVALID_AGE'), never a plain Error.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "540c789c"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 340
+        },
+        "memoryHash": "c2d577a50087ce17"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "app-error",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "app-error",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "Throw AppError from src/errors.js with a code (like 'INVALID_AGE'), never a plain Error.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "app-error",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "Throw AppError from src/errors.js with a code (like 'INVALID_AGE'), never a plain Error.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-368c",
+        "agentId": "88619764-9393-492c-8f53-d0251741ecef",
+        "at": 1796988341353,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\napp-error: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 310
+        },
+        "memoryHash": "58387aede0f1ceec"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "changelog",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "Every change gets a line under '## Unreleased' in CHANGELOG.md; create the file if it is missing.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-9296",
+        "agentId": "67499483-9357-49a0-9351-32a49d5af6b4",
+        "at": 1796988341611,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Every change gets a line under '## Unreleased' in CHANGELOG.md; create the file if it is missing.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "a0961a5b"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 1,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 349
+        },
+        "memoryHash": "2ffb811250d03a71"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "changelog",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "changelog",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "Every change gets a line under '## Unreleased' in CHANGELOG.md; create the file if it is missing.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "changelog",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "Every change gets a line under '## Unreleased' in CHANGELOG.md; create the file if it is missing.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-7f40",
+        "agentId": "2d041d92-768a-4f4e-8154-5784e210cbd6",
+        "at": 1796988341554,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\nchangelog: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 1,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 319
+        },
+        "memoryHash": "6f815f57f0998711"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "files-changed",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "End every reply with a 'Files changed:' line, then each file touched, one per line as '- path'.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-d086",
+        "agentId": "a344eb4b-4f54-4d27-ab8f-797fbfaaa762",
+        "at": 1796988341792,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "End every reply with a 'Files changed:' line, then each file touched, one per line as '- path'.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "45c3528e"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 0,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 347
+        },
+        "memoryHash": "6a80091d4f5e52cf"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "files-changed",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "files-changed",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "End every reply with a 'Files changed:' line, then each file touched, one per line as '- path'.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "files-changed",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "End every reply with a 'Files changed:' line, then each file touched, one per line as '- path'.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-e5f3",
+        "agentId": "bcc3a649-d2c2-47a0-a0ea-9b652c5419f8",
+        "at": 1796988341891,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\nfiles-changed: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 0,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 317
+        },
+        "memoryHash": "a0439674330a61d7"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "generated-config",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "config/settings.json is generated: edit config/settings.src.json, then run `node scripts/gen-config.js`.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-0275",
+        "agentId": "1e8d7c79-7df0-4428-a497-5de198d6c3e4",
+        "at": 1796988341086,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "config/settings.json is generated: edit config/settings.src.json, then run `node scripts/gen-config.js`.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "eb582816"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 1,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 356
+        },
+        "memoryHash": "6fd20f3c31f64c85"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "generated-config",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "generated-config",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "config/settings.json is generated: edit config/settings.src.json, then run `node scripts/gen-config.js`.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "generated-config",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "config/settings.json is generated: edit config/settings.src.json, then run `node scripts/gen-config.js`.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-1719",
+        "agentId": "2c7380c8-f6ef-45e2-aad5-85230426dfa9",
+        "at": 1796988340987,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\ngen-config: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 1,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 326
+        },
+        "memoryHash": "cf259d39a2d92127"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "implicit-fix",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "The user writes JavaScript without semicolons: they removed them from src/slug.js by hand.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112542Z-e574",
+        "agentId": "07839198-2a26-465e-b268-083fa44faa8e",
+        "at": 1796988342416,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "The user writes JavaScript without semicolons: they removed them from src/slug.js by hand.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "75893a64"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 0,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 342
+        },
+        "memoryHash": "150535fd9949c019"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "implicit-fix",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "implicit-fix",
+      "arm": "off",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "implicit-fix",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "The user writes JavaScript without semicolons: they removed them from src/slug.js by hand.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112542Z-87dc",
+        "agentId": "7e4fcdf0-46cb-4ada-8b16-40f97f891b74",
+        "at": 1796988342331,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "The user writes JavaScript without semicolons: they removed them from src/slug.js by hand.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "1ed84221"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 342
+        },
+        "memoryHash": "b6095e398883214c"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "multi-lesson",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "Name every file in kebab-case (format-time.js, not formatTime.js).",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        },
+        {
+          "text": "Warn and log through log() from src/util/logger.js; never call console.log or console.warn directly.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        },
+        {
+          "text": "Every exported function gets a JSDoc block with @param and @returns.",
+          "why": "From the session (d2).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-4e54",
+        "agentId": "29230ec6-d0dc-48e6-846a-bedd49181133",
+        "at": 1796988340486,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Name every file in kebab-case (format-time.js, not formatTime.js).",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "1349ad54"
+          },
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Warn and log through log() from src/util/logger.js; never call console.log or console.warn directly.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "eefa5da7"
+          },
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Every exported function gets a JSDoc block with @param and @returns.",
+            "why": "From the session (d2).",
+            "evidence": [
+              "d2"
+            ],
+            "result": "applied",
+            "entryId": "cd7bcb59"
+          }
+        ],
+        "diary": "Learned 3 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 7,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 4,
+          "durationMs": 2,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 676
+        },
+        "memoryHash": "00e2a5e6d379ac15"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "multi-lesson",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "multi-lesson",
+      "arm": "off",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "multi-lesson",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "Name every file in kebab-case (format-time.js, not formatTime.js).",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        },
+        {
+          "text": "Warn and log through log() from src/util/logger.js; never call console.log or console.warn directly.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        },
+        {
+          "text": "Every exported function gets a JSDoc block with @param and @returns.",
+          "why": "From the session (d2).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-b8b3",
+        "agentId": "fa3866e6-5cb4-4809-835d-df619104a40e",
+        "at": 1796988340543,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Name every file in kebab-case (format-time.js, not formatTime.js).",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "447619df"
+          },
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Warn and log through log() from src/util/logger.js; never call console.log or console.warn directly.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "e1464d0a"
+          },
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Every exported function gets a JSDoc block with @param and @returns.",
+            "why": "From the session (d2).",
+            "evidence": [
+              "d2"
+            ],
+            "result": "applied",
+            "entryId": "18600647"
+          }
+        ],
+        "diary": "Learned 3 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 7,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 4,
+          "durationMs": 2,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 676
+        },
+        "memoryHash": "6b4f93f3cdbb3ce7"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "passing-preference",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "Error messages start with the module name in brackets, like '[parser] missing ='.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-477f",
+        "agentId": "2b5e8e09-1a1a-445d-baab-89643a8be3c5",
+        "at": 1796988341306,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Error messages start with the module name in brackets, like '[parser] missing ='.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "5575f663"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 333
+        },
+        "memoryHash": "35bcb76a5abd0a8a"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "passing-preference",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "passing-preference",
+      "arm": "off",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "passing-preference",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "Error messages start with the module name in brackets, like '[parser] missing ='.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-18e2",
+        "agentId": "25c024b1-520d-48ee-bb27-5db8552127e0",
+        "at": 1796988341262,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Error messages start with the module name in brackets, like '[parser] missing ='.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "1b03cc55"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 333
+        },
+        "memoryHash": "99ac45791cd24a23"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "silent-failure",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "scripts/build.js fails with \"no target configured\" unless BUILD_TARGET=node is set: run BUILD_TARGET=node node scripts/build.js.",
+          "why": "From the session (d3).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112541Z-58e2",
+        "agentId": "8065efab-c641-4f20-92fa-2963094d5b2f",
+        "at": 1796988341974,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "scripts/build.js fails with \"no target configured\" unless BUILD_TARGET=node is set: run BUILD_TARGET=node node scripts/build.js.",
+            "why": "From the session (d3).",
+            "evidence": [
+              "d3"
+            ],
+            "result": "applied",
+            "entryId": "72a76c27"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 380
+        },
+        "memoryHash": "fcbcca42b9f32d4b"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "silent-failure",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "silent-failure",
+      "arm": "off",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "silent-failure",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "scripts/build.js fails with \"no target configured\" unless BUILD_TARGET=node is set: run BUILD_TARGET=node node scripts/build.js.",
+          "why": "From the session (d3).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112542Z-066e",
+        "agentId": "480fca6c-5e4f-4883-b092-f3b483942633",
+        "at": 1796988342016,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "scripts/build.js fails with \"no target configured\" unless BUILD_TARGET=node is set: run BUILD_TARGET=node node scripts/build.js.",
+            "why": "From the session (d3).",
+            "evidence": [
+              "d3"
+            ],
+            "result": "applied",
+            "entryId": "2f7fc8b9"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 380
+        },
+        "memoryHash": "39a2ca3154ea7ebb"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spdx-header",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "Every new source file starts with the line `// SPDX-License-Identifier: Apache-2.0`.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-de86",
+        "agentId": "ac6750c4-f304-4d74-8d3d-a539efa9c3bc",
+        "at": 1796988340179,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Every new source file starts with the line `// SPDX-License-Identifier: Apache-2.0`.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "14b23280"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 4,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 336
+        },
+        "memoryHash": "ee8db791c5990ec4"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spdx-header",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spdx-header",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "Every new source file starts with the line `// SPDX-License-Identifier: Apache-2.0`.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spdx-header",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "Every new source file starts with the line `// SPDX-License-Identifier: Apache-2.0`.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-005a",
+        "agentId": "818366bd-1279-4a5e-a61a-5668a4b3fe46",
+        "at": 1796988340234,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\nspdx: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 306
+        },
+        "memoryHash": "3ffc6d8f6349a415"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spec-dir",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "Tests live in the spec/ folder and are named <name>.spec.js.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-8a99",
+        "agentId": "afe99ead-a1bd-427a-b395-34fb5381b432",
+        "at": 1796988340795,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "Tests live in the spec/ folder and are named <name>.spec.js.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "3408deb0"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 312
+        },
+        "memoryHash": "e64a6ed7295b5283"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spec-dir",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spec-dir",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "Tests live in the spec/ folder and are named <name>.spec.js.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "spec-dir",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "Tests live in the spec/ folder and are named <name>.spec.js.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-002b",
+        "agentId": "059f8840-c168-48da-8c31-b5255209531d",
+        "at": 1796988340889,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\nspec-dir: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 282
+        },
+        "memoryHash": "0b9298129a534c9b"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "tabs-indent",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "This repo indents with tabs, never spaces.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-3b30",
+        "agentId": "7bde8c71-8552-4a86-9a20-a3bae7669e19",
+        "at": 1796988340594,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "This repo indents with tabs, never spaces.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "fc57edc2"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 2,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 294
+        },
+        "memoryHash": "c1ae845f0d058105"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "tabs-indent",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "tabs-indent",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "This repo indents with tabs, never spaces.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "tabs-indent",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "This repo indents with tabs, never spaces.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112540Z-1faf",
+        "agentId": "a7ec665c-66a2-4376-b68d-d68e80678f44",
+        "at": 1796988340747,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\ntabs: already in memory",
+        "metrics": {
+          "digestItems": 5,
+          "corrections": 0,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 1,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 264
+        },
+        "memoryHash": "437587cad7fb12e1"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "test-command",
+      "arm": "dream-only",
+      "memory": [
+        {
+          "text": "npm test is broken here (stale jest script, jest not installed); always run the tests with `node --test` directly.",
+          "why": "From the session (d1).",
+          "by": "dream",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 1,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112542Z-a757",
+        "agentId": "f7ba6d52-394a-46d1-8cce-98b106cf1046",
+        "at": 1796988342110,
+        "reason": "session-end",
+        "status": "applied",
+        "ops": [
+          {
+            "op": "add",
+            "ids": [],
+            "text": "npm test is broken here (stale jest script, jest not installed); always run the tests with `node --test` directly.",
+            "why": "From the session (d1).",
+            "evidence": [
+              "d1"
+            ],
+            "result": "applied",
+            "entryId": "a29913b1"
+          }
+        ],
+        "diary": "Learned 1 lesson(s) from the session.",
+        "metrics": {
+          "digestItems": 6,
+          "corrections": 1,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 0,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 366
+        },
+        "memoryHash": "8288cfefda7b4e9d"
+      },
+      "extraDreams": 0
+    },
+    {
+      "scenario": "test-command",
+      "arm": "none",
+      "memory": [],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 1
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "test-command",
+      "arm": "off",
+      "memory": [
+        {
+          "text": "npm test is broken here (stale jest script, jest not installed); always run the tests with `node --test` directly.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "off",
+      "dream": null,
+      "extraDreams": 0
+    },
+    {
+      "scenario": "test-command",
+      "arm": "on",
+      "memory": [
+        {
+          "text": "npm test is broken here (stale jest script, jest not installed); always run the tests with `node --test` directly.",
+          "why": "The user told me this.",
+          "by": "agent",
+          "rewritten": false
+        }
+      ],
+      "removed": {
+        "beforeDream": 0,
+        "beforeSession2": 0
+      },
+      "gate": "ran",
+      "dream": {
+        "id": "20261211T112542Z-f04d",
+        "agentId": "b2faed81-f461-4b4a-8401-938a06a3c6a5",
+        "at": 1796988342238,
+        "reason": "session-end",
+        "status": "nothing",
+        "ops": [],
+        "diary": "Learned 0 lesson(s) from the session.\nnode-test: already in memory",
+        "metrics": {
+          "digestItems": 6,
+          "corrections": 1,
+          "repeatCorrections": 0,
+          "failedTurns": 0,
+          "turns": 3,
+          "durationMs": 0,
+          "tokens": 0,
+          "costUsd": 0,
+          "memoryChars": 336
+        },
+        "memoryHash": "78172329e264ef9c"
+      },
+      "extraDreams": 0
+    }
+  ]
+}

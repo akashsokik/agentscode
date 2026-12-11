@@ -171,6 +171,7 @@ export async function profile(options: ProfileOptions = {}): Promise<ProfileResu
       n++;
     };
     for (let h = 0; h < (options.history ?? 0); h++) tick();
+    await live.flush(); // Native provider events are asynchronous (ACH-518).
     chrome = await launchChrome({ chromePath: options.chromePath });
     browser = await connect(chrome.wsUrl);
     page = await browser.newPage();

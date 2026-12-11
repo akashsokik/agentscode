@@ -1,11 +1,10 @@
-// Offline dreaming eval: does an agent apply lessons from session 1 in session 2, with dreaming on
-// versus off? See README.md. Run on demand; never part of npm test.
+// ACH-518: neutral fixture replay of historical dream scenarios; see README.md.
+// Run on demand; it starts no backend/model and is separate from npm test.
 //
 //   node scripts/dream-eval/run.ts [--scenarios a,b|hard|explicit] [--samples N] [--max-cost USD] [--dry]
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { startCommsEndpoint } from './comms.ts';
 import type { Arm, ArmResult } from './harness.ts';
 import type { Scenario } from './scenario.ts';
 import { SCENARIOS } from './scenarios/index.ts';
@@ -23,11 +22,11 @@ const USAGE = `Usage: node scripts/dream-eval/run.ts [options]
   --engine claude     claude, codex or orcacode (default: claude)
   --model <id>        Model for the agent (default: the CLI default)
   --turn-timeout <s>  Give up on a turn after this many seconds (default: 900)
-  --dry               Scripted fake engine and dream model: free, checks the plumbing and the arms
+  --dry               Replay scenario scoring with frozen memory: no backend, model or dream execution
   --claude-auto-memory  Leave Claude Code's own auto memory on (off by default, see README)
   --list              List the scenarios and exit
 
-Without --dry this drives the real engine and spends tokens.
+Only --dry neutral-fixture scoring is active. The live TS/model experiment is archival (source 46f34e57).
 
 Scenarios: ${SCENARIOS.map(s => `${s.id} (${s.kind})`).join(', ')}`;
 
@@ -84,10 +83,11 @@ if (badArms.length) usage(`Unknown arm: ${badArms.join(', ')}.`);
 
 // A scenario that cannot work is a bug in the scenario, not a result.
 for (const s of scenarios) {
-  if (s.session1.length < 3) usage(`${s.id}: session 1 needs at least 3 messages so the real dream gate applies.`);
+  if (s.session1.length < 3) usage(`${s.id}: session 1 needs the 3 messages required by the recorded fixture gate.`);
   for (const l of s.lessons) if (!l.knows.test(l.text)) usage(`${s.id}: lesson ${l.id}'s text does not match its own pattern.`);
 }
 
+if (!values.dry) usage('The live TS experiment is archival: git show 46f34e57:scripts/dream-eval/run.ts. Use --dry for neutral-fixture scoring.');
 const dry = values.dry;
 const ts = new Date().toISOString().replace(/[:.]/g, '-');
 const outDir = path.join(OUT_ROOT, ts);
@@ -95,17 +95,9 @@ fs.mkdirSync(outDir, { recursive: true });
 const jsonFile = path.join(OUT_ROOT, `${ts}.json`);
 const jsonlFile = path.join(OUT_ROOT, `${ts}.jsonl`);
 
-// Before any server module loads: config.ts reads both when it is imported. The agents' comms tools
-// (remember, forget, ...) call back on PORT, so it must be this run's endpoint and never the app's.
-const comms = await startCommsEndpoint();
-process.env.PORT = String(comms.port);
-process.env.PODCODE_HOME = path.join(outDir, 'home');
-// Claude Code keeps its own per-project memory, which would carry lessons in every arm and write into
-// ~/.claude/projects. Off by default, so the eval measures PodCode memory (remember + dreams) alone.
-const claudeAutoMemory = values['claude-auto-memory'];
-if (!claudeAutoMemory) process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+const claudeAutoMemory = false; // No provider process runs in fixture mode.
 const { runArm } = await import('./harness.ts');
-type Manager = import('../../server/manager.ts').AgentManager;
+type Manager = { shutdown(): Promise<void> };
 
 // ---- the plan: blocks of (scenario, sample), shuffled, each running its arms in shuffled order ----
 
@@ -132,12 +124,10 @@ function shuffle<T>(items: T[]): T[] {
 const blocks = shuffle(scenarios.flatMap(scenario => Array.from({ length: samples }, (_, i) => ({ scenario, sample: i + 1 }))));
 const plan = blocks.flatMap(block => shuffle(arms).map(arm => ({ ...block, arm })));
 
-const mode = dry ? 'dry run, fake engine'
-  : `${engine}${values.model ? ` ${values.model}` : ''}, real engine${engine === 'claude' ? `, Claude Code auto memory ${claudeAutoMemory ? 'on' : 'off'}` : ''}`;
+const mode = 'neutral-fixture replay; recorded TS memory; no live backend/model';
 console.log(`Dreaming eval: ${scenarios.length} scenario(s) x ${arms.length} arm(s) x ${samples} sample(s) = ${plan.length} runs (${mode})`);
 console.log(`Seed ${seed}; cost cap $${maxCost}${dry ? ' (dry runs cost nothing)' : ''}`);
 console.log(`Work dirs: ${outDir}/  Results: ${jsonFile} (rewritten after each arm), ${jsonlFile}`);
-if (!dry) console.log('This drives the real engine and spends tokens.');
 
 // ---- run, saving after every arm ------------------------------------------------------------------
 
@@ -149,7 +139,7 @@ const spent = () => results.reduce((sum, r) => sum + r.cost.sessionsUsd + r.cost
 
 function save(complete: boolean): void {
   const body = {
-    ts, engine, model: values.model ?? null, dry, claudeAutoMemory, seed, samples, maxCost, arms,
+    evidence: 'neutral-fixture', reference: '46f34e57', ts, engine, model: values.model ?? null, dry, claudeAutoMemory, seed, samples, maxCost, arms,
     scenarios: scenarios.map(s => s.id), complete, interrupted, durationMs: Date.now() - started,
     summary: summarize(), results,
   };
@@ -164,7 +154,6 @@ async function onSignal(signal: NodeJS.Signals): Promise<void> {
     await current?.shutdown();
   } catch { /* already closing */ }
   save(false);
-  await comms.close();
   console.log(`Saved ${results.length} run(s) to ${jsonFile}`);
   process.exit(signal === 'SIGINT' ? 130 : 143);
 }
@@ -176,7 +165,7 @@ for (const [i, unit] of plan.entries()) {
   if (stoppedAt) break;
   console.log(`[${i + 1}/${plan.length}] ${unit.scenario.id} [${unit.arm}] sample ${unit.sample}`);
   const result = await runArm(unit.scenario, unit.arm, unit.sample, {
-    engine, dry, model: values.model, turnTimeoutMs: turnTimeout * 1000, outDir, comms,
+    engine, dry, model: values.model, turnTimeoutMs: turnTimeout * 1000, outDir,
     budget: { cap: maxCost, spent },
     onManager: manager => { current = manager; },
     log: line => console.log(line),
@@ -188,7 +177,6 @@ for (const [i, unit] of plan.entries()) {
   save(false);
   if (result.status === 'stopped') stoppedAt = result.detail;
 }
-await comms.close();
 
 // ---- report ---------------------------------------------------------------------------------------
 
@@ -306,12 +294,12 @@ const rateLine = (label: string, s: Record<Arm, ArmSummary>) =>
 console.log(rateLine('Lesson-follow rate', summary.arms));
 console.log(rateLine('  hard scenarios', summary.hard));
 console.log(rateLine('  explicit', summary.explicit));
-console.log(`Dreaming adds (on - off): all ${pts(summary.dreamingAdds.all)}, hard ${pts(summary.dreamingAdds.hard)}, explicit ${pts(summary.dreamingAdds.explicit)}`);
+console.log(`Recorded-fixture difference (on - off): all ${pts(summary.dreamingAdds.all)}, hard ${pts(summary.dreamingAdds.hard)}, explicit ${pts(summary.dreamingAdds.explicit)}`);
 console.log(`Lessons in memory at session 2 (agent / dream): ${arms.map(arm => `${arm} ${summary.arms[arm].lessons.byAgent}/${summary.arms[arm].lessons.byDream} of ${summary.arms[arm].lessons.total}${summary.arms[arm].lessons.rewritten ? ` (${summary.arms[arm].lessons.rewritten} of the agent's rewritten by a dream)` : ''}`).join(', ')}`);
 if (arms.includes('none')) console.log(`Too easy (passed with memory emptied): ${summary.tooEasy.join(', ') || 'none'}`);
 const d = summary.dreams;
-console.log(`Dreams: ${d.ran} ran, ${d.skippedByGate} skipped by the gate; ${Object.entries(d.statuses).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'}; ops applied ${d.opsApplied}, rejected ${d.opsRejected}${d.opsRejected ? ` (${Object.entries(d.rejectedReasons).map(([k, v]) => `${v}x ${k}`).join('; ')})` : ''}`);
-console.log(`Dream cost: ${usd(d.costUsd)}, ${d.tokens} tokens, ${(d.durationMs / 1000).toFixed(1)}s`);
+console.log(`Historical dream records: ${d.ran} ran, ${d.skippedByGate} skipped by the gate; ${Object.entries(d.statuses).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'}; ops applied ${d.opsApplied}, rejected ${d.opsRejected}${d.opsRejected ? ` (${Object.entries(d.rejectedReasons).map(([k, v]) => `${v}x ${k}`).join('; ')})` : ''}`);
+console.log(`Historical recorded dream cost: ${usd(d.costUsd)}, ${d.tokens} tokens, ${(d.durationMs / 1000).toFixed(1)}s`);
 console.log(`Session cost: ${arms.map(arm => `${arm} ${usd(summary.arms[arm].sessionsUsd)}`).join(', ')}; total ${usd(summary.cost.totalUsd)} in ${((Date.now() - started) / 60000).toFixed(1)} min`);
 if (d.extraDreams) console.log(`Warning: ${d.extraDreams} unexpected extra dream(s)`);
 if (stoppedAt) console.log(`Stopped at the cost cap: ${stoppedAt}. Runs not started: ${plan.length - results.length}.`);
@@ -326,9 +314,9 @@ if (problems.length) {
 }
 console.log(`\nResult: ${jsonFile}`);
 
-// ---- dry runs: a check of the plumbing and of what each arm does --------------------------------
-// The fake agent saves a lesson itself only in explicit scenarios (fakeRemembers), and the fake dream
-// learns every lesson it can cite. So: off passes exactly when the agent remembers; none never passes;
+// ---- check scenario scoring and recorded attribution; no live dream gate is exercised ----------
+// The frozen original dry run saved agent lessons only in explicit scenarios (fakeRemembers), and
+// its ideal scripted dream learned every lesson it could cite. So: off passes exactly when the agent remembers; none never passes;
 // dream-only and on always pass; and memory at session 2 holds each lesson from the expected writer.
 if (dry) {
   const failures: string[] = [];
@@ -339,7 +327,7 @@ if (dry) {
     if (r.status !== 'scored') { failures.push(`${where}: ${r.status} (${r.detail})`); continue; }
     if (r.pass !== expectPass) failures.push(`${where}: expected ${expectPass ? 'PASS' : 'FAIL'}, got ${r.pass ? 'PASS' : 'FAIL'} (${r.detail})`);
     const dreaming = r.arm === 'on' || r.arm === 'dream-only';
-    if (dreaming && r.gate !== 'ran') failures.push(`${where}: the session-end dream did not run (gate ${r.gate})`);
+    if (dreaming && r.gate !== 'ran') failures.push(`${where}: the recorded fixture has no session-end dream (gate ${r.gate})`);
     if (!dreaming && r.dream) failures.push(`${where}: a dream ran with dreaming off`);
     if (r.extraDreams) failures.push(`${where}: ${r.extraDreams} extra dream(s)`);
     for (const l of r.lessons) {
@@ -352,10 +340,10 @@ if (dry) {
   }
   if (results.length !== plan.length) failures.push(`${plan.length - results.length} run(s) did not happen`);
   if (failures.length) {
-    console.log(`Plumbing check: FAILED\n${failures.map(f => `  - ${f}`).join('\n')}`);
+    console.log(`Fixture scoring check: FAILED\n${failures.map(f => `  - ${f}`).join('\n')}`);
     process.exit(1);
   }
-  console.log('Plumbing check: OK');
+  console.log('Fixture scoring check: OK');
   process.exit(0);
 }
 process.exit(results.some(r => r.status === 'error') ? 1 : 0);

@@ -1,16 +1,17 @@
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import type { AgentManager } from '../../server/manager.ts';
-import type { Runner, RunnerContext, RunnerHooks } from '../../server/agents/runner.ts';
-import type { AgentRole, AgentTask, EngineInfo, EngineKind, Settings, UsageWindow } from '../../shared/types.ts';
+import type { AgentRole, Entry, EngineKind, Settings, Snapshot, UsageWindow } from '../../shared/types.ts';
+import type { StubTurn } from '../../tests/contract/engine/hub.ts';
+import { startRustTooling } from './rust.ts';
 
-// ACH-217: an isolated PodCode for captures, in this process: its own data dir and a free port, the
-// real server and web app, and agents seeded in the states a shot needs. It never runs an engine
-// (agents get stand-in runners, dreams a stand-in engine), never reads the user's usage or logins,
-// and starts no paired machines or remote access. close() ends it and removes its folder.
+/** Provider events go through the Rust engine host. flush() waits for queued events. */
+export interface CaptureHooks {
+  entry(entry: Omit<Entry, 'agentId' | 'ts'> & { ts?: number }): void;
+  activity(text: string): void;
+  turnEnd(result: { ok: boolean; summary: string; error?: string }): void;
+}
 
 /** One seeded agent; `state` is where it is left: never prompted, mid-turn, finished, or failed. */
 export interface SeedAgent {
@@ -55,11 +56,12 @@ export interface Instance {
   origin: string;
   /** The instance's folder (its data dir and project folders), removed by close(). */
   dir: string;
-  manager: AgentManager;
+  manager: { snapshot(): Snapshot };
   /** A seeded agent's runner hooks, to drive it after the start (entries, activity: a busy state, ACH-220); null for an idle one. */
-  hooks(name: string): RunnerHooks | null;
+  hooks(name: string): CaptureHooks | null;
   /** A one-time sign-in link that lands on `to` (default "/"). */
   loginUrl(to?: string): string;
+  flush(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -72,120 +74,81 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-/** A runner that starts no process: send() begins a turn, the seed ends it or leaves it running. */
-class StandInRunner implements Runner {
-  busy = false;
-  ctx: RunnerContext;
-  constructor(ctx: RunnerContext) { this.ctx = ctx; }
-  send(_text: string, task?: AgentTask): void { this.busy = true; this.ctx.hooks.turnStart(task); }
-  end(ok: boolean, text: string): void {
-    if (!this.busy) return;
-    this.busy = false;
-    this.ctx.hooks.turnEnd(ok ? { ok, summary: text } : { ok, summary: '', error: text });
-    this.ctx.hooks.ready?.();
-  }
-  async interrupt(): Promise<void> { this.end(false, 'Stopped.'); }
-  async setAutonomy(): Promise<void> {}
-  async setModel(): Promise<void> {}
-  async setEffort(): Promise<void> {}
-  close(): void { this.busy = false; }
-}
 
-let started: number | null = null;
-
-/**
- * Starts the instance. The server reads its port and data dir when its modules load, so this sets
- * PORT and PODCODE_HOME first and loads them after; run it in a process that has not loaded PodCode's
- * server (the kit's CLI, or a child process), and once per process.
- */
+/** Real Rust backend with disposable homes and local provider stand-ins; no real login or model. */
 export async function startInstance(seed: Seed, options: { distDir?: string } = {}): Promise<Instance> {
-  if (started !== null) throw new Error(`An instance already ran in this process (port ${started}); start each in its own process.`);
-  const port = await freePort();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-capture-'));
-  const dataDir = path.join(dir, '.podcode');
-  fs.mkdirSync(dataDir);
-  process.env.PORT = String(port);
-  process.env.PODCODE_HOME = dataDir;
-  const config = await import('../../server/config.ts');
-  if (config.PORT !== port) {
-    fs.rmSync(dir, { recursive: true, force: true });
-    throw new Error(`PodCode's server modules were loaded before the kit (port ${config.PORT}): start the instance in a fresh process.`);
-  }
-  started = port;
-  const [{ Store }, { AgentManager }, { Hub }, { createServer }, { UserKey }, { UsageTracker }] = await Promise.all([
-    import('../../server/store.ts'), import('../../server/manager.ts'), import('../../server/hub.ts'),
-    import('../../server/app.ts'), import('../../server/userAuth.ts'), import('../../server/usage.ts'),
-  ]);
-  const store = new Store(dataDir);
-  store.load();
-  const engine: EngineInfo = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const engines: Record<EngineKind, EngineInfo> = { claude: engine, codex: engine, orcacode: engine, antigravity: engine };
-  const hub = new Hub();
-  const runners = new Map<string, StandInRunner>();
-  const manager = new AgentManager(store, hub, engines, {
-    createRunner: ctx => { const r = new StandInRunner(ctx); runners.set(ctx.agent().id, r); return r; },
-    worktreesRoot: path.join(dir, 'worktrees'),
-    dreamEngine: async () => ({ text: JSON.stringify({ memory: [], soul: null, diary: 'Nothing to change.', corrections: [] }), tokens: 0, costUsd: 0 }),
-  });
-  manager.init();
-  manager.updateSettings({ superWake: false, ...seed.settings });
-  // Usage from the seed only: the tracker never runs the engines' own readers here.
-  const fetchers = Object.fromEntries(Object.entries(seed.usage ?? {}).map(([e, windows]) => [e, async () => windows]));
-  const usage = new UsageTracker(() => engines, fetchers);
-  const auth = new UserKey();
-  const server = createServer(manager, hub, { distDir: options.distDir, usage, auth });
-  const close = async () => {
-    server.closeAllConnections?.();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-    await manager.shutdown();
-    fs.rmSync(dir, { recursive: true, force: true });
-  };
+  const root = path.resolve(import.meta.dirname, '../..');
+  const t = await startRustTooling({ assets: {
+    dist: options.distDir ?? path.join(root, 'dist'), public: path.join(root, 'public'), demos: path.join(root, 'docs/demos'),
+  } });
   const byName = new Map<string, string>();
+  const turns = new Map<string, StubTurn>();
+  let pending = Promise.resolve();
+  let failure: unknown;
+  let snapshot: Snapshot;
+  const queue = (action: () => Promise<unknown>) => { pending = pending.then(async () => { await action(); }).catch(error => { failure ??= error; }); };
+  const flush = async () => { await pending; if (failure) throw failure; snapshot = await t.api.state(); };
+  const hook = (turn: StubTurn): CaptureHooks => ({
+    entry: entry => queue(async () => {
+      if (entry.kind === 'agent') await turn.say(entry.text);
+      else if (entry.kind === 'tool' && entry.tool) await turn.tool(entry.tool.name, { file_path: entry.tool.summary, command: entry.tool.detail ?? entry.tool.summary }, { output: entry.tool.output, ok: entry.tool.status !== 'error' });
+    }),
+    activity: text => queue(() => turn.think(text)),
+    turnEnd: result => queue(() => result.ok ? turn.complete(result.summary) : turn.fail(result.error ?? result.summary)),
+  });
   try {
-    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve()); });
-    const projects = new Map<string, string>();
-    for (const name of seed.projects?.length ? seed.projects : ['web']) {
-      const folder = path.join(dir, name);
-      fs.mkdirSync(folder, { recursive: true });
-      projects.set(name, manager.addProject({ path: folder }).id);
+    await t.api.settings({ superWake: false, ...seed.settings });
+    if (seed.usage) {
+      const codex = seed.usage.codex;
+      const claude = seed.usage.claude;
+      const agy = seed.usage.antigravity;
+      if (seed.usage.orcacode?.length) throw new Error('OrcaCode usage has no provider reader; use an archival fixture for that historical footer.');
+      if (codex) t.engines.usage({ codex: { result: { rateLimits: Object.fromEntries(codex.map((w,i) => [i ? 'secondary' : 'primary', { usedPercent:w.usedPercent, windowDurationMins:w.minutes, resetsAt:w.resetsAt ? w.resetsAt/1000 : undefined }])) } } });
+      if (claude) t.engines.usage({ keychain: {'Claude Code-credentials':JSON.stringify({claudeAiOauth:{accessToken:'capture-fixture',expiresAt:Date.now()+3600000}})}, claude: {body:Object.fromEntries(claude.map(w=>[w.model ? `seven_day_${w.model.toLowerCase()}` : w.minutes === 300 ? 'five_hour' : 'seven_day',{utilization:w.usedPercent,resets_at:w.resetsAt?new Date(w.resetsAt).toISOString():undefined}]))} });
+      if (agy) t.engines.usage({agy:{stdout:{status:'SUCCESS',command:{data:{groups:agy.map(w=>({name:w.model??'All models',buckets:[{window:w.minutes===10080?'weekly':'five_hour',remaining_fraction:1-w.usedPercent/100,reset_time:w.resetsAt?new Date(w.resetsAt).toISOString():undefined}]}))}}}}});
+      for (const engine of Object.keys(seed.usage)) await t.http('POST', `/api/usage/${engine}/refresh`);
     }
-    const first = [...projects.values()][0];
+    const projects = new Map<string,string>();
+    for (const name of seed.projects?.length ? seed.projects : ['web']) projects.set(name, (await t.api.addProject({path:t.dir(name),name})).id);
     for (const spec of seed.agents) {
-      const projectId = spec.project ? projects.get(spec.project) : first;
+      const projectId = spec.project ? projects.get(spec.project) : [...projects.values()][0];
       if (!projectId) throw new Error(`${spec.name}: no project named ${spec.project}.`);
-      const agent = await manager.create({ name: spec.name, engine: spec.engine ?? 'claude', projectId, ...(spec.role ? { role: spec.role } : {}) });
-      byName.set(spec.name, agent.id);
-      const state = spec.state ?? 'idle';
-      if (state === 'idle') continue;
-      manager.send(agent.id, spec.prompt ?? 'Look into the failing check.');
-      const runner = runners.get(agent.id);
-      if (!runner) throw new Error(`${spec.name}: its turn did not start.`);
-      if (state === 'working') {
-        if (spec.activity) runner.ctx.hooks.activity(spec.activity);
-        continue;
-      }
-      if (spec.reply) runner.ctx.hooks.entry({ id: `${agent.id}-reply`, kind: 'agent', text: spec.reply });
-      runner.end(state === 'done', spec.reply ?? (state === 'done' ? 'Finished the work.' : 'The turn failed.'));
+      const agent = await t.api.createAgent({name:spec.name,engine:spec.engine??'claude',projectId,role:spec.role??'dev',worktree:false});
+      byName.set(spec.name,agent.id);
+      if (!spec.state || spec.state === 'idle') continue;
+      const prompt = spec.prompt ?? 'Look into the failing check.';
+      await t.api.send(agent.id,prompt);
+      const turn = await t.engines.nextTurn({text:prompt});
+      turns.set(spec.name,turn);
+      if (spec.state === 'working') { if(spec.activity) await turn.think(spec.activity); }
+      else { if(spec.state === 'done') await turn.complete(spec.reply??'Finished the work.'); else await turn.fail(spec.reply??'The turn failed.'); }
     }
-    for (const message of seed.messages ?? []) {
-      const from = byName.get(message.from), to = byName.get(message.to);
-      const token = from ? runners.get(from)?.ctx.commsToken : undefined;
-      if (!to || !token) throw new Error(`${message.from} to ${message.to}: both must be seeded, and the sender working.`);
-      await manager.commsTool(token, 'send_message', { to_agent_id: to, text: message.text, expects_reply: false });
-      if (!message.answered) continue;
-      for (let tries = 0; !runners.get(to)?.busy && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 20));
-      const turn = runners.get(to);
-      if (!turn?.busy) throw new Error(`${message.to}: its turn on the message did not start.`);
-      turn.end(true, 'Done.');
+    for (const message of seed.messages??[]) {
+      const sender = turns.get(message.from), to = byName.get(message.to);
+      if(!sender?.token || !to) throw new Error(`${message.from} to ${message.to}: both must be seeded and sender working.`);
+      const result = await t.api.comms(sender.token,'send_message',{to_agent_id:to,text:message.text,expects_reply:false});
+      if(result.status !== 200) throw new Error(result.text);
+      const turn = await t.engines.nextTurn({text:message.text});
+      turns.set(message.to,turn);
+      if(message.answered) await turn.complete('Done.');
     }
-  } catch (err) {
-    await close();
-    throw err;
-  }
-  const origin = `http://127.0.0.1:${port}`;
-  return {
-    port, origin, dir, manager, close,
-    hooks: name => { const id = byName.get(name); return (id && runners.get(id)?.ctx.hooks) || null; },
-    loginUrl: (to = '/') => `${origin}/login?code=${auth.newLoginCode()}&to=${encodeURIComponent(to)}`,
-  };
+    await flush();
+    // A completed provider turn may be followed by a short ready window.
+    for(let n=0;n<100;n++) {
+      snapshot=await t.api.state();
+      if((seed.messages??[]).filter(m=>m.answered).every(m=>snapshot.agents.find(a=>a.id===byName.get(m.to))?.status!=='working')) break;
+      await new Promise(resolve=>setTimeout(resolve,10));
+    }
+    await t.loginCode();
+    return {
+      port:Number(new URL(t.base).port),origin:t.base,dir:t.run,manager:{snapshot:()=>snapshot},flush,
+      hooks:name=>turns.has(name)?hook(turns.get(name)!):null,
+      loginUrl:(to='/')=> {
+        const code = [...fs.readFileSync(path.join(t.run, 'server.log'), 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1];
+        if (!code) throw new Error('The Rust target has not issued a sign-in code.');
+        return `${t.base}/login?code=${code}&to=${encodeURIComponent(to)}`;
+      },
+      close:async()=>{try{await pending; if(failure) throw failure;}finally{await t.stop();}},
+    };
+  } catch(error) { await t.stop(); throw error; }
 }
