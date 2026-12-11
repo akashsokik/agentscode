@@ -211,9 +211,13 @@ test('main\'s own start timeout ends a core whose key main never took: it reject
   try {
     await assert.rejects(startFrontDoor({ binary: BINARY, publicPort, upstreamPort: ts.port, dataDir: home, timeoutMs: 1500, channel: (from, to) => void new CoreChannel(from, to, { request() {} }) }), /did not start in time/);
     assert.equal(await bound(publicPort), false);
-    // Rejected only once the core exited (startCoreSidecar stops it first): no process holds this data folder.
-    const left = execFileSync('ps', ['-A', '-o', 'command='], { encoding: 'utf8' }).split('\n').filter(line => line.includes(home));
-    assert.deepEqual(left, []);
+    // Rejected only once the core exited (startCoreSidecar stops it first): no process holds this data
+    // folder. Windows has no `ps`, and no portable way to read another process's command line without
+    // PowerShell: there the check is left out, the rest of the case runs (ACH-496).
+    if (process.platform !== 'win32') {
+      const left = execFileSync('ps', ['-A', '-o', 'command='], { encoding: 'utf8' }).split('\n').filter(line => line.includes(home));
+      assert.deepEqual(left, []);
+    }
   } finally {
     await ts.close();
   }
