@@ -76,8 +76,9 @@ class StubMain {
 async function connectMain(t: Target): Promise<StubMain> {
   const token = fs.readFileSync(path.join(t.home, 'browser-bridge.token'), 'utf8').trim();
   const socket = new WebSocket(`${t.base.replace(/^http/, 'ws')}/browser-bridge`, { headers: { 'x-podcode-bridge': token } });
-  await new Promise<void>((resolve, reject) => { socket.once('open', () => resolve()); socket.once('error', reject); });
+  // Listening before the socket opens: the server may ping the moment it does.
   const main = new StubMain(socket);
+  await new Promise<void>((resolve, reject) => { socket.once('open', () => resolve()); socket.once('error', reject); });
   await main.next(m => m.type === 'browser:ping', 'ping');
   main.send({ type: 'browser:hello', version: 2 });
   return main;
