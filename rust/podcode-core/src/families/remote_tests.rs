@@ -368,6 +368,19 @@ async fn a_socket_goes_through_as_the_device_without_its_token_and_revoking_ends
     assert_eq!(status, 401);
 }
 
+/// A device paired under core=rust, as `pair` does it; who answers is the core's own here
+/// (core_identity), never TypeScript's: (token, device id).
+async fn pair_under_core(d: &Door, lan: u16, host: &str) -> (String, String) {
+    let (status, pairing) = d.local("POST", "/api/remote/pairing", None).await;
+    assert_eq!(status, 201, "{pairing}");
+    let code = pairing["link"].as_str().unwrap().split('#').nth(1).unwrap().to_string();
+    let (status, _, text) = send(lan, "POST", "/api/remote/pair", &[("Host", host), ("Content-Type", "application/json")], &json!({ "code": code, "name": "M3 laptop" }).to_string()).await;
+    assert_eq!(status, 201, "{text}");
+    let paired: Value = serde_json::from_str(&text).unwrap();
+    assert!(d.reached("/__remote/identity").is_empty(), "under core=rust who answers is the core's");
+    (paired["token"].as_str().unwrap().to_string(), paired["device"]["id"].as_str().unwrap().to_string())
+}
+
 /// ACH-484: under core=rust the core holds everything a paired device had (its requests, sockets,
 /// terminals, tabs and mail), so revoking it ends that in the core and never asks TypeScript
 /// (POST /__remote/revoked/:id), which a core-only PodCode does not have.
@@ -377,15 +390,7 @@ async fn under_core_rust_a_revoke_never_asks_typescript() {
     let core = crate::core_runtime::Runtime::boot(d._dir.path(), crate::core_runtime::runtime::services()).unwrap();
     d.front.context.set_core(core.clone());
     let (lan, host) = d.turn_on().await;
-    // Paired as `pair` does it; who answers is the core's own here (core_identity), not TypeScript's.
-    let (status, pairing) = d.local("POST", "/api/remote/pairing", None).await;
-    assert_eq!(status, 201, "{pairing}");
-    let code = pairing["link"].as_str().unwrap().split('#').nth(1).unwrap().to_string();
-    let (status, _, text) = send(lan, "POST", "/api/remote/pair", &[("Host", &host), ("Content-Type", "application/json")], &json!({ "code": code, "name": "M3 laptop" }).to_string()).await;
-    assert_eq!(status, 201, "{text}");
-    let paired: Value = serde_json::from_str(&text).unwrap();
-    assert!(d.reached("/__remote/identity").is_empty(), "under core=rust who answers is the core's");
-    let (token, device) = (paired["token"].as_str().unwrap().to_string(), paired["device"]["id"].as_str().unwrap().to_string());
+    let (token, device) = pair_under_core(&d, lan, &host).await;
     let (status, _) = d.local("DELETE", &format!("/api/remote/devices/{device}"), None).await;
     assert_eq!(status, 204);
     // Long enough for the revoke's background step, which under core=ts tells TypeScript (the test above).
@@ -393,6 +398,39 @@ async fn under_core_rust_a_revoke_never_asks_typescript() {
     assert!(d.reached(&format!("/__remote/revoked/{device}")).is_empty(), "TypeScript is never asked under core=rust");
     let (status, _, _) = send(lan, "GET", "/api/state", &[("Host", &host), ("Authorization", &format!("Bearer {token}"))], "").await;
     assert_eq!(status, 401, "revoked: the token opens nothing");
+    core.shutdown();
+}
+
+/// A device's feed joins the core hub before its 101, as remoteServer.ts adds the client in the tick
+/// it answers (ACH-489): while the join waits (here on the Store) the handshake waits too, and an
+/// event sent the moment the feed opens comes after the greeting, never lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn under_core_rust_a_devices_feed_is_in_the_hub_before_it_opens() {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let d = door(Some(KEY)).await;
+    let core = crate::core_runtime::Runtime::boot(d._dir.path(), crate::core_runtime::runtime::services()).unwrap();
+    d.front.context.set_core(core.clone());
+    let (lan, host) = d.turn_on().await;
+    let (token, _) = pair_under_core(&d, lan, &host).await;
+    let mut request = format!("ws://{host}/ws").into_client_request().unwrap();
+    request.headers_mut().insert("authorization", format!("Bearer {token}").parse().unwrap());
+    let store = core.store.lock().await;
+    let stream = TcpStream::connect(("127.0.0.1", lan)).await.unwrap();
+    let connect = tokio::spawn(tokio_tungstenite::client_async(request, stream));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!connect.is_finished(), "no 101 while the feed cannot join yet");
+    assert_eq!(core.hub.clients(), 0);
+    drop(store);
+    let (mut feed, _) = tokio::time::timeout(Duration::from_secs(10), connect).await.expect("the handshake in time").unwrap().unwrap();
+    assert_eq!(core.hub.clients(), 1, "joined by the time its feed is open");
+    let event = podcode_core::core_routes::events::ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
+    core.hub.broadcast(&event, None, podcode_core::core_routes::events::Audience::All);
+    for kind in ["snapshot", "terminals", "browserTabs", "agentRemoved"] {
+        let frame = tokio::time::timeout(Duration::from_secs(10), feed.next()).await.expect("a frame in time").unwrap().unwrap();
+        let frame: Value = serde_json::from_str(frame.into_text().unwrap().as_str()).unwrap();
+        assert_eq!(frame["type"], kind, "the greeting, then the event sent as the feed opened");
+    }
     core.shutdown();
 }
 
