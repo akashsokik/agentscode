@@ -90,12 +90,89 @@
      "where": "same test for web/sidebar/SidebarUpdate.tsx; its two reads of server/app.ts and server/index.ts (the route, build.json) are the native cases above and tests/contract/localUpdate.test.ts"
     }
    ]
+  },
+  "tests/workGraphCalm.test.ts": {
+   "serverImportsLeft": [
+    "workOwners.ts (two kept unit tests)",
+    "tests/helpers.ts tempDir"
+   ],
+   "tests": [
+    {
+     "title": "stale: over a day idle or 40+ behind folds; working, in review or uncommitted changes never do, approved only when far behind",
+     "disposition": "ui",
+     "where": "same test (shared/work.ts, web/work/graphRows.ts)"
+    },
+    {
+     "title": "labels only on open tips: merged, main, stale and tags get none; a branch and its remote copy count once",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "a merge row reads \"Merged <branch>\": our record first, else git's own subject; other rows keep their subject",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "row owners: up to three, ids only when aligned, and nothing at all when nobody was recorded (no \"?\")",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "main's reflog: merges with the main before them; commits, pulls of a remote and main itself are not branch work",
+     "disposition": "covered + kept",
+     "where": "rust/podcode-core/src/work/tests.rs reads_merges_from_the_reflog_as_capture_merges_does (which reflog lines are merges: not main, a remote, a pull or a commit); the native Work cases below (a fast-forward and a merge commit read from a real reflog)",
+     "kept": "each merge's 'before', fastForward and time, and ownableBranch's four cases, have no native unit assertion; the work module is inside the podcode-core binary, not its library, so only an in-crate Rust test can call it; those files are not this issue's"
+    },
+    {
+     "title": "owner records: a commit keeps its first owner, a reused branch name is not credited for an earlier merge, and they persist",
+     "disposition": "covered + kept",
+     "where": "rust/podcode-core/src/core/work_writer_tests.rs the_work_files_are_written_as_typescripts_stores_write_them (121 recorded WorkOwners and MergeRecords steps: noteBranch with times, noteCommits, commitOwner, branchOwner, markSeen, save, reload)",
+     "kept": "this test's own sequence (the owner of a name at an earlier time, main never owned, the store with no folder) is not one of the recorded steps; the work module is inside the podcode-core binary, not its library, so only an in-crate Rust test can call it; those files are not this issue's"
+    },
+    {
+     "title": "owners show for real: a fast-forward and a merge credit the agent whose folder had the branch, even after the branch is gone",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1",
+     "notes": "The test called WorkService.noteBranch for a hand-made folder. Over HTTP neither core notes a branch from a tool call in such a folder (checked on both), so Cy's branch is the one PodCode makes for its own worktree, noted when the agent is created; Ada's turn writes in that folder. The expectations are the same, with the agents' real ids."
+    },
+    {
+     "title": "a stale open branch takes no rows or lane in the graph but is still listed in progress",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1"
+    },
+    {
+     "title": "stacked branches: commits a lower branch still has are never credited to the one on top, whatever the order",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1"
+    },
+    {
+     "title": "a merge first read after a new branch was made from main still credits its owner",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1",
+     "notes": "Without the direct noteBranch call: the read itself credits the open folder's owner, and the expectation holds."
+    },
+    {
+     "title": "stacked, lower branch merged first: the lower owner keeps its commits while open and after its merge",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1"
+    },
+    {
+     "title": "stacked, lower branch merged before any Work read: the merge still credits the lower owner, never the upper one",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1",
+     "notes": "Without the direct noteBranch call, as above."
+    }
+   ]
   }
  },
  "followUps": [
   {
    "file": "tests/localUpdate.test.ts",
    "needs": "in-crate Rust tests in rust/podcode-core/src/core/local_update.rs (its Stand slot): the start options' repo, the Decisions entry's why ('clicked \"Update to X\" on a local build'), the updater.log lines for armed and for following, a new run after needs_attention, and the no-Node refusal. Then the three kept TypeScript tests can go."
+  },
+  {
+   "file": "tests/workGraphCalm.test.ts",
+   "needs": "in-crate Rust tests: work/merges.rs for a reflog merge's before, fastForward and time; work/worktrees.rs ownable for main, backup/, a detached hash and a branch; core/work_writer.rs for an owner of a reused branch name at an earlier time and main never owned. Then the two kept TypeScript unit tests can go."
   }
  ]
 }
