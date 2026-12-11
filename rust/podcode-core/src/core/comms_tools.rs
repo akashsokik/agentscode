@@ -283,7 +283,9 @@ impl Comms {
             "read_messages" => return self.with_mail(core, |m, cx| m.history(cx, &id)).await.map(Value::Array),
             "list_delegations" => return self.with_mail(core, |m, cx| m.delegations(cx, &id)).await.map(Value::Array),
             "list_channels" => return Ok(Value::Array(Channels::for_agent(&*core.store.lock().await, &id))),
-            "engine_usage" | "openui_guide" | "ref_get" | "ref_search" => return self.other_tool(core, tool, &caller, &args_value).await,
+            // manager.ts: `{ guide: openuiGuide() }`, the generated guide (ACH-529).
+            "openui_guide" => return Ok(json!({ "guide": podcode_core::core_routes::OPENUI_GUIDE })),
+            "engine_usage" | "ref_get" | "ref_search" => return self.other_tool(core, tool, &caller, &args_value).await,
             "read_channel" => {
                 let parsed = (|| -> Result<_, ()> { Ok((required(string(&args, "channel", true, 1, 80))?, int(&args, "limit", 1.0, 100.0, 30.0)?, string(&args, "thread", true, 1, 80)?)) })();
                 let Ok((channel, limit, thread)) = parsed else { return fail(400, "Provide a channel id or name, and a limit from 1 to 100.") };
