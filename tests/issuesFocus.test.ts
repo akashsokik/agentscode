@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { whileBusy } from '../web/panelList.ts';
 import { byYou, superTabCounts, superTabLatest } from '../web/superText.ts';
-import { harness } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // The Issues tab after Rhea's end-to-end test (B1 to B4): focus never falls to the page while a
 // request runs, and removing an issue yourself can be undone from Decisions.
@@ -40,34 +43,40 @@ test('no control in the SuperAgent tabs is disabled just for being busy, and mov
 });
 
 test('B4: removing an issue yourself is logged with Undo, which puts it back as it was, once', async () => {
-  const h = harness();
-  h.manager.addIssue({ text: 'Ship dark mode', projectId: null });
-  const issue = h.manager.superView().issues[0];
-  h.manager.updateIssue(issue.id, { status: 'in_progress' });
-  const before = h.manager.superView().issues[0];
-  const state = h.manager.removeIssue(issue.id);
-  assert.deepEqual(state.issues, []);
-  const entry = state.log[0];
-  assert.equal(entry.tool, 'remove_issue');
-  assert.equal(entry.summary, 'You removed the issue "Ship dark mode"');
-  assert.deepEqual(entry.undo, { kind: 'issue', issueId: issue.id, before, removed: true });
-  const undone = await h.manager.undoSuper(entry.id);
-  assert.deepEqual(undone.issues.map(i => [i.id, i.text, i.status]), [[issue.id, 'Ship dark mode', 'in_progress']], 'back with its status');
-  assert.ok(undone.log[0].undoneAt, 'marked undone');
-  await assert.rejects(h.manager.undoSuper(entry.id), 'undone once only');
-  // Your own removal is not "new" on the Decisions tab: no count, no dot.
-  const log = [{ ...entry, undoneAt: undefined }];
-  assert.equal(byYou(entry), true);
-  assert.equal(superTabCounts({ log, issues: [], routines: [] }, Date.now()).decisions, 0);
-  assert.equal(superTabLatest({ log, issues: [], routines: [] }).decisions, 0);
+  const target = await startRust();
+  try {
+    const api = target.api;
+    await api.addIssue({ text: 'Ship dark mode', projectId: null });
+    const issue = (await api.superView()).issues[0];
+    await api.updateIssue(issue.id, { status: 'in_progress' });
+    const before = (await api.superView()).issues[0];
+    const state = await api.removeIssue(issue.id);
+    assert.deepEqual(state.issues, []);
+    const entry = state.log[0];
+    assert.equal(entry.tool, 'remove_issue');
+    assert.equal(entry.summary, 'You removed the issue "Ship dark mode"');
+    assert.deepEqual(entry.undo, { kind: 'issue', issueId: issue.id, before, removed: true });
+    const undone = await api.undoSuper(entry.id);
+    assert.deepEqual(undone.issues.map((i: { id: string; text: string; status: string }) => [i.id, i.text, i.status]), [[issue.id, 'Ship dark mode', 'in_progress']], 'back with its status');
+    assert.ok(undone.log[0].undoneAt, 'marked undone');
+    await assert.rejects(api.undoSuper(entry.id), 'undone once only');
+    // Your own removal is not "new" on the Decisions tab: no count, no dot.
+    const log = [{ ...entry, undoneAt: undefined }];
+    assert.equal(byYou(entry), true);
+    assert.equal(superTabCounts({ log, issues: [], routines: [] }, Date.now()).decisions, 0);
+    assert.equal(superTabLatest({ log, issues: [], routines: [] }).decisions, 0);
+  } finally { await target.stop(); }
 });
 
 test('B4: undoing a removal is refused when a same-text issue is open again', async () => {
-  const h = harness();
-  h.manager.addIssue({ text: 'Fix the flaky test', projectId: null });
-  const id = h.manager.superView().issues[0].id;
-  const entry = h.manager.removeIssue(id).log[0];
-  h.manager.addIssue({ text: 'Fix the flaky test', projectId: null });
-  await assert.rejects(h.manager.undoSuper(entry.id), /same thing/);
-  assert.equal(h.manager.superView().issues.length, 1, 'nothing doubled');
+  const target = await startRust();
+  try {
+    const api = target.api;
+    await api.addIssue({ text: 'Fix the flaky test', projectId: null });
+    const id = (await api.superView()).issues[0].id;
+    const entry = (await api.removeIssue(id)).log[0];
+    await api.addIssue({ text: 'Fix the flaky test', projectId: null });
+    await assert.rejects(api.undoSuper(entry.id), /same thing/);
+    assert.equal((await api.superView()).issues.length, 1, 'nothing doubled');
+  } finally { await target.stop(); }
 });

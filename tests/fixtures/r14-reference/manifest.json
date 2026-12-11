@@ -1,6 +1,6 @@
 {
   "source": "328d55dded37cc0756bc84780539b3798f2716ba",
-  "baseline": "All 18 original TS generator equality tests passed before freezing. No fixture bytes were changed.",
+  "baseline": "All 18 original TS generator equality tests passed before freezing. No fixture bytes were changed. ACH-523 verified three further original generators at 7de228d0f37e3799864f60bbd9f2ea9f555b4276 before freezing; their source is recorded per entry and fixture bytes remain unchanged.",
   "entries": [
     {
       "test": "tests/browserBridgeGolden.test.ts",
@@ -331,6 +331,64 @@
         "the_default_date_is_today_in_utc",
         "a_dropped_lesson_writes_nothing_and_a_hand_edit_is_refused",
         "concurrent_adds_never_give_an_id_twice"
+      ]
+    },
+    {
+      "test": "tests/mailTexts.test.ts",
+      "fixture": "tests/fixtures/mail/text-golden.json",
+      "sha256": "d299d5032872fbd77af2368b12a1439d700a1fdf01a6dc45b9881576dda22fb9",
+      "bytes": 41507,
+      "source": "7de228d0f37e3799864f60bbd9f2ea9f555b4276",
+      "formerAssertions": [
+        "the mail texts golden table matches what the TypeScript functions produce"
+      ],
+      "rustReplay": "rust/podcode-core/src/state/texts_tests.rs",
+      "rustTests": [
+        "matches_the_typescript_golden_table"
+      ]
+    },
+    {
+      "test": "tests/browserStreamsTrace.test.ts",
+      "fixture": "rust/podcode-core/fixtures/browser/streams.json",
+      "sha256": "fbc57a0178a4dc31268d229334a865bb9a55d97aa9e27809bb0f736ba6890bb8",
+      "bytes": 58255,
+      "source": "7de228d0f37e3799864f60bbd9f2ea9f555b4276",
+      "formerAssertions": [
+        "the browser streams trace matches what server/browserStreams.ts does"
+      ],
+      "rustReplay": "rust/podcode-core/src/browser_streams_tests.rs",
+      "rustTests": [
+        "the_streams_replay_the_typescript_trace_byte_for_byte"
+      ]
+    },
+    {
+      "test": "tests/issueFeedTrace.test.ts",
+      "fixture": "tests/fixtures/issues/issue-feed.json",
+      "sha256": "0b9e6b8f0029b4ec91133c1d55db0595548797ed3772e50d901cc21e9a557d5e",
+      "bytes": 355545,
+      "source": "7de228d0f37e3799864f60bbd9f2ea9f555b4276",
+      "formerAssertions": [
+        "the issues' updates feed, recorded for the Rust replay"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/issue_feed_tests.rs",
+      "rustTests": [
+        "every_feed_run_typescript_recorded_does_the_same_here"
+      ]
+    },
+    {
+      "test": "tests/localUpdateReference.test.ts",
+      "generator": "tests/fixtures/local-update/oracle.ts",
+      "fixture": "tests/fixtures/local-update/golden.json",
+      "sha256": "31ac5d914f29b6779e6f780b984d26b3193a0f53d2df91e49e1f4395356bed7b",
+      "bytes": 58870,
+      "source": "7de228d0f37e3799864f60bbd9f2ea9f555b4276",
+      "formerAssertions": [
+        "local-update journal: seven phases and twelve busy/queued combinations per phase"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/local_update.rs",
+      "rustTests": [
+        "typescript_update_rows_and_journal_are_byte_identical",
+        "the_update_arms_through_the_desk_which_follows_it_to_one_report"
       ]
     }
   ]

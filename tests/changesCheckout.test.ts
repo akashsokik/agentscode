@@ -3,9 +3,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { MergeRecords, readGit, WorkService } from '../server/work.ts';
-import { gitStatus } from '../server/workspace.ts';
-import type { Agent, Project } from '../shared/types.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
+import type { Agent } from '../shared/types.ts';
 import type { WorkProject } from '../shared/work.ts';
 import { changesChoices } from '../web/right/changesModel.ts';
 import { tempDir } from './helpers.ts';
@@ -51,13 +53,14 @@ test('the git endpoints read only a checkout Work lists in the project, and neve
   const folder = path.join(dir, 'fen-worktree');
   git(repo, 'worktree', 'add', '-q', '-b', 'feat/search', folder, 'main');
   fs.writeFileSync(path.join(folder, 'search.ts'), 'a\nb\n');
-  const project = { id: 'p1', name: 'app', path: fs.realpathSync(repo), code: 'APP', exists: true, isGit: true } as unknown as Project;
-  const svc = new WorkService(new MergeRecords(path.join(dir, 'data', 'work')), { agents: () => [], messages: () => [], agentsDir: path.join(dir, 'data', 'agents'), dataDir: path.join(dir, 'data'), knownRef: () => true }, readGit);
-  const root = await svc.checkout(project, fs.realpathSync(folder));
-  assert.equal(root, fs.realpathSync(folder));
-  const status = await gitStatus(root);
-  assert.equal(status.branch, 'feat/search');
-  assert.deepEqual(status.files.map(f => [f.path, f.status, f.added]), [['search.ts', '??', 2]]);
-  await assert.rejects(svc.checkout(project, dir), /no longer in this project/);
-  await assert.rejects(svc.checkout(project, '/etc'), /no longer in this project/);
+  const target = await startRust();
+  try {
+    const project = await target.api.addProject({ path: fs.realpathSync(repo) });
+    const statusFor = (folder: string) => target.api.call('GET', `/api/git/status?${new URLSearchParams({ project: project.id, folder })}`);
+    const status = await statusFor(fs.realpathSync(folder));
+    assert.equal(status.branch, 'feat/search');
+    assert.deepEqual(status.files.map((f: { path: string; status: string; added: number }) => [f.path, f.status, f.added]), [['search.ts', '??', 2]]);
+    await assert.rejects(statusFor(dir), /no longer in this project/);
+    await assert.rejects(statusFor('/etc'), /no longer in this project/);
+  } finally { await target.stop(); }
 });

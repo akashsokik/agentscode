@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '../../..');
-interface Recording { test: string; fixture: string; sha256: string; bytes: number; formerAssertions: string[]; rustReplay: string; rustTests: string[] }
+interface Recording { source?: string; generator?: string; test: string; fixture: string; sha256: string; bytes: number; formerAssertions: string[]; rustReplay: string; rustTests: string[] }
 export const manifest = JSON.parse(fs.readFileSync(new URL('./manifest.json', import.meta.url), 'utf8')) as { source: string; entries: Recording[] };
 export function verifyGolden(testFile: string, root = ROOT): void {
   if (process.env.PODCODE_WRITE_GOLDEN === '1') throw new Error('TS reference regeneration is archival; review and record a new independent fixture explicitly.');

@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import express from 'express';
-import { createApp, demosRoute, DEMOS_DIR } from '../server/app.ts';
-import { UserKey } from '../server/userAuth.ts';
+import { startRust } from './contract/target.ts';
 import { findChrome, launchChrome, parseCpuTime } from '../scripts/capture-kit/chrome.ts';
-import { harness, LOAD_BUDGET_MS, tempDir } from './helpers.ts';
+import { LOAD_BUDGET_MS, tempDir } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -30,13 +27,11 @@ const ownedProfileProcesses = (profiles: readonly string[]) => {
 };
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-async function listen(app: express.Express) {
-  const server = app.listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  /** A raw request, so the path reaches the server exactly as written (fetch would normalise ".."). */
+function rawClient(base: string) {
+  const port = Number(new URL(base).port);
+  /** A raw request, so encoded traversal reaches the native server unchanged. */
   const raw = (method: string, target: string) => new Promise<{ status: number; body: string; headers: Record<string, string> }>((resolve, reject) => {
-    const socket = net.connect((server.address() as AddressInfo).port, '127.0.0.1', () => socket.write(`${method} ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`));
+    const socket = net.connect(port, '127.0.0.1', () => socket.write(`${method} ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`));
     let data = '';
     socket.on('data', chunk => { data += chunk; });
     socket.on('end', () => {
@@ -47,7 +42,7 @@ async function listen(app: express.Express) {
     });
     socket.on('error', reject);
   });
-  return { base, raw, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
+  return { base, raw };
 }
 
 test('/demos serves files inside its root, read-only, sandboxed, and refuses everything outside it', async () => {
@@ -60,9 +55,8 @@ test('/demos serves files inside its root, read-only, sandboxed, and refuses eve
   fs.writeFileSync(path.join(dir, 'outside.txt'), 'outside');
   fs.symlinkSync(path.join(dir, 'outside.txt'), path.join(root, 'ACH-1', 'escape.txt'));
   fs.symlinkSync(dir, path.join(root, 'up'));
-  const app = express();
-  app.use('/demos', demosRoute(root));
-  const s = await listen(app);
+  const target = await startRust({ assets: { dist: path.join(dir, 'dist'), public: path.join(dir, 'public'), demos: root } });
+  const s = rawClient(target.base);
   try {
     const page = await s.raw('GET', '/demos/ACH-1/');
     assert.equal(page.status, 200, 'a folder serves its index.html');
@@ -79,23 +73,19 @@ test('/demos serves files inside its root, read-only, sandboxed, and refuses eve
     for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await s.raw(method, '/demos/ACH-1/index.html')).status, 405, method);
     assert.equal((await s.raw('GET', '/demos/ACH-1/nope.html')).status, 404);
     assert.equal((await s.raw('GET', '/demos/')).status, 404, 'no listing');
-  } finally { await s.close(); }
+  } finally { await target.stop(); }
 });
 
 test('/demos is mounted on the app over docs/demos, needs no key (PodCode\'s browser tabs have none), and is not on the remote server', async () => {
-  assert.equal(DEMOS_DIR, path.join(ROOT, 'docs', 'demos'));
-  const h = harness();
-  const s = await listen(createApp(h.manager, undefined, undefined, new UserKey()));
+  const target = await startRust();
+  const s = rawClient(target.base);
   try {
     const readme = await s.raw('GET', '/demos/ACH-154/README.md');
     assert.equal(readme.status, 200);
     assert.equal((await s.raw('GET', '/api/state')).status, 401, 'the API still needs the key');
     assert.notEqual((await s.raw('GET', '/demos/../server/app.ts')).status, 200);
-  } finally {
-    await s.close();
-    h.manager.shutdown();
-  }
-  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'server', 'remoteServer.ts'), 'utf8'), /demos/, 'paired devices never get it');
+  } finally { await target.stop(); }
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'rust/podcode-core/src/remote_routes.rs'), 'utf8'), /"\/demos/, 'paired devices never register it');
 });
 
 test('ps CPU time parses in every form ps prints', () => {
