@@ -45,13 +45,18 @@ export async function waitForHealth(port, deadline, alive = () => true) {
   throw new Error(`/api/health did not answer 200 in time (${last})`);
 }
 
-/** Stops a child and everything it started. */
-function stop(child, platform) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  if (platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else {
-    try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch { /* gone */ } }
+/** Stops a child and everything it started: SIGTERM to its group, then SIGKILL after 5 s (taskkill /F on Windows). */
+async function stop(child, platform) {
+  const gone = () => child.exitCode !== null || child.signalCode !== null;
+  if (!child || gone()) return;
+  if (platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
   }
+  const signal = sig => { try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { /* gone */ } } };
+  signal('SIGTERM');
+  for (let i = 0; i < 50 && !gone(); i++) await new Promise(resolve => setTimeout(resolve, 100));
+  if (!gone()) signal('SIGKILL');
 }
 
 export async function smoke(release, platform, timeoutMs = 90_000) {
@@ -95,8 +100,7 @@ export async function smoke(release, platform, timeoutMs = 90_000) {
   } catch (err) {
     return { ok: false, error: err.message, output };
   } finally {
-    for (const child of children) stop(child, platform);
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await Promise.all(children.map(child => stop(child, platform)));
     for (let i = 0; i < 5; i++) {
       try { rmSync(home, { recursive: true, force: true }); break; } catch { await new Promise(resolve => setTimeout(resolve, 500)); }
     }

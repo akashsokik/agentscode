@@ -240,6 +240,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           ARCH: ${{ matrix.arch }}
           TAG: ${{ needs.tag.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -263,7 +264,12 @@ jobs:
           if [[ "$PLATFORM" == "darwin" ]]; then
             if [[ -n "$MAC_CSC_LINK" ]]; then
               export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
-              if [[ -n "$APPLE_ID" ]]; then
+              if [[ -n "$APPLE_ID" && "$DRY_RUN" == "true" ]]; then
+                # A dry run signs but never submits to Apple: nothing it builds ships.
+                unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+                echo "::notice::dry run: signing with the Developer ID certificate, not notarizing"
+              fi
+              if [[ -n "${APPLE_ID:-}" ]]; then
                 # Sign only here; notarize.mjs submits, a later step waits, staples and packages.
                 commit="$(git rev-parse HEAD)"
                 # Reuse a saved submission only when it is this tag, arch and commit.
