@@ -327,6 +327,10 @@ impl Client {
     /// One deadline covers acquiring the writer, writing/flushing and receiving the matching reply.
     /// Dropping this future removes its pending entry too. No automatic retries of secret operations.
     pub async fn request(&self, payload: Value, deadline: Duration) -> Result<Value, Error> {
+        self.ask(payload, Some(deadline)).await
+    }
+    /// A request with its deadline, or with none: then main's answer, or the channel's end.
+    async fn ask(&self, payload: Value, deadline: Option<Duration>) -> Result<Value, Error> {
         let expected = match channel(&payload)? {
             USER_TOKEN_QUERY => USER_TOKEN_MESSAGE,
             other => other,
@@ -357,12 +361,14 @@ impl Client {
             id: id.clone(),
         };
         let frame = Frame::new(Kind::Request, Some(id), payload);
-        timeout(deadline, async {
+        let answered = async {
             self.write(&frame).await?;
             received.await.map_err(|_| Error::Closed)?
-        })
-        .await
-        .map_err(|_| Error::Timeout)?
+        };
+        match deadline {
+            Some(deadline) => timeout(deadline, answered).await.map_err(|_| Error::Timeout)?,
+            None => answered.await,
+        }
     }
     pub async fn notify(&self, payload: Value, deadline: Duration) -> Result<(), Error> {
         timeout(
@@ -395,18 +401,24 @@ impl Client {
     /// Main's acknowledgement carries its browser bridge token (ACH-476), which is returned: only a
     /// key's shape, and neither of these two keys (every window sends the user's). A main from before
     /// sends none, and a malformed one counts as none.
+    ///
+    /// It waits for main's answer as long as the channel is open (ACH-490), as the TypeScript server
+    /// waits for main's first stdin line (server/desktopChannel.ts readDesktopLines): no key and no
+    /// token, no core, and nothing binds meanwhile; main's end ([`Error::Closed`]) ends the wait.
+    /// Main bounds the start itself (electron/coreSidecar.ts startCoreSidecar's timeout).
     pub async fn publish_keys(&self, token: &str, relay_key: &str) -> Result<Option<String>, Error> {
         if !hex64(token) || !hex64(relay_key) || token == relay_key {
             return Err(Error::InvalidFrame);
         }
-        let reply = self.request(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key}), SEAL_TIMEOUT).await?;
+        let reply = self.ask(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key}), None).await?;
         if reply.get("ok") != Some(&Value::Bool(true)) {
             return Err(Error::Refused);
         }
         Ok(reply.get("bridgeToken").and_then(Value::as_str).filter(|b| hex64(b) && *b != token && *b != relay_key).map(String::from))
     }
     async fn publish(&self, payload: Value) -> Result<(), Error> {
-        let reply = self.request(payload, SEAL_TIMEOUT).await?;
+        // As publish_keys (ACH-490): main's answer, or the channel's end.
+        let reply = self.ask(payload, None).await?;
         if reply.get("ok") == Some(&Value::Bool(true)) {
             Ok(())
         } else {
@@ -801,6 +813,28 @@ mod tests {
         assert!(!task.is_finished(), "not ready until main took them");
         answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true})).await;
         assert_eq!(task.await.unwrap().unwrap(), None, "a main from before ACH-476 hands no bridge token");
+    }
+
+    /// ACH-490: a main slow to answer is waited for past any seal deadline, as TypeScript waits for
+    /// main's first stdin line; a main that goes away ends the wait with Closed, and nothing was taken.
+    #[tokio::test]
+    async fn publish_keys_waits_for_main_however_long_and_ends_with_the_channel() {
+        let (key, relay, bridge) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        // A slow main, and one that goes away without answering, side by side past the seal deadline.
+        let (slow, _incoming, _connection, mut slow_main) = pair(4096);
+        let (k, r) = (key.clone(), relay.clone());
+        let waiting = tokio::spawn(async move { slow.publish_keys(&k, &r).await });
+        let (gone, _incoming2, _connection2, gone_main) = pair(4096);
+        let (k, r) = (key.clone(), relay.clone());
+        let leaving = tokio::spawn(async move { gone.publish_keys(&k, &r).await });
+        let sent = receive(&mut slow_main).await;
+        tokio::time::sleep(SEAL_TIMEOUT + Duration::from_millis(500)).await;
+        assert!(!waiting.is_finished(), "still waiting for main, past the seal deadline");
+        assert!(!leaving.is_finished());
+        answer(&mut slow_main, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true, "bridgeToken": bridge})).await;
+        assert_eq!(waiting.await.unwrap().unwrap(), Some(bridge), "a late answer still counts");
+        drop(gone_main);
+        assert_eq!(leaving.await.unwrap().unwrap_err(), Error::Closed, "main gone: no key, no core");
     }
 
     /// ACH-476: main's acknowledgement carries its browser bridge token; only a key's shape that is
