@@ -3,7 +3,10 @@ import test from 'node:test';
 import { alignHints, channelRecipients, findMentions, inCode, joinPath, mentionContext, mentionStart, parseHints } from '../shared/mentions.ts';
 import { mentionTokenAt, pickGroup, pickValue, rankMentions, withFolders } from '../web/composer/tokens.ts';
 import { hintFor } from '../web/composer/mentionHints.ts';
-import { harness, projectDir } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 const agents = [
   { id: 'a1', name: 'Ada', role: 'dev', projectIds: ['p1'] },
@@ -139,31 +142,37 @@ test('picks follow their @ as the text changes, and the server takes only well-f
 });
 
 test('a message to an agent stores its mentions and tells the agent who and what they are', async () => {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const rhea = await h.manager.create({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
-  h.manager.send(ada.id, 'Ask @Rhea to review @web/app.ts in @web');
-  const sent = h.runner(ada.id).sent[0].text;
-  assert.match(sent, /^Ask @Rhea to review @web\/app\.ts in @web/);
-  assert.match(sent, new RegExp(`- @Rhea: the agent Rhea \\(agent id ${rhea.id}, Reviewer, project web at `));
-  assert.match(sent, /- @web: the project web at /);
-  const entry = h.manager.entries(ada.id).find(e => e.kind === 'user')!;
-  assert.equal(entry.text, 'Ask @Rhea to review @web/app.ts in @web', 'the transcript shows what you typed');
-  assert.deepEqual(entry.mentions?.map(m => m.kind), ['agent', 'file', 'project']);
-  assert.ok(!h.manager.entries(rhea.id).some(e => e.kind === 'user' || e.kind === 'peer'), 'a mention in a prompt box messages nobody');
+  const target = await startRust();
+  try {
+    const api = target.api;
+    const web = await api.addProject({ path: target.dir('web') });
+    const ada = await api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id });
+    const rhea = await api.createAgent({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
+    await api.send(ada.id, 'Ask @Rhea to review @web/app.ts in @web');
+    const sent = (await target.engines.nextTurn({ engine: 'claude', text: 'Ask @Rhea' })).prompt;
+    assert.match(sent, /Ask @Rhea to review @web\/app\.ts in @web/);
+    assert.match(sent, new RegExp(`- @Rhea: the agent Rhea \\(agent id ${rhea.id}, Reviewer, project web at `));
+    assert.match(sent, /- @web: the project web at /);
+    const entry = (await api.entries(ada.id)).find((e: { kind: string }) => e.kind === 'user')!;
+    assert.equal(entry.text, 'Ask @Rhea to review @web/app.ts in @web', 'the transcript shows what you typed');
+    assert.deepEqual(entry.mentions?.map((m: { kind: string; id?: string }) => m.kind), ['agent', 'file', 'project']);
+    assert.ok(!(await api.entries(rhea.id)).some((e: { kind: string }) => e.kind === 'user' || e.kind === 'peer'), 'a mention in a prompt box messages nobody');
+  } finally { await target.stop(); }
 });
 
 test('a channel post resolves project/path files to absolute paths for the members it starts', async () => {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const channel = h.manager.createChannel({ name: 'ship', memberIds: [ada.id] });
-  const post = h.manager.postToChannel(channel.id, '@Ada check @web/src/a.ts', [ada.id]);
-  assert.deepEqual(post.mentions?.map(m => m.kind), ['agent', 'file']);
-  const sent = h.runner(ada.id).sent[0].text;
-  assert.match(sent, new RegExp(`the file or folder ${web.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/src/a\\.ts`));
-  assert.deepEqual(h.manager.entries(ada.id).find(e => e.kind === 'user')?.mentions?.map(m => m.kind), ['agent', 'file']);
+  const target = await startRust();
+  try {
+    const api = target.api;
+    const web = await api.addProject({ path: target.dir('web') });
+    const ada = await api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id });
+    const channel = await api.createChannel({ name: 'ship', memberIds: [ada.id] });
+    const post = await api.post(channel.id, { text: '@Ada check @web/src/a.ts', mentions: [ada.id] });
+    assert.deepEqual(post.mentions?.map((m: { kind: string; id?: string }) => m.kind), ['agent', 'file']);
+    const sent = (await target.engines.nextTurn({ engine: 'claude', text: '@Ada check @web/src/a.ts' })).prompt;
+    assert.match(sent, new RegExp(`the file or folder ${web.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/src/a\\.ts`));
+    assert.deepEqual((await api.entries(ada.id)).find((e: { kind: string }) => e.kind === 'user')?.mentions?.map((m: { kind: string; id?: string }) => m.kind), ['agent', 'file']);
+  } finally { await target.stop(); }
 });
 
 test('a channel file path stays inside its project', () => {
@@ -174,20 +183,23 @@ test('a channel file path stays inside its project', () => {
 });
 
 test('the server keeps an agent and a project with the same name apart by the pick, in a message and a channel post', async () => {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const webAgent = await h.manager.create({ name: 'web', engine: 'claude', projectId: web.id });
-  // Typed, then sent with leading spaces: the server realigns the pick to its @.
-  h.manager.send(ada.id, '  look at @web with @web', undefined, [{ kind: 'project', id: web.id, name: 'web', start: 21 }, { kind: 'agent', id: webAgent.id, name: 'web', start: 10 }, { kind: 'nonsense' }]);
-  const entry = h.manager.entries(ada.id).find(e => e.kind === 'user')!;
-  assert.deepEqual(entry.mentions?.map(m => [m.kind, 'id' in m ? m.id : '']), [['agent', webAgent.id], ['project', web.id]]);
-  const sent = h.runner(ada.id).sent[0].text;
-  assert.match(sent, new RegExp(`- @web: the agent web \\(agent id ${webAgent.id}`));
-  assert.match(sent, /- @web: the project web at /);
+  const target = await startRust();
+  try {
+    const api = target.api;
+    const web = await api.addProject({ path: target.dir('web') });
+    const ada = await api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id });
+    const webAgent = await api.createAgent({ name: 'web', engine: 'claude', projectId: web.id });
+    // Typed, then sent with leading spaces: the server realigns the pick to its @.
+    await api.send(ada.id, '  look at @web with @web', { mentionHints: [{ kind: 'project', id: web.id, name: 'web', start: 21 }, { kind: 'agent', id: webAgent.id, name: 'web', start: 10 }, { kind: 'nonsense' }] });
+    const entry = (await api.entries(ada.id)).find((e: { kind: string }) => e.kind === 'user')!;
+    assert.deepEqual(entry.mentions?.map((m: { kind: string; id?: string }) => [m.kind, 'id' in m ? m.id : '']), [['agent', webAgent.id], ['project', web.id]]);
+    const sent = (await target.engines.nextTurn({ engine: 'claude', text: 'look at @web' })).prompt;
+    assert.match(sent, new RegExp(`- @web: the agent web \\(agent id ${webAgent.id}`));
+    assert.match(sent, /- @web: the project web at /);
 
-  const channel = h.manager.createChannel({ name: 'release', memberIds: [ada.id, webAgent.id] });
-  const post = h.manager.postToChannel(channel.id, '@Ada check @web', [ada.id], undefined, undefined, [{ kind: 'project', id: web.id, name: 'web', start: 11 }]);
-  assert.deepEqual(post.mentions?.map(m => m.kind), ['agent', 'project'], 'the chip is the project the user picked');
-  assert.deepEqual(post.to.map(d => d.agentId), [ada.id]);
+    const channel = await api.createChannel({ name: 'release', memberIds: [ada.id, webAgent.id] });
+    const post = await api.post(channel.id, { text: '@Ada check @web', mentions: [ada.id], mentionHints: [{ kind: 'project', id: web.id, name: 'web', start: 11 }] });
+    assert.deepEqual(post.mentions?.map((m: { kind: string; id?: string }) => m.kind), ['agent', 'project'], 'the chip is the project the user picked');
+    assert.deepEqual(post.to.map((d: { agentId: string }) => d.agentId), [ada.id]);
+  } finally { await target.stop(); }
 });

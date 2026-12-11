@@ -15,7 +15,10 @@ import {
   slashTokenAt,
   withFolders,
 } from '../web/composer/tokens.ts';
-import { harness, projectDir, settle } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 function write(file: string, text: string) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -93,20 +96,23 @@ test('skills named in a message travel with it to an engine that cannot run them
 });
 
 test('a Codex agent gets the skill body; the transcript keeps the message as typed', async () => {
-  const h = harness();
-  const dir = projectDir(h.dir, 'app');
-  write(path.join(dir, '.agents/skills/review/SKILL.md'), skill('review', 'Review'));
-  const project = h.manager.addProject({ path: dir });
-  const bo = await h.manager.create({ name: 'Bo', engine: 'codex', projectId: project.id });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
-  h.manager.send(bo.id, '/review the auth module');
-  h.manager.send(ada.id, '/review the auth module');
-  await settle();
-  assert.match(h.runner(bo.id).sent[0].text, /## \/review\n\nDo the review thing\./);
-  assert.ok(!h.runner(ada.id).sent[0].text.includes('## /review'), 'Claude Code runs the command itself');
-  assert.equal(h.manager.entries(bo.id).find(e => e.kind === 'user')?.text, '/review the auth module');
-  const listed = await h.manager.commands(bo.id);
-  // The project's skills come first; personal ones from the real home folder may follow.
-  assert.deepEqual([listed[0].name, listed[0].scope], ['review', 'project']);
-  assert.ok(listed.every(c => !('path' in c)), 'file paths stay on the server');
+  const target = await startRust();
+  try {
+    await target.api.settings({ superPaused: true });
+    const dir = target.dir('app');
+    write(path.join(dir, '.agents/skills/review/SKILL.md'), skill('review', 'Review'));
+    const project = await target.api.addProject({ path: dir });
+    const bo = await target.api.createAgent({ name: 'Bo', engine: 'codex', projectId: project.id, worktree: false });
+    const ada = await target.api.createAgent({ name: 'Ada', engine: 'claude', projectId: project.id, worktree: false });
+    await target.api.send(bo.id, '/review the auth module');
+    await target.api.send(ada.id, '/review the auth module');
+    const boTurn = await target.engines.nextTurn({ engine: 'codex', text: '/review the auth module' });
+    const adaTurn = await target.engines.nextTurn({ engine: 'claude', text: '/review the auth module' });
+    assert.match(boTurn.prompt, /## \/review\n\nDo the review thing\./);
+    assert.ok(!adaTurn.prompt.includes('## /review'), 'Claude Code runs the command itself');
+    assert.equal((await target.api.entries(bo.id)).find((e: { kind: string }) => e.kind === 'user')?.text, '/review the auth module');
+    const listed = await target.api.call('GET', `/api/agents/${bo.id}/commands`);
+    assert.deepEqual([listed[0].name, listed[0].scope], ['review', 'project']);
+    assert.ok(listed.every((c: object) => !('path' in c)), 'file paths stay on the server');
+  } finally { await target.stop(); }
 });

@@ -4,8 +4,10 @@ import test from 'node:test';
 import { ENGINE_LABELS, ENGINES } from '../shared/types.ts';
 import { modelCount } from '../web/composer/modelMenu.ts';
 import { SETTINGS_INDEX } from '../web/settingsIndex.ts';
-import { discoverAntigravityModels } from '../server/models.ts';
-import { tempDir } from './helpers.ts';
+import { replaceStandIn, startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-152 (ACH-D171): Antigravity's picker entry and mark, as approved in walkthrough 20261201-642d98d1.
 
@@ -42,13 +44,18 @@ test('Settings counts models in words: 1 model, 12 models', () => {
 });
 
 test('the Default row names agy\'s one model, and the model row says how many effort levels it has', async () => {
-  const dir = tempDir('agy-models');
-  const bin = `${dir}/agy`;
-  const listing = (lines: string[]) => fs.writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' 'Fetching available models...' ${lines.map(l => `'${l}'`).join(' ')}\n`, { mode: 0o755 });
-  listing(['gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)', 'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)', 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)', 'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)']);
-  const one = await discoverAntigravityModels(bin);
-  assert.equal(one.defaultLabel, 'Gemini 4 Hydrogen');
-  assert.deepEqual(one.models.map(m => [m.label, m.description]), [['Gemini 4 Hydrogen', '4 effort levels']]);
-  listing(['a-model\tModel A', 'b-model\tModel B']);
-  assert.equal((await discoverAntigravityModels(bin)).defaultLabel, 'CLI default', 'with more than one, agy picks');
+  let bin = '';
+  const listing = (lines: string[]) => fs.writeFileSync(bin, `#!${process.execPath}\nconst a = process.argv.slice(2); process.stdout.write(a.includes('--version') ? '99.0.0-podcode-stub\\n' : ${JSON.stringify('Fetching available models...\n' + lines.join('\n') + '\n')});\n`, { mode: 0o755 });
+  const oneModel = ['gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)', 'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)', 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)', 'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)'];
+  const target = await startRust({ seed: (_home, run) => {
+    bin = replaceStandIn(run, 'agy', '');
+    listing(oneModel);
+  } });
+  try {
+    const one = (await target.api.call('POST', '/api/models/refresh')).antigravity;
+    assert.equal(one.defaultLabel, 'Gemini 4 Hydrogen');
+    assert.deepEqual(one.models.map((m: { label: string; description: string }) => [m.label, m.description]), [['Gemini 4 Hydrogen', '4 effort levels']]);
+    listing(['a-model\tModel A', 'b-model\tModel B']);
+    assert.equal((await target.api.call('POST', '/api/models/refresh')).antigravity.defaultLabel, 'CLI default', 'with more than one, agy picks');
+  } finally { await target.stop(); }
 });

@@ -3,7 +3,10 @@ import test from 'node:test';
 import type { SuperAction, SuperIssue, SuperRoutine } from '../shared/types.ts';
 import { decisionRows, superTabCounts, superTabDots, superTabLatest } from '../web/superText.ts';
 import { getLayout, setRightPanel, showPanelForSuperOnce } from '../web/layout.ts';
-import { harness, settle } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 test('the log lists decisions newest first; only those with an undo, not yet undone, can be undone', () => {
   const log: SuperAction[] = [
@@ -16,22 +19,25 @@ test('the log lists decisions newest first; only those with an undo, not yet und
 });
 
 test('undo from the log: the row turns undone and its action is put back', async () => {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const sup = await h.manager.createSuper();
-  h.manager.send(sup.id, 'Set up a channel.');
-  await settle();
-  const token = h.runner(sup.id).ctx.commsToken!;
-  await h.manager.commsTool(token, 'create_channel', { name: 'release', member_ids: [], why: 'Release coordination.' });
-  const [row] = decisionRows(h.manager.superView().log);
-  assert.equal(row.summary, 'Created #release with no members');
-  assert.equal(row.why, 'Release coordination.');
-  assert.equal(row.undoable, true);
-  const after = await h.manager.undoSuper(row.id);
-  const [undone] = decisionRows(after.log);
-  assert.equal(undone.undoable, false);
-  assert.ok(undone.undoneAt);
-  assert.equal(h.manager.snapshot().channels.length, 0);
+  const target = await startRust();
+  try {
+    await target.api.settings({ superPaused: true, superQuietFrom: '00:00', superQuietTo: '00:00' });
+    const sup = await target.api.createSuper();
+    await target.api.send(sup.id, 'Set up a channel.');
+    const turn = await target.engines.nextTurn({ text: 'Set up a channel.' });
+    assert.ok(turn.token);
+    const response = await target.api.comms(turn.token, 'create_channel', { name: 'release', member_ids: [], why: 'Release coordination.' });
+    assert.equal(response.status, 200, response.text);
+    const [row] = decisionRows((await target.api.superView()).log);
+    assert.equal(row.summary, 'Created #release with no members');
+    assert.equal(row.why, 'Release coordination.');
+    assert.equal(row.undoable, true);
+    const after = await target.api.undoSuper(row.id);
+    const [undone] = decisionRows(after.log);
+    assert.equal(undone.undoable, false);
+    assert.ok(undone.undoneAt);
+    assert.equal((await target.api.state()).channels.length, 0);
+  } finally { await target.stop(); }
 });
 
 test('tab counts: decisions made today that can still be undone, open issues, routines waiting for you', () => {

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { STUCK_WORKING_MS as SERVER_STUCK_WORKING_MS } from '../server/superAgent.ts';
 import { STUCK_WORKING_MS } from '../shared/superAgent.ts';
 import type { IssueEvent, SuperIssue } from '../shared/types.ts';
 import {
@@ -146,14 +145,16 @@ test('stalled at its edges: a lease ending within 5 minutes, or 20 minutes with 
 });
 
 test('an owner at work counts as running, not stalled; idle or stuck, the rules apply (as the server\'s claimWorking)', () => {
-  // At work: working or waiting, in a turn not yet stuck. One limit, shared with the server: the server
-  // re-exports shared/superAgent.ts's, and the Board imports it rather than repeating the number.
+  // At work: working or waiting, in a turn not yet stuck. The Board's shared limit
+  // must match the native backend's claim-upkeep limit.
   assert.equal(STUCK_WORKING_MS, 45 * 60_000);
-  assert.equal(SERVER_STUCK_WORKING_MS, STUCK_WORKING_MS);
+  const native = fs.readFileSync(new URL('../rust/podcode-core/src/core/claim_upkeep.rs', import.meta.url), 'utf8');
+  const factors = /const STUCK_WORKING_MS: f64 = ([\d_. *]+);/.exec(native)?.[1];
+  assert.ok(factors, 'native claim-upkeep constant exists');
+  assert.equal(factors.split('*').map(n => Number(n.trim().replaceAll('_', ''))).reduce((a, b) => a * b), STUCK_WORKING_MS);
   const rulesSrc = fs.readFileSync(new URL('../web/issues/boardOverview.ts', import.meta.url), 'utf8');
   assert.match(rulesSrc, /^import \{ STUCK_WORKING_MS \} from '\.\.\/\.\.\/shared\/superAgent\.ts';$/m);
   assert.ok(!/45 \* 60_000/.test(rulesSrc), 'no copy of the number');
-  assert.match(fs.readFileSync(new URL('../server/superAgent.ts', import.meta.url), 'utf8'), /^export \{ STUCK_WORKING_MS \};/m);
   assert.deepEqual([...workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'idle' }, { id: 'mo', status: 'waiting' }, { id: 'eli', status: 'error' }], NOW)], ['gus', 'mo']);
   assert.deepEqual([...workingAgents(undefined, NOW)], []);
   // The stuck edge: a turn exactly STUCK_WORKING_MS old still counts; a moment older is stuck.
