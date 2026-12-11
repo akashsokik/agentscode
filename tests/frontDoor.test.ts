@@ -86,7 +86,7 @@ test('Electron: the front door always, over the desktop channel, before the serv
   const main = read('electron/main.ts');
   assert.doesNotMatch(main, /switches\.front !== 'rust'/, 'not only when rust.json says so');
   assert.match(main, /if \(!binary\) throw new Error\('podcode-core is not built here/);
-  assert.match(main, /binary, publicPort: PORT, upstreamPort: upstream, dataDir, desktopRuntime: process\.execPath,/);
+  assert.match(main, /binary, publicPort: PORT, upstreamPort: upstream, dataDir, coreOnly, desktopRuntime: process\.execPath,/);
   assert.match(main, /channel: \(from, to\) => attachChannel\(new CoreChannel\(from, to, coreHandlers\)\)/);
   // Its own executable, as the server's PODCODE_NODE: the core's storage cleanup protects the running app from it (ACH-385).
   assert.match(main, /PODCODE_NODE: process\.execPath,/);

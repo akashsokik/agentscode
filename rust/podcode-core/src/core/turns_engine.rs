@@ -702,10 +702,16 @@ pub fn engines_binary() -> Option<PathBuf> {
 /// to run mcp.ts with), and the binary is there; else the Node runtime with server/comms/mcp.ts from
 /// the folder podcode-core starts the TypeScript server in.
 pub fn mcp_launch(data_dir: &Path, public_port: Option<u16>) -> McpLaunch {
+    mcp_launch_for(data_dir, public_port, crate::switches::core_only())
+}
+
+fn mcp_launch_for(data_dir: &Path, public_port: Option<u16>, required: bool) -> McpLaunch {
     let tools_url = format!("http://127.0.0.1:{}/api/comms", public_port.unwrap_or(0));
-    let rust = mcp_in_rust(std::fs::read_to_string(data_dir.join("rust.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).as_ref());
+    let rust = required || mcp_in_rust(std::fs::read_to_string(data_dir.join("rust.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).as_ref());
     let name = if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" };
-    let binary = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| p.is_file());
+    // A core-only package has no Node MCP fallback. If its binary is missing, surface that missing
+    // executable instead of trying the retired server/comms/mcp.ts (ACH-510).
+    let binary = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| required || p.is_file());
     if let (true, Some(binary)) = (rust, binary) {
         return McpLaunch { command: binary.to_string_lossy().into_owned(), args: Vec::new(), env: Vec::new(), tools_url };
     }
@@ -724,6 +730,20 @@ fn mcp_in_rust(switches: Option<&Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_core_only_launch_never_uses_the_retired_node_mcp() {
+        let dir = std::env::temp_dir().join(format!("podcode-core-only-mcp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("rust.json"), r#"{"core":"ts","server":"behind","families":{"mcp":"ts"}}"#).unwrap();
+        let launch = mcp_launch_for(&dir, Some(4321), true);
+        let name = if cfg!(windows) { "podcode-mcp.exe" } else { "podcode-mcp" };
+        assert_eq!(Path::new(&launch.command).file_name().unwrap(), name);
+        assert!(launch.args.is_empty());
+        assert_eq!(launch.tools_url, "http://127.0.0.1:4321/api/comms");
+        assert_eq!(mcp_launch_for(&dir, Some(4321), false).command, "node", "source rollback is unchanged");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// Each line is TypeScript's own (server/comms/tools.ts COMMS_INSTRUCTIONS, its notes): the
     /// literal is found in the source, quotes as TypeScript escapes them.

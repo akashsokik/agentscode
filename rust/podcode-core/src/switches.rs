@@ -8,10 +8,16 @@ use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 pub const SWITCHES_FILE: &str = "rust.json";
 pub const LOCK_FILE: &str = "rust-core.lock";
+
+// Set once at startup from --core-only, before the runtime or engine workers start. Never persisted.
+static CORE_ONLY: AtomicBool = AtomicBool::new(false);
+pub fn force_core_only() { CORE_ONLY.store(true, Ordering::Relaxed); }
+pub fn core_only() -> bool { CORE_ONLY.load(Ordering::Relaxed) }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct Switches {
@@ -84,6 +90,10 @@ pub fn data_dir(explicit: Option<PathBuf>) -> PathBuf {
 /// The switches in `dir`, and a warning when the file was there but could not be used, or when a
 /// switch in it does not count ("server": "none" without the Rust core).
 pub fn read(dir: &Path) -> (Switches, Option<String>) {
+    read_for_launch(dir, core_only())
+}
+
+fn read_for_launch(dir: &Path, core_only: bool) -> (Switches, Option<String>) {
     let file = dir.join(SWITCHES_FILE);
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,
@@ -97,7 +107,11 @@ pub fn read(dir: &Path) -> (Switches, Option<String>) {
     let Some(map) = value.as_object() else {
         return (Switches::default(), Some(format!("{} is not an object; using the defaults", file.display())));
     };
-    let switches = from_fields(map);
+    let mut switches = from_fields(map);
+    if core_only {
+        switches.core = rust();
+        switches.server = none();
+    }
     // "server": "none" is read only under the Rust core (R13c, ACH-447): say so rather than ignore it.
     if switches.server == "none" && switches.core != "rust" {
         let warning = format!("{}: \"server\": \"none\" counts only with \"core\": \"rust\"; the TypeScript server still starts", file.display());
@@ -189,6 +203,24 @@ impl Drop for Lock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_core_only_launch_overrides_rollback_without_rewriting_the_file() {
+        let dir = temp("core-only-launch");
+        for text in [r#"{"core":"ts"}"#, r#"{"server":"behind"}"#, r#"{"core":"ts","server":"none","families":{"mcp":"ts"},"engines":{"claude":"rust"}}"#] {
+            std::fs::write(dir.join(SWITCHES_FILE), text).unwrap();
+            let (s, warning) = read_for_launch(&dir, true);
+            assert_eq!(s.core, "rust");
+            assert!(!s.typescript_server());
+            assert!(warning.is_none(), "no misleading TS-start warning: {warning:?}");
+            let unchanged = read_for_launch(&dir, false).0;
+            assert!(unchanged.typescript_server(), "the source rollback still works");
+            assert_eq!(s.families, unchanged.families);
+            assert_eq!(s.engines, unchanged.engines);
+            assert_eq!(std::fs::read_to_string(dir.join(SWITCHES_FILE)).unwrap(), text);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("podcode-core-test-{name}-{}", std::process::id()));
