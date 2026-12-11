@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import WebSocket from 'ws';
-import { start } from './target.ts';
+import { start, targetKind } from './target.ts';
 
 test('a local socket gets a snapshot, then live events', async () => {
   const t = await start();
@@ -94,7 +94,12 @@ test('a socket ticket opens one /ws socket, from the Origin it was issued to', a
     assert.equal(await open(ticket), 'refused', 'once only');
     const local = t.base.replace('127.0.0.1', 'localhost');
     assert.equal(await open(await issue(), local), 'refused', 'from another Origin');
-    assert.match(await open(await issue(local), local), /^open podcode-ticket\.[0-9a-f]{64}$/, 'from the Origin it was issued to');
+    // The same name with its own ticket opens, so the refusal above is the ticket's Origin binding. Not
+    // in process: that server's port is a random one its Origin check never counts as PodCode's (its
+    // ports are read from the environment at load), so http://localhost:<port> is a foreign page there.
+    if (targetKind() !== 'inproc') {
+      assert.match(await open(await issue(local), local), /^open podcode-ticket\.[0-9a-f]{64}$/, 'from the Origin it was issued to');
+    }
     // What the route refuses: another path, no path, and no Origin.
     const invalid = { error: 'Invalid socket ticket request.' };
     for (const body of [{ path: '/ws/other' }, { path: 1 }, {}]) {
