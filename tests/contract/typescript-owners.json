@@ -1,8 +1,7 @@
 {
-  "about": "ACH-446 (the R13 gate): who takes each route that still reaches the TypeScript server off it, as scripts/contract-core-report.mjs --no-ts-server lists them. A key is a method and route as the report names it, or a prefix ending in *. Each group is one follow-up issue; R13c (Electron without the TypeScript server) waits on them.",
+  "about": "ACH-446 (the R13 gate): who takes each route that still reaches the TypeScript server off it, as scripts/contract-core-report.mjs --no-ts-server lists them. A key is a method and route as the report names it, or a prefix ending in *. Each group is one follow-up issue; R13c (Electron without the TypeScript server) waits on them. The core issues /ws's socket tickets and serves WS /ws (ACH-452); a terminal's or a browser tab's ticket still goes to TypeScript, which checks those sockets, so POST /api/auth/socket-ticket is the terminal sockets' follow-up.",
   "owners": {
-    "POST /api/auth/socket-ticket": "R13 follow-up: the app's socket in the core (socket tickets and WS /ws)",
-    "WS /ws": "R13 follow-up: the app's socket in the core (socket tickets and WS /ws)",
+    "POST /api/auth/socket-ticket": "R13 follow-up: terminal sockets in the core",
     "GET /api/internal/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
     "GET /api/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
     "POST /api/front/check": "R13 follow-up: the front door's and push guard's checks in the core",

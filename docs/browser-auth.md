@@ -42,7 +42,10 @@ as user authentication (including cookies issued by older versions).
   ticket is valid for 30 seconds, exactly one handshake, exactly one socket path,
   and exactly the issuing browser Origin. It travels in `Sec-WebSocket-Protocol`,
   not a URL; it cannot authenticate HTTP API calls. App, terminal and paired-machine
-  browser-stream sockets use this flow. Reconnects mint fresh tickets.
+  browser-stream sockets use this flow. Reconnects mint fresh tickets. Under
+  `"core": "rust"`, podcode-core issues the app socket's (`/ws`) tickets and checks its
+  handshake itself, with the same rules (ACH-452); it passes a terminal's or a browser
+  stream's ticket request to the TypeScript server, which still checks those sockets.
 
 Electron does not register this worker or mint browser tickets: main still holds
 its memory-only run key and injects the existing header. API clients can continue
