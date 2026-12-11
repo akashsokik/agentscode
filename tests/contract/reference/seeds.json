@@ -1,0 +1,50 @@
+{
+  "source": "c9f073eb0e08b965146c1c8f142c1ab32cd9292d",
+  "dream": {
+    "id": "20261211T111603Z-9fde",
+    "soulBefore": "You build the web app. Keep each change small and say what you checked.\nRead the README and the open issues before you start on a task.\nRun the unit tests and the type checker before you report back.\nAsk the lead when a change touches more than one package.",
+    "proposal": "You build the web app. Keep each change small and say what you checked.\nRead the README and the open issues before you start on a task.\nRun the unit tests and the type checker before you report back.\nAsk the lead when a change touches more than one package.\nUse pnpm, not npm.\n"
+  },
+  "walkthrough": {
+    "id": "20261211-ed0acc19",
+    "agentId": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+    "agentName": "Ada",
+    "title": "The new header",
+    "summary": "What changed in the header.",
+    "stepCount": 2,
+    "createdAt": 1796987367835,
+    "projectId": null,
+    "branch": null,
+    "commit": null,
+    "steps": [
+      {
+        "kind": "note",
+        "title": "Why",
+        "body": "The old header wrapped on phones."
+      },
+      {
+        "kind": "image",
+        "title": "After",
+        "body": "One line now.",
+        "image": {
+          "file": "02.png",
+          "mediaType": "image/png"
+        }
+      }
+    ]
+  },
+  "memory": "# What Ada remembers\n\nPodCode keeps this file. Ada adds entries with the remember tool and removes them with forget; you can edit or delete them in the app.\n\n## 11111111 (2023-11-14T22:13:20Z)\nThe web app builds with npm run build.\nWhy: Found it in the README.\n\n## 22222222 (2023-11-14T22:13:21Z)\nRun the e2e suite before a release.\n",
+  "files": {
+    "memory.md": "IyBXaGF0IEFkYSByZW1lbWJlcnMKClBvZENvZGUga2VlcHMgdGhpcyBmaWxlLiBBZGEgYWRkcyBlbnRyaWVzIHdpdGggdGhlIHJlbWVtYmVyIHRvb2wgYW5kIHJlbW92ZXMgdGhlbSB3aXRoIGZvcmdldDsgeW91IGNhbiBlZGl0IG9yIGRlbGV0ZSB0aGVtIGluIHRoZSBhcHAuCgojIyAyMWQ4OWI2OSAoMjAyNi0xMi0xMVQxMToxNjowM1opIFtkcmVhbSAyMDI2MTIxMVQxMTE2MDNaLTlmZGVdClRoaXMgcmVwbyB1c2VzIHBucG0sIG5vdCBucG0uCldoeTogVGhlIHVzZXIgY29ycmVjdGVkIG5wbSB0byBwbnBtLgo=",
+    "soul.md": "WW91IGJ1aWxkIHRoZSB3ZWIgYXBwLiBLZWVwIGVhY2ggY2hhbmdlIHNtYWxsIGFuZCBzYXkgd2hhdCB5b3UgY2hlY2tlZC4KUmVhZCB0aGUgUkVBRE1FIGFuZCB0aGUgb3BlbiBpc3N1ZXMgYmVmb3JlIHlvdSBzdGFydCBvbiBhIHRhc2suClJ1biB0aGUgdW5pdCB0ZXN0cyBhbmQgdGhlIHR5cGUgY2hlY2tlciBiZWZvcmUgeW91IHJlcG9ydCBiYWNrLgpBc2sgdGhlIGxlYWQgd2hlbiBhIGNoYW5nZSB0b3VjaGVzIG1vcmUgdGhhbiBvbmUgcGFja2FnZS4K",
+    "walkthroughs/20261211-ed0acc19/images/02.png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "walkthroughs/20261211-ed0acc19/walkthrough.json": "ewogICJpZCI6ICIyMDI2MTIxMS1lZDBhY2MxOSIsCiAgImFnZW50SWQiOiAiOTA4NzgwN2MtMjUyZC00MmFmLThmNWEtYzdkOGJjOWFjYjkzIiwKICAiYWdlbnROYW1lIjogIkFkYSIsCiAgInRpdGxlIjogIlRoZSBuZXcgaGVhZGVyIiwKICAic3VtbWFyeSI6ICJXaGF0IGNoYW5nZWQgaW4gdGhlIGhlYWRlci4iLAogICJzdGVwQ291bnQiOiAyLAogICJjcmVhdGVkQXQiOiAxNzk2OTg3MzY3ODM1LAogICJwcm9qZWN0SWQiOiBudWxsLAogICJicmFuY2giOiBudWxsLAogICJjb21taXQiOiBudWxsLAogICJzdGVwcyI6IFsKICAgIHsKICAgICAgImtpbmQiOiAibm90ZSIsCiAgICAgICJ0aXRsZSI6ICJXaHkiLAogICAgICAiYm9keSI6ICJUaGUgb2xkIGhlYWRlciB3cmFwcGVkIG9uIHBob25lcy4iCiAgICB9LAogICAgewogICAgICAia2luZCI6ICJpbWFnZSIsCiAgICAgICJ0aXRsZSI6ICJBZnRlciIsCiAgICAgICJib2R5IjogIk9uZSBsaW5lIG5vdy4iLAogICAgICAiaW1hZ2UiOiB7CiAgICAgICAgImZpbGUiOiAiMDIucG5nIiwKICAgICAgICAibWVkaWFUeXBlIjogImltYWdlL3BuZyIKICAgICAgfQogICAgfQogIF0KfQo=",
+    "walkthroughs/20261211-ed0acc19/walkthrough.md": "IyBUaGUgbmV3IGhlYWRlcgoKQnkgQWRhLCAyMDI2LTEyLTExIDExOjA5LgoKV2hhdCBjaGFuZ2VkIGluIHRoZSBoZWFkZXIuCgojIyAxLiBXaHkKClRoZSBvbGQgaGVhZGVyIHdyYXBwZWQgb24gcGhvbmVzLgoKIyMgMi4gQWZ0ZXIKCk9uZSBsaW5lIG5vdy4KCiFbQWZ0ZXJdKGltYWdlcy8wMi5wbmcpCg==",
+    ".dream.json": "eyJsYXN0RHJlYW1BdCI6MTc5Njk4Nzc2MzAxOSwidHVybnNTaW5jZSI6MCwibGFzdEVudHJ5SWQiOiJlNCJ9Cg==",
+    "dreams.jsonl": "eyJpZCI6IjIwMjYxMjExVDExMTYwM1otOWZkZSIsImFnZW50SWQiOiI5MDg3ODA3Yy0yNTJkLTQyYWYtOGY1YS1jN2Q4YmM5YWNiOTMiLCJhdCI6MTc5Njk4Nzc2MzAxOSwicmVhc29uIjoibWFudWFsIiwic3RhdHVzIjoiYXBwbGllZCIsIm9wcyI6W3sib3AiOiJhZGQiLCJpZHMiOltdLCJ0ZXh0IjoiVGhpcyByZXBvIHVzZXMgcG5wbSwgbm90IG5wbS4iLCJ3aHkiOiJUaGUgdXNlciBjb3JyZWN0ZWQgbnBtIHRvIHBucG0uIiwiZXZpZGVuY2UiOlsiZDEiXSwicmVzdWx0IjoiYXBwbGllZCIsImVudHJ5SWQiOiIyMWQ4OWI2OSJ9XSwiZGlhcnkiOiJMZWFybmVkIHRoYXQgdGhpcyByZXBvIHVzZXMgcG5wbS4iLCJtZXRyaWNzIjp7ImRpZ2VzdEl0ZW1zIjoxLCJjb3JyZWN0aW9ucyI6MSwicmVwZWF0Q29ycmVjdGlvbnMiOjAsImZhaWxlZFR1cm5zIjowLCJ0dXJucyI6MSwiZHVyYXRpb25NcyI6NiwibWVtb3J5Q2hhcnMiOjI5MH0sInNvdWwiOnsic3RhdHVzIjoicGVuZGluZyIsIndoeSI6IlRoZSB1c2VyIHNhaWQgc28uIn0sIm1lbW9yeUhhc2giOiI0ZTlmNmMyYWRiYjk3MGQ3In0K",
+    "dreams.md": "IyMgMjAyNi0xMi0xMSAxMToxNiBVVEMgKG1hbnVhbCk6IGFwcGxpZWQKCkxlYXJuZWQgdGhhdCB0aGlzIHJlcG8gdXNlcyBwbnBtLgoKLSBhcHBsaWVkIGFkZDogVGhpcyByZXBvIHVzZXMgcG5wbSwgbm90IG5wbS4gW2QxXQoKU291bDogcGVuZGluZyAoVGhlIHVzZXIgc2FpZCBzby4pCgoxIHR1cm5zLCAwIGZhaWxlZCwgMSBjb3JyZWN0aW9ucyAoMCByZXBlYXRlZCksIDEgZGlnZXN0IGl0ZW1zLgoK",
+    "history/memory-20261211T111603Z-9fde.md": "",
+    "soul.proposed.json": "eyJ3aHkiOiJUaGUgdXNlciBzYWlkIHNvLiIsImF0IjoxNzk2OTg3NzYzMDI1LCJkcmVhbUlkIjoiMjAyNjEyMTFUMTExNjAzWi05ZmRlIiwiZXZpZGVuY2UiOlsiZDEiXSwic291bEhhc2giOiI2Mzg1MWYyYmZkMGU0MjlhIn0K",
+    "soul.proposed.md": "WW91IGJ1aWxkIHRoZSB3ZWIgYXBwLiBLZWVwIGVhY2ggY2hhbmdlIHNtYWxsIGFuZCBzYXkgd2hhdCB5b3UgY2hlY2tlZC4KUmVhZCB0aGUgUkVBRE1FIGFuZCB0aGUgb3BlbiBpc3N1ZXMgYmVmb3JlIHlvdSBzdGFydCBvbiBhIHRhc2suClJ1biB0aGUgdW5pdCB0ZXN0cyBhbmQgdGhlIHR5cGUgY2hlY2tlciBiZWZvcmUgeW91IHJlcG9ydCBiYWNrLgpBc2sgdGhlIGxlYWQgd2hlbiBhIGNoYW5nZSB0b3VjaGVzIG1vcmUgdGhhbiBvbmUgcGFja2FnZS4KVXNlIHBucG0sIG5vdCBucG0uCg=="
+  }
+}

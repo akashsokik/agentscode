@@ -22,6 +22,14 @@ use crate::state::mailbox::MailError;
 use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+/// Native source marker survives server/ retirement. Pre-Rust source checkouts remain recognized
+/// for the explicit source rollback until R14 slice J (docs/rust-migration/R11.md); no TS is read.
+pub(crate) fn is_source_repo(dir: &std::path::Path) -> bool {
+    dir.join("scripts/restart-desktop.sh").is_file()
+        && (dir.join("rust/podcode-core/Cargo.toml").is_file()
+            || dir.join("server/restartSlot.ts").is_file())
+}
+
 fn fail<T>(status: u16, message: impl Into<String>) -> Result<T, MailError> {
     Err(MailError { status, message: message.into() })
 }
@@ -260,7 +268,7 @@ impl RestartDesk {
         let store = core.store.lock().await;
         let own: Vec<Value> = store.projects().filter(|p| {
             let dir = std::path::PathBuf::from(js::string(p.get("path")));
-            dir.join("scripts").join("restart-desktop.sh").exists() && dir.join("server").join("restartSlot.ts").exists()
+            is_source_repo(&dir)
         }).cloned().collect();
         if own.len() == 1 { own.into_iter().next() } else { None }
     }

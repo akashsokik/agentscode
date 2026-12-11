@@ -170,11 +170,11 @@ fn side_answers_are_told_to_the_next_turn() {
     assert!(text.ends_with("\n\n---\n\nGo"));
 }
 
-/// ACH-425: the batch-over turn's prompt is shared/roles.ts BATCH_OVER_PROMPT, word for word.
+/// ACH-425/514: retain the reviewed batch-over prompt independently of TS source layout.
 #[test]
-fn the_batch_over_prompt_is_typescripts() {
-    let roles = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/roles.ts")).unwrap();
-    assert!(roles.contains(&format!("export const BATCH_OVER_PROMPT = '{}';", BATCH_OVER_PROMPT)));
+fn the_batch_over_prompt_matches_the_recorded_protocol() {
+    let reference: Value = serde_json::from_str(include_str!("../../protocols/reference.json")).unwrap();
+    assert_eq!(BATCH_OVER_PROMPT, reference["batchOver"].as_str().unwrap());
 }
 
 /// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead mid-switch when its batch ends is woken
@@ -261,8 +261,6 @@ async fn held_sandbox_results_go_as_one_turn_on_a_later_settle() {
 /// The prompts of the results that waited are one turn, joined as manager.ts joins them.
 #[test]
 fn sandbox_prompts_are_joined_as_typescript_joins_them() {
-    let manager = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/manager.ts")).unwrap();
-    assert!(manager.contains("this.runnerFor(reviewer).send(waiting.map(w => w.prompt).join('\\n\\n---\\n\\n'), { summary: 'review_sandbox result', source: 'system' });"));
     let waiting = vec![("a".to_string(), "PROMPT ONE".to_string()), ("b".to_string(), "PROMPT TWO".to_string())];
     assert_eq!(claim_upkeep::sandbox_turn_text(&waiting), "PROMPT ONE\n\n---\n\nPROMPT TWO");
 }

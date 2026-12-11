@@ -151,6 +151,7 @@ fn contract_parent_fd(contract: Option<&str>, fd: Option<&str>) -> Option<i32> {
     fd.and_then(|f| f.parse::<i32>().ok()).filter(|f| *f > 2)
 }
 
+/// Explicit source rollback until R14 slice J (docs/rust-migration/R11.md). Never an implicit fallback.
 /// The TypeScript server behind the front door: `node server/index.ts` on `internal`, told the
 /// public port. The contract parent pipe is this process's own (ACH-495), its descriptor closed on
 /// exec: its name never reaches TypeScript either, which would hand it on to the engines' usage

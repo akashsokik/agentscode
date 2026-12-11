@@ -5,23 +5,6 @@ use super::*;
 use crate::core_runtime::router::{is_core_only, lane_for, Lane};
 use podcode_core::remote_routes::{REMOTE_OWN_ROUTES, REMOTE_ROUTES};
 
-const SHARED_REMOTE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/remote.ts"));
-const REMOTE_SERVER: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/remoteServer.ts"));
-
-/// The keys of a TypeScript object literal's block after `start` (`name: true, ...`).
-fn literal_keys(source: &str, start: &str) -> Vec<String> {
-    let from = source.find(start).unwrap_or_else(|| panic!("{start} in the TypeScript source")) + start.len();
-    let block = &source[from..from + source[from..].find("};").unwrap()];
-    block.split(',').filter_map(|part| part.split(':').next()).map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect()
-}
-
-/// The strings of a TypeScript array literal after `start`, up to its `];`.
-fn literal_strings(source: &str, start: &str) -> Vec<String> {
-    let from = source.find(start).unwrap_or_else(|| panic!("{start} in the TypeScript source")) + start.len();
-    let block = &source[from..from + source[from..].find("];").unwrap()];
-    block.split('\'').skip(1).step_by(2).map(str::to_string).collect()
-}
-
 #[test]
 fn every_route_a_device_reaches_is_the_cores_never_typescripts() {
     for key in REMOTE_ROUTES {
@@ -37,16 +20,17 @@ fn every_route_a_device_reaches_is_the_cores_never_typescripts() {
 }
 
 #[test]
-fn the_field_lists_and_limits_are_typescripts() {
-    assert_eq!(literal_keys(SHARED_REMOTE, "const CREATE_KEYS: Record<keyof CreateAgentRequest, true> = {"), CREATE_FIELDS);
-    assert_eq!(literal_keys(SHARED_REMOTE, "const PATCH_KEYS: Record<keyof AgentPatch, true> = {"), AGENT_FIELDS);
-    assert_eq!(literal_strings(SHARED_REMOTE, "export const REMOTE_SUPER_FIELDS: readonly (keyof AgentPatch)[] = ["), SUPER_FIELDS);
-    assert_eq!(literal_strings(SHARED_REMOTE, "export const REMOTE_PROJECT_PATCH_FIELDS: readonly string[] = ["), PROJECT_PATCH_FIELDS);
-    assert_eq!(literal_strings(SHARED_REMOTE, "export const REMOTE_PROJECT_FIELDS: readonly (keyof RemoteAddProjectRequest)[] = ["), PROJECT_FIELDS);
-    let routes = literal_strings(REMOTE_SERVER, "export const SUPER_LOCAL_ROUTES: readonly ['get' | 'post' | 'patch' | 'delete', string][] = [");
-    let keys: Vec<String> = routes.chunks(2).map(|r| format!("{} {}", r[0].to_uppercase(), r[1])).collect();
-    assert_eq!(keys, SUPER_LOCAL);
-    assert!(REMOTE_SERVER.contains(&format!("NEW_CONVERSATIONS: {{ max: number; windowMs: number }} = {{ max: {NEW_CONVERSATIONS_MAX}, windowMs: {} * 60_000 }};", NEW_CONVERSATIONS_WINDOW_MS / 60_000.0)));
+fn the_field_lists_and_limits_match_the_recorded_protocol() {
+    let reference: Value = serde_json::from_str(include_str!("../../protocols/reference.json")).unwrap();
+    let remote = &reference["remote"];
+    assert_eq!(json!(CREATE_FIELDS), remote["create"]);
+    assert_eq!(json!(AGENT_FIELDS), remote["agent"]);
+    assert_eq!(json!(SUPER_FIELDS), remote["super"]);
+    assert_eq!(json!(PROJECT_PATCH_FIELDS), remote["projectPatch"]);
+    assert_eq!(json!(PROJECT_FIELDS), remote["project"]);
+    assert_eq!(json!(SUPER_LOCAL), remote["superLocal"]);
+    assert_eq!(NEW_CONVERSATIONS_MAX, remote["newConversationsMax"].as_u64().unwrap() as usize);
+    assert_eq!(NEW_CONVERSATIONS_WINDOW_MS, remote["newConversationsWindowMs"].as_f64().unwrap());
 }
 
 #[test]

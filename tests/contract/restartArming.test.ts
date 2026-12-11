@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { start, type Target } from './target.ts';
+import { coreKind, targetKind, tsServerKind, start, type Target } from './target.ts';
 
-const rustCore = process.env.PODCODE_CONTRACT_TARGET === 'rust' && process.env.PODCODE_CONTRACT_CORE === 'rust';
+const rustCore = targetKind() === 'rust' && coreKind() === 'rust';
 const skip = process.platform !== 'darwin' ? 'the native restart slot is macOS only'
   : !rustCore ? 'core=rust only: under core=ts the TypeScript server arms the slot itself (ACH-215)' : false;
 
@@ -55,7 +55,7 @@ async function serverAlone(t: Target, alone: boolean): Promise<void> {
 
 for (const server of ['behind', 'none'] as const) test(server === 'behind'
   ? 'take_action restart arms the worker in a scratch home; its entry follows the slot across a restart and the report lands when it ends'
-  : 'with rust.json "server": "none" (ACH-447, ACH-486), no TypeScript server at all: arming, the follower across a restart and the report the same', { skip: skip || (server === 'none' && process.env.PODCODE_CONTRACT_TS_SERVER === 'none' ? 'the stand-in already stands where TypeScript would be' : false), timeout: 240_000 }, async () => {
+  : 'with rust.json "server": "none" (ACH-447, ACH-486), no TypeScript server at all: arming, the follower across a restart and the report the same', { skip: skip || (server === 'none' && tsServerKind() === 'none' ? 'the stand-in already stands where TypeScript would be' : false), timeout: 240_000 }, async () => {
   const alone = server === 'none';
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-restart-arming-')));
   const repo = path.join(root, 'repo');
@@ -77,7 +77,7 @@ for (const server of ['behind', 'none'] as const) test(server === 'behind'
     ...(alone ? { seed: (home: string) => fs.writeFileSync(path.join(home, 'rust.json'), `${JSON.stringify({ server: 'none' })}\n`) } : {}),
   });
   try {
-    if (process.env.PODCODE_CONTRACT_TS_SERVER !== 'none') await serverAlone(t, alone);
+    if (tsServerKind() !== 'none') await serverAlone(t, alone);
     await t.api.settings({ superAutonomy: 'full' });
     const p = await t.api.addProject({ path: repo, name: 'PodCode' });
     await t.api.createAgent({ name: 'Bo', projectId: p.id, engine: 'antigravity', role: 'dev', autonomy: 'full', worktree: false });
@@ -101,7 +101,7 @@ for (const server of ['behind', 'none'] as const) test(server === 'behind'
 
     // A restart replaces the core: the new one follows the entry again, from its start.
     await t.restart();
-    if (process.env.PODCODE_CONTRACT_TS_SERVER !== 'none') await serverAlone(t, alone);
+    if (tsServerKind() !== 'none') await serverAlone(t, alone);
     assert.equal((await t.api.superView()).log.find((a: { id: string }) => a.id === entryId).restartSlot.done, false, 'still running when the core came back');
     const entry = await until('the restart entry to be final', async () => {
       const found = (await t.api.superView()).log.find((a: { id: string }) => a.id === entryId);
