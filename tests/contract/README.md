@@ -165,6 +165,13 @@ setting is ignored and loopback is never bound; no test binds a real address (AL
 - **An unported core route** answers 503 `{"error":"core route not ported"}`. With `PODCODE_CONTRACT_CORE_LOG` set, the harness's requests and socket upgrades write each one there. Direct `fetch` calls in a test are not counted, but the report still notes the text in that file's output.
 - **The report:** `PODCODE_RUST_BIN=… node scripts/contract-core-report.mjs [--json out.json] [--strict] [files…]`. It runs each contract file on its own, with a time limit, and continues after a failure. Per file it gives pass, fail, skip, timeout, error or core not active, with the unported routes it met by `routes.json` template. CI's contract job runs it on Linux and macOS and never fails the workflow, until ACH-350 makes it required.
 
+### No TypeScript server (R13 gate, ACH-446)
+
+`PODCODE_CONTRACT_TS_SERVER=none`, with `PODCODE_CONTRACT_TARGET=rust` and `PODCODE_CONTRACT_CORE=rust`, starts podcode-core with no TypeScript server behind it, as Electron will once R13c lands:
+- **The core is started as always** (the server mode, the contract key), told `PODCODE_CONTRACT_UPSTREAM`, so it starts no `node server/index.ts`. The core takes that setting only in a contract run (`PODCODE_CONTRACT=1`).
+- **A stand-in listens on that port.** Every request and socket upgrade that reaches it is something still forwarded to TypeScript: a route the core passes through, a bridge, or one of the core's own calls (the machines mirror, for example). It answers 503 `{"error":"no TypeScript server behind podcode-core","route":"…"}`, and writes `{method, route, needs: "typescript"}` to the run's `typescript-needed.jsonl` and to `PODCODE_CONTRACT_CORE_LOG`.
+- **The report:** `node scripts/contract-core-report.mjs --core rust --no-ts-server [--json out.json] [files…]` runs every file that way and lists what still needs TypeScript, per file, with its owner from `typescript-owners.json` (a route, or a prefix ending in `*`). R13c, Electron without the TypeScript server, waits until that list is empty.
+
 Everything else a Rust server must honour is what `ts` already does, and the suite checks it the same way:
 - `GET /api/health` answers 200 without the key;
 - the contract routes `/__contract/idle` and `/__contract/clock` need the key;
