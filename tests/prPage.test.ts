@@ -6,7 +6,7 @@ import test from 'node:test';
 import type { Agent, Project } from '../shared/types.ts';
 import type { Exec } from '../server/github.ts';
 import { GhError, ghAllowed, ghArgs } from '../server/github.ts';
-import { PRS_CACHE_MS, PullRequests } from '../server/githubPrs.ts';
+import { agentForBranch, PRS_CACHE_MS, PullRequests } from '../server/githubPrs.ts';
 import { checksLabel, normalizePrDetail, PR_DETAIL_FILES, findIssueKeys, firstIssueKey, inView, isHttpUrl, latestReviews, normalizeCheck, normalizePr, prsInView, viewCounts, type PullRequest } from '../shared/prs.ts';
 import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
@@ -86,8 +86,19 @@ test('a PR is normalised: state, draft, checks, the issue key and the agent behi
   assert.equal(normalizePr(raw({ headRefName: 'main', title: 'Bump UTF-8 lib' }), 'o/r', { codes: ['ACH'] }).issueKey, undefined);
 });
 
-// 'the agent behind a branch: its worktree branch, or agent/<name>' is the native normaliser's now:
-// rust/podcode-core/src/prs/normalize.rs matches_typescript_normalization_corpus (e4-ledger.json).
+// Kept on the TypeScript reference: the native normaliser's corpus (prs/normalize.rs
+// matches_typescript_normalization_corpus) has a worktree branch and agents/<NAME>/..., but no
+// singular agent/<name> branch, so it does not stand in for this case yet (e4-ledger.json followUps).
+test('the agent behind a branch: its worktree branch, or agent/<name>', () => {
+  const agents = [
+    { id: 'a1', name: 'Fen', worktree: { branch: 'feat/ACH-25-x' } },
+    { id: 'a2', name: 'Ada', worktree: null },
+  ] as unknown as Agent[];
+  assert.equal(agentForBranch(agents, 'feat/ACH-25-x'), 'a1');
+  assert.equal(agentForBranch(agents, 'agent/ada/fix-it'), 'a2');
+  assert.equal(agentForBranch(agents, 'agents/Ada'), 'a2');
+  assert.equal(agentForBranch(agents, 'feat/other'), undefined);
+});
 
 // ---- views ------------------------------------------------------------------------------------
 

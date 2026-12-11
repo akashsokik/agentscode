@@ -220,9 +220,8 @@
     },
     {
      "title": "changing projects: the same start goes on; a new start begins a fresh session there; a worktree keeps its start",
-     "disposition": "native",
-     "where": "same test, on a native core over HTTP",
-     "notes": "Three stand-ins became the real thing: the session id is the finished turn's own (was set by hand), the worktree is one PodCode made for an agent (was a fake record), and a fresh session is the next process not resumed, in the new folder, with the old start folder added. Not carried over: a running session's directories read again mid-turn, which a started process cannot show; the next session's --add-dir is asserted instead."
+     "disposition": "native + kept",
+     "where": "same test on startRust for the restart rules and the next session's folder; the mid-turn assertion (the running session's folders read again from the live agent, and the 409 for a moved start) stays on the TypeScript reference as 'changing projects, mid-turn: an added project is read again from the live agent'"
     },
     {
      "title": "removing a project: refused while it is someone's start folder, dropped from the others' lists",
@@ -342,7 +341,7 @@
   },
   "tests/prPage.test.ts": {
    "serverImportsLeft": [
-    "github.ts, githubPrs.ts: the two kept service tests"
+    "github.ts, githubPrs.ts: the two kept service tests and agentForBranch"
    ],
    "tests": [
     {
@@ -372,8 +371,8 @@
     },
     {
      "title": "the agent behind a branch: its worktree branch, or agent/<name>",
-     "disposition": "covered",
-     "where": "rust/podcode-core/src/prs/normalize.rs matches_typescript_normalization_corpus (rust/podcode-core/tests/fixtures/prs-normalization.json carries the agents and their branches, agent/<name> forms included)"
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference (same test): the native corpus (rust/podcode-core/src/prs/normalize.rs matches_typescript_normalization_corpus, tests/fixtures/prs-normalization.json) has a worktree branch and agents/<NAME>/..., but no singular agent/<name> branch (followUps)"
     },
     {
      "title": "views: Open, Needs review, Checks failing and Merged, with counts and newest first",
@@ -558,7 +557,9 @@
    ]
   },
   "tests/orcacode.test.ts": {
-   "serverImportsLeft": [],
+   "serverImportsLeft": [
+    "agents/orcacode.ts (normalizeTool, orcacodeUsage) and config.ts (helpListsAddDir, orcacodeAddDir): the three kept reference tests"
+   ],
    "tests": [
     {
      "title": "orcacode args read the prompt and MCP config from files and map autonomy to modes",
@@ -577,13 +578,13 @@
     },
     {
      "title": "orcacode usage maps cacheCreateTokens to cache writes and ignores junk",
-     "disposition": "covered",
-     "where": "the mapping of a real turn's usage is in 'the OrcaCode runner runs a turn ...' (native); junk values are rust/engine-host/src/orcacode.rs tools_usage_and_errors"
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference (same test): rust/engine-host/src/orcacode.rs tools_usage_and_errors has junk values only, not a missing usage (followUps). A real turn's usage is also asserted natively in 'the OrcaCode runner runs a turn ...'"
     },
     {
      "title": "orcacode tools are shown under the names the transcript describes",
-     "disposition": "native + covered",
-     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the transcript's tool names and summaries for read_file, edit_file, edits, grep, an MCP tool and shell; rust/engine-host/src/orcacode.rs tools_usage_and_errors has shell, multi_edit and the MCP pass-through as values"
+     "disposition": "kept + native",
+     "where": "kept on the TypeScript reference (same test) for the renamed inputs as whole objects; names and transcript summaries also run natively as '... on the native core'. engine-host tools_usage_and_errors has shell, multi_edit and the MCP pass-through only (followUps)"
     },
     {
      "title": "orcacode --list-models lines become model ids with context windows",
@@ -672,8 +673,8 @@
     },
     {
      "title": "--add-dir support comes from what orcacode --help lists, asked once per binary",
-     "disposition": "native",
-     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): engines.orcacode.addDir for each help text. The native core asks once per start (core/routes.rs engines OnceCell), so 'asked again after an update' is asserted across a restart; 'no binary' is the Rust not-installed case"
+     "disposition": "kept + native",
+     "where": "kept on the TypeScript reference (same test): it asks a rewritten binary again without a restart, which the native core does not do (runtimeGaps). The help-text rule runs natively as '--add-dir support on the native core comes from what orcacode --help lists, asked once per start'"
     },
     {
      "title": "an All-projects OrcaCode agent is blocked without --add-dir and allowed with it",
@@ -891,11 +892,11 @@
   },
   {
    "file": "tests/prPage.test.ts",
-   "needs": "in-crate Rust tests in rust/podcode-core/src/prs.rs: 'The GitHub CLI (gh) is not installed' as the page's one error, a failing repo skipped with its reason, and the fresh-read hook (github_merges) called once per fresh read, never for a cached or failed one. Then the two kept TypeScript tests can go."
+   "needs": "in-crate Rust tests in rust/podcode-core/src/prs.rs: 'The GitHub CLI (gh) is not installed' as the page's one error, a failing repo skipped with its reason, and the fresh-read hook (github_merges) called once per fresh read, never for a cached or failed one. Then the two kept TypeScript tests can go. Also a corpus row (or in-crate test in prs/normalize.rs) for a singular agent/<name>/... branch and a bare agents/<Name>, so the kept agentForBranch test can go."
   },
   {
    "file": "tests/orcacode.test.ts",
-   "needs": "in-crate Rust tests in rust/engine-host/src/orcacode.rs (the crate has no lib, so r14_e4_parity.rs cannot reach it): normalize_tool's input fields for read_file, edit_file and grep (file_path, old_string, new_string, pattern) as values, and orcacode_usage(None) == None. The native tests assert the names and the transcript summaries only."
+   "needs": "in-crate Rust tests in rust/engine-host/src/orcacode.rs (the crate has no lib, so r14_e4_parity.rs cannot reach it): normalize_tool's inputs as whole values for read_file, edit_file (old_string, new_string), grep and an MCP tool, and orcacode_usage(None) == None. Then the two kept reference tests can go; the third goes with the --add-dir runtime gap."
   },
   {
    "file": "tests/storageCleanup.test.ts",
@@ -918,6 +919,10 @@
   {
    "found in": "tests/storageCleanup.test.ts 'a configured symlink data root works but links below it remain excluded'",
    "gap": "With a symlink in the workspace that points at a build output (workspace/dist -> workspace/node_modules, any link name), GET /api/storage/cleanup/candidates on the native core lists nothing, where TypeScript still lists the real output (1 candidate) and only leaves the link out. Same on a plain and on an aliased data folder. rust/podcode-core/src/storage/cleanup.rs discover/build_output_check. It errs on the safe side (lists less), so nothing is removed wrongly."
+  },
+  {
+   "found in": "tests/orcacode.test.ts '--add-dir support comes from what orcacode --help lists, asked once per binary'",
+   "gap": "TypeScript asks an orcacode binary for --help again once the file changed (config.ts orcacodeAddDir keys its answer on the file), so an `orcacode update` is seen without a restart. The native core probes the engines once per start (rust/podcode-core/src/core/routes.rs engines OnceCell; core/models.rs engines()), so engines.orcacode.addDir stays as it was until PodCode restarts; POST /api/models/refresh does not ask again."
   }
  ]
 }
