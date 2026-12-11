@@ -11,7 +11,7 @@ fn golden() -> Value {
 }
 
 /// The text of a message the core sent main.
-async fn next_text(rx: &mut mpsc::UnboundedReceiver<Message>) -> String {
+async fn next_text(rx: &mut Inbox) -> String {
     match tokio::time::timeout(WAIT, rx.recv()).await.expect("a message in time").expect("the outbox is open") {
         Message::Text(text) => text.as_str().to_string(),
         other => panic!("not text: {other:?}"),
@@ -19,9 +19,9 @@ async fn next_text(rx: &mut mpsc::UnboundedReceiver<Message>) -> String {
 }
 
 /// A connected bridge main has said hello on.
-fn ready(answer_time: Duration) -> (Arc<BrowserBridge>, u64, mpsc::UnboundedReceiver<Message>) {
+fn ready(answer_time: Duration) -> (Arc<BrowserBridge>, u64, Inbox) {
     let bridge = Arc::new(BrowserBridge::new(answer_time));
-    let (tx, rx) = mpsc::unbounded_channel();
+    let (tx, rx) = outbox();
     let id = bridge.connect(tx);
     assert_eq!(bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id), Received::Seen(None));
     (bridge, id, rx)
@@ -81,7 +81,7 @@ fn a_long_line_is_cut_at_600_utf16_units_and_a_pair_cut_in_half_loses_its_half()
 #[tokio::test]
 async fn an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer() {
     let bridge = Arc::new(BrowserBridge::new(WAIT));
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = outbox();
     let id = bridge.connect(tx);
     assert_eq!(bridge.request("a1", "list", json!({})).await, Err(BROWSER_UNAVAILABLE.to_string()), "not before main's hello");
     assert_eq!(bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id), Received::Seen(None));
@@ -119,7 +119,7 @@ async fn the_newest_connection_wins_and_one_that_closes_fails_its_asks() {
     let asking = ask(&bridge, "list", json!({}));
     let sent: Value = serde_json::from_str(&next_text(&mut first_rx).await).unwrap();
 
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = outbox();
     let second = bridge.connect(tx);
     assert_eq!(asking.await.unwrap(), Err("The browser connection was replaced. Try again.".to_string()));
     assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": sent["id"], "ok": true }), first), Received::Stale, "the old connection is no longer heard");
@@ -137,7 +137,7 @@ async fn the_newest_connection_wins_and_one_that_closes_fails_its_asks() {
     assert!(!bridge.detach(second), "once");
     assert_eq!(bridge.request("a1", "list", json!({})).await, Err(BROWSER_UNAVAILABLE.to_string()));
 
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, _rx) = outbox();
     let third = bridge.connect(tx);
     assert!(!bridge.detach(third), "no tabs to clear: no change to tell");
 }
@@ -155,7 +155,7 @@ async fn an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_
 #[test]
 fn the_tabs_are_mains_last_word() {
     let bridge = BrowserBridge::default();
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, _rx) = outbox();
     let id = bridge.connect(tx);
     let tabs = json!({ "type": "browser:tabs", "tabs": [
         { "id": "t1", "agentId": "a1", "url": "https://one" },
@@ -188,7 +188,7 @@ fn the_tabs_are_mains_last_word() {
 #[tokio::test]
 async fn main_hears_an_agent_is_gone_only_while_it_is_there() {
     let bridge = BrowserBridge::default();
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = outbox();
     let id = bridge.connect(tx);
     bridge.agent_removed("a1");
     assert!(rx.try_recv().is_err(), "not before main's hello");
@@ -228,7 +228,7 @@ async fn fake_typescript(token: Arc<Mutex<String>>, reads: Arc<AtomicUsize>) -> 
 }
 
 #[tokio::test]
-async fn main_s_token_is_the_one_typescript_holds_in_memory_and_is_read_again_when_it_differs() {
+async fn main_s_token_is_cached_and_rotation_is_rechecked_after_the_lookup_bound() {
     let token = Arc::new(Mutex::new("a".repeat(64)));
     let reads = Arc::new(AtomicUsize::new(0));
     let port = fake_typescript(token.clone(), reads.clone()).await;
@@ -236,14 +236,20 @@ async fn main_s_token_is_the_one_typescript_holds_in_memory_and_is_read_again_wh
     let ctx = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
     let bridge = BrowserBridge::default();
 
-    assert!(!bridge.token_ok(&ctx, b"wrong").await);
+    let now = Instant::now();
+    assert!(!bridge.token_ok_at(&ctx, b"wrong", now).await);
     assert!(bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await);
     assert_eq!(reads.load(Ordering::SeqCst), 1, "the token read once is kept");
     assert!(!bridge.token_ok(&ctx, "a".repeat(63).as_bytes()).await, "a prefix is not the token");
-    assert_eq!(reads.load(Ordering::SeqCst), 2, "a token that differs is checked against TypeScript's now");
+    for n in 0..100 {
+        assert!(!bridge.token_ok_at(&ctx, format!("guess-{n}").as_bytes(), now).await);
+    }
+    assert_eq!(reads.load(Ordering::SeqCst), 1, "distinct refused tokens share one lookup bound");
 
     *token.lock().unwrap() = "b".repeat(64);
-    assert!(bridge.token_ok(&ctx, "b".repeat(64).as_bytes()).await, "TypeScript started again with a new token");
+    assert!(!bridge.token_ok_at(&ctx, "b".repeat(64).as_bytes(), now + TOKEN_REFRESH_TIME - Duration::from_nanos(1)).await);
+    assert!(bridge.token_ok_at(&ctx, "b".repeat(64).as_bytes(), now + TOKEN_REFRESH_TIME).await, "TypeScript started again with a new token");
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
     assert!(!bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await, "the old one is no longer main's");
     assert!(!dir.path().join("browser-bridge.token").exists(), "never a file: TypeScript holds main's token in memory");
 
@@ -268,4 +274,74 @@ fn a_frame_unpacks_as_unpack_frame_does() {
     let mut no_tab = 2u32.to_be_bytes().to_vec();
     no_tab.extend_from_slice(b"{}");
     assert_eq!(unpack_frame(&no_tab), None);
+}
+
+
+#[tokio::test]
+async fn simultaneous_refused_tokens_do_not_fan_out_upstream_reads() {
+    let reads = Arc::new(AtomicUsize::new(0));
+    let port = fake_typescript(Arc::new(Mutex::new("a".repeat(64))), reads.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Arc::new(Context::new(dir.path().to_owned(), port, Some(KEY.into())));
+    let bridge = Arc::new(BrowserBridge::default());
+    let now = Instant::now();
+    let mut asks = Vec::new();
+    for n in 0..32 {
+        let (bridge, ctx) = (bridge.clone(), ctx.clone());
+        asks.push(tokio::spawn(async move { bridge.token_ok_at(&ctx, format!("wrong-{n}").as_bytes(), now).await }));
+    }
+    for ask in asks { assert!(!ask.await.unwrap()); }
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    assert!(bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await, "the known token is never rate limited");
+}
+
+#[tokio::test]
+async fn an_unavailable_token_is_rate_limited_and_can_be_read_on_the_next_attempt() {
+    let token = Arc::new(Mutex::new(String::new()));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let port = fake_typescript(token.clone(), reads.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
+    let bridge = BrowserBridge::default();
+    let now = Instant::now();
+    assert!(!bridge.token_ok_at(&ctx, b"wrong", now).await);
+    *token.lock().unwrap() = "a".repeat(64);
+    assert!(!bridge.token_ok_at(&ctx, "a".repeat(64).as_bytes(), now).await);
+    assert_eq!(reads.load(Ordering::SeqCst), 1, "failed lookups consume their attempt too");
+    assert!(bridge.token_ok_at(&ctx, "a".repeat(64).as_bytes(), now + TOKEN_REFRESH_TIME).await);
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_stalled_token_read_refuses_new_guesses_and_cancellation_allows_a_retry() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Arc::new(Context::new(dir.path().to_owned(), listener.local_addr().unwrap().port(), Some(KEY.into())));
+    let bridge = Arc::new(BrowserBridge::default());
+    let now = Instant::now();
+    let (asking, context) = (bridge.clone(), ctx.clone());
+    let pending = tokio::spawn(async move { asking.token_ok_at(&context, b"first", now).await });
+    let (_stalled, _) = tokio::time::timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+    let later = now + TOKEN_REFRESH_TIME;
+    assert!(!tokio::time::timeout(Duration::from_millis(100), bridge.token_ok_at(&ctx, b"another", later)).await.expect("a guess does not wait behind a stalled lookup"));
+    pending.abort();
+    assert!(pending.await.unwrap_err().is_cancelled());
+    let reads = Arc::new(AtomicUsize::new(0));
+    let port = fake_typescript(Arc::new(Mutex::new("a".repeat(64))), reads.clone()).await;
+    let recovered = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
+    assert!(bridge.token_ok_at(&recovered, "a".repeat(64).as_bytes(), later).await, "cancelling the request releases its lookup slot");
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+}
+
+
+#[tokio::test]
+async fn a_stalled_main_keeps_only_the_newest_bounded_messages() {
+    let (bridge, _, mut inbox) = ready(WAIT);
+    for n in 0..19 { bridge.agent_removed(&format!("a{n}")); }
+    let first = next_queued(&mut inbox, "main-test").await.unwrap();
+    assert_eq!(first, Message::text(r#"{"type":"browser:agent-removed","agentId":"a3"}"#));
+    for n in 4..19 {
+        assert_eq!(next_queued(&mut inbox, "main-test").await.unwrap(), Message::text(format!(r#"{{"type":"browser:agent-removed","agentId":"a{n}"}}"#)));
+    }
+    assert!(inbox.try_recv().is_err());
 }
