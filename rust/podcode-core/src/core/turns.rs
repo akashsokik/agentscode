@@ -775,6 +775,10 @@ impl Loop {
         self.st.queues.flush();
         let mut pending = Vec::new();
         if self.st.queues.pending() { pending.push("a prompt-queue write".to_string()); }
+        // An Antigravity turn that ended but whose process is still closing keeps its runner busy
+        // (ACH-434); in TypeScript that close is all but immediate, here it comes back through the
+        // engine host as `ready`. Not a turn: the turn is over (ACH-452).
+        if self.rt.providers.values().any(Provider::closing) { pending.push("an Antigravity turn's process closing".to_string()); }
         if let Err(err) = self.core.flush().await { pending.push(format!("a state.json save ({err})")); }
         if self.core.store.lock().await.dirty() { pending.push("a state.json save".to_string()); }
         pending
