@@ -13,7 +13,7 @@
 //! agent or transcript it names exists) declines, handing the request back to go to TypeScript.
 
 #[path = "families/files.rs"]
-mod files;
+pub(crate) mod files;
 
 use std::sync::RwLock;
 

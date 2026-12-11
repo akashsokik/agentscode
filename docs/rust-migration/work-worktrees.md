@@ -6,6 +6,16 @@ The bridge is local-only and requires the desktop run key, not an agent Bearer, 
 or cookie. Requests/replies are capped at 2 MiB and each bridge call has a five-second deadline.
 Unsupported inputs, bridge errors and changed snapshots return the untouched GET to TS.
 
+That bridge is for `"core": "ts"` alone. Under `"core": "rust"` the core builds GET /api/work itself
+(core/work_view.rs, ACH-457), from its own Store: the agents, the whole mail, the refs. It is the only
+writer of work/merges.json, issue-links/fast-forwards.json and work/owners.json (core/work_writer.rs,
+checked against TypeScript's MergeRecords and WorkOwners by testdata/work-writer). Each build writes
+where TypeScript's does, in the same order: captureMerges, noteBranch, noteCommits, captureOwners,
+then save. The turn loop and new agents note branches through the runtime. A build's verified merges
+close their issues before the answer goes out. `/api/internal/work/` is no TypeScript lane there.
+Not ported yet: the idle tick's refreshMerges, so a merge closes its issue when Work is next read,
+and changes, diff and cleanup (ACH-461).
+
 Rust reads Git to build open checkout rows (including work in the main folder), counts changes
 with TS's filter-driver overrides, and preserves ahead/behind, last commit, folder/recorded owner,
 review state, task conversation and known refs. The bridge supplies task refs using TS's existing

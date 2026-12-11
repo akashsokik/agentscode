@@ -51,6 +51,8 @@ pub mod issue_feed;
 pub mod ref_mentions;
 pub mod issue_links;
 pub mod merge_closes;
+pub mod work_writer;
+pub mod work_view;
 pub mod turns;
 pub mod turns_engine;
 // ACH-396: the engine usage tracker and its routes.
@@ -70,3 +72,5 @@ pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
     owns.push("core".into());
     owns
 }
+
+pub mod local_update;

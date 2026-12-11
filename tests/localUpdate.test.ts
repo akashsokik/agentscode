@@ -189,7 +189,7 @@ test('the row sends a local build\'s click to the restart slot and shows its pha
   assert.match(row, /<p className="text-\[11px\] leading-snug text-content\/55">\{status\.detail\}<\/p>\s*\{status\.phase === 'failed' \? \(\s*<SecondaryButton onClick=\{\(\) => window\.open\(downloadUrl\(version\), '_blank'\)\}>/);
   assert.match(row, /\{busy \? <StatusMark state="pending"/, 'the dots-engine mark while it goes');
   assert.match(read('server/app.ts'), /app\.post\('\/api\/update\/local', async \(req, res\) => \{\s*res\.json\(await manager\.localUpdate\(req\.body\?\.version\)\);/);
-  assert.match(read('server/index.ts'), /manager\.buildInfo = \(\) => readBuildInfo\(DIST_DIR\);/);
+  assert.match(read('server/index.ts'), /manager\.buildInfo = \(\) => readBuildInfo\(contract\?\.assets\?\.dist \?\? DIST_DIR\);/);
   assert.equal(DEV_SIGNER, 'PodCode Dev');
   void settle;
 });

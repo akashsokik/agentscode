@@ -219,8 +219,12 @@ pub async fn agent(core: &Runtime, id: &str) -> Result<Value,ApiError> {
     core.store.lock().await.agent(id).cloned().ok_or_else(||ApiError {status:404,error:"No agent with that id.".into()})
 }
 pub async fn read_json(req: Request<Incoming>) -> Result<Option<Value>,Response<Body>> {
+    read_json_limited(req, 5*1024*1024).await
+}
+/// A route with a smaller Express body limit (ACH-456: the local updater uses 2 MB).
+pub(crate) async fn read_json_limited(req: Request<Incoming>, limit: usize) -> Result<Option<Value>,Response<Body>> {
     if !req.headers().get(hyper::header::CONTENT_TYPE).and_then(|h|h.to_str().ok()).is_some_and(|s|s.split(';').next().is_some_and(|s|s.trim().eq_ignore_ascii_case("application/json"))) { return Ok(None); }
-    let bytes=tokio::time::timeout(Duration::from_secs(5),Limited::new(req.into_body(),5*1024*1024).collect()).await
+    let bytes=tokio::time::timeout(Duration::from_secs(5),Limited::new(req.into_body(),limit).collect()).await
         .map_err(|_|json(StatusCode::REQUEST_TIMEOUT,json!({"error":"Request body timed out."})))?
         .map_err(|_|json(StatusCode::PAYLOAD_TOO_LARGE,json!({"error":"request entity too large"})))?.to_bytes();
     if bytes.is_empty() { return Ok(Some(json!({}))); }
