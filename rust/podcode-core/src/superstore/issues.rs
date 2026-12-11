@@ -1244,17 +1244,24 @@ impl SuperStore {
     }
 
     /// Claims in progress, and reviews under way, whose lease ran out while their agent was not working on them: freed.
-    pub fn expire_claims(&self, working: &dyn Fn(&str, &str) -> bool, now: f64) -> Result<Vec<Issue>, StoreError> {
+    ///
+    /// `working(agent, issue, issues)` runs under this store's lock, so it must not read the issues
+    /// itself: a second lock on the same thread never returns, and the core's one thread stops
+    /// (ACH-465). It is given the issues as each pass reads them, as TypeScript's heldIssues finds
+    /// them inside freeClaims and freeReviews: before the claims pass, then after it wrote.
+    pub fn expire_claims(&self, working: &dyn Fn(&str, &str, &[Issue]) -> bool, now: f64) -> Result<Vec<Issue>, StoreError> {
         let mut inner = self.lock();
         let lease_ended = |c: &Map<String, Value>| now > js::to_number(c.get("leaseUntil"));
+        let before = self.read(&mut inner)?.issues;
         let mut out = self.free_claims_in(
             &mut inner,
-            &|g: &Issue| status_of(g) == "in_progress" && obj(g, "claim").is_some_and(|c| lease_ended(c) && !working(&c.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""))),
+            &|g: &Issue| status_of(g) == "in_progress" && obj(g, "claim").is_some_and(|c| lease_ended(c) && !working(&c.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""), &before)),
             "lease expired",
             now,
             &Actor::Podcode,
         )?;
-        out.extend(self.free_reviews_in(&mut inner, &|r: &Map<String, Value>, g: &Issue| lease_ended(r) && !working(&r.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or("")), "review lease expired", now, &Actor::Podcode)?);
+        let after = self.read(&mut inner)?.issues;
+        out.extend(self.free_reviews_in(&mut inner, &|r: &Map<String, Value>, g: &Issue| lease_ended(r) && !working(&r.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""), &after), "review lease expired", now, &Actor::Podcode)?);
         Ok(out)
     }
 

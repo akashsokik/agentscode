@@ -27,8 +27,15 @@ const CLAIM_SUGGEST_MS: f64 = 5.0 * 60_000.0;
 /// superAgent.ts CLAIM_RENEW_EVERY_MS.
 const CLAIM_RENEW_EVERY_MS: f64 = 60_000.0;
 /// shared/superAgent.ts STUCK_QUIET_MS and STUCK_WORKING_MS.
-const STUCK_QUIET_MS: f64 = 15.0 * 60_000.0;
-const STUCK_WORKING_MS: f64 = 45.0 * 60_000.0;
+pub(super) const STUCK_QUIET_MS: f64 = 15.0 * 60_000.0;
+pub(super) const STUCK_WORKING_MS: f64 = 45.0 * 60_000.0;
+
+/// manager.ts claimWorking's last rule: a turn never heard from counts as alive (`last === undefined`);
+/// else it is alive while its last sign of life is within the quiet limit, or the age rule's while a
+/// tool call runs. The turn loop's claimWorking and the issue tools' (through TurnHost) both ask it.
+pub(super) fn turn_alive(last: Option<i64>, tools_running: bool, now: f64) -> bool {
+    last.is_none_or(|last| now - last as f64 <= if tools_running { STUCK_WORKING_MS } else { STUCK_QUIET_MS })
+}
 
 /// The manager's claim memory that the upkeep keeps.
 #[derive(Default)]
@@ -100,10 +107,7 @@ impl Loop {
             return started == 0.0 || now - started <= STUCK_WORKING_MS;
         }
         let running = self.glue.tools_in_flight(id).is_some_and(|t| !t.is_empty());
-        match self.st.turn_activity_at.get(id) {
-            None => true,
-            Some(last) => now - *last as f64 <= if running { STUCK_WORKING_MS } else { STUCK_QUIET_MS },
-        }
+        turn_alive(self.st.turn_activity_at.get(id).copied(), running, now)
     }
 
     /// manager.ts claimTouched: its only claim always counts; with several, one its turns touched or

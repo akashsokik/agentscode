@@ -154,6 +154,11 @@ struct AgentView {
     accepting: bool,
     queued_user: usize,
     user_turn: bool,
+    /// manager.ts turnActivityAt: when its turn last showed a sign of life (claim clock ms), kept after
+    /// the turn as TypeScript keeps it; with `tools_running`, claimWorking's stuck rule (ACH-465).
+    activity_at: Option<i64>,
+    /// A tool call of its turn is still running (manager.ts toolsInFlight).
+    tools_running: bool,
 }
 
 #[derive(Clone)]
@@ -430,6 +435,11 @@ impl TurnHost for Seams {
         self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    fn turn_alive(&self, agent: &str, now: f64) -> bool {
+        let view = self.view();
+        let Some(a) = view.agents.get(agent) else { return true };
+        claim_upkeep::turn_alive(a.activity_at, a.tools_running, now)
+    }
     fn in_user_turn(&self, agent: &str) -> bool { self.user_turn(agent) }
     fn answers_beside(&self) -> bool { true }
     fn side(&self, agent: &str, message: &Value, prompt: &str) -> bool {
@@ -855,6 +865,8 @@ impl Loop {
                 accepting: runner.is_none_or(ScopedRunner::accepting),
                 queued_user: runner.map(ScopedRunner::queued_user_tasks).unwrap_or(0),
                 user_turn,
+                activity_at: self.st.turn_activity_at.get(id).copied(),
+                tools_running: self.glue.tools_in_flight(id).is_some_and(|t| !t.is_empty()),
             })
         }).collect();
         view.tokens = self.st.tokens.iter().map(|(agent, token)| (token.clone(), (agent.clone(), false)))
