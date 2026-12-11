@@ -245,6 +245,33 @@ async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
+/// server/app.ts adds a client to the hub in the tick it answers 101, so a window whose socket is
+/// open gets every event after (ACH-489). The core joins it before its 101: while the join waits
+/// (here on the Store; on a loaded Mac, on the engines' first probes) the handshake waits too,
+/// and an event sent the moment the socket opens comes after the greeting, never lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ws_client_is_in_the_hub_before_its_socket_opens() {
+    let door = door(vec![]).await;
+    let mut request = format!("ws://127.0.0.1:{}/ws", door.port).into_client_request().unwrap();
+    request.headers_mut().insert("x-podcode-user", KEY.parse().unwrap());
+    let store = door.core.store.lock().await;
+    let connect = tokio::spawn(tokio_tungstenite::connect_async(request));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!connect.is_finished(), "no 101 while the client cannot join yet");
+    assert_eq!(door.core.hub.clients(), 0);
+    drop(store);
+    let (mut client, _) = tokio::time::timeout(std::time::Duration::from_secs(10), connect).await.expect("the handshake in time").unwrap().unwrap();
+    assert_eq!(door.core.hub.clients(), 1, "joined by the time its socket is open");
+    let event = ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
+    door.core.hub.broadcast(&event, None, Audience::All);
+    for kind in ["snapshot", "terminals", "build", "agentRemoved"] {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap();
+        let frame: Value = serde_json::from_str(frame.into_text().unwrap().as_str()).unwrap();
+        assert_eq!(frame["type"], kind, "the greeting, then the event sent as the socket opened");
+    }
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
 // ---- the app's socket under core=rust (ACH-452) ----------------------------------------------------
 
 /// A request as written; what the door sent back up to the end of its head, or "" when it closed

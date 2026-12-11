@@ -419,13 +419,17 @@ impl Runtime {
             Ok(answer) => answer,
             Err(refused) => return refused,
         };
+        // The client joins before its 101 goes out, as server/app.ts adds it in the same tick: a
+        // window whose socket is open gets every event after (ACH-489). Joined after the upgrade, a
+        // first window waited out the engines' probes while the events went to no one. Its first
+        // frames, as server/app.ts sends them on connect (ACH-345), wait in its channel.
+        let (id, rx) = self.join_events(dist).await;
         let client_side = hyper::upgrade::on(&mut req);
         let core = self.clone();
         tokio::spawn(async move {
-            if let Ok(client) = client_side.await {
-                // The first frames, as server/app.ts sends them on connect (ACH-345).
-                let (id, rx) = core.join_events(dist).await;
-                core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
+            match client_side.await {
+                Ok(client) => core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await,
+                Err(_) => core.hub.leave(&id),
             }
         });
         answer
