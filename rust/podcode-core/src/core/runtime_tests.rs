@@ -322,6 +322,8 @@ async fn a_refused_ws_handshake_is_closed_with_nothing_sent() {
         ("the key from another Origin", ws_upgrade(&host, &[("x-podcode-user", KEY), ("Origin", "https://evil.example")])),
         ("the key from another local page", ws_upgrade(&host, &[("x-podcode-user", KEY), ("Origin", "http://127.0.0.1:1")])),
         ("the key with a foreign Host", ws_upgrade("example.com", &[("x-podcode-user", KEY)])),
+        // A page on a rebound name with a good ticket: only the Host check stops it.
+        ("a ticket with a foreign Host", ws_upgrade(&format!("example.com:{}", door.port), &[("Origin", &origin), ("Sec-WebSocket-Protocol", &protocol(door.core.tickets.issue("/ws", &origin)))])),
         ("the key as a cookie", ws_upgrade(&host, &[("Cookie", &format!("podcode_user={KEY}"))])),
         ("a terminal's ticket", ws_upgrade(&host, &[("Origin", &origin), ("Sec-WebSocket-Protocol", &protocol(door.core.tickets.issue("/ws/terminal/t1", &origin)))])),
         ("another Origin's ticket", ws_upgrade(&host, &[("Origin", &origin), ("Sec-WebSocket-Protocol", &protocol(door.core.tickets.issue("/ws", "http://localhost:1")))])),
