@@ -1,28 +1,35 @@
-// podcode-core's copy of the push guard's file templates (ACH-268): rust/podcode-core/src/pushguard/,
-// rendered from server/pushGuard.ts with @@NAMES@@ where values go. Run with --write after changing
-// the guard's files; tests/pushGuardTemplates.test.ts fails while the copy is stale.
-//   node scripts/push-guard-templates.ts [--write]
+// ACH-513: Rust templates are authoritative; verify frozen compatibility hashes without the TS server.
+// See rust/podcode-core/src/pushguard/README.md for intentional baseline updates.
 import fs from 'node:fs';
 import path from 'node:path';
-import { pushGuardTemplates } from '../server/pushGuard.ts';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
 
 export const TEMPLATES_DIR = path.resolve(import.meta.dirname, '..', 'rust', 'podcode-core', 'src', 'pushguard');
+const NAMES = ['env.sh', 'git.sh', 'hooks.txt', 'pre-push.sh', 'proxy.sh', 'zsh.sh'];
+const reference = JSON.parse(fs.readFileSync(path.join(TEMPLATES_DIR, 'reference.json'), 'utf8')) as {
+  templates: Record<string, { bytes: number; sha256: string }>;
+};
+assert.deepEqual(Object.keys(reference.templates).sort(), NAMES, 'the reference must cover all six templates');
 
-/** The files whose copy differs from what server/pushGuard.ts renders, or is missing. */
+/** Missing or changed templates relative to the reviewed baseline; no live TS oracle. */
 export function staleTemplates(dir = TEMPLATES_DIR): string[] {
-  return Object.entries(pushGuardTemplates()).filter(([name, text]) => {
-    try { return fs.readFileSync(path.join(dir, name), 'utf8') !== text; } catch { return true; }
-  }).map(([name]) => name);
+  return NAMES.filter(name => {
+    try {
+      const bytes = fs.readFileSync(path.join(dir, name));
+      const expected = reference.templates[name];
+      return bytes.length !== expected.bytes || createHash('sha256').update(bytes).digest('hex') !== expected.sha256;
+    } catch { return true; }
+  });
 }
 
 if (import.meta.main) {
-  if (process.argv.includes('--write')) {
-    fs.mkdirSync(TEMPLATES_DIR, { recursive: true });
-    for (const [name, text] of Object.entries(pushGuardTemplates())) fs.writeFileSync(path.join(TEMPLATES_DIR, name), text);
-    console.log(`Wrote ${TEMPLATES_DIR}`);
+  if (process.argv.length !== 2) {
+    console.error('Templates are maintained in Rust. The frozen reference is never rewritten by this check; see pushguard/README.md.');
+    process.exitCode = 1;
   } else {
     const stale = staleTemplates();
-    console.log(stale.length ? `Stale: ${stale.join(', ')} (run with --write)` : 'Up to date.');
+    console.log(stale.length ? `Changed or missing: ${stale.join(', ')} (review the compatibility baseline)` : 'Up to date.');
     process.exitCode = stale.length ? 1 : 0;
   }
 }
