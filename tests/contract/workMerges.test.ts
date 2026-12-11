@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { coreKind, start, targetKind, type Target } from './target.ts';
+import { coreKind, start, targetKind, tsServerKind, type Target } from './target.ts';
 
 /** git in a fixture repository, with fixed dates and an identity of its own (the run has none). */
 function git(cwd: string, ...args: string[]): string {
@@ -40,6 +40,24 @@ async function fromTypeScript(t: Target, route: string): Promise<{ text: string;
 
 /** The view without its build time, the one thing two answers moments apart may differ in. */
 const timeless = (text: string) => text.replace(/,"at":\d+\}$/, ',"at":0}');
+
+/**
+ * The answer is byte for byte TypeScript's for the same request, on the same data. With no TypeScript
+ * server behind the core (PODCODE_CONTRACT_TS_SERVER=none, ACH-446) there is none to ask: the core's
+ * answer stands alone there, its parity proved by the runs with TypeScript behind (ACH-457).
+ */
+async function assertTypeScripts(t: Target, route: string, text: string, message?: string): Promise<void> {
+  if (tsServerKind() === 'none') return;
+  assert.equal(timeless(text), timeless((await fromTypeScript(t, route)).text), message ?? route);
+}
+
+/** The Work files as they are now: the core's, under core=rust (ACH-457). */
+function workFiles(home: string): Record<string, string | null> {
+  return Object.fromEntries(['work/owners.json', 'work/merges.json', 'issue-links/fast-forwards.json'].map(file => {
+    const at = path.join(home, file);
+    return [file, fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null];
+  }));
+}
 
 /**
  * Branches merged by git alone (each built on the last, main reset onto the last, so main's reflog
@@ -77,8 +95,7 @@ test('cleanup branches come in code-point order, and Rust serves them with TypeS
     assert.deepEqual(row.cleanup.branches.map((b: { name: string }) => b.name), ['feat/Zed', 'feat/a-x', 'feat/a_x', 'feat/one', 'feat/two'], 'code points: Z before a, - before _');
     if (t.kind !== 'rust') return;
     assert.equal(res.headers.get('etag'), null, 'Rust served it: two or more cleanup branches no longer go to TypeScript');
-    const ts = await fromTypeScript(t, route);
-    assert.equal(timeless(res.text), timeless(ts.text));
+    await assertTypeScripts(t, route, res.text);
   } finally {
     await t.stop();
   }
@@ -157,6 +174,16 @@ function rewrittenRepo(run: string): string {
 }
 
 /**
+ * Under core=rust the core builds every row and is the only writer of the Work files (ACH-457): an
+ * answer TypeScript gave first under core=ts (Express's ETag: it had a merge or an owner to record)
+ * is the core's own there (no ETag).
+ */
+function typescriptFirst(res: { headers: Headers }, why: string): void {
+  if (coreKind() === 'rust') assert.equal(res.headers.get('etag'), null, `the core builds it and records what it found itself (ACH-457), where under core=ts: ${why}`);
+  else assert.notEqual(res.headers.get('etag'), null, why);
+}
+
+/**
  * Through the front door twice. The first time TypeScript must answer: it records the merges (Rust
  * never writes merges.json or fast-forwards.json, so it declines). The second time nothing is left
  * to write, and Rust answers.
@@ -165,7 +192,7 @@ async function servedByRust(t: Target, route: string): Promise<{ status: number;
   if (t.kind === 'rust') {
     const first = await t.http('GET', route);
     assert.equal(first.status, 200);
-    assert.notEqual(first.headers.get('etag'), null, 'TypeScript answered first: it had merges to record');
+    typescriptFirst(first, 'TypeScript answered first: it had merges to record');
   }
   return t.http('GET', route);
 }
@@ -197,7 +224,7 @@ test('merges: evidence, pushed, the merged list and cleanup folders, with TypeSc
     assert.ok(!branches['feat/gone'], 'never used: not offered');
     if (t.kind !== 'rust') return;
     assert.equal(res.headers.get('etag'), null, 'Rust served it');
-    assert.equal(timeless(res.text), timeless((await fromTypeScript(t, route)).text));
+    await assertTypeScripts(t, route, res.text);
   } finally {
     await t.stop();
   }
@@ -226,7 +253,7 @@ test('a rewritten main: content and backup evidence, with TypeScript\'s own byte
     assert.deepEqual([branches['feat/q'].evidence, branches['feat/q'].backup, branches['feat/p'].evidence], ['backup', 'backup/main-before', 'content']);
     if (t.kind !== 'rust') return;
     assert.equal(res.headers.get('etag'), null, 'Rust served it');
-    assert.equal(timeless(res.text), timeless((await fromTypeScript(t, route)).text));
+    await assertTypeScripts(t, route, res.text);
   } finally {
     await t.stop();
   }
@@ -258,7 +285,7 @@ test('an issue closes on a merge the core verified: TypeScript\'s onMerges runs 
     // TypeScript records the merge while there is no issue yet (Rust hands it over: there is a record
     // to write), and its own onMerges closes nothing.
     const first = await t.http('GET', route);
-    assert.notEqual(first.headers.get('etag'), null, 'TypeScript answered first');
+    typescriptFirst(first, 'TypeScript answered first');
     const view = await t.api.addIssue({ projectId: project.id, text: 'Fix the thing' });
     const issue = view.issues.find((i: any) => i.text === 'Fix the thing');
     assert.equal(issue.key, key);
@@ -321,13 +348,13 @@ test('a later message that fills in a known merge record goes to TypeScript, whi
     await t.idle();
     const next = await t.http('GET', route);
     assert.equal(next.status, 200);
-    if (t.kind === 'rust') assert.notEqual(next.headers.get('etag'), null, 'TypeScript answered: the record had something to fill in');
+    if (t.kind === 'rust') typescriptFirst(next, 'TypeScript answered: the record had something to fill in');
     const filled = recorded();
     assert.equal(typeof filled.conversationId, 'string', 'TypeScript filled in the conversation');
     if (t.kind !== 'rust') return;
     const again = await t.http('GET', route);
     assert.equal(again.headers.get('etag'), null, 'nothing left to fill: Rust answers again');
-    assert.equal(timeless(again.text), timeless((await fromTypeScript(t, route)).text));
+    await assertTypeScripts(t, route, again.text);
   } finally {
     await t.stop();
   }
