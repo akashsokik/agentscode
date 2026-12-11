@@ -1,0 +1,1740 @@
+{
+ "about": "ACH-457: written by oracle.mjs beside it; work_writer_tests.rs replays it",
+ "steps": [
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p1",
+    "branch": "feat/a"
+   },
+   "result": null,
+   "threw": false,
+   "files": {}
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {}
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "feat/b",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {}
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "feat/b",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126405000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "owners"
+   },
+   "result": "{\"p1\":{\"branches\":{},\"commits\":{},\"seen\":[]},\"p2\":{\"branches\":{\"feat/b\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126400000}},\"commits\":{},\"seen\":[]}}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "feat/c",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126401000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "feat/b",
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    },
+    "at": 1796126402000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "owners"
+   },
+   "result": "null",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "main",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "master",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "HEAD",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "backup/x",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "abc1234",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "0000000000000000000000000000000000000009",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": null,
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "abc123",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126403000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "123",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126403000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "7",
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    },
+    "at": 1796126403000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p2",
+    "branch": "07",
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    },
+    "at": 1796126403000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "42",
+    "branch": "feat/n",
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    },
+    "at": 1796126400001.5
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p2",
+    "branch": "feat/b",
+    "asOf": 1796126401999
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p2",
+    "branch": "feat/b",
+    "asOf": 1796126402000
+   },
+   "result": "{\"agentId\":\"a2\",\"name\":\"Bo\"}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p2",
+    "branch": "feat/b"
+   },
+   "result": "{\"agentId\":\"a2\",\"name\":\"Bo\"}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p2",
+    "branch": "feat/none"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "limit",
+    "n": 3
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteCommits",
+    "projectId": "p2",
+    "hashes": [
+     "0000000000000000000000000000000000000001",
+     "0000000000000000000000000000000000000002",
+     "",
+     "0000000000000000000000000000000000000003",
+     "0000000000000000000000000000000000000004"
+    ],
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    }
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "commitOwner",
+    "projectId": "p2",
+    "hash": "0000000000000000000000000000000000000001"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "commitOwner",
+    "projectId": "p2",
+    "hash": "0000000000000000000000000000000000000004"
+   },
+   "result": "{\"agentId\":\"a1\",\"name\":\"Ada\"}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteCommits",
+    "projectId": "p2",
+    "hashes": [
+     "0000000000000000000000000000000000000003"
+    ],
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    }
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteCommits",
+    "projectId": "p2",
+    "hashes": [],
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    }
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "limit",
+    "n": 2
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteCommits",
+    "projectId": "p2",
+    "hashes": [
+     "0000000000000000000000000000000000000003"
+    ],
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    }
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "owners"
+   },
+   "result": "{\"42\":{\"branches\":{\"feat/n\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126400001.5}},\"commits\":{},\"seen\":[]},\"p1\":{\"branches\":{},\"commits\":{},\"seen\":[]},\"p2\":{\"branches\":{\"7\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126403000},\"123\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126403000},\"feat/b\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126402000},\"feat/c\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126401000},\"abc123\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126403000},\"07\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126403000}},\"commits\":{\"0000000000000000000000000000000000000003\":{\"agentId\":\"a1\",\"name\":\"Ada\"},\"0000000000000000000000000000000000000004\":{\"agentId\":\"a1\",\"name\":\"Ada\"}},\"seen\":[]}}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p3",
+    "branch": "feat/d",
+    "owner": {
+     "agentId": "a2",
+     "name": "Bo"
+    },
+    "at": 1796126404000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000002\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "markSeen",
+    "projectId": "p2",
+    "entries": [
+     "e1",
+     "e2",
+     "e1"
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": []\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e2\",\n      \"e1\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "markSeen",
+    "projectId": "p2",
+    "entries": [
+     "e1"
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e2\",\n      \"e1\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "owners"
+   },
+   "result": "{\"42\":{\"branches\":{\"feat/n\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126400001.5}},\"commits\":{},\"seen\":[]},\"p1\":{\"branches\":{},\"commits\":{},\"seen\":[]},\"p2\":{\"branches\":{\"7\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126403000},\"123\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126403000},\"feat/b\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126402000},\"feat/c\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126401000},\"abc123\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126403000},\"07\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126403000}},\"commits\":{\"0000000000000000000000000000000000000003\":{\"agentId\":\"a1\",\"name\":\"Ada\"},\"0000000000000000000000000000000000000004\":{\"agentId\":\"a1\",\"name\":\"Ada\"}},\"seen\":[\"e2\",\"e1\"]},\"p3\":{\"branches\":{\"feat/d\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126404000}},\"commits\":{},\"seen\":[]}}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e2\",\n      \"e1\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "markSeen",
+    "projectId": "p2",
+    "entries": [
+     "e3",
+     "e4",
+     "e5"
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e2\",\n      \"e1\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "seenSet",
+    "projectId": "p2"
+   },
+   "result": "[\"e4\",\"e5\"]",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e2\",\n      \"e1\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "seenSet",
+    "projectId": "p4"
+   },
+   "result": "[]",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e2\",\n      \"e1\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e4\",\n      \"e5\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p4\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e4\",\n      \"e5\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p4\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p2",
+    "branch": "7"
+   },
+   "result": "{\"agentId\":\"a2\",\"name\":\"Bo\"}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e4\",\n      \"e5\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p4\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "seenSet",
+    "projectId": "p2"
+   },
+   "result": "[\"e4\",\"e5\"]",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e4\",\n      \"e5\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p4\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "owners"
+   },
+   "result": "{\"42\":{\"branches\":{\"feat/n\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126400001.5}},\"commits\":{},\"seen\":[]},\"p1\":{\"branches\":{},\"commits\":{},\"seen\":[]},\"p2\":{\"branches\":{\"7\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126403000},\"123\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126403000},\"feat/b\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126402000},\"feat/c\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126401000},\"abc123\":{\"agentId\":\"a1\",\"name\":\"Ada\",\"at\":1796126403000},\"07\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126403000}},\"commits\":{\"0000000000000000000000000000000000000003\":{\"agentId\":\"a1\",\"name\":\"Ada\"},\"0000000000000000000000000000000000000004\":{\"agentId\":\"a1\",\"name\":\"Ada\"}},\"seen\":[\"e4\",\"e5\"]},\"p3\":{\"branches\":{\"feat/d\":{\"agentId\":\"a2\",\"name\":\"Bo\",\"at\":1796126404000}},\"commits\":{},\"seen\":[]},\"p4\":{\"branches\":{},\"commits\":{},\"seen\":[]}}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"42\": {\n    \"branches\": {\n      \"feat/n\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126400001.5\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p2\": {\n    \"branches\": {\n      \"7\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      },\n      \"123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"feat/b\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126402000\n      },\n      \"feat/c\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126401000\n      },\n      \"abc123\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126403000\n      },\n      \"07\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126403000\n      }\n    },\n    \"commits\": {\n      \"0000000000000000000000000000000000000003\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      },\n      \"0000000000000000000000000000000000000004\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\"\n      }\n    },\n    \"seen\": [\n      \"e4\",\n      \"e5\"\n    ]\n  },\n  \"p3\": {\n    \"branches\": {\n      \"feat/d\": {\n        \"agentId\": \"a2\",\n        \"name\": \"Bo\",\n        \"at\": 1796126404000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p4\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/owners.json",
+    "text": "[1,2]"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "[1,2]"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "[1,2]"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p1",
+    "branch": "feat/a",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "[1,2]"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {\n      \"feat/a\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/owners.json",
+    "text": "{\"p9\": null, \"p8\": {\"branches\": null, \"x\": 1}, \"10\": {\"branches\": {}, \"commits\": {}, \"seen\": []}}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p9\": null, \"p8\": {\"branches\": null, \"x\": 1}, \"10\": {\"branches\": {}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p9\": null, \"p8\": {\"branches\": null, \"x\": 1}, \"10\": {\"branches\": {}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p8",
+    "branch": "x",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p9\": null, \"p8\": {\"branches\": null, \"x\": 1}, \"10\": {\"branches\": {}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"10\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": []\n  },\n  \"p9\": null,\n  \"p8\": {\n    \"branches\": {\n      \"x\": {\n        \"agentId\": \"a1\",\n        \"name\": \"Ada\",\n        \"at\": 1796126400000\n      }\n    },\n    \"x\": 1,\n    \"commits\": {},\n    \"seen\": []\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/owners.json",
+    "text": "{oops"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{oops"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{oops"
+   }
+  },
+  {
+   "step": {
+    "op": "markSeen",
+    "projectId": "p1",
+    "entries": [
+     "only"
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{oops"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\n  \"p1\": {\n    \"branches\": {},\n    \"commits\": {},\n    \"seen\": [\n      \"only\"\n    ]\n  }\n}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/owners.json",
+    "text": "{\"p5\": 5}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p5\": 5}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p5\": 5}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p5",
+    "branch": "feat/x",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": true,
+   "files": {
+    "work/owners.json": "{\"p5\": 5}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "owners"
+   },
+   "result": "{\"p5\":5}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p5\": 5}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/owners.json",
+    "text": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p6",
+    "branch": "feat/k",
+    "asOf": 99
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "branchOwner",
+    "projectId": "p6",
+    "branch": "feat/k",
+    "asOf": 100
+   },
+   "result": "{\"agentId\":\"a1\",\"name\":\"Ada\"}",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "noteBranch",
+    "projectId": "p6",
+    "branch": "feat/k",
+    "owner": {
+     "agentId": "a1",
+     "name": "Ada"
+    },
+    "at": 1796126400000
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "save"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "list",
+    "which": "merges",
+    "repo": "/repo"
+   },
+   "result": "[]",
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": []
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000002",
+      "tree": "0000000000000000000000000000000000000066",
+      "tip": "00000000000000000000000000000000000000ca",
+      "parent": "000000000000000000000000000000000000012e",
+      "branch": "feat/b2",
+      "at": 1796126402000,
+      "subject": "Merge branch 'feat/b2'",
+      "names": [
+       "feat/b2"
+      ],
+      "refs": []
+     },
+     {
+      "hash": "0000000000000000000000000000000000000001",
+      "tree": "0000000000000000000000000000000000000065",
+      "tip": "00000000000000000000000000000000000000c9",
+      "parent": "000000000000000000000000000000000000012d",
+      "branch": "feat/b1",
+      "at": 1796126401000,
+      "subject": "Merge branch 'feat/b1'",
+      "names": [
+       "feat/b1"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "list",
+    "which": "merges",
+    "repo": "/repo"
+   },
+   "result": "[{\"hash\":\"0000000000000000000000000000000000000001\",\"tree\":\"0000000000000000000000000000000000000065\",\"tip\":\"00000000000000000000000000000000000000c9\",\"parent\":\"000000000000000000000000000000000000012d\",\"branch\":\"feat/b1\",\"at\":1796126401000,\"subject\":\"Merge branch 'feat/b1'\",\"names\":[\"feat/b1\"],\"refs\":[]},{\"hash\":\"0000000000000000000000000000000000000002\",\"tree\":\"0000000000000000000000000000000000000066\",\"tip\":\"00000000000000000000000000000000000000ca\",\"parent\":\"000000000000000000000000000000000000012e\",\"branch\":\"feat/b2\",\"at\":1796126402000,\"subject\":\"Merge branch 'feat/b2'\",\"names\":[\"feat/b2\"],\"refs\":[]}]",
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000002",
+      "tree": "0000000000000000000000000000000000000066",
+      "tip": "00000000000000000000000000000000000000ca",
+      "parent": "000000000000000000000000000000000000012e",
+      "branch": "feat/b2",
+      "at": 1796126402000,
+      "subject": "Merge branch 'feat/b2'",
+      "names": [
+       "feat/b2"
+      ],
+      "refs": [
+       "ACH-1"
+      ],
+      "reviewer": "Rhea",
+      "conversationId": "c1"
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000002",
+      "tree": "0000000000000000000000000000000000000066",
+      "tip": "00000000000000000000000000000000000000ca",
+      "parent": "000000000000000000000000000000000000012e",
+      "branch": "feat/b2",
+      "at": 1796126402000,
+      "subject": "Merge branch 'feat/b2'",
+      "names": [
+       "feat/b2"
+      ],
+      "refs": [
+       "ACH-2"
+      ],
+      "reviewer": "Other",
+      "conversationId": "c2"
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000001",
+      "tree": "0000000000000000000000000000000000000065",
+      "tip": "00000000000000000000000000000000000000c9",
+      "parent": "000000000000000000000000000000000000012d",
+      "branch": "feat/b1",
+      "at": 1796126401000,
+      "subject": "Merge branch 'feat/b1'",
+      "names": [
+       "feat/b1"
+      ],
+      "refs": [],
+      "reviewer": "",
+      "conversationId": "c3"
+     },
+     {
+      "hash": "0000000000000000000000000000000000000003",
+      "tree": "0000000000000000000000000000000000000067",
+      "tip": "00000000000000000000000000000000000000cb",
+      "parent": "000000000000000000000000000000000000012f",
+      "branch": "feat/b3",
+      "at": 1796126401500,
+      "subject": "Merge branch 'feat/b3'",
+      "names": [
+       "feat/b3"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo2",
+    "found": []
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo2",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000004",
+      "tree": "0000000000000000000000000000000000000068",
+      "tip": "00000000000000000000000000000000000000cc",
+      "parent": "0000000000000000000000000000000000000130",
+      "branch": "feat/b4",
+      "at": 1.5,
+      "subject": "Merge \"quoted\" \\ back\u0001\u001f   café 😀\ttab",
+      "names": [
+       "feat/b4"
+      ],
+      "refs": []
+     },
+     {
+      "hash": "0000000000000000000000000000000000000005",
+      "tree": "0000000000000000000000000000000000000069",
+      "tip": "00000000000000000000000000000000000000cd",
+      "parent": "0000000000000000000000000000000000000131",
+      "branch": "feat/b5",
+      "at": 1e+21,
+      "subject": "Merge branch 'feat/b5'",
+      "names": [
+       "feat/b5"
+      ],
+      "refs": []
+     },
+     {
+      "hash": "0000000000000000000000000000000000000006",
+      "tree": "000000000000000000000000000000000000006a",
+      "tip": "00000000000000000000000000000000000000ce",
+      "parent": "0000000000000000000000000000000000000132",
+      "branch": "feat/b6",
+      "at": -0.000001,
+      "subject": "Merge branch 'feat/b6'",
+      "names": [
+       "feat/b6"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ],\n  \"/repo2\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000006\",\n      \"tree\": \"000000000000000000000000000000000000006a\",\n      \"tip\": \"00000000000000000000000000000000000000ce\",\n      \"parent\": \"0000000000000000000000000000000000000132\",\n      \"branch\": \"feat/b6\",\n      \"at\": -0.000001,\n      \"subject\": \"Merge branch 'feat/b6'\",\n      \"names\": [\n        \"feat/b6\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"tree\": \"0000000000000000000000000000000000000068\",\n      \"tip\": \"00000000000000000000000000000000000000cc\",\n      \"parent\": \"0000000000000000000000000000000000000130\",\n      \"branch\": \"feat/b4\",\n      \"at\": 1.5,\n      \"subject\": \"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\n      \"names\": [\n        \"feat/b4\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 1e+21,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "forwards",
+    "repo": "/repo",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000007",
+      "tree": "000000000000000000000000000000000000006b",
+      "tip": "00000000000000000000000000000000000000cf",
+      "parent": "0000000000000000000000000000000000000133",
+      "branch": "feat/b7",
+      "at": 1796126400000,
+      "subject": "Merge branch 'feat/b7'",
+      "names": [
+       "feat/b7"
+      ],
+      "refs": [],
+      "fastForward": true
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ],\n  \"/repo2\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000006\",\n      \"tree\": \"000000000000000000000000000000000000006a\",\n      \"tip\": \"00000000000000000000000000000000000000ce\",\n      \"parent\": \"0000000000000000000000000000000000000132\",\n      \"branch\": \"feat/b6\",\n      \"at\": -0.000001,\n      \"subject\": \"Merge branch 'feat/b6'\",\n      \"names\": [\n        \"feat/b6\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"tree\": \"0000000000000000000000000000000000000068\",\n      \"tip\": \"00000000000000000000000000000000000000cc\",\n      \"parent\": \"0000000000000000000000000000000000000130\",\n      \"branch\": \"feat/b4\",\n      \"at\": 1.5,\n      \"subject\": \"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\n      \"names\": [\n        \"feat/b4\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 1e+21,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "list",
+    "which": "forwards",
+    "repo": "/repo"
+   },
+   "result": "[{\"hash\":\"0000000000000000000000000000000000000007\",\"tree\":\"000000000000000000000000000000000000006b\",\"tip\":\"00000000000000000000000000000000000000cf\",\"parent\":\"0000000000000000000000000000000000000133\",\"branch\":\"feat/b7\",\"at\":1796126400000,\"subject\":\"Merge branch 'feat/b7'\",\"names\":[\"feat/b7\"],\"refs\":[],\"fastForward\":true}]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ],\n  \"/repo2\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000006\",\n      \"tree\": \"000000000000000000000000000000000000006a\",\n      \"tip\": \"00000000000000000000000000000000000000ce\",\n      \"parent\": \"0000000000000000000000000000000000000132\",\n      \"branch\": \"feat/b6\",\n      \"at\": -0.000001,\n      \"subject\": \"Merge branch 'feat/b6'\",\n      \"names\": [\n        \"feat/b6\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"tree\": \"0000000000000000000000000000000000000068\",\n      \"tip\": \"00000000000000000000000000000000000000cc\",\n      \"parent\": \"0000000000000000000000000000000000000130\",\n      \"branch\": \"feat/b4\",\n      \"at\": 1.5,\n      \"subject\": \"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\n      \"names\": [\n        \"feat/b4\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 1e+21,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "snapshot",
+    "which": "merges"
+   },
+   "result": "{\"/repo\":[{\"hash\":\"0000000000000000000000000000000000000001\",\"tree\":\"0000000000000000000000000000000000000065\",\"tip\":\"00000000000000000000000000000000000000c9\",\"parent\":\"000000000000000000000000000000000000012d\",\"branch\":\"feat/b1\",\"at\":1796126401000,\"subject\":\"Merge branch 'feat/b1'\",\"names\":[\"feat/b1\"],\"refs\":[],\"conversationId\":\"c3\"},{\"hash\":\"0000000000000000000000000000000000000003\",\"tree\":\"0000000000000000000000000000000000000067\",\"tip\":\"00000000000000000000000000000000000000cb\",\"parent\":\"000000000000000000000000000000000000012f\",\"branch\":\"feat/b3\",\"at\":1796126401500,\"subject\":\"Merge branch 'feat/b3'\",\"names\":[\"feat/b3\"],\"refs\":[]},{\"hash\":\"0000000000000000000000000000000000000002\",\"tree\":\"0000000000000000000000000000000000000066\",\"tip\":\"00000000000000000000000000000000000000ca\",\"parent\":\"000000000000000000000000000000000000012e\",\"branch\":\"feat/b2\",\"at\":1796126402000,\"subject\":\"Merge branch 'feat/b2'\",\"names\":[\"feat/b2\"],\"refs\":[\"ACH-1\"],\"reviewer\":\"Rhea\",\"conversationId\":\"c1\"}],\"/repo2\":[{\"hash\":\"0000000000000000000000000000000000000006\",\"tree\":\"000000000000000000000000000000000000006a\",\"tip\":\"00000000000000000000000000000000000000ce\",\"parent\":\"0000000000000000000000000000000000000132\",\"branch\":\"feat/b6\",\"at\":-0.000001,\"subject\":\"Merge branch 'feat/b6'\",\"names\":[\"feat/b6\"],\"refs\":[]},{\"hash\":\"0000000000000000000000000000000000000004\",\"tree\":\"0000000000000000000000000000000000000068\",\"tip\":\"00000000000000000000000000000000000000cc\",\"parent\":\"0000000000000000000000000000000000000130\",\"branch\":\"feat/b4\",\"at\":1.5,\"subject\":\"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\"names\":[\"feat/b4\"],\"refs\":[]},{\"hash\":\"0000000000000000000000000000000000000005\",\"tree\":\"0000000000000000000000000000000000000069\",\"tip\":\"00000000000000000000000000000000000000cd\",\"parent\":\"0000000000000000000000000000000000000131\",\"branch\":\"feat/b5\",\"at\":1e+21,\"subject\":\"Merge branch 'feat/b5'\",\"names\":[\"feat/b5\"],\"refs\":[]}]}",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ],\n  \"/repo2\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000006\",\n      \"tree\": \"000000000000000000000000000000000000006a\",\n      \"tip\": \"00000000000000000000000000000000000000ce\",\n      \"parent\": \"0000000000000000000000000000000000000132\",\n      \"branch\": \"feat/b6\",\n      \"at\": -0.000001,\n      \"subject\": \"Merge branch 'feat/b6'\",\n      \"names\": [\n        \"feat/b6\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"tree\": \"0000000000000000000000000000000000000068\",\n      \"tip\": \"00000000000000000000000000000000000000cc\",\n      \"parent\": \"0000000000000000000000000000000000000130\",\n      \"branch\": \"feat/b4\",\n      \"at\": 1.5,\n      \"subject\": \"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\n      \"names\": [\n        \"feat/b4\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 1e+21,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ],\n  \"/repo2\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000006\",\n      \"tree\": \"000000000000000000000000000000000000006a\",\n      \"tip\": \"00000000000000000000000000000000000000ce\",\n      \"parent\": \"0000000000000000000000000000000000000132\",\n      \"branch\": \"feat/b6\",\n      \"at\": -0.000001,\n      \"subject\": \"Merge branch 'feat/b6'\",\n      \"names\": [\n        \"feat/b6\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"tree\": \"0000000000000000000000000000000000000068\",\n      \"tip\": \"00000000000000000000000000000000000000cc\",\n      \"parent\": \"0000000000000000000000000000000000000130\",\n      \"branch\": \"feat/b4\",\n      \"at\": 1.5,\n      \"subject\": \"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\n      \"names\": [\n        \"feat/b4\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 1e+21,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "list",
+    "which": "merges",
+    "repo": "/repo2"
+   },
+   "result": "[{\"hash\":\"0000000000000000000000000000000000000006\",\"tree\":\"000000000000000000000000000000000000006a\",\"tip\":\"00000000000000000000000000000000000000ce\",\"parent\":\"0000000000000000000000000000000000000132\",\"branch\":\"feat/b6\",\"at\":-0.000001,\"subject\":\"Merge branch 'feat/b6'\",\"names\":[\"feat/b6\"],\"refs\":[]},{\"hash\":\"0000000000000000000000000000000000000004\",\"tree\":\"0000000000000000000000000000000000000068\",\"tip\":\"00000000000000000000000000000000000000cc\",\"parent\":\"0000000000000000000000000000000000000130\",\"branch\":\"feat/b4\",\"at\":1.5,\"subject\":\"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\"names\":[\"feat/b4\"],\"refs\":[]},{\"hash\":\"0000000000000000000000000000000000000005\",\"tree\":\"0000000000000000000000000000000000000069\",\"tip\":\"00000000000000000000000000000000000000cd\",\"parent\":\"0000000000000000000000000000000000000131\",\"branch\":\"feat/b5\",\"at\":1e+21,\"subject\":\"Merge branch 'feat/b5'\",\"names\":[\"feat/b5\"],\"refs\":[]}]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"tree\": \"0000000000000000000000000000000000000065\",\n      \"tip\": \"00000000000000000000000000000000000000c9\",\n      \"parent\": \"000000000000000000000000000000000000012d\",\n      \"branch\": \"feat/b1\",\n      \"at\": 1796126401000,\n      \"subject\": \"Merge branch 'feat/b1'\",\n      \"names\": [\n        \"feat/b1\"\n      ],\n      \"refs\": [],\n      \"conversationId\": \"c3\"\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"tree\": \"0000000000000000000000000000000000000067\",\n      \"tip\": \"00000000000000000000000000000000000000cb\",\n      \"parent\": \"000000000000000000000000000000000000012f\",\n      \"branch\": \"feat/b3\",\n      \"at\": 1796126401500,\n      \"subject\": \"Merge branch 'feat/b3'\",\n      \"names\": [\n        \"feat/b3\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"tree\": \"0000000000000000000000000000000000000066\",\n      \"tip\": \"00000000000000000000000000000000000000ca\",\n      \"parent\": \"000000000000000000000000000000000000012e\",\n      \"branch\": \"feat/b2\",\n      \"at\": 1796126402000,\n      \"subject\": \"Merge branch 'feat/b2'\",\n      \"names\": [\n        \"feat/b2\"\n      ],\n      \"refs\": [\n        \"ACH-1\"\n      ],\n      \"reviewer\": \"Rhea\",\n      \"conversationId\": \"c1\"\n    }\n  ],\n  \"/repo2\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000006\",\n      \"tree\": \"000000000000000000000000000000000000006a\",\n      \"tip\": \"00000000000000000000000000000000000000ce\",\n      \"parent\": \"0000000000000000000000000000000000000132\",\n      \"branch\": \"feat/b6\",\n      \"at\": -0.000001,\n      \"subject\": \"Merge branch 'feat/b6'\",\n      \"names\": [\n        \"feat/b6\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"tree\": \"0000000000000000000000000000000000000068\",\n      \"tip\": \"00000000000000000000000000000000000000cc\",\n      \"parent\": \"0000000000000000000000000000000000000130\",\n      \"branch\": \"feat/b4\",\n      \"at\": 1.5,\n      \"subject\": \"Merge \\\"quoted\\\" \\\\ back\\u0001\\u001f   café 😀\\ttab\",\n      \"names\": [\n        \"feat/b4\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 1e+21,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/merges.json",
+    "text": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "list",
+    "which": "merges",
+    "repo": "/repo"
+   },
+   "result": "[\"a\",\"b\",\"é\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "list",
+    "which": "merges",
+    "repo": "/z"
+   },
+   "result": null,
+   "threw": true,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": []
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/repo",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000008",
+      "tree": "000000000000000000000000000000000000006c",
+      "tip": "00000000000000000000000000000000000000d0",
+      "parent": "0000000000000000000000000000000000000134",
+      "branch": "feat/b8",
+      "at": 1,
+      "subject": "Merge branch 'feat/b8'",
+      "names": [
+       "feat/b8"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": true,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/repo\": \"abé\", \"10\": [], \"/z\": 5}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/new",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000008",
+      "tree": "000000000000000000000000000000000000006c",
+      "tip": "00000000000000000000000000000000000000d0",
+      "parent": "0000000000000000000000000000000000000134",
+      "branch": "feat/b8",
+      "at": 1,
+      "subject": "Merge branch 'feat/b8'",
+      "names": [
+       "feat/b8"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"10\": [],\n  \"/repo\": \"abé\",\n  \"/z\": 5,\n  \"/new\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000008\",\n      \"tree\": \"000000000000000000000000000000000000006c\",\n      \"tip\": \"00000000000000000000000000000000000000d0\",\n      \"parent\": \"0000000000000000000000000000000000000134\",\n      \"branch\": \"feat/b8\",\n      \"at\": 1,\n      \"subject\": \"Merge branch 'feat/b8'\",\n      \"names\": [\n        \"feat/b8\"\n      ],\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/merges.json",
+    "text": "{\"/r\": [5, {\"hash\": \"0000000000000000000000000000000000000009\", \"at\": 1, \"refs\": []}, null]}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [5, {\"hash\": \"0000000000000000000000000000000000000009\", \"at\": 1, \"refs\": []}, null]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [5, {\"hash\": \"0000000000000000000000000000000000000009\", \"at\": 1, \"refs\": []}, null]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/r",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000009",
+      "tree": "000000000000000000000000000000000000006d",
+      "tip": "00000000000000000000000000000000000000d1",
+      "parent": "0000000000000000000000000000000000000135",
+      "branch": "feat/b9",
+      "at": 1,
+      "subject": "Merge branch 'feat/b9'",
+      "names": [
+       "feat/b9"
+      ],
+      "refs": [
+       "ACH-9"
+      ]
+     }
+    ]
+   },
+   "result": null,
+   "threw": true,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [5, {\"hash\": \"0000000000000000000000000000000000000009\", \"at\": 1, \"refs\": []}, null]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/r",
+    "found": [
+     {
+      "hash": "000000000000000000000000000000000000000a",
+      "tree": "000000000000000000000000000000000000006e",
+      "tip": "00000000000000000000000000000000000000d2",
+      "parent": "0000000000000000000000000000000000000136",
+      "branch": "feat/b10",
+      "at": 1,
+      "subject": "Merge branch 'feat/b10'",
+      "names": [
+       "feat/b10"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": true,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [5, {\"hash\": \"0000000000000000000000000000000000000009\", \"at\": 1, \"refs\": []}, null]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/merges.json",
+    "text": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": \"5\", \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000002\", \"at\": 3, \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000003\", \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000004\", \"at\": null, \"refs\": []}]}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": \"5\", \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000002\", \"at\": 3, \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000003\", \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000004\", \"at\": null, \"refs\": []}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": \"5\", \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000002\", \"at\": 3, \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000003\", \"refs\": []}, {\"hash\": \"0000000000000000000000000000000000000004\", \"at\": null, \"refs\": []}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/r",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000005",
+      "tree": "0000000000000000000000000000000000000069",
+      "tip": "00000000000000000000000000000000000000cd",
+      "parent": "0000000000000000000000000000000000000131",
+      "branch": "feat/b5",
+      "at": 4,
+      "subject": "Merge branch 'feat/b5'",
+      "names": [
+       "feat/b5"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000004\",\n      \"at\": null,\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000002\",\n      \"at\": 3,\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000005\",\n      \"tree\": \"0000000000000000000000000000000000000069\",\n      \"tip\": \"00000000000000000000000000000000000000cd\",\n      \"parent\": \"0000000000000000000000000000000000000131\",\n      \"branch\": \"feat/b5\",\n      \"at\": 4,\n      \"subject\": \"Merge branch 'feat/b5'\",\n      \"names\": [\n        \"feat/b5\"\n      ],\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": \"5\",\n      \"refs\": []\n    },\n    {\n      \"hash\": \"0000000000000000000000000000000000000003\",\n      \"refs\": []\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/merges.json",
+    "text": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1}]}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/r",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000001",
+      "tree": "0000000000000000000000000000000000000065",
+      "tip": "00000000000000000000000000000000000000c9",
+      "parent": "000000000000000000000000000000000000012d",
+      "branch": "feat/b1",
+      "at": 1,
+      "subject": "Merge branch 'feat/b1'",
+      "names": [
+       "feat/b1"
+      ],
+      "refs": []
+     }
+    ]
+   },
+   "result": null,
+   "threw": true,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "write",
+    "file": "work/merges.json",
+    "text": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1, \"refs\": \"\", \"reviewer\": 0}]}"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1, \"refs\": \"\", \"reviewer\": 0}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "reload"
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\"/r\": [{\"hash\": \"0000000000000000000000000000000000000001\", \"at\": 1, \"refs\": \"\", \"reviewer\": 0}]}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "merge",
+    "which": "merges",
+    "repo": "/r",
+    "found": [
+     {
+      "hash": "0000000000000000000000000000000000000001",
+      "tree": "0000000000000000000000000000000000000065",
+      "tip": "00000000000000000000000000000000000000c9",
+      "parent": "000000000000000000000000000000000000012d",
+      "branch": "feat/b1",
+      "at": 1,
+      "subject": "Merge branch 'feat/b1'",
+      "names": [
+       "feat/b1"
+      ],
+      "refs": [
+       "ACH-3"
+      ],
+      "reviewer": "Kai"
+     }
+    ]
+   },
+   "result": null,
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  }
+ ]
+}

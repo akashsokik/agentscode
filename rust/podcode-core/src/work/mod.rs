@@ -116,7 +116,7 @@ fn by_name<'a>(agents: &'a [Agent], name: &str) -> Option<&'a Agent> {
 }
 
 /// A JavaScript truthy value (an owner record read from owners.json).
-fn truthy(value: &Value) -> bool {
+pub(crate) fn truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(b) => *b,

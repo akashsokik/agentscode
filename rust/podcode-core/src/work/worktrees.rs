@@ -80,7 +80,7 @@ fn owner<'a>(folder: &Path, live: &'a Live) -> Option<&'a LiveAgent> {
     let id = folder.strip_prefix(home).ok()?.components().next()?.as_os_str().to_str()?;
     live.agents.iter().find(|a| a.id == id)
 }
-fn ownable(branch: &str) -> bool {
+pub(crate) fn ownable(branch: &str) -> bool {
     !branch.is_empty()
         && !["main", "master", "HEAD"].contains(&branch)
         && !branch.starts_with("backup/")
