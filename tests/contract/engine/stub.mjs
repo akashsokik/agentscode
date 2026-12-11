@@ -212,7 +212,8 @@ async function connectHub(hello) {
  * - `report` says what ended (open turns closed, a cancel);
  * - an ack still being sent goes first (serveCommands sends it a microtask after its command);
  * - the process exits once its socket has nothing left to write, after the same 20 ms grace as
- *   before, and within DRAIN_MS whatever the hub does. The socket is never half-closed first: a
+ *   before (plus hub.linger's for this engine, ACH-459), and within DRAIN_MS (plus it) whatever
+ *   the hub does. The socket is never half-closed first: a
  *   hub still sending to a stand-in that had ended its side met EPIPE.
  * Only the first call counts: stdin's end and SIGTERM often both come.
  */
@@ -222,8 +223,10 @@ function shutDown(hub, report, code = 0) {
   exitCode = code;
   report();
   const exit = () => process.exit(code);
-  setTimeout(exit, DRAIN_MS);
-  setImmediate(() => (hub ? hub.flushed(() => setTimeout(exit, 20)) : exit()));
+  // hub.linger (ACH-459): this engine's close window made long, as a real agy's can be.
+  const linger = Number(usageFixture('linger.json')?.[engine]) || 0;
+  setTimeout(exit, DRAIN_MS + linger);
+  setImmediate(() => (hub ? hub.flushed(() => setTimeout(exit, 20 + linger)) : exit()));
 }
 
 /**
