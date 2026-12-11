@@ -15,7 +15,7 @@ fn the_query_is_read_as_expresss_query_helper_reads_it() {
 }
 
 #[test]
-fn the_live_context_is_coreContexts_from_the_store() {
+fn the_live_context_is_core_contexts_from_the_store() {
     let agents = vec![
         json!({ "id": "a1", "name": "Ada", "role": "dev", "status": "working", "worktree": { "path": "/w/ada" }, "workingIn": { "root": "/w/ada", "projectId": "p" } }),
         json!({ "id": "r1", "name": "Rhea", "role": "reviewer", "status": "idle", "worktree": null }),
