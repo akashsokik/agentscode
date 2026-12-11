@@ -48,7 +48,7 @@ const timeless = (text: string) => text.replace(/,"at":\d+\}$/, ',"at":0}');
  */
 async function assertTypeScripts(t: Target, route: string, text: string, message?: string): Promise<void> {
   if (tsServerKind() === 'none') return;
-  assert.equal(timeless(text), timeless((await fromTypeScript(t, route)).text), message);
+  assert.equal(timeless(text), timeless((await fromTypeScript(t, route)).text), message ?? route);
 }
 
 /** The Work files as they are now: the core's, under core=rust (ACH-457). */
