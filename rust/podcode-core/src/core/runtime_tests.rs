@@ -457,6 +457,46 @@ async fn a_pages_terminal_socket_is_checked_here_and_served_by_the_terminals_fam
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
+/// A real shell through the core's lane: the terminals family serves the socket the core checked,
+/// opened as a browser page opens it (a ticket, no key).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_page_types_into_its_shell_through_the_core() {
+    use futures_util::SinkExt;
+    std::env::set_var("SHELL", "/bin/sh");
+    let dir = temp("shell");
+    let folder = dir.join("project");
+    std::fs::create_dir_all(&folder).unwrap();
+    let state = json!({ "agents": [], "projects": [{ "id": "p1", "name": "One", "path": folder.to_string_lossy(), "createdAt": 1_700_000_000_000u64 }] });
+    std::fs::write(dir.join("state.json"), state.to_string()).unwrap();
+    let door = door_at(dir, vec![], vec![terminals_family()]).await;
+    let origin = format!("http://127.0.0.1:{}", door.port);
+    let (status, _, body) = post_json(door.port, "/api/terminals", "application/json", r#"{"projectId":"p1","cols":80,"rows":24}"#, &[key(), ("Origin", origin.clone())]).await;
+    assert_eq!(status, 201, "{body}");
+    let id = serde_json::from_str::<Value>(&body).unwrap()["id"].as_str().unwrap().to_string();
+    let path = format!("/ws/terminal/{id}");
+    let ticket = door.core.tickets.issue(&path, &origin);
+    let mut request = format!("ws://127.0.0.1:{}{path}", door.port).into_client_request().unwrap();
+    request.headers_mut().insert("origin", origin.parse().unwrap());
+    request.headers_mut().insert("sec-websocket-protocol", format!("podcode-ticket.{ticket}").parse().unwrap());
+    let (mut client, _) = tokio::time::timeout(std::time::Duration::from_secs(10), tokio_tungstenite::connect_async(request)).await.expect("the handshake in time").unwrap();
+    client.send(tokio_tungstenite::tungstenite::Message::binary(b"echo core-$((40+2))\r".to_vec())).await.unwrap();
+    let mut seen = String::new();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !seen.contains("core-42") {
+        assert!(std::time::Instant::now() < deadline, "no answer from the shell: {seen:?}");
+        match tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("output in time") {
+            Some(Ok(tokio_tungstenite::tungstenite::Message::Binary(bytes))) => seen.push_str(&String::from_utf8_lossy(&bytes)),
+            Some(Ok(_)) => {}
+            other => panic!("the socket ended: {other:?} after {seen:?}"),
+        }
+    }
+    let _ = client.close(None).await;
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
+    let _ = send(door.port, "DELETE", &format!("/api/terminals/{id}"), &[key(), ("Origin", origin)]).await;
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_terminal_socket_no_family_serves_opens_and_closes_with_4404() {
     let door = door(vec![]).await;
