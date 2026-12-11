@@ -294,8 +294,9 @@ impl IssueTools {
         }).collect()
     }
 
-    /// manager.ts claimWorking: mid-turn and not stuck. The turn loop's own signs of life are not kept
-    /// here yet, so a turn counts as alive (TypeScript's `last === undefined`).
+    /// manager.ts claimWorking: mid-turn and not stuck, by the turn loop's own signs of life. A runner
+    /// still closing after its turn (Antigravity's, until agy's process is gone) is busy, and its
+    /// holder works on only while that turn was heard from lately (ACH-465).
     fn claim_working(&self, store: &Store, agent_id: &str) -> bool {
         let Some(agent) = store.agent(agent_id) else { return false };
         let status = field(agent, "status");
@@ -307,7 +308,7 @@ impl IssueTools {
             let started = jsjson::get(agent, "turnStartedAt").and_then(Value::as_f64);
             return started.is_none_or(|at| at == 0.0 || self.now() - at <= STUCK_WORKING_MS);
         }
-        true
+        self.comms.turns().turn_alive(agent_id, self.now())
     }
 
     /// manager.ts claimTouched: its only claim always counts; with several, one its turns touched or whose key its branch carries.

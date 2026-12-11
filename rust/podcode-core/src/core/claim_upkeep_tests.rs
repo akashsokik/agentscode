@@ -262,3 +262,17 @@ async fn an_expired_claim_of_a_working_holder_is_checked_without_taking_the_issu
     let issue = rig.desk().store.issues().unwrap().into_iter().find(|g| g.get("key").and_then(Value::as_str) == Some(key.as_str())).unwrap();
     assert_eq!(issue.get("claim").and_then(|c| c.get("agentId")), Some(&json!("a1")));
 }
+
+/// manager.ts claimWorking's stuck rule, which the issue tools' expire_claims now applies as the turn
+/// loop does (ACH-465): a runner still busy after its turn (Antigravity's, until agy's process closes)
+/// keeps its holder's claim only while that turn was heard from lately.
+#[test]
+fn a_turn_is_alive_while_heard_from_within_the_quiet_limit_or_the_age_rule_with_a_tool_running() {
+    let now = 100.0 * MINUTE;
+    let at = |minutes_ago: f64| Some((now - minutes_ago * MINUTE) as i64);
+    assert!(super::turn_alive(None, false, now), "never heard from: alive, as `last === undefined`");
+    assert!(super::turn_alive(at(15.0), false, now));
+    assert!(!super::turn_alive(at(31.0), false, now), "quiet past 15 minutes: stuck, so the lease lapses");
+    assert!(super::turn_alive(at(31.0), true, now), "a tool call still running: the 45-minute age rule");
+    assert!(!super::turn_alive(at(46.0), true, now));
+}
