@@ -34,7 +34,7 @@ import test, { type TestContext } from 'node:test';
 import { GOLDEN_DIR, RECORD } from './golden.ts';
 import { ERAS, HOMES_DIR, seedHome, type Era } from './homes/homes.ts';
 import { atLocalNoon } from './clock.ts';
-import { differences, Normaliser } from './normalise.ts';
+import { differences, Normaliser, replacePathRoot } from './normalise.ts';
 import { coreKind, start, targetKind, tsServerKind, type HttpResult, type StartOptions, type Target } from './target.ts';
 
 const CORE = coreKind();
@@ -102,7 +102,7 @@ const MASKS: { key: (key: string) => boolean; value: (value: unknown) => boolean
 /** The run's folders as $FILES, $DATA, $HOME, $RUN and $REPO, and any loopback port as $PORT. */
 function placeholders(text: string, t: Target): string {
   let out = text;
-  for (const [literal, placeholder] of [...t.placeholders()].sort((a, b) => b[0].length - a[0].length)) if (literal) out = out.split(literal).join(placeholder);
+  for (const [literal, placeholder] of [...t.placeholders()].sort((a, b) => b[0].length - a[0].length)) out = replacePathRoot(out, literal, placeholder);
   return out.replace(/\b(127\.0\.0\.1|localhost|\[::1\]):\d{2,5}\b/g, '$1:$PORT');
 }
 
