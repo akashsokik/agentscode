@@ -8,6 +8,8 @@
 //! backup), the branches each record holds (`mergedBranches`), `pushed`, and the merged list.
 
 use super::worktrees::{review, Live};
+use crate::core_runtime::work_writer::{Owner, WorkOwners};
+use podcode_core::js;
 use super::*;
 use std::collections::HashMap;
 
@@ -129,6 +131,190 @@ pub(super) async fn capture(reflog: &GitResult, facts: &Facts<'_>, root: &str, d
         }
     }
     Ok(normal.into_iter().chain(forwards).collect())
+}
+
+/// `list.find(r => r.hash === hash)` on a stored list: a null before the match throws in TypeScript.
+fn find_hash<'a>(list: &'a [Value], hash: &str) -> Result<Option<&'a Value>, Declined> {
+    for r in list {
+        if r.is_null() {
+            return decline("Cannot read properties of null (reading 'hash')");
+        }
+        if r.get("hash").and_then(Value::as_str) == Some(hash) {
+            return Ok(Some(r));
+        }
+    }
+    Ok(None)
+}
+
+/// `captureMerges` with its writes (ACH-457, the core as the Work files' writer): each merge into the
+/// default branch that the reflog has, as a record built in TypeScript's key order, merged into
+/// work/merges.json (fast-forwards into issue-links/fast-forwards.json). Gives every record of the
+/// repository after that, normal then fast-forwards.
+pub(super) async fn record(reflog: &GitResult, writes: &mut Writes<'_>, root: &str, default_branch: &str, cwd: &Path, live: &Live) -> Result<Vec<Record>, Declined> {
+    let thrown = |e: String| Declined(e);
+    let normal = writes.writer.merges.list(root).map_err(thrown)?;
+    let forwards = writes.writer.forwards.list(root).map_err(thrown)?;
+    let known_ref = writes.known_ref;
+    let entries: Vec<&str> = reflog.out.split('\n').collect();
+    let mut found: Vec<Value> = Vec::new();
+    for (index, line) in entries.iter().enumerate() {
+        let mut parts = line.split('\x1f');
+        let (hash, selector, what) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let Some(branch) = merged_branch(what, default_branch) else { continue };
+        if hash.is_empty() {
+            continue;
+        }
+        // /Fast-forward/i: an ASCII pattern, so only ASCII letters fold.
+        let fast_forward = what.to_ascii_lowercase().contains("fast-forward");
+        let at = selector_ms(selector);
+        let (reviewer, _reviewing, conversation, task_refs) = review(branch, live);
+        let reviewer = reviewer.filter(|r| !r.is_empty());
+        let conversation = conversation.filter(|c| !c.is_empty());
+        if let Some(known) = find_hash(if fast_forward { &forwards } else { &normal }, hash)? {
+            // { ...known, ...forwardFlag, refs, reviewer?, conversationId? }: what the messages say now.
+            let mut rec = known.as_object().cloned().unwrap_or_default();
+            if fast_forward {
+                js::set(&mut rec, "fastForward", json!(true));
+            }
+            js::set(&mut rec, "refs", json!(task_refs.iter().filter(|r| known_ref(r)).collect::<Vec<_>>()));
+            if let Some(reviewer) = &reviewer {
+                js::set(&mut rec, "reviewer", json!(reviewer));
+            }
+            if let Some(conversation) = &conversation {
+                js::set(&mut rec, "conversationId", json!(conversation));
+            }
+            found.push(Value::Object(rec));
+            continue;
+        }
+        // Restoring a known merge by a fast-forward reuses its tree and subject, with no Git read.
+        let saved = if fast_forward { find_hash(&normal, hash)? } else { None };
+        let (tree, parents, subject) = match saved {
+            Some(saved) => {
+                let subject = match saved.get("subject") {
+                    None | Some(Value::Null) => String::new(),
+                    Some(Value::String(s)) => s.clone(),
+                    Some(_) => return decline("a saved merge record whose subject is not a string"),
+                };
+                (saved.get("tree").cloned().unwrap_or(Value::Null), String::new(), subject)
+            }
+            None => {
+                let parts = run(&["log", "-1", "--format=%T%x1f%P%x1f%s", hash], cwd).await?;
+                if !parts.ok {
+                    continue;
+                }
+                let fields: Vec<&str> = js_trim(&parts.out).split('\x1f').collect();
+                (json!(fields.first().copied().unwrap_or("")), fields.get(1).copied().unwrap_or("").to_string(), fields.get(2).copied().unwrap_or("").to_string())
+            }
+        };
+        let tip = if fast_forward { Some(hash.to_string()) } else { parents.split(' ').nth(1).map(str::to_string) };
+        let Some(tip) = tip.filter(|t| !t.is_empty() && truthy(&tree)) else { continue };
+        let mut refs: Vec<String> = Vec::new();
+        for id in task_refs.iter().cloned().chain(podcode_core::ref_mentions::find_ref_ids(&subject).into_iter().filter(|id| known_ref(id))) {
+            if !refs.contains(&id) {
+                refs.push(id);
+            }
+        }
+        refs.retain(|id| known_ref(id));
+        let parent = if fast_forward { entries.get(index + 1).and_then(|l| l.split('\x1f').next()).unwrap_or("").to_string() } else { parents.split(' ').next().unwrap_or("").to_string() };
+        let mut rec = Map::new();
+        rec.insert("hash".into(), json!(hash));
+        rec.insert("tree".into(), tree);
+        rec.insert("tip".into(), json!(tip));
+        if fast_forward {
+            rec.insert("fastForward".into(), json!(true));
+        }
+        if !parent.is_empty() {
+            rec.insert("parent".into(), json!(parent));
+        }
+        rec.insert("branch".into(), json!(branch));
+        rec.insert("at".into(), js::js_num(at));
+        rec.insert("subject".into(), json!(subject));
+        rec.insert("names".into(), json!(names_in_merge_subject(&subject)));
+        rec.insert("refs".into(), json!(refs));
+        if let Some(reviewer) = &reviewer {
+            rec.insert("reviewer".into(), json!(reviewer));
+        }
+        if let Some(conversation) = &conversation {
+            rec.insert("conversationId".into(), json!(conversation));
+        }
+        found.push(Value::Object(rec));
+    }
+    let (fast, plain): (Vec<Value>, Vec<Value>) = found.into_iter().partition(|r| r.get("fastForward").is_some_and(truthy));
+    writes.writer.merges.merge(root, &plain).map_err(thrown)?;
+    writes.writer.forwards.merge(root, &fast).map_err(thrown)?;
+    let mut all = writes.writer.merges.list(root).map_err(thrown)?;
+    all.extend(writes.writer.forwards.list(root).map_err(thrown)?);
+    all.iter().map(Record::parse).collect()
+}
+
+/// The local branches other than `branch` that do not contain `tip`, as refs: what `others` leaves a
+/// credit to (a stack: the lower branch owns the commits it also has).
+pub(super) async fn others(cwd: &Path, heads: &str, default_branch: &str, tip: &str, branch: &str) -> Result<Vec<String>, Declined> {
+    let containing = run(&["for-each-ref", "--contains", tip, "--format=%(refname)", "refs/heads"], cwd).await?;
+    let above: HashSet<&str> = if containing.ok { containing.out.split('\n').filter(|s| !s.is_empty()).collect() } else { HashSet::new() };
+    let own = format!("refs/heads/{branch}");
+    Ok(heads
+        .split('\n')
+        .filter_map(|l| l.split('\x1f').next())
+        .filter(|n| !n.is_empty() && *n != default_branch)
+        .map(|n| format!("refs/heads/{n}"))
+        .filter(|r| *r != own && !above.contains(r.as_str()))
+        .collect())
+}
+
+/// `captureOwners` with its writes: main's merges not read before give the commits each brought in to
+/// the owner its branch had then (a fast-forward's old..new, a merge's second parent's side), and are
+/// marked read. `reflog` is the default branch's, as captureMerges read it.
+pub(super) async fn capture_owners(project_id: &str, reflog: &GitResult, cwd: &Path, heads: &str, default_branch: &str, owners: &mut WorkOwners) -> Result<(), Declined> {
+    if !reflog.ok {
+        return Ok(());
+    }
+    // reflogMerges: the non-empty lines, each `hash`, `what` and its time.
+    let lines: Vec<(&str, &str, f64)> = reflog
+        .out
+        .split('\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| {
+            let mut f = l.split('\x1f');
+            let (hash, selector, what) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
+            (hash, what, selector_ms(selector))
+        })
+        .collect();
+    let mut done: Vec<String> = Vec::new();
+    let seen = owners.seen_set(project_id).map_err(Declined)?;
+    for (i, &(hash, what, at)) in lines.iter().enumerate() {
+        // /^merge ([^:\s]+): (.*)$/: a colon and a space after the name, and no line break after.
+        let Some(branch) = merged_branch(what, default_branch) else { continue };
+        let Some(rest) = what["merge ".len() + branch.len()..].strip_prefix(": ") else { continue };
+        if hash.is_empty() || rest.contains(['\r', '\u{2028}', '\u{2029}']) {
+            continue;
+        }
+        let entry = format!("{hash} {what}");
+        if seen.contains(&entry) {
+            continue;
+        }
+        let as_of = (at != 0.0).then_some(at + 60_000.0);
+        let Some(owner) = owners.branch_owner(project_id, branch, as_of).map_err(Declined)? else { continue };
+        let (Some(agent_id), Some(name)) = (owner.get("agentId").and_then(Value::as_str), owner.get("name").and_then(Value::as_str)) else {
+            return decline("a branch owner whose id or name is not a string");
+        };
+        let owner = Owner { agent_id: agent_id.into(), name: name.into() };
+        let fast_forward = rest.starts_with("Fast-forward");
+        let before = lines.get(i + 1).map(|l| l.0).filter(|h| !h.is_empty());
+        let tip = if fast_forward { hash.to_string() } else { format!("{hash}^2") };
+        if !(fast_forward && before.is_none()) {
+            let mut args = vec!["rev-list".to_string(), "--max-count=500".into(), tip.clone(), "--not".into(), if fast_forward { before.unwrap_or("").to_string() } else { format!("{hash}^1") }];
+            args.extend(others(cwd, heads, default_branch, &tip, branch).await?);
+            let list = run(&args.iter().map(String::as_str).collect::<Vec<_>>(), cwd).await?;
+            if list.ok {
+                let mut hashes: Vec<String> = if fast_forward { Vec::new() } else { vec![hash.to_string()] };
+                hashes.extend(list.out.split('\n').filter(|h| !h.is_empty()).map(str::to_string));
+                owners.note_commits(project_id, &hashes, &owner).map_err(Declined)?;
+            }
+        }
+        done.push(entry);
+    }
+    owners.mark_seen(project_id, &done).map_err(Declined)
 }
 
 /// `captureOwners` would credit a merge's commits (a reflog merge not seen before whose branch had an

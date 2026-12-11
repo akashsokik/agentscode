@@ -29,13 +29,13 @@ fn csp(mut res: Response, value: &str) -> Response {
     );
     res
 }
-fn path_parts(uri: &Uri) -> Result<Vec<String>, ApiError> {
+pub(crate) fn path_parts(uri: &Uri) -> Result<Vec<String>, ApiError> {
     let raw = uri.path();
     let decoded = percent_decode(raw)?;
     if decoded.contains('\0') {
         return Err(ApiError {
-            status: 400,
-            message: "Not a valid path.".into(),
+            status: 403,
+            message: "Only files inside docs/demos are served.".into(),
         });
     }
     let parts: Vec<String> = decoded
@@ -122,42 +122,22 @@ fn contained(root: &Path, parts: &[String], directory_index: bool) -> Result<Pat
     Ok(file)
 }
 fn mime(path: &Path) -> Option<&'static str> {
-    Some(
-        match path
-            .extension()
-            .and_then(|x| x.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "html" => "text/html; charset=utf-8",
-            "js" | "mjs" => "text/javascript; charset=utf-8",
-            "css" => "text/css; charset=utf-8",
-            "json" => "application/json; charset=utf-8",
-            "svg" => "image/svg+xml",
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "webp" => "image/webp",
-            "gif" => "image/gif",
-            "txt" => "text/plain; charset=utf-8",
-            "md" => "text/markdown; charset=utf-8",
-            "ico" => "image/vnd.microsoft.icon",
-            "wasm" => "application/wasm",
-            "map" => "application/json; charset=utf-8",
-            "woff2" => "font/woff2",
-            _ => return None,
-        },
-    )
+    static TYPES: std::sync::LazyLock<std::collections::HashMap<String, String>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../../tests/fixtures/statics/mime.json"))
+                .expect("Express MIME table")
+        });
+    TYPES
+        .get(&path.extension()?.to_str()?.to_ascii_lowercase())
+        .map(String::as_str)
 }
-fn serve_file(
+pub(crate) fn serve_file(
     file: &Path,
     head: bool,
     csp_header: Option<&str>,
     extra: &[(&'static str, &'static str)],
 ) -> Response {
-    let Some(content_type) = mime(file) else {
-        return error(ApiError::new(404, "Unknown static media type."));
-    };
+    let content_type = mime(file).unwrap_or("application/octet-stream");
     let Ok(meta) = fs::metadata(file) else {
         return error(ApiError::new(404, "Not found."));
     };
