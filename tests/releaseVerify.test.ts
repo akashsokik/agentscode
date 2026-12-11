@@ -73,9 +73,7 @@ for (const [platform, arch] of cases) {
       // ACH-458: the fixture uses bundledBinaries too, so it cannot tell us if the verifier
       // forgot a binary entirely. Pin the required names independently on every platform.
       const expectedNames = [
-        ...['podcode-core', 'podcode-engines', 'podcode-mcp', 'claude'].map(name => platform === 'win32' ? `${name}.exe` : name),
-        'pty.node',
-        ...(platform === 'darwin' ? ['spawn-helper'] : []),
+        ...['podcode-core', 'podcode-engines', 'podcode-mcp'].map(name => platform === 'win32' ? `${name}.exe` : name),
       ];
       assert.deepEqual(binaries.map(([, file]) => path.basename(file)).sort(), expectedNames.sort(), 'every bundled native binary is checked by name');
       for (const [label, file] of binaries) {
@@ -89,6 +87,14 @@ for (const [platform, arch] of cases) {
         assert.equal(wrong.ok, false, `${label} for the other arch must fail`);
         assert.ok(wrong.lines.some((l: string) => l.startsWith('FAILED') && l.includes(label) && /not (arm64|x64)/.test(l)), wrong.lines.join('\n'));
         fs.writeFileSync(file, kept);
+      }
+      // ACH-449: a stale tsc output or a restored server dependency must block the package.
+      for (const retired of ['out/server/index.js', 'node_modules/express/package.json', 'node_modules/node-pty/package.json', 'node']) {
+        const file = path.join(app.resources, 'app', retired);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, 'retired');
+        assert.equal(verify(release, platform, arch, { signatures: false }).ok, false, retired);
+        fs.rmSync(retired.startsWith('out/server/') ? path.dirname(file) : retired.startsWith('node_modules/') ? path.dirname(file) : file, { recursive: true });
       }
       // A binary for another platform is refused too.
       const [, core] = binaries[0];
