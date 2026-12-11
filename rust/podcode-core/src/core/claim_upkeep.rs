@@ -11,7 +11,8 @@
 //!
 //! Its memory starts with the actor: notices only for events after that (noticesFrom), and the
 //! holders whose leases the start refreshed asked once to resume or release (resumePending).
-//! review_sandbox's held results (deliverSandbox) are ACH-407/409's.
+//! review_sandbox's results (sandboxDone's hand-off, ACH-426) wait here too, until their reviewer may
+//! take a turn (deliverSandbox, sandboxPending).
 
 use super::*;
 use crate::core_runtime::issue_tools::{names_key, IssueTools};
@@ -56,12 +57,20 @@ pub(super) struct Upkeep {
     pub claim_prompted_for: HashMap<String, String>,
     /// resumePending: holders whose claims outlived a restart, not yet asked.
     resume_pending: HashSet<String>,
+    /// sandboxPending (ACH-223): review_sandbox results (line, prompt) waiting for their reviewer to be
+    /// free, by agent, in the order they first waited.
+    pub sandbox_pending: Vec<(String, Vec<(String, String)>)>,
     /// lapseWarnTurns: agents whose turn PodCode started to warn of a lapse.
     pub lapse_warn_turns: HashSet<String>,
     /// settlingClaims.
     settling: bool,
     /// The SuperStore changed here: publish once the Store is free.
     pub publish: bool,
+}
+
+/// deliverSandbox's prompt: the waiting results' prompts, one turn.
+pub(super) fn sandbox_turn_text(waiting: &[(String, String)]) -> String {
+    waiting.iter().map(|(_, prompt)| prompt.as_str()).collect::<Vec<_>>().join("\n\n---\n\n")
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str).unwrap_or("") }
@@ -231,6 +240,9 @@ impl Loop {
         for agent in self.st.upkeep.resume_pending.clone() {
             if self.notice_resume(store, &desk, &agent) { self.st.upkeep.resume_pending.remove(&agent); }
         }
+        // review_sandbox results held back (ACH-223) go once their reviewer may be prompted.
+        let waiting: Vec<String> = self.st.upkeep.sandbox_pending.iter().map(|(agent, _)| agent.clone()).collect();
+        for agent in waiting { self.deliver_sandbox(store, &agent); }
         let from = self.st.upkeep.notices_from;
         for issue in desk.issues().store.issues().unwrap_or_default() {
             let id = is(&issue, "id").to_string();
@@ -265,6 +277,50 @@ impl Loop {
             }
         }
         self.st.upkeep.settling = false;
+    }
+
+    // ---- review_sandbox's results (sandboxDone, deliverSandbox) -----------------------------------
+
+    /// manager.ts sandboxDone's turn part (ACH-213): the result waits with the reviewer's others, then
+    /// goes if it may. Nothing is kept while PodCode shuts down.
+    pub(super) fn sandbox_result(&mut self, store: &mut Store, id: &str, result: Option<(String, String)>) {
+        if let Some(result) = result {
+            if self.core.shutting_down() { return; }
+            match self.st.upkeep.sandbox_pending.iter_mut().find(|(agent, _)| agent == id) {
+                Some((_, waiting)) => waiting.push(result),
+                None => self.st.upkeep.sandbox_pending.push((id.to_string(), vec![result])),
+            }
+        }
+        self.deliver_sandbox(store, id);
+    }
+
+    /// manager.ts deliverSandbox (ACH-223, ACH-N145): the reviewer's turn with its review_sandbox
+    /// results, under the rules every PodCode turn starter keeps: not during an engine switch (asked
+    /// again once it ends), and not while noticeHeld says so, when settleClaims tries again on a later
+    /// pass. Each result's line goes in the transcript first; the prompts are one turn. It is not a claim
+    /// turn: it does not count against CLAIM_PROMPTS_IN_FLIGHT. True when nothing waits.
+    pub(super) fn deliver_sandbox(&mut self, store: &mut Store, id: &str) -> bool {
+        let at = self.st.upkeep.sandbox_pending.iter().position(|(agent, waiting)| agent == id && !waiting.is_empty());
+        let (Some(at), Some(reviewer)) = (at, store.agent(id).cloned()) else {
+            self.st.upkeep.sandbox_pending.retain(|(agent, _)| agent != id);
+            return true;
+        };
+        if self.st.switching.contains(id) {
+            self.st.sandbox_waits.insert(id.to_string());
+            return false;
+        }
+        if self.notice_held(store, &reviewer) { return false; }
+        let (_, waiting) = self.st.upkeep.sandbox_pending.remove(at);
+        for (line, _) in &waiting {
+            self.add_entry(store, id, json!({ "id": uuid(), "kind": "system", "text": clip(line, 300) }));
+        }
+        if let Some(agent) = store.agent_mut(id) { js::set(agent, "lastActiveAt", json!(now_ms())); }
+        self.runner_for(id);
+        let input = Input { text: sandbox_turn_text(&waiting), task: Some(json!({ "summary": "review_sandbox result", "source": "system" })), images: None };
+        self.scoped_call(store, id, |r, h| { let _ = r.send(h, input); });
+        store.save();
+        if let Some(a) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+        true
     }
 
     /// manager.ts noticeResume (ACH-150, L3). False when held: a later pass tries again.

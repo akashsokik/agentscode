@@ -243,7 +243,9 @@ impl Provider {
         out.push(Event::TurnStart(input.task.clone()));
         let Some(bin) = cx.bin.clone().filter(|b| !b.is_empty()) else {
             let missing = match engine.as_str() { "orcacode" => ORCACODE_MISSING, "antigravity" => ANTIGRAVITY_NOT_INSTALLED, _ => CODEX_MISSING };
-            return self.finish(failed(missing), out);
+            // Nothing reached the host, so nothing of this turn is closing: ready now, even with an
+            // earlier turn's host still running (ACH-473), as antigravity.ts with no child.
+            return self.finish_unsent(failed(missing), out);
         };
         let session = agent.get("sessionId").filter(|v| v.as_str().is_some_and(|s| !s.is_empty())).cloned();
         let role = s(agent, "role");
@@ -617,7 +619,16 @@ impl Provider {
     /// The next send needs the loop's prompt pieces, so a queued one goes back to the loop as
     /// [`Event::TurnStart`]'s caller would: here it only reports readiness (the ScopedRunner gives a
     /// provider one turn at a time, so this queue is empty in practice).
-    fn finish(&mut self, mut result: Map<String, Value>, out: &mut Vec<Event>) {
+    fn finish(&mut self, result: Map<String, Value>, out: &mut Vec<Event>) {
+        self.finish_with(result, true, out)
+    }
+
+    /// [`Provider::finish`] for a turn that never reached the host: no agy process of it to wait for.
+    fn finish_unsent(&mut self, result: Map<String, Value>, out: &mut Vec<Event>) {
+        self.finish_with(result, false, out)
+    }
+
+    fn finish_with(&mut self, mut result: Map<String, Value>, reached_host: bool, out: &mut Vec<Event>) {
         if !self.running { return; }
         self.running = false;
         result.insert("pending".into(), json!(self.queue.len()));
@@ -631,7 +642,7 @@ impl Provider {
             self.retire_session();
         }
         // Antigravity: ready once its process closed, which the host says (`ready`).
-        if self.agy && self.host.is_some() {
+        if self.agy && self.host.is_some() && reached_host {
             self.awaiting_ready = true;
             self.ready_wait += 1;
         } else {
@@ -671,8 +682,15 @@ fn signal(pid: u32, sig: Sig) {
 fn signal(_pid: u32, _sig: Sig) {}
 
 /// podcode-engines beside podcode-core (target/release has both), else on the TypeScript server's
-/// own resolution (rust/target/release under the folder podcode-core runs in).
+/// own resolution (rust/target/release under the folder podcode-core runs in). A contract run may
+/// name a stand-in host instead (PODCODE_CONTRACT_ENGINES: claimUpkeep's old host, ACH-473).
 pub fn engines_binary() -> Option<PathBuf> {
+    // A contract run's stand-in host (ACH-473): PODCODE_CONTRACT_ENGINES, only in a contract run.
+    if super::wakeups::contract_run() {
+        if let Some(stand_in) = std::env::var_os("PODCODE_CONTRACT_ENGINES").map(PathBuf::from).filter(|p| p.is_file()) {
+            return Some(stand_in);
+        }
+    }
     let name = if cfg!(windows) { "podcode-engines.exe" } else { "podcode-engines" };
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name)));
     let under_root = std::env::current_dir().ok().map(|d| d.join("rust").join("target").join("release").join(name));
@@ -826,6 +844,25 @@ mod tests {
         assert!(out.is_empty(), "an earlier wait's fallback: {out:?}");
         agy.ready_timeout(agy.ready_wait().unwrap(), &mut out);
         assert_eq!(out, [Event::Ready]);
+    }
+
+    /// ACH-473 (Ivy's ACH-459 L2): a turn that fails before it reaches the host (agy's CLI gone)
+    /// while an earlier turn's host still runs: nothing of it is closing, so it is ready at once,
+    /// with no wait for a `ready` that host will never send for it.
+    #[test]
+    fn an_antigravity_turn_that_never_reached_its_host_is_ready_at_once() {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let (back, _back_rx) = mpsc::unbounded_channel();
+        let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
+        agy.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
+        let mcp = McpLaunch { command: String::new(), args: Vec::new(), env: Vec::new(), tools_url: String::new() };
+        let cx = TurnContext { agent: json!({ "id": "a1", "engine": "antigravity" }), bin: None, cwd: "/tmp".into(), env: Vec::new(), token: None, mcp, instructions: String::new(), prepared: "Hi.".into(), directories: Vec::new(), orcacode_windows: json!({}), claude: None };
+        let mut out = Vec::new();
+        agy.send(Input { text: "Hi.".into(), ..Default::default() }, &cx, &back, &mut out);
+        assert!(matches!(out.as_slice(), [Event::TurnStart(_), Event::TurnEnd(_), Event::Ready]), "{out:?}");
+        assert_eq!(agy.ready_wait(), None, "no wait, so nothing for a fallback to end");
+        assert!(!agy.closing());
+        assert!(!agy.busy());
     }
 
     /// ExternalRunner.commands: none without a live Claude session; a `commands.result` answers the

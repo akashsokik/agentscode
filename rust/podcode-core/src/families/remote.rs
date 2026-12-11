@@ -155,7 +155,6 @@ pub struct Remote {
     inner: Mutex<Inner>,
     check: Arc<LocalNetworkCheck>,
     loopback: Option<String>,
-    identity: tokio::sync::OnceCell<Identity>,
     conns: Mutex<Conns>,
     retry: Mutex<Option<tokio::task::AbortHandle>>,
     /// Under core=rust: what a device's request reaches instead of TypeScript (ACH-420).
@@ -179,7 +178,6 @@ impl Remote {
             inner: Mutex::new(Inner { access, control: RemoteControl::new(), lan: Lan { remote: me.clone(), running: None, generation: 0 } }),
             check: Arc::new(check),
             loopback,
-            identity: tokio::sync::OnceCell::new(),
             conns: Mutex::new(Conns::default()),
             retry: Mutex::new(None),
             devices: super::remote_device::DeviceApp::default(),
@@ -313,21 +311,19 @@ impl Remote {
 
     // ---- the LAN listener's requests --------------------------------------------------------------
 
+    /// Who answers a device. Under core=rust the core's own (core_identity); else TypeScript's
+    /// /identity, asked on every request and never kept: TypeScript reads build.json on each hello
+    /// (remoteServer.ts serverBuild), so a rebuild while the server runs shows at once (ACH-471).
     async fn identity(&self, key: &str) -> Result<Identity, String> {
         if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
             return Ok(core_identity(front.context.assets.as_ref()));
         }
-        self.identity
-            .get_or_try_init(|| async {
-                let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
-                if status != StatusCode::OK {
-                    return Err(format!("identity: {status}"));
-                }
-                let value: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-                Ok(Identity { machine: value["machine"].as_str().unwrap_or_default().to_string(), platform: value["platform"].as_str().unwrap_or_default().to_string(), server: value["server"].clone() })
-            })
-            .await
-            .cloned()
+        let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
+        if status != StatusCode::OK {
+            return Err(format!("identity: {status}"));
+        }
+        let value: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+        Ok(Identity { machine: value["machine"].as_str().unwrap_or_default().to_string(), platform: value["platform"].as_str().unwrap_or_default().to_string(), server: value["server"].clone() })
     }
 
     async fn lan_request(self: Arc<Self>, lan: LanConn, req: Request<Incoming>) -> Result<Response<Body>, BoxError> {

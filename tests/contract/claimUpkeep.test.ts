@@ -3,9 +3,12 @@
 // claim about to lapse is warned of once per lease (warnLapsing). The TypeScript core's answers are
 // the oracle: the same steps, the same turns.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { atLocalNoon } from './clock.ts';
-import { start as startAnyTime, type StartOptions, type Target } from './target.ts';
+import { coreKind, start as startAnyTime, type StartOptions, type Target } from './target.ts';
 
 // The default quiet hours (22:00 to 08:00) hold every prompt these cases wait for: each server starts at
 // local noon (ACH-441), so they pass at any hour.
@@ -269,3 +272,49 @@ async function closeWindow(kind: 'tick' | 'issue') {
 
 test("a minute tick inside agy's close window prompts nobody (ACH-459)", () => closeWindow('tick'));
 test("an issue change inside agy's close window prompts nobody (ACH-459)", () => closeWindow('issue'));
+
+/**
+ * ACH-473 (Ivy's ACH-459 L1): an engine host older than ACH-434 never says `ready` after agy's process
+ * closed. The core is ready anyway READY_FALLBACK (5 s) after the turn's end, and a claim pass then
+ * asks the agent; before that it is busy, so a tick asks nobody. The stand-in host is the real
+ * podcode-engines with its `ready` lines dropped (engine/old-host.mjs). The core=rust host only.
+ */
+const rustHost = coreKind() === 'rust' && process.platform !== 'win32' ? false : 'core=rust only: the Rust engine host and its ready fallback (a POSIX launcher)';
+test('an agy turn on a host that never says ready is ready 5 s on, and the claim prompt follows (ACH-473)', { skip: rustHost }, async () => {
+  const launchers = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-old-host-'));
+  const launcher = path.join(launchers, 'podcode-engines');
+  fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, 'engine', 'old-host.mjs')}" "$@"\n`, { mode: 0o755 });
+  const real = path.join(path.dirname(process.env.PODCODE_RUST_BIN ?? ''), 'podcode-engines');
+  const t = await start({ env: { PODCODE_CONTRACT_ENGINES: launcher, PODCODE_CONTRACT_REAL_ENGINES: real } });
+  try {
+    await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+    const p = await project(t, 'old-host');
+    const d = await developer(t, p.id, 'D1');
+    await t.api.send(d.id, 'User work');
+    const work = await t.engines.nextTurn({ engine: 'agy', text: 'User work' });
+    await addIssue(t, p.id, 'Ready behind an old host');
+    const asked = async () => (await t.api.entries(d.id)).filter((e: { text?: string }) => / is ready; PodCode asked D1 to take it\./.test(e.text ?? '')).length;
+    await work.complete('Done.');
+    const ended = Date.now();
+    for (let n = 0; n < 2000; n++) {
+      const state = await t.api.state();
+      if (state.agents.find((a: { id: string; status: string }) => a.id === d.id)?.status !== 'working') break;
+      await new Promise(resolve => setTimeout(resolve, 2));
+    }
+    // Well past agy's own close, which this host never reports: still busy, so the tick asks nobody.
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    await t.http('POST', '/__contract/tick');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(await asked(), 0, 'no ready from the host, and the fallback not yet');
+    // Past the fallback: ready, and asked once (by its ready's pass or this tick).
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, ended + 5500 - Date.now())));
+    await t.http('POST', '/__contract/tick');
+    const prompt = await t.engines.nextTurn({ engine: 'agy', text: 'you are idle, and' });
+    await prompt.complete('Later.');
+    await settle(t);
+    assert.equal(await asked(), 1, 'asked once, after the fallback');
+  } finally {
+    await t.stop();
+    fs.rmSync(launchers, { recursive: true, force: true });
+  }
+});

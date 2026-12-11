@@ -176,14 +176,16 @@ impl CommsTool for RunCheckTool {
     }
 }
 
-/// The eyes tools' service: registers run_check on the comms dispatch with the real executor.
+/// The eyes tools' service: registers run_check and review_sandbox (ACH-426) on the comms dispatch,
+/// each with its real executor.
 pub struct EyesToolsService {
+    issues: Arc<super::issues::IssuesService>,
     comms: Arc<super::comms::CommsService>,
 }
 
 impl EyesToolsService {
-    pub fn new(comms: Arc<super::comms::CommsService>) -> EyesToolsService {
-        EyesToolsService { comms }
+    pub fn new(issues: Arc<super::issues::IssuesService>, comms: Arc<super::comms::CommsService>) -> EyesToolsService {
+        EyesToolsService { issues, comms }
     }
 }
 
@@ -191,9 +193,12 @@ impl super::runtime::Service for EyesToolsService {
     fn name(&self) -> &'static str {
         "eyes_tools"
     }
-    fn start(&self, _core: Arc<Runtime>) {
+    fn start(&self, core: Arc<Runtime>) {
         if let Some(comms) = self.comms.comms() {
             comms.register_tool("run_check", Arc::new(RunCheckTool::new(real_executor())));
+            let desk = super::sandbox_tool::SandboxDesk::new(self.issues.clone(), self.comms.clone(), super::sandbox_tool::real_runner(), Box::new(super::wakeups::now_ms));
+            desk.set_core(&core);
+            comms.register_tool("review_sandbox", Arc::new(super::sandbox_tool::ReviewSandboxTool(desk)));
         }
     }
 }
