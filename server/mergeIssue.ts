@@ -59,17 +59,20 @@ function commonDir(repo: string): string {
   return path.resolve(admin, common);
 }
 
+/** How a hard link is made: fs.linkSync, or a test's stand-in for a filesystem without them (ACH-497). */
+type Link = (existing: string, link: string) => void;
+
 /**
  * The lock, whole before it exists (ACH-488): its token and pid go under a name of their own, which is
  * then linked to the lock's name, so a rival never reads it half written (no pid yet, taken for a dead
  * owner's and broken). The link fails when the lock is there, as `wx` does. A filesystem with no hard
  * links gets it written in place, as before.
  */
-function createLock(file: string, token: string): void {
+function createLock(file: string, token: string, link: Link = fs.linkSync): void {
   const text = `${token}\n${process.pid}\n`;
   const temp = path.join(path.dirname(file), `.podcode-merge.lock.${token}`);
   fs.writeFileSync(temp, text, { flag: 'wx', mode: 0o600 });
-  try { fs.linkSync(temp, file); }
+  try { link(temp, file); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error;
     fs.writeFileSync(file, text, { flag: 'wx', mode: 0o600 });
@@ -124,9 +127,9 @@ function markerName(seen: string): string {
  * the stale text, it is the one that may unlink the lock, which nobody else can replace while it is
  * there. Anything else (a rival's new lock, or none) leaves the lock alone. True when it is gone.
  */
-function breakStale(file: string, seen: string): boolean {
+function breakStale(file: string, seen: string, link: Link = fs.linkSync): boolean {
   const marker = path.join(path.dirname(file), markerName(seen));
-  try { fs.linkSync(file, marker); }
+  try { link(file, marker); }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     // Another breaker's marker, or no lock any more: not this one's to break.
@@ -151,12 +154,12 @@ function staleText(text: string): boolean {
 }
 
 /** The repository's merge lock, shared with podcode-core's merges (merge_issue/mod.rs acquire). */
-export async function acquire(lockDir: string, hooks: { afterStale?: () => void } = {}): Promise<{ token: string; release(): void }> {
+export async function acquire(lockDir: string, hooks: { afterStale?: () => void; link?: Link } = {}): Promise<{ token: string; release(): void }> {
   fs.mkdirSync(lockDir, { recursive: true });
   sweepLeftovers(lockDir);
   const file = path.join(lockDir, 'podcode-merge.lock');
   const token = randomUUID();
-  try { createLock(file, token); }
+  try { createLock(file, token, hooks.link); }
   catch {
     // The text judged stale: what is broken must be that lock, not one a rival made since.
     let seen = '';
@@ -164,8 +167,8 @@ export async function acquire(lockDir: string, hooks: { afterStale?: () => void 
     if (!staleText(seen)) throw new Error('Another PodCode merge is holding the repository lock.');
     hooks.afterStale?.();
     try {
-      if (!breakStale(file, seen)) throw new Error('not broken');
-      createLock(file, token);
+      if (!breakStale(file, seen, hooks.link)) throw new Error('not broken');
+      createLock(file, token, hooks.link);
     } catch { throw new Error('Another PodCode merge is holding the repository lock.'); }
   }
   return { token, release: () => { try { if (fs.readFileSync(file, 'utf8').startsWith(`${token}\n`)) fs.unlinkSync(file); } catch { /* already released */ } } };

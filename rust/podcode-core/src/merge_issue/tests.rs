@@ -449,3 +449,27 @@ fn an_in_flight_break_of_an_old_lock_holds_a_rival_off() {
     assert!(!marker.exists(), "a marker that is not the lock is swept");
     lock.release();
 }
+
+/// ACH-497 (Rhea's Low on ACH-493): on a filesystem without hard links, the lock is written in place
+/// (create_lock's fallback) and a dead owner's lock is broken by unlink-then-create (break_stale's),
+/// rather than every merge being refused. Pinned with links made to fail for this folder.
+#[test]
+fn without_hard_links_the_lock_is_taken_held_and_broken_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock_dir = dir.path().to_path_buf();
+    let file = lock_dir.join(LOCK_FILE);
+    NO_HARD_LINKS.lock().unwrap().push(lock_dir.clone());
+    let lock = acquire(&lock_dir).expect("taken, written in place");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("{}\n{}\n", lock.token, std::process::id()), "whole: its token and pid");
+    assert_eq!(acquire(&lock_dir).err().as_deref(), Some(LOCKED), "held: a second merge is refused");
+    lock.release();
+    assert!(!file.exists(), "released");
+    // A dead owner's lock: broken, then taken, with no marker (no links to make one).
+    std::fs::write(&file, "0e5f4b6a-dead-4000-8000-000000000000\n0\n").unwrap();
+    let lock = acquire(&lock_dir).expect("a dead owner's lock is broken without links too");
+    assert!(std::fs::read_to_string(&file).unwrap().starts_with(&format!("{}\n", lock.token)));
+    lock.release();
+    let left: Vec<_> = std::fs::read_dir(&lock_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "no temporary lock or marker left: {left:?}");
+    NO_HARD_LINKS.lock().unwrap().retain(|d| d != &lock_dir);
+}

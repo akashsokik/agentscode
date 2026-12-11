@@ -483,3 +483,25 @@ test('an in-flight break of an old merge lock holds a rival off (ACH-493)', asyn
     lock.release();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ACH-497 (Rhea's Low on ACH-493): on a filesystem without hard links, the lock is written in place
+// (createLock's fallback) and a dead owner's lock is broken by unlink-then-create (breakStale's),
+// rather than every merge being refused. Pinned with a link that fails as such a filesystem's does.
+test('without hard links the merge lock is taken, held and broken in place (ACH-497)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach497-nolink-'));
+  try {
+    const file = path.join(dir, 'podcode-merge.lock');
+    const link = () => { throw Object.assign(new Error('operation not supported'), { code: 'ENOTSUP' }); };
+    const lock = await acquire(dir, { link });
+    assert.equal(fs.readFileSync(file, 'utf8'), `${lock.token}\n${process.pid}\n`, 'taken, written in place, whole');
+    await assert.rejects(acquire(dir, { link }), /holding the repository lock/, 'held: a second merge is refused');
+    lock.release();
+    assert.equal(fs.existsSync(file), false, 'released');
+    // A dead owner's lock: broken, then taken, with no marker (no links to make one).
+    fs.writeFileSync(file, '0e5f4b6a-dead-4000-8000-000000000000\n0\n');
+    const broken = await acquire(dir, { link });
+    assert.ok(fs.readFileSync(file, 'utf8').startsWith(`${broken.token}\n`), 'a dead owner\'s lock is broken without links too');
+    broken.release();
+    assert.deepEqual(fs.readdirSync(dir), [], 'no temporary lock or marker left');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

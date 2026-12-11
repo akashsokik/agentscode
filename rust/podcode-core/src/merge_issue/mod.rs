@@ -165,12 +165,25 @@ fn create_lock(file: &Path, token: &str) -> std::io::Result<()> {
     let text = format!("{token}\n{}\n", std::process::id());
     let temp = file.with_file_name(format!(".{LOCK_FILE}.{token}"));
     write_new(&temp, &text)?;
-    let linked = std::fs::hard_link(&temp, file);
+    let linked = hard_link(&temp, file);
     let _ = std::fs::remove_file(&temp);
     match linked {
         Err(err) if err.kind() != std::io::ErrorKind::AlreadyExists => write_new(file, &text),
         linked => linked,
     }
+}
+
+/// Lock folders whose filesystem a test makes refuse hard links (ACH-497): the fallbacks' path.
+#[cfg(test)]
+pub(crate) static NO_HARD_LINKS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// `std::fs::hard_link`, which a test can make fail as a filesystem without hard links does.
+fn hard_link(original: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(test)]
+    if link.parent().is_some_and(|dir| NO_HARD_LINKS.lock().unwrap().iter().any(|d| d == dir)) {
+        return Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+    }
+    std::fs::hard_link(original, link)
 }
 
 /// A new file (never an existing one), its owner's only, with `text` in it.
@@ -289,7 +302,7 @@ fn marker_name(seen: &str) -> String {
 /// none) leaves the lock alone. True when the stale lock is gone.
 fn break_stale(file: &Path, seen: &str) -> bool {
     let marker = file.with_file_name(marker_name(seen));
-    match std::fs::hard_link(file, &marker) {
+    match hard_link(file, &marker) {
         Ok(()) => {}
         // Another breaker's marker, or no lock any more: not this one's to break.
         Err(err) if matches!(err.kind(), std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::NotFound) => return false,
