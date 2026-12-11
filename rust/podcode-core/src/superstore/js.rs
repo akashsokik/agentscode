@@ -8,7 +8,6 @@
 //! - `num`, `string`, `is_*` are `typeof` checks; `to_number` is `Number(value)` for what JSON holds.
 
 use serde_json::{Map, Number, Value};
-use std::fmt::Write as _;
 
 /// `JSON.stringify(value)` for JSON data.
 pub fn stringify(value: &Value) -> String {
@@ -48,25 +47,9 @@ fn write_value(out: &mut String, value: &Value) {
     }
 }
 
-/// A string as JSON.stringify writes it: `"` and `\` escaped, the short escapes, other controls as `\u00xx`.
+/// A string as JSON.stringify writes it: the core's one writer (crate::js), runs copied whole (ACH-499).
 fn write_string(out: &mut String, text: &str) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
+    crate::js::write_string(out, text);
 }
 
 /// The largest integer a JavaScript number holds exactly.
