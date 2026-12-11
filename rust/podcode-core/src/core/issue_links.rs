@@ -334,6 +334,13 @@ impl IssueLinksService {
         Some(merged)
     }
 
+    /// onMerges under core=rust, from the core's own Work build (ACH-457): as POST /api/core/issue-merges
+    /// takes them. None before the core started.
+    pub async fn local_merges(&self, project_id: &str, records: &[Value]) -> Option<Answer> {
+        let (core, store) = (self.core.get().cloned()?, self.issues.issues()?);
+        Some(local_merges(&core, &store, &self.links, project_id, records).await)
+    }
+
     /// POST /api/core/issue-merges: { projectId, records } from TypeScript's onMerges. The records go
     /// to the decisions index, and each merge closes the issues it names (localMerges); the answer is
     /// how many it closed.
@@ -351,21 +358,27 @@ impl IssueLinksService {
                 let (Some(project_id), Some(records)) = (s(&body, "projectId").filter(|p| !p.is_empty()), body.get("records").and_then(Value::as_array)) else {
                     return json_answer(Err((400, "Give a project id and its merge records.".into())));
                 };
-                {
-                    let mut guard = links.lock().await;
-                    guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts"))).set_records(project_id, records.clone());
-                }
-                let codes = project_codes(&core).await;
-                match super::merge_closes::local_merges(&store.store, project_id, records, &codes, now_ms()) {
-                    Ok(merged) => {
-                        if merged.observed > 0 { let _ = store.publish(&core).await; }
-                        json_answer(Ok(json!({ "changed": merged.changed })))
-                    }
-                    Err(e) => json_answer(Err((e.status, e.message))),
-                }
+                json_answer(local_merges(&core, &store, &links, project_id, records).await)
             })
         });
         router.register(Method::POST, ISSUE_MERGES, handler)
+    }
+}
+
+/// localMerges(project, records): the records go to the decisions index, and each merge closes the
+/// issues it names; the answer is how many it closed. Publishes the issues when one closed.
+async fn local_merges(core: &Arc<Runtime>, store: &Arc<super::issues::Issues>, links: &tokio::sync::Mutex<Option<IssueLinks>>, project_id: &str, records: &[Value]) -> Answer {
+    {
+        let mut guard = links.lock().await;
+        guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts"))).set_records(project_id, records.to_vec());
+    }
+    let codes = project_codes(core).await;
+    match super::merge_closes::local_merges(&store.store, project_id, records, &codes, now_ms()) {
+        Ok(merged) => {
+            if merged.observed > 0 { let _ = store.publish(core).await; }
+            Ok(json!({ "changed": merged.changed }))
+        }
+        Err(e) => Err((e.status, e.message)),
     }
 }
 
