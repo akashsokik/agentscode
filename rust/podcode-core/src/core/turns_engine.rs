@@ -629,6 +629,9 @@ impl Provider {
 
     /// The input waiting in this provider's own queue, if any (see [`Provider::finish`]).
     pub fn take_queued(&mut self) -> Option<Input> { self.queue.pop_front() }
+    /// An Antigravity turn has ended and its process is still closing: the runner is busy until its
+    /// host's `ready` (ACH-434). The contract run's idle waits for it (ACH-452).
+    pub fn closing(&self) -> bool { self.awaiting_ready }
 }
 
 fn js_string(v: &Value) -> String { v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()) }
@@ -736,9 +739,11 @@ mod tests {
         let mut out = Vec::new();
         agy.dispatch(7, &end, &mut out);
         assert!(matches!(out.as_slice(), [Event::TurnEnd(_)]), "not ready while agy closes: {out:?}");
+        assert!(agy.closing(), "the contract run's idle waits for it");
         out.clear();
         agy.dispatch(7, &json!({ "t": "ready" }), &mut out);
         assert_eq!(out, [Event::Ready]);
+        assert!(!agy.closing());
         out.clear();
         agy.dispatch(7, &json!({ "t": "ready" }), &mut out);
         assert!(out.is_empty(), "only the turn's own ready counts");

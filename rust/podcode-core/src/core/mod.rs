@@ -58,6 +58,8 @@ pub mod turns;
 pub mod turns_engine;
 // ACH-396: the engine usage tracker and its routes.
 pub mod usage_tracker;
+// ACH-452 (R13 gate g1): the socket tickets and the /ws handshake.
+pub mod socket_auth;
 
 pub use runtime::{services, Runtime};
 
