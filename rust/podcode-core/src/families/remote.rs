@@ -310,6 +310,9 @@ impl Remote {
     // ---- the LAN listener's requests --------------------------------------------------------------
 
     async fn identity(&self, key: &str) -> Result<Identity, String> {
+        if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
+            return Ok(core_identity(front.context.assets.as_ref()));
+        }
         self.identity
             .get_or_try_init(|| async {
                 let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
@@ -396,7 +399,8 @@ impl Remote {
             Ok(UpgradeVerdict::Forward { device, socket }) => (device, socket),
         };
         // Under core=rust the feed and a terminal are the core's (ACH-427); an agent's browser tab
-        // stays TypeScript's until R13 (Electron's bridge feeds the frames there).
+        // stays TypeScript's until the core runs browser_streams.rs (the core relays Electron's bridge
+        // to TypeScript for it, ACH-445).
         if let (Some(front), Socket::Feed | Socket::Terminal(_)) = (self.front.upgrade(), &socket) {
             if let Some(core) = front.context.core().cloned() {
                 return self.device_socket(&lan, req, front, core, device, socket);
@@ -457,8 +461,8 @@ impl Remote {
             if let Ok(upgraded) = upgrading.await {
                 match socket {
                     Socket::Feed => {
-                        // The tabs first, briefly: a slow TypeScript never holds the greeting (the next change sends them).
-                        let tabs = tokio::time::timeout(Duration::from_secs(2), super::browser::device_tabs(&front.context, &core)).await.ok().flatten().unwrap_or_else(|| json!([]));
+                        // The tabs first: the core's own, as main last reported them (ACH-445).
+                        let tabs = crate::core_runtime::browser_bridge::device_tabs(&core).await;
                         let id = device.id.clone();
                         let (client, frames) = core.join_device(&device.id, tabs, move |not_super| super::remote_device::device_view(id, not_super)).await;
                         super::remote_device::serve_feed(core.hub.clone(), TokioIo::new(upgraded), client, frames, cancel).await;
@@ -751,3 +755,16 @@ pub fn system_interfaces() -> Vec<(String, Vec<(String, bool)>)> {
 #[cfg(test)]
 #[path = "remote_tests.rs"]
 mod tests;
+
+/// ACH-456: the core owns its device identity; no internal TypeScript request or cached build stamp.
+fn core_identity(assets: Option<&podcode_core::statics::AssetRoots>) -> Identity {
+    let stamp = assets.and_then(|a| std::fs::read(a.dist.join("build.json")).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
+    let package: Value = serde_json::from_str(include_str!("../../../../package.json")).unwrap();
+    let text = |key: &str| stamp[key].as_str().filter(|s| !s.is_empty());
+    let build = text("date").map(|date| format!("{}+{}@{date}", stamp["version"].as_str().unwrap_or(""), stamp["commit"].as_str().unwrap_or("")));
+    Identity {
+        machine: super::machines::hostname(), platform: remote_local_network::node_platform().into(),
+        server: json!({"version": text("version").map(Value::from).unwrap_or_else(|| package["version"].clone()), "commit": text("commit"), "build": build}),
+    }
+}

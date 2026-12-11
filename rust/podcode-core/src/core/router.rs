@@ -36,12 +36,7 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
     ("/api/push-guard/", "R9b (ACH-310): the push guard"),
     ("/api/front/check", "R9b (ACH-310): the front-door check"),
-    ("/api/update/local", "R9b (ACH-310): the restart slot"),
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
-    // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
-    // checking the run key and a local Host itself (ACH-403). The other /api/internal/ routes stay
-    // the core's: the storage family answers its own there.
-    ("/api/internal/work/", "the Work bridge: TypeScript checks the run key (ACH-353, ACH-403)"),
 ];
 
 /// Who answers a request under core=rust.
@@ -49,6 +44,8 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
 pub enum Lane {
     /// The event stream, on the core hub.
     Hub,
+    /// Electron main's browser bridge (ACH-445): the core checks the token and serves it.
+    Bridge,
     /// The front door's usual path: a switched-on family's, or TypeScript's.
     Typescript,
     /// The core's: a switched-on family first, then its handler, or 503; never TypeScript.
@@ -115,6 +112,7 @@ pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick", "/
 
 pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
+    if path == super::browser_bridge::BRIDGE_PATH && upgrade { return Lane::Bridge; }
     if CONTRACT_CORE.contains(&path) && super::wakeups::contract_run() { return Lane::Core; }
     if is_typescript(path) { return Lane::Typescript; }
     let lower = path.to_ascii_lowercase();
@@ -282,6 +280,9 @@ mod tests {
     fn lanes_under_core_rust() {
         assert_eq!(lane_for("/ws", true), Lane::Hub);
         assert_eq!(lane_for("/ws", false), Lane::Typescript, "a plain GET /ws is not the event stream");
+        assert_eq!(lane_for("/browser-bridge", true), Lane::Bridge, "main's socket is the core's (ACH-445)");
+        assert_eq!(lane_for("/browser-bridge", false), Lane::Typescript, "only as an upgrade, as app.ts's upgrade handler");
+        assert_eq!(lane_for("/Browser-Bridge", true), Lane::Typescript, "the path exactly, as app.ts compares it");
         assert_eq!(lane_for("/api/agents/a/entries", false), Lane::Core, "a family's route is the core's lane: the family answers there, or the core");
         assert_eq!(lane_for("/api/comms", false), Lane::Core, "the agents' tool calls never leave the core");
         assert_eq!(lane_for("/api/machines", false), Lane::Typescript);

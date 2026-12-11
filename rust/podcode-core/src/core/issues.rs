@@ -113,6 +113,8 @@ impl Issues {
     /// Runs `listener` after each change, beside the others (ACH-344).
     pub fn on_change(&self, listener: ChangeListener) { self.listeners.write().unwrap().push(listener); }
 
+    pub(crate) fn held_count(&self, super_id: Option<&str>) -> usize { self.hooks().held(super_id)["count"].as_u64().unwrap_or(0) as usize }
+
     fn hooks(&self) -> Arc<dyn IssueHooks> { self.hooks.read().unwrap().clone() }
 
     fn version(&self, count: u64) -> String { format!("{}:{count}", self.run) }

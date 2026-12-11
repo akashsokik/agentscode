@@ -36,6 +36,8 @@ pub mod super_gate;
 pub mod super_commands;
 // ACH-429: ref_get and ref_search on the core's /api/comms.
 pub mod ref_reads;
+// R13b (ACH-445): /browser-bridge, main's tabs and the agents' browser tools.
+pub mod browser_bridge;
 pub mod super_undo;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
@@ -48,6 +50,8 @@ pub mod issue_feed;
 pub mod ref_mentions;
 pub mod issue_links;
 pub mod merge_closes;
+pub mod work_writer;
+pub mod work_view;
 pub mod turns;
 pub mod turns_engine;
 // ACH-396: the engine usage tracker and its routes.
@@ -67,3 +71,5 @@ pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
     owns.push("core".into());
     owns
 }
+
+pub mod local_update;
