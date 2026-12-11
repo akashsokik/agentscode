@@ -97,9 +97,26 @@ fn a_session_stands_for_the_key_only_on_user_routes() {
     assert_eq!(swapped(&ctx, "/api/state", "127.0.0.1:4320", &"f".repeat(64)), (false, "f".repeat(64)), "an unknown session");
     assert_eq!(swapped(&ctx, "/api/state", "127.0.0.1:4320", &key), (false, key.clone()), "the key itself is left as it is");
     // On TypeScript's own bridges a session gets their refusal, word for word; elsewhere it goes on as it came.
-    let refused = |path: &str| ctx.take_session(&mut request(path, "127.0.0.1:4320", &session));
+    let refused = |path: &str| { let mut req = request(path, "127.0.0.1:4320", &session); *req.method_mut() = hyper::Method::POST; ctx.take_session(&mut req) };
     assert_eq!(refused("/api/internal/work/context"), crate::family::Session::Refused("The core bridge requires the run key."));
     assert_eq!(refused("/api/internal/machines/mirror"), crate::family::Session::Refused("The machines bridge requires the run key."));
     assert_eq!(refused("/API/internal/work/context"), crate::family::Session::None, "another spelling never reaches the bridge");
     assert_eq!(refused("/__core/desktop"), crate::family::Session::None);
+    assert_eq!(refused("/api/internal/storage/source"), crate::family::Session::None, "not a bridge: its own route refuses the session");
+    assert_eq!(refused("/api/internal/work/a/b"), crate::family::Session::None, "one segment for :operation");
+}
+
+#[test]
+fn the_bridges_behind_allows_core_are_exactly_typescripts() {
+    use crate::family::bridge_refusal;
+    use hyper::Method;
+    let core = Some("The core bridge requires the run key.");
+    assert_eq!(bridge_refusal(&Method::GET, "/api/internal/browser/bridge-token"), core);
+    assert_eq!(bridge_refusal(&Method::POST, "/api/internal/browser/bridge-token"), None);
+    assert_eq!(bridge_refusal(&Method::POST, "/api/internal/refs/get"), core);
+    assert_eq!(bridge_refusal(&Method::POST, "/api/internal/work/context/"), core);
+    assert_eq!(bridge_refusal(&Method::POST, "/api/internal/renderer-error"), core);
+    assert_eq!(bridge_refusal(&Method::POST, "/api/internal/machines/mirror"), Some("The machines bridge requires the run key."));
+    assert_eq!(bridge_refusal(&Method::GET, "/api/internal/storage/source"), None);
+    assert_eq!(bridge_refusal(&Method::POST, "/api/internal/work/"), None);
 }

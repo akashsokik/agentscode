@@ -102,12 +102,7 @@ impl Context {
         if same(given.as_bytes(), key.as_bytes()) || !core.sessions.allows(given) { return Session::None; }
         let path = req.uri().path();
         if key_only_path(path) {
-            // Express routes are case-sensitive: only the bridges' own spelling reaches allowsCore.
-            return match path {
-                p if p.starts_with("/api/internal/machines/") => Session::Refused("The machines bridge requires the run key."),
-                p if p.starts_with("/api/internal/") => Session::Refused("The core bridge requires the run key."),
-                _ => Session::None,
-            };
+            return bridge_refusal(req.method(), path).map_or(Session::None, Session::Refused);
         }
         let Ok(value) = hyper::header::HeaderValue::from_str(&key) else { return Session::None };
         req.headers_mut().insert(USER_HEADER, value);
@@ -118,6 +113,23 @@ impl Context {
     /// which the family needs to ask TypeScript who the caller is (ACH-N198). Everything else is the family's.
     pub fn caller_gate(&self, req: &Request<Incoming>) -> bool {
         self.has_user_key() && local_host(req)
+    }
+}
+
+/// TypeScript's routes behind `allowsCore` (coreBrowser.ts, coreRefs.ts, coreWork.ts,
+/// desktopChannel.ts, rustMachines.ts): a browser session passes `allows` there, then gets this
+/// refusal. Method and path as Express routes them: case-sensitive, one segment for `:operation`, one
+/// trailing slash allowed. Any other key-only path is not one of them.
+pub fn bridge_refusal(method: &hyper::Method, path: &str) -> Option<&'static str> {
+    const CORE: &str = "The core bridge requires the run key.";
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let operation = |prefix: &str| path.strip_prefix(prefix).is_some_and(|op| !op.is_empty() && !op.contains('/'));
+    match *method {
+        hyper::Method::GET if path == "/api/internal/browser/bridge-token" => Some(CORE),
+        hyper::Method::POST if path == "/api/internal/renderer-error" => Some(CORE),
+        hyper::Method::POST if operation("/api/internal/refs/") || operation("/api/internal/work/") => Some(CORE),
+        hyper::Method::POST if operation("/api/internal/machines/") => Some("The machines bridge requires the run key."),
+        _ => None,
     }
 }
 
