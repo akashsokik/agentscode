@@ -106,7 +106,10 @@ async fn concurrent_adds_from_two_store_handles_keep_consecutive_ids() {
         entries.iter().map(|e| &e.id).collect::<HashSet<_>>().len(),
         40
     );
-    let mut nums: Vec<_> = entries.iter().map(|e| e.num).collect();
+    let mut nums: Vec<u32> = entries
+        .iter()
+        .map(|e| e.id.strip_prefix("ACM-D").unwrap().parse().unwrap())
+        .collect();
     nums.sort();
     assert_eq!(nums, (1..=40).collect::<Vec<_>>());
     assert_eq!(a.files().entries("ACM", 'D').len(), 40);
