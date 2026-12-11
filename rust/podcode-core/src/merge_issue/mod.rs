@@ -253,8 +253,11 @@ fn break_stale(file: &Path, seen: &str) -> bool {
     removed
 }
 
+/// Tests: a rival's acquire, run on that lock folder between the stale check and the break.
 #[cfg(test)]
-pub(crate) static AFTER_STALE: std::sync::Mutex<Option<(PathBuf, Box<dyn FnOnce() + Send>)>> = std::sync::Mutex::new(None);
+pub(crate) type Rival = (PathBuf, Box<dyn FnOnce() + Send>);
+#[cfg(test)]
+pub(crate) static AFTER_STALE: std::sync::Mutex<Option<Rival>> = std::sync::Mutex::new(None);
 
 /// `acquire(lockDir)`.
 pub fn acquire(lock_dir: &Path) -> Result<Lock, String> {
