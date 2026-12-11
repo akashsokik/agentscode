@@ -779,6 +779,8 @@ pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Resul
     if !kept { let _ = std::fs::remove_file(&transcript); }
     persist(&mut store);
     if let Some(e) = event(json!({ "type": "agentRemoved", "id": id })) { core.hub.broadcast(&e, None, Audience::All); }
+    // manager.ts remove: main closes its browser tabs (ACH-445).
+    core.browser.agent_removed(id);
     Ok(())
 }
 

@@ -206,7 +206,7 @@
   },
   {
    "method": "GET",
-   "path": "/api/internal/browser/tabs"
+   "path": "/api/internal/browser/bridge-token"
   },
   {
    "method": "POST",

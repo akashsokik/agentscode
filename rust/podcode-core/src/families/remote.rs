@@ -396,7 +396,8 @@ impl Remote {
             Ok(UpgradeVerdict::Forward { device, socket }) => (device, socket),
         };
         // Under core=rust the feed and a terminal are the core's (ACH-427); an agent's browser tab
-        // stays TypeScript's until R13 (Electron's bridge feeds the frames there).
+        // stays TypeScript's until the core runs browser_streams.rs (the core relays Electron's bridge
+        // to TypeScript for it, ACH-445).
         if let (Some(front), Socket::Feed | Socket::Terminal(_)) = (self.front.upgrade(), &socket) {
             if let Some(core) = front.context.core().cloned() {
                 return self.device_socket(&lan, req, front, core, device, socket);
@@ -457,8 +458,8 @@ impl Remote {
             if let Ok(upgraded) = upgrading.await {
                 match socket {
                     Socket::Feed => {
-                        // The tabs first, briefly: a slow TypeScript never holds the greeting (the next change sends them).
-                        let tabs = tokio::time::timeout(Duration::from_secs(2), super::browser::device_tabs(&front.context, &core)).await.ok().flatten().unwrap_or_else(|| json!([]));
+                        // The tabs first: the core's own, as main last reported them (ACH-445).
+                        let tabs = crate::core_runtime::browser_bridge::device_tabs(&core).await;
                         let id = device.id.clone();
                         let (client, frames) = core.join_device(&device.id, tabs, move |not_super| super::remote_device::device_view(id, not_super)).await;
                         super::remote_device::serve_feed(core.hub.clone(), TokioIo::new(upgraded), client, frames, cancel).await;

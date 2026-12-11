@@ -2,7 +2,7 @@
 // The core=rust coverage report (ACH-340, R11-2): the progress view for the switch-over (ACH-276).
 //
 //   PODCODE_RUST_BIN=rust/target/release/podcode-core node scripts/contract-core-report.mjs \
-//     [--core rust|ts] [--timeout-ms 300000] [--json report.json] [--strict] [tests/contract/x.test.ts ...]
+//     [--core rust|ts] [--no-ts-server] [--timeout-ms 300000] [--json report.json] [--strict] [tests/contract/x.test.ts ...]
 //
 // Runs each contract file on its own, as `npm run test:contract:now` does, with
 // PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=<core> (rust by default). Each file gets a time
@@ -10,6 +10,11 @@
 // "core not active" (the binary does not take up core=rust, so nothing was measured), with its counts,
 // and every 503 "core route not ported" the file met, by route template from tests/contract/routes.json.
 // It exits 0 unless --strict is given and a file did not pass.
+//
+// --no-ts-server (with core rust; ACH-446, the R13 gate) runs every file with no TypeScript server
+// behind podcode-core (PODCODE_CONTRACT_TS_SERVER=none): a stand-in answers 503 where it would listen,
+// and logs each request that reached it. The report then names, per file, every route or bridge that
+// still needs TypeScript, with its owner from tests/contract/typescript-owners.json.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -57,18 +62,50 @@ export function loadTemplates(file = path.join(ROOT, 'tests', 'contract', 'route
   }
 }
 
-/** The unported lines of a log, grouped by method and route template (the concrete path when none fits). */
-export function unportedRoutes(logText, templates = []) {
+/** The log's lines of one kind, grouped by method and route template (the concrete path when none fits). */
+function routesOf(logText, templates, wanted) {
   const seen = new Map();
   for (const line of logText.split('\n')) {
     if (!line.trim()) continue;
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
+    if (!wanted(entry)) continue;
     const fit = templates.find(t => (t.method === entry.method || entry.method === 'WS') && t.match.test(entry.route));
     const key = `${entry.method} ${fit ? fit.path : entry.route}`;
     seen.set(key, (seen.get(key) ?? 0) + 1);
   }
   return [...seen].map(([route, times]) => ({ route, times })).sort((a, b) => a.route.localeCompare(b.route));
+}
+
+/** The unported lines of a log (the core's 503 "core route not ported"), grouped by route. */
+export function unportedRoutes(logText, templates = []) {
+  return routesOf(logText, templates, entry => entry.needs === undefined);
+}
+
+/** What reached the stand-in where the TypeScript server would be (--no-ts-server, ACH-446), by route. */
+export function typescriptRoutes(logText, templates = []) {
+  return routesOf(logText, templates, entry => entry.needs === 'typescript');
+}
+
+/** Who takes each route that still needs TypeScript off it (ACH-446): tests/contract/typescript-owners.json. */
+export function loadTypescriptOwners(file = path.join(ROOT, 'tests', 'contract', 'typescript-owners.json')) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')).owners ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** A route's owner: its own entry, else the longest prefix entry ("POST /api/internal/*"). */
+export function ownerOf(route, owners) {
+  const find = r => {
+    if (Object.hasOwn(owners, r)) return owners[r];
+    const prefix = Object.keys(owners).filter(k => k.endsWith('*') && r.startsWith(k.slice(0, -1))).sort((a, b) => b.length - a.length)[0];
+    return prefix ? owners[prefix] : undefined;
+  };
+  // A path in other letters ("/API/front/check", userAuth's case probes) goes where its route goes.
+  const [method, ...rest] = route.split(' ');
+  return find(route) ?? find(`${method} ${rest.join(' ').toLowerCase()}`);
 }
 
 /** Who answers each route no core service registers yet (ACH-345): tests/contract/core-owners.json. */
@@ -80,8 +117,8 @@ export function loadOwners(file = path.join(ROOT, 'tests', 'contract', 'core-own
   }
 }
 
-export function renderMarkdown(report, owners = loadOwners()) {
-  const lines = [`Contract suite with core=${report.core} (${report.files.length} files)`, ''];
+export function renderMarkdown(report, owners = loadOwners(), typescriptOwners = loadTypescriptOwners()) {
+  const lines = [`Contract suite with core=${report.core}${report.tsServer === 'none' ? ' and no TypeScript server' : ''} (${report.files.length} files)`, ''];
   const tally = {};
   for (const f of report.files) tally[f.status] = (tally[f.status] ?? 0) + 1;
   lines.push(Object.entries(tally).map(([status, n]) => `${status}: ${n}`).join(', '), '');
@@ -97,16 +134,26 @@ export function renderMarkdown(report, owners = loadOwners()) {
     lines.push('', `Unported core routes met (${all.size}):`, '');
     for (const [route, files] of [...all].sort()) lines.push(`- ${route}: ${files.join(', ')}${Object.hasOwn(owners, route) ? ` (owner: ${owners[route]})` : ''}`);
   }
+  const needs = new Map();
+  for (const f of report.files) for (const u of f.typescript ?? []) needs.set(u.route, [...(needs.get(u.route) ?? []), f.file]);
+  if (report.tsServer === 'none') {
+    lines.push('', `Still needs the TypeScript server (${needs.size}):`, '');
+    if (!needs.size) lines.push('- nothing: every file ran with no TypeScript server behind podcode-core');
+    for (const [route, files] of [...needs].sort()) {
+      const owner = ownerOf(route, typescriptOwners);
+      lines.push(`- ${route}: ${files.join(', ')} (owner: ${owner ?? 'none yet'})`);
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
 
-function runFile(file, { core, timeoutMs, env }) {
+function runFile(file, { core, timeoutMs, env, tsServer = 'behind' }) {
   const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-core-report-')), 'unported.jsonl');
   return new Promise(resolve => {
     const child = spawn(process.execPath, ['--import', './tests/isolate.ts', '--test', '--test-force-exit', '--test-reporter=tap', file], {
       cwd: ROOT,
       // Without NODE_TEST_CONTEXT: under a parent node --test, the child would report to it, not print tap.
-      env: { ...Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'NODE_TEST_CONTEXT')), PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: core, PODCODE_CONTRACT_CORE_LOG: log },
+      env: { ...Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'NODE_TEST_CONTEXT')), PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: core, PODCODE_CONTRACT_CORE_LOG: log, PODCODE_CONTRACT_TS_SERVER: tsServer },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     });
@@ -127,16 +174,17 @@ function runFile(file, { core, timeoutMs, env }) {
   });
 }
 
-export async function buildReport(files, { core = 'rust', timeoutMs = 300_000, env = process.env, run = runFile, templates = loadTemplates() } = {}) {
-  const report = { core, at: new Date().toISOString(), files: [] };
+export async function buildReport(files, { core = 'rust', tsServer = 'behind', timeoutMs = 300_000, env = process.env, run = runFile, templates = loadTemplates() } = {}) {
+  const report = { core, tsServer, at: new Date().toISOString(), files: [] };
   for (const file of files) {
-    const { output, timedOut, logText } = await run(file, { core, timeoutMs, env });
+    const { output, timedOut, logText } = await run(file, { core, timeoutMs, env, tsServer });
     const counts = parseTap(output);
     report.files.push({
       file: path.relative(ROOT, path.resolve(ROOT, file)),
       status: fileStatus(counts, output, { timedOut }),
       counts,
       unported: unportedRoutes(logText, templates),
+      typescript: typescriptRoutes(logText, templates),
       unportedInOutput: output.includes(UNPORTED),
     });
   }
@@ -144,17 +192,19 @@ export async function buildReport(files, { core = 'rust', timeoutMs = 300_000, e
 }
 
 function parseArgs(argv) {
-  const options = { core: 'rust', timeoutMs: 300_000, json: null, strict: false, files: [] };
+  const options = { core: 'rust', tsServer: 'behind', timeoutMs: 300_000, json: null, strict: false, files: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--core') options.core = argv[++i];
     else if (arg === '--timeout-ms') options.timeoutMs = Number(argv[++i]);
     else if (arg === '--json') options.json = argv[++i];
     else if (arg === '--strict') options.strict = true;
+    else if (arg === '--no-ts-server') options.tsServer = 'none';
     else if (arg.startsWith('--')) throw new Error(`Unknown option ${arg}.`);
     else options.files.push(arg);
   }
   if (options.core !== 'rust' && options.core !== 'ts') throw new Error('--core is rust or ts.');
+  if (options.tsServer === 'none' && options.core !== 'rust') throw new Error('--no-ts-server needs --core rust.');
   if (!(options.timeoutMs > 0)) throw new Error('--timeout-ms is a positive number.');
   return options;
 }
