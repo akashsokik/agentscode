@@ -222,6 +222,13 @@ export interface EngineHub {
    * replaces that one; null removes it (the reader then sees nothing, as with no login).
    */
   usage(fixtures: UsageFixtures): void;
+  /**
+   * How long an engine's process stays after the server ended it (stdin closed, SIGTERM) before it
+   * exits: its close window made long and fixed (ACH-459, ACH-N295). null: the usual 20 ms. Read as
+   * each process ends, so it applies to processes already running. Keep it under the 4 s after
+   * which TypeScript and engine-host kill an engine.
+   */
+  linger(engine: 'agy' | 'codex', ms: number | null): void;
   /** The loopback stand-in for Claude's usage endpoint, for the server's PODCODE_CONTRACT_CLAUDE_USAGE_URL. */
   readonly claudeUsageUrl: string;
   /** The requests Claude's usage stand-in got: whether each carried a bearer token (never its value). */
@@ -489,6 +496,13 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
       if (fixtures.codex !== undefined) writeFixture('codex.json', fixtures.codex);
       if (fixtures.agy !== undefined) writeFixture('agy.json', fixtures.agy);
       if (fixtures.claude !== undefined) claudeAnswer = fixtures.claude;
+    },
+    linger(engine, ms) {
+      let all: Record<string, number> = {};
+      try { all = JSON.parse(fs.readFileSync(path.join(usageDir, 'linger.json'), 'utf8')) as Record<string, number>; } catch { /* none yet */ }
+      if (ms === null) delete all[engine];
+      else all[engine] = ms;
+      writeFixture('linger.json', all);
     },
     claudeUsageUrl,
     claudeUsageRequests,
