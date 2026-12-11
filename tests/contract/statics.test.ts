@@ -122,6 +122,16 @@ test('statics: anonymous reads, encoded paths, errors and range variants retain 
     assert.equal((await request('GET','/DEMOS/example/')).text,'<!doctype html><main>contract shell</main>');
     assert.equal((await request('POST','/demos/example/')).status,405);
     assert.equal((await request('HEAD','/demos/missing.html')).text,'');
+    for (const route of ['/demos/example/', '/browser-auth-sw.js']) {
+      const original=await request('GET',route);
+      for (const [headers,status,message] of [[{'If-Match':'"wrong"'},412,'Precondition Failed'],[{Range:'bytes=999999-'},416,'Range Not Satisfiable']] as const) {
+        const failed=await request('GET',route,headers);
+        assert.equal(failed.status,status);assert.equal(failed.text,JSON.stringify({error:message}));
+        assert.equal(failed.headers.etag,original.headers.etag);assert.equal(failed.headers['cache-control'],original.headers['cache-control']);
+        assert.equal(failed.headers['content-type'],original.headers['content-type']);
+        assert.equal((await request('HEAD',route,headers)).text,'');
+      }
+    }
     const full=await request('GET','/app.js');
     for (const [range, expected] of [['bytes=0-1,2-3','expo'],['bytes=-2',';\n'],['bytes=7-','const answer = 42;\n']] as const) {
       const res=await request('GET','/app.js',{Range:range});assert.equal(res.status,206);assert.equal(res.text,expected);

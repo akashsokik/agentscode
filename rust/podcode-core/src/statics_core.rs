@@ -19,6 +19,53 @@ fn html(status: StatusCode, title: &str, message: &str) -> Response {
         .body(Body::from(text))
         .unwrap()
 }
+// sendFile in createApp reaches apiError; express.static in createServer reaches finalhandler.
+fn send_error(
+    mut original: Response,
+    uri: &Uri,
+    method: &Method,
+    status: StatusCode,
+    message: &str,
+) -> Response {
+    let path = uri.path();
+    if path == "/demos"
+        || path.starts_with("/demos/")
+        || path == "/browser-auth-sw.js"
+        || path == "/browser-auth-sw.js/"
+    {
+        let text = serde_json::json!({"error": message}).to_string();
+        *original.status_mut() = status;
+        let media = text_header(original.headers(), "content-type")
+            .unwrap_or("application/json")
+            .split(';')
+            .next()
+            .unwrap();
+        let media = format!("{media}; charset=utf-8");
+        original
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, media.parse().unwrap());
+        original
+            .headers_mut()
+            .insert(header::CONTENT_LENGTH, text.len().into());
+        *original.body_mut() = if method == Method::HEAD {
+            Body::empty()
+        } else {
+            Body::from(text)
+        };
+        return original;
+    }
+    let mut error = html(status, "Error", message);
+    let headers = error.headers().clone();
+    *error.headers_mut() = original.headers().clone();
+    error.headers_mut().remove(header::CONTENT_ENCODING);
+    error.headers_mut().remove(header::CONTENT_LANGUAGE);
+    error.headers_mut().remove(header::CONTENT_RANGE);
+    error.headers_mut().extend(headers);
+    if method == Method::HEAD {
+        *error.body_mut() = Body::empty();
+    }
+    error
+}
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -175,10 +222,12 @@ pub async fn serve(
                         .is_none_or(|time| time > limit)
                 })
         };
-        if failed {
-            return html(
+        if failed && res.headers().contains_key(header::ACCEPT_RANGES) {
+            return send_error(
+                res,
+                uri,
+                method,
                 StatusCode::PRECONDITION_FAILED,
-                "Error",
                 "Precondition Failed",
             );
         }
@@ -271,9 +320,11 @@ pub async fn serve(
                     }
                 }
                 if !malformed && merged.is_empty() {
-                    let mut r = html(
+                    let mut r = send_error(
+                        res,
+                        uri,
+                        method,
                         StatusCode::RANGE_NOT_SATISFIABLE,
-                        "Error",
                         "Range Not Satisfiable",
                     );
                     r.headers_mut().insert(
