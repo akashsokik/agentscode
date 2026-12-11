@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { inQuietHours, QUIET_HOURS_DEFAULT, QUIET_HOURS_OFF, quietHoursOn, WAKE_CAP_DEFAULT, wakeCapOn } from '../shared/superAgent.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
-import { harness } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-246: Settings > Limits has an Off switch for quiet hours and for the hourly wake cap (ALL-D19).
 // Off is stored as the server always read it, equal times and 0 an hour, so it survives a restart.
@@ -26,32 +29,28 @@ test('Off is equal quiet times and 0 wake-ups an hour; on is anything else', () 
 });
 
 test('switching both off saves what the server reads as off, and it stays off after a restart', async () => {
-  const h = harness();
+  const t = await startRust();
   try {
-    h.manager.updateSettings({ ...QUIET_HOURS_OFF, superMaxWakesPerHour: 0 });
-    await h.manager.shutdown();
-    const { Store } = await import('../server/store.ts');
-    const again = new Store(h.store.dataDir);
-    again.load();
+    await t.api.settings({ ...QUIET_HOURS_OFF, superMaxWakesPerHour: 0, superWake: true });
+    await t.restart();
+    const again = await t.api.state();
     assert.equal(quietHoursOn(again.settings), false);
     assert.equal(wakeCapOn(again.settings), false);
     assert.equal(again.settings.superWake, true, 'no cap, not no wake-ups');
   } finally {
-    await h.manager.shutdown().catch(() => {});
+    await t.stop();
   }
 });
 
 test('switching both back on restores 22:00 to 08:00 and 6 an hour, and that survives a restart too', async () => {
-  const h = harness();
+  const t = await startRust();
   try {
-    h.manager.updateSettings({ superQuietFrom: '23:30', superQuietTo: '06:15', superMaxWakesPerHour: 12 });
+    await t.api.settings({ superQuietFrom: '23:30', superQuietTo: '06:15', superMaxWakesPerHour: 12 });
     // Off, then on again with what each switch sends.
-    h.manager.updateSettings({ ...QUIET_HOURS_OFF, superMaxWakesPerHour: 0 });
-    h.manager.updateSettings({ ...QUIET_HOURS_DEFAULT, superMaxWakesPerHour: WAKE_CAP_DEFAULT });
-    await h.manager.shutdown();
-    const { Store } = await import('../server/store.ts');
-    const again = new Store(h.store.dataDir);
-    again.load();
+    await t.api.settings({ ...QUIET_HOURS_OFF, superMaxWakesPerHour: 0, superWake: true });
+    await t.api.settings({ ...QUIET_HOURS_DEFAULT, superMaxWakesPerHour: WAKE_CAP_DEFAULT });
+    await t.restart();
+    const again = await t.api.state();
     assert.equal(again.settings.superQuietFrom, '22:00');
     assert.equal(again.settings.superQuietTo, '08:00');
     assert.equal(again.settings.superMaxWakesPerHour, 6);
@@ -60,7 +59,7 @@ test('switching both back on restores 22:00 to 08:00 and 6 an hour, and that sur
     assert.equal(inQuietHours(again.settings, new Date(2026, 11, 5, 23, 0)), true, 'the night is quiet again');
     assert.equal(inQuietHours(again.settings, new Date(2026, 11, 5, 12, 0)), false);
   } finally {
-    await h.manager.shutdown().catch(() => {});
+    await t.stop();
   }
 });
 

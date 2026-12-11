@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SuperAction, SuperAsk, SuperIssue, SuperRoutine } from '../shared/types.ts';
 import { authorLabel, cleanSummary, keepArmed, dayLabel, decisionGroups, decisionKind, focusAfterRemoval, isKeyboardFocus, issueGroups, issueMoves, groupByDay, isMenuKey, matches, notesSections, routineGroups, shortSchedule, shortWhen } from '../web/panelList.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // The SuperAgent's right-panel tabs read alike (ACH-D37): one line per item, grouped, searched and
 // filtered the same way.
@@ -109,35 +112,37 @@ test('the row menu opens from the keyboard with ⇧F10 or the menu key, not with
 });
 
 test('Up and Down move within the section (Rhea\'s probe: A, B, C in Todo, then C in progress); off at section ends', async () => {
-  const { SuperStore } = await import('../server/superAgent.ts');
-  const { tempDir } = await import('./helpers.ts');
-  const store = new SuperStore(tempDir('moves'));
-  const a = store.addIssue({ text: 'A', projectId: null, by: 'user' });
-  const b = store.addIssue({ text: 'B', projectId: null, by: 'user' });
-  const c = store.addIssue({ text: 'C', projectId: null, by: 'user' });
-  store.updateIssue(c.id, { status: 'in_progress' });
-  const view = () => {
-    const issues = store.issues();
-    const { open } = issueGroups(issues, 'open', '');
-    const backlog = issues.filter(i => i.status !== 'done').sort((x, y) => x.order - y.order);
-    return { open, moves: issueMoves(open, backlog), shown: open.map(s => `${s.label}: ${s.items.map(i => i.text).join(', ')}`).join(' | ') };
-  };
-  let v = view();
-  assert.equal(v.shown, 'In progress: C | Todo: A, B');
-  assert.deepEqual(v.moves.get(c.id), { up: null, down: null }, 'C is alone in its section: both off');
-  assert.equal(v.moves.get(b.id)!.down, null, 'B is last in Todo: Down off');
-  assert.equal(v.moves.get(a.id)!.up, null, 'A is first in Todo: Up off');
-  // Every enabled move changes what the section shows.
-  store.moveIssue(b.id, v.moves.get(b.id)!.up!);
-  v = view();
-  assert.equal(v.shown, 'In progress: C | Todo: B, A');
-  store.moveIssue(b.id, v.moves.get(b.id)!.down!);
-  assert.equal(view().shown, 'In progress: C | Todo: A, B');
-  // With another status between them in the backlog, the move still lands next to the neighbour.
-  store.moveIssue(c.id, 1);
-  v = view();
-  store.moveIssue(a.id, v.moves.get(a.id)!.down!);
-  assert.equal(view().shown, 'In progress: C | Todo: B, A');
+  const { startRust } = await import('./contract/target.ts');
+  const t = await startRust();
+  try {
+    const add = async (text: string): Promise<SuperIssue> => (await t.api.addIssue({ text, projectId: null })).issues.find((i: SuperIssue) => i.text === text);
+    const a = await add('A');
+    const b = await add('B');
+    const c = await add('C');
+    await t.api.updateIssue(c.id, { status: 'in_progress' });
+    const view = async () => {
+      const issues: SuperIssue[] = (await t.api.superView()).issues;
+      const { open } = issueGroups(issues, 'open', '');
+      const backlog = issues.filter(i => i.status !== 'done').sort((x, y) => x.order - y.order);
+      return { open, moves: issueMoves(open, backlog), shown: open.map(s => `${s.label}: ${s.items.map(i => i.text).join(', ')}`).join(' | ') };
+    };
+    let v = await view();
+    assert.equal(v.shown, 'In progress: C | Todo: A, B');
+    assert.deepEqual(v.moves.get(c.id), { up: null, down: null }, 'C is alone in its section: both off');
+    assert.equal(v.moves.get(b.id)!.down, null, 'B is last in Todo: Down off');
+    assert.equal(v.moves.get(a.id)!.up, null, 'A is first in Todo: Up off');
+    // Every enabled move changes what the section shows.
+    await t.api.issueAction(b.id, 'move', { to: v.moves.get(b.id)!.up! });
+    v = await view();
+    assert.equal(v.shown, 'In progress: C | Todo: B, A');
+    await t.api.issueAction(b.id, 'move', { to: v.moves.get(b.id)!.down! });
+    assert.equal((await view()).shown, 'In progress: C | Todo: A, B');
+    // With another status between them in the backlog, the move still lands next to the neighbour.
+    await t.api.issueAction(c.id, 'move', { to: 1 });
+    v = await view();
+    await t.api.issueAction(a.id, 'move', { to: v.moves.get(a.id)!.down! });
+    assert.equal((await view()).shown, 'In progress: C | Todo: B, A');
+  } finally { await t.stop(); }
 });
 
 test('after a row is removed, focus goes to the next row, else the one before, else nowhere', () => {

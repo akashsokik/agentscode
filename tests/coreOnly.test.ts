@@ -9,14 +9,19 @@ import test from 'node:test';
 import WebSocket from 'ws';
 import { CoreChannel, type Payload } from '../electron/core-protocol.ts';
 import { CORE_BINARY, NO_TYPESCRIPT, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
-import { DEFAULT_SWITCHES, readRustSwitches, RUST_LOCK_FILE, RUST_SWITCHES_FILE, typescriptServer } from '../server/rustSwitches.ts';
+import { DEFAULT_SWITCHES, readRustSwitches, RUST_SWITCHES_FILE, typescriptServer } from '../electron/coreSettings.ts';
 import { tempDir } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-447 (R13c): rust.json's "server": "none" under "core": "rust" runs podcode-core alone. Electron
 // main starts no TypeScript server, gives no stdin line, and quitting stops the core itself. The live
 // cases start the release core as main does (startFrontDoor, the desktop channel, upstream 0) with no
 // Electron and no window (ALL-D20): they stand in for a launched app.
 
+// Independent on-disk lock contract; Rust owns the writer.
+const RUST_LOCK_FILE = 'rust-core.lock';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BINARY = path.join(ROOT, 'rust', 'target', 'release', CORE_BINARY);
 const skip = fs.existsSync(BINARY) ? false : `No Rust build at ${path.relative(ROOT, BINARY)} (npm run build:core).`;

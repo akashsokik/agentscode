@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { HttpError } from '../server/errors.ts';
 import type { SuperIssue } from '../shared/types.ts';
 import { boardKeyMove } from '../web/issues/issuesView.ts';
-import { harness, projectDir } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-219, Rhea's notes on the ACH-207 board. N2: a column's add button makes the issue in that column's
 // status in the one add call, so an issue another hand adds at the same moment is never the one changed.
@@ -13,21 +15,23 @@ import { harness, projectDir } from './helpers.ts';
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const issue = (id: string): SuperIssue => ({ id, key: `ACH-${id}`, title: id, text: id, projectId: null, status: 'todo', priority: 'none', labels: [], relations: [], activity: [], order: 0, createdAt: 0, updatedAt: 0, by: 'user' });
 
-test('the user\'s add takes a status: the issue is made in it, Todo without one, and a wrong one is refused', () => {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const find = (text: string) => h.manager.snapshot().super.issues.find(g => g.text === text);
-  h.manager.addIssue({ text: 'From the In progress column', projectId: web.id, status: 'in_progress' });
-  assert.equal(find('From the In progress column')?.status, 'in_progress');
-  h.manager.addIssue({ text: 'From the header', projectId: web.id });
-  assert.equal(find('From the header')?.status, 'todo', 'without a status, Todo as before');
-  // An issue another hand adds at the same moment keeps its own status.
-  h.manager.addIssue({ text: 'An agent\'s issue', projectId: web.id });
-  h.manager.addIssue({ text: 'From the Waiting column', projectId: web.id, status: 'waiting' });
-  assert.equal(find('An agent\'s issue')?.status, 'todo');
-  assert.equal(find('From the Waiting column')?.status, 'waiting');
-  assert.throws(() => h.manager.addIssue({ text: 'Bad', projectId: web.id, status: 'someday' }), e => e instanceof HttpError && e.status === 400);
-  assert.equal(find('Bad'), undefined);
+test('the user\'s add takes a status: the issue is made in it, Todo without one, and a wrong one is refused', async () => {
+  const t = await startRust();
+  try {
+    const web = await t.api.addProject({ path: t.dir('web') });
+    const find = async (text: string): Promise<SuperIssue | undefined> => (await t.api.superView()).issues.find((g: SuperIssue) => g.text === text);
+    await t.api.addIssue({ text: 'From the In progress column', projectId: web.id, status: 'in_progress' });
+    assert.equal((await find('From the In progress column'))?.status, 'in_progress');
+    await t.api.addIssue({ text: 'From the header', projectId: web.id });
+    assert.equal((await find('From the header'))?.status, 'todo', 'without a status, Todo as before');
+    // An issue another hand adds at the same moment keeps its own status.
+    await t.api.addIssue({ text: 'An agent\'s issue', projectId: web.id });
+    await t.api.addIssue({ text: 'From the Waiting column', projectId: web.id, status: 'waiting' });
+    assert.equal((await find('An agent\'s issue'))?.status, 'todo');
+    assert.equal((await find('From the Waiting column'))?.status, 'waiting');
+    assert.equal((await t.http('POST', '/api/super/issues', { text: 'Bad', projectId: web.id, status: 'someday' })).status, 400);
+    assert.equal(await find('Bad'), undefined);
+  } finally { await t.stop(); }
 });
 
 test('the board adds in one call with the column\'s status, and changes no other issue afterwards', () => {
