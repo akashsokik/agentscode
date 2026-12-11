@@ -699,7 +699,8 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
  */
 function typescriptListening(log: string, marker: string): boolean {
   const said = fs.readFileSync(log, 'utf8').split(marker)[1] ?? '';
-  return /PodCode is open at http:\/\/localhost:\d+ .*, served on internal port \d+/.test(said);
+  // Or the core says none runs behind it (rust.json "server": "none", ACH-447): nothing to wait for.
+  return /PodCode is open at http:\/\/localhost:\d+ .*, served on internal port \d+/.test(said) || /podcode-core: no TypeScript server behind the front door/.test(said);
 }
 
 async function healthy(base: string): Promise<boolean> {
