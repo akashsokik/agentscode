@@ -38,6 +38,7 @@ pub mod super_commands;
 pub mod ref_reads;
 // R13b (ACH-445): /browser-bridge, main's tabs and the agents' browser tools.
 pub mod browser_bridge;
+pub mod browser_live;
 pub mod super_undo;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
