@@ -779,3 +779,50 @@ async fn the_state_json_write_runs_with_the_store_free() {
     assert!(!core.store.lock().await.dirty());
     assert_eq!(core.store.lock().await.state_writer().in_flight(), 0);
 }
+
+/// ACH-550: the Store keeps JavaScript's undefined as a marker (js::UNDEFINED) in its records (a
+/// message's replyTo, a task's fields). Nothing that leaves the core carries it: GET /api/state and a
+/// window's first frames leave the key out, as JSON.stringify did, and so does a later event.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_undefined_marker_never_leaves_the_core_in_state_or_on_the_socket() {
+    let door = door(super::services()).await;
+    door.core.presentation.set_engines_for_test(json!({}));
+    let marker = || crate::state::jsjson::undefined();
+    let agent = json!({
+        "id": "a1", "name": "Ada", "engine": "claude", "role": "dev", "projectIds": null, "status": "idle",
+        "error": marker(), "avatar": { "shape": 1, "color": 2, "kind": marker(), "list": [1, marker()] },
+    });
+    door.core.store.lock().await.set_agent(agent.clone());
+    let clean = |agent: &Value| {
+        assert_eq!(agent["name"], "Ada");
+        assert!(agent.get("error").is_none(), "a key set to undefined is left out: {agent}");
+        assert_eq!(agent["avatar"], json!({ "shape": 1, "color": 2, "list": [1, null] }), "at any depth; null in an array");
+    };
+
+    let (status, _, body) = send(door.port, "GET", "/api/state", &[key()]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!body.contains(podcode_core::js::UNDEFINED) && !body.contains("undefined"), "the marker is in /api/state: {body}");
+    let state: Value = serde_json::from_str(&body).unwrap();
+    clean(state["agents"].as_array().unwrap().iter().find(|a| a["id"] == "a1").expect("the agent"));
+
+    let mut request = format!("ws://127.0.0.1:{}/ws", door.port).into_client_request().unwrap();
+    request.headers_mut().insert("x-podcode-user", KEY.parse().unwrap());
+    let (mut client, _) = tokio::time::timeout(std::time::Duration::from_secs(10), tokio_tungstenite::connect_async(request)).await.expect("the handshake in time").unwrap();
+    async fn frame<S: futures_util::Stream<Item = Result<tokio_tungstenite::tungstenite::Message, tokio_tungstenite::tungstenite::Error>> + Unpin>(client: &mut S) -> String {
+        tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap().into_text().unwrap().to_string()
+    }
+    let snapshot = frame(&mut client).await;
+    assert!(!snapshot.contains(podcode_core::js::UNDEFINED) && !snapshot.contains("undefined"), "the marker is in the greeting: {snapshot}");
+    let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+    assert_eq!(snapshot["type"], "snapshot");
+    clean(snapshot["data"]["agents"].as_array().unwrap().iter().find(|a| a["id"] == "a1").expect("the agent"));
+    for kind in ["terminals", "build"] { assert_eq!(serde_json::from_str::<Value>(&frame(&mut client).await).unwrap()["type"], kind); }
+
+    // An event made from the same record, as the core's services make theirs.
+    door.core.hub.broadcast(&ServerEvent::parse(json!({ "type": "agent", "agent": agent })).unwrap(), None, Audience::All);
+    let event = frame(&mut client).await;
+    assert!(!event.contains(podcode_core::js::UNDEFINED) && !event.contains("undefined"), "the marker is in an event: {event}");
+    clean(&serde_json::from_str::<Value>(&event).unwrap()["agent"]);
+    door.core.shutdown();
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}

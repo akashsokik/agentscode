@@ -214,7 +214,9 @@ fn build_id(dist: Option<&Path>) -> Value {
     match stamp["date"].as_str().filter(|s|!s.is_empty()) { Some(d)=>json!(format!("{}+{}@{d}",stamp["version"].as_str().unwrap_or(""),stamp["commit"].as_str().unwrap_or(""))), None=>Value::Null }
 }
 // serde_json::to_string writes what Display does, into a buffer instead of through fmt (ACH-499).
-pub fn json(status: StatusCode, value: Value) -> Response<Body> { full(status,"application/json; charset=utf-8",serde_json::to_string(&value).unwrap_or_default()) }
+/// A JSON answer. Store records may hold the undefined marker (js::UNDEFINED): it is left out here,
+/// as res.json's JSON.stringify left it out (ACH-550).
+pub fn json(status: StatusCode, value: Value) -> Response<Body> { full(status,"application/json; charset=utf-8",podcode_core::js::answer_json(&value)) }
 pub fn error(error: ApiError) -> Response<Body> { json(StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),json!({"error":error.error})) }
 pub async fn agent(core: &Runtime, id: &str) -> Result<Value,ApiError> {
     core.store.lock().await.agent(id).cloned().ok_or_else(||ApiError {status:404,error:"No agent with that id.".into()})
