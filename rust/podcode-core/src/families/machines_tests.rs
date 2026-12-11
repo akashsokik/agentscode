@@ -129,6 +129,24 @@ fn bridge(port: u16) -> Bridge {
 }
 
 #[tokio::test]
+async fn booted_core_machines_resolve_routes_without_calling_typescript() {
+    // Exercise the Bridge constructed by boot(), rather than a hand-built in_core helper.
+    let dir = tempfile::tempdir().unwrap();
+    let (upstream, asked) = fake_typescript(vec![]).await;
+    let core = crate::core_runtime::Runtime::boot(dir.path(), vec![]).unwrap();
+    let context = Context::new(dir.path().to_path_buf(), upstream, Some("k".repeat(64)));
+    context.set_core(core.clone());
+    let family = Arc::new(MachinesFamily::new());
+    let front = Arc::new(Front { upstream, hooks: Arc::new(crate::events::NoHooks), families: vec![family.clone()], context });
+    family.boot(&front);
+    let answer = family.shared.machines.get().unwrap().target(None, "127.0.0.1", 4321).await;
+    family.stop();
+    core.shutdown();
+    assert_eq!(answer.unwrap(), MachineTarget { host: "127.0.0.1".into(), port: 4321, prefix: None });
+    assert!(asked.lock().unwrap().iter().all(|r| !r.path.starts_with("/api/internal/machines/")), "core=rust must not forward its bridge operations to TypeScript");
+}
+
+#[tokio::test]
 async fn tokens_are_sealed_and_opened_by_typescript_and_nothing_without_an_answer() {
     let (port, asked) = fake_typescript(vec![(200, json!({ "data": "sealed" })), (200, json!({ "data": null })), (404, json!({ "error": "no" }))]).await;
     let sealer = BridgeSealer(bridge(port));
@@ -318,7 +336,7 @@ mod in_core_bridge {
         assert_eq!(ask("probe", json!({ "fresh": true })).await, Some((StatusCode::OK, json!({ "direct": true }))));
         assert_eq!(ask("machines", json!({ "machines": [] })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
         assert_eq!(ask("done", json!({ "host": "h", "port": 1 })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
-        assert_eq!(ask("mirror", json!({ "mirror": {} })).await, Some((StatusCode::NO_CONTENT, Value::Null)), "no reader under core=rust");
+        assert_eq!(ask("mirror", json!({ "mirror": { "paired": {}, "messageable": [], "usage": [] } })).await, Some((StatusCode::NO_CONTENT, Value::Null)), "no reader under core=rust");
         assert_eq!(ask("mail", json!({})).await, None, "the core's own mail never comes here");
         assert_eq!(ask("other", json!({})).await, None);
     }
@@ -376,7 +394,8 @@ mod in_core_bridge {
     #[tokio::test]
     async fn the_apps_notices_go_as_events() {
         let (client, _c, seen) = app(|_| None);
-        assert_eq!(in_core(Some(client.clone()), "machines", &json!({ "machines": [{ "id": "m" }] })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
+        let notice = tokio::time::timeout(Duration::from_secs(2), in_core(Some(client.clone()), "machines", &json!({ "machines": [{ "id": "m" }] }))).await.expect("notices never wait for a desktop reply");
+        assert_eq!(notice, Some((StatusCode::NO_CONTENT, Value::Null)));
         assert_eq!(in_core(Some(client.clone()), "machines", &json!({ "machines": "x" })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
         assert_eq!(in_core(Some(client.clone()), "done", &json!({ "host": "h", "port": 9 })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
         assert_eq!(in_core(Some(client), "done", &json!({ "host": "h" })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
@@ -385,5 +404,37 @@ mod in_core_bridge {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert_eq!(*seen.lock().unwrap(), vec![json!({ "type": LAN, "op": "machines", "machines": [{ "id": "m" }] }), json!({ "type": LAN, "op": "done", "host": "h", "port": 9 })]);
+    }
+
+    #[tokio::test]
+    async fn mirror_validation_matches_the_live_typescript_oracle_cases() {
+        let cases: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/machines-bridge-mirror.json")).unwrap();
+        for case in cases.as_array().unwrap() {
+            let (status, body) = in_core(None, "mirror", &case["input"]).await.unwrap();
+            assert_eq!(json!({"status":status.as_u16(), "body":body}), case["answer"], "input: {}", case["input"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_closed_desktop_channel_drops_notices_without_changing_the_response() {
+        let (core, peer) = duplex(1 << 10);
+        drop(peer);
+        let (read, write) = split(core);
+        let (client, _inbox, _connection) = Client::connect(read, write);
+        for (op, body) in [("machines", json!({"machines":[]})), ("done", json!({"host":"h", "port":9}))] {
+            let answer = tokio::time::timeout(Duration::from_secs(2), in_core(Some(client.clone()), op, &body)).await.unwrap();
+            assert_eq!(answer, Some((StatusCode::NO_CONTENT, Value::Null)));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stalled_notice_uses_the_typescript_desktop_relays_event_deadline() {
+        // One byte of capacity, and a peer that never reads: the event cannot finish flushing.
+        let (core, _peer) = duplex(1);
+        let (read, write) = split(core);
+        let (client, _inbox, _connection) = Client::connect(read, write);
+        let answer = tokio::time::timeout(Duration::from_secs(5), in_core(Some(client), "machines", &json!({"machines":[]})))
+            .await.expect("events use the relay's 3 s write deadline, not the 8 s request deadline");
+        assert_eq!(answer, Some((StatusCode::NO_CONTENT, Value::Null)));
     }
 }
