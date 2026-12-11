@@ -148,17 +148,17 @@ test('a main slow to take the key is waited for, as TypeScript waits for its std
   const ts = await upstream();
   const publicPort = await freePort();
   const core = start(publicPort, ts.port, tempDir('core-protocol-slow'));
-  let answer: (() => void) | null = null;
+  const main: { answer?: () => void } = {};
   new CoreChannel(core.child.stdout!, core.child.stdin!, {
-    request(payload, reply) { if (payload.type === 'podcode:user-token') answer = () => reply({ type: 'podcode:user-token', ok: true }); },
+    request(payload, reply) { if (payload.type === 'podcode:user-token') main.answer = () => reply({ type: 'podcode:user-token', ok: true }); },
   });
   try {
     // Past the 3 s seal deadline it once had: still waiting for main, not gone and not bound.
     await new Promise(resolve => setTimeout(resolve, 3500));
-    assert.ok(answer, 'the core asked');
+    assert.ok(main.answer, 'the core asked');
     assert.equal(core.child.exitCode, null, `still waiting for main: ${core.stderr()}`);
     assert.equal(await bound(publicPort), false, 'nothing binds before main took the key');
-    answer!();
+    main.answer();
     const until = Date.now() + 10_000;
     while (!(await bound(publicPort))) {
       assert.ok(Date.now() < until, `it binds once main answers: ${core.stderr()}`);
