@@ -1,3 +1,33 @@
+ACH-485 ownership refresh (2026-12-11, based on main `7b7a7118`):
+
+| Route | Current owner under core=rust |
+| --- | --- |
+| POST /api/auth/socket-ticket (including case variants) | Core socket tickets (ACH-452, ACH-455); already removed from typescript-owners.json |
+| GET /api/browser/tabs | Browser family reading the core's bridge state (ACH-445); removed the stale TypeScript owner |
+| GET /api/internal/browser/tabs | Obsolete TypeScript hop; native browser tab reads no longer call it (ACH-445) |
+| GET /api/internal/browser/bridge-token | Still a TypeScript dependency; desktop token handoff is ACH-476 |
+
+`homesCore` still checks each fixture's boot and round under `PODCODE_CONTRACT_TS_SERVER=none`.
+Only rollback to `core=ts` is skipped, with an explicit reason: that stage requires the absent
+TypeScript server. With TS behind, all rollback checks remain active.
+
+Focused ACH-485 run at 2026-12-11 04:57 UTC, after `cargo build --release --workspace --bins`,
+with an empty `GIT_CONFIG_GLOBAL` (these three files only, not a new full-suite run):
+
+| Contract | TS behind | No TS: pass / fail / skip | TypeScript calls in no-TS run |
+| --- | --- | --- | --- |
+| homesCore | 44 / 44, no skips | 32 / 0 / 4 | 0 |
+| browserReads | Not rerun | 2 / 0 / 0 | 0 |
+| websocket | Not rerun | 4 / 0 / 0 | 0 |
+
+Reproduce the no-TS report with `PODCODE_RUST_BIN=rust/target/release/podcode-core node
+scripts/contract-core-report.mjs --core rust --no-ts-server --strict
+tests/contract/homesCore.test.ts tests/contract/browserReads.test.ts tests/contract/websocket.test.ts`.
+
+The full-suite tables below are the historical ACH-453 capture, including the owners at that
+time. Their route hits and failures are not a current gate result; the ownership corrections above
+supersede their browser-tabs and socket-ticket rows.
+
 <!-- ACH-462 follow-up: the captured table below predates the browserBridge gate. -->
 Browser bridge dependency (ACH-462): `tests/contract/browserBridge.test.ts` still needs the
 TypeScript server to supply `GET /api/internal/browser/bridge-token`. Under

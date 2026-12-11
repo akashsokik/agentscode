@@ -35,7 +35,7 @@ import { GOLDEN_DIR, RECORD } from './golden.ts';
 import { ERAS, HOMES_DIR, seedHome, type Era } from './homes/homes.ts';
 import { atLocalNoon } from './clock.ts';
 import { differences, Normaliser } from './normalise.ts';
-import { coreKind, start, targetKind, type HttpResult, type StartOptions, type Target } from './target.ts';
+import { coreKind, start, targetKind, tsServerKind, type HttpResult, type StartOptions, type Target } from './target.ts';
 
 const CORE = coreKind();
 const STAGES = ['boot', 'round', 'rollback'] as const;
@@ -412,6 +412,9 @@ function checkRule3(expected: Files, actual: Files, where: string): void {
 // ---- the tests -----------------------------------------------------------------------------------
 
 const skip = targetKind() === 'url' ? 'a url target cannot be seeded' : false;
+const rollbackSkip = tsServerKind() === 'none'
+  ? 'rollback to core=ts requires a TypeScript server; PODCODE_CONTRACT_TS_SERVER=none starts only the Rust core (ACH-485)'
+  : false;
 
 /** The homes keep quiet hours (22:00 to 07:00): every server of this file starts at local noon (ACH-441). */
 const AT_NOON = atLocalNoon();
@@ -437,6 +440,10 @@ for (const era of ERAS) {
     let t: Target | null = await start({ seed: seedHome(era), env: AT_NOON });
     try {
       for (const stage of STAGES) {
+        if (stage === 'rollback' && rollbackSkip) {
+          await tc.test('rollback: requires a TypeScript server', { skip: rollbackSkip }, () => {});
+          continue;
+        }
         if (stage !== 'boot' && noEngines) {
           await tc.test(`${stage}: needs a turn`, { skip: noEngines }, () => {});
           continue;
