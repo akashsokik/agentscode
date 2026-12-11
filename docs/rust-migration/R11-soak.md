@@ -1,6 +1,6 @@
 # R11 long run: the soak harness and the core=ts baseline (ACH-367)
 
-The flip to `"core": "rust"` (ACH-350) needs a long run on a copy of a real-shaped home, with memory and CPU measured against the TypeScript baseline (PLAN.md R11; ACH-276). This document covers the harness, how to run it, the core=ts baseline (ACH-367), and core=rust against core=ts on the same home (ACH-349, [below](#corerust-against-corets-4-hours-ach-349)).
+The flip to `"core": "rust"` (ACH-350) needs a long run on a copy of a real-shaped home, with memory and CPU measured against the TypeScript baseline (PLAN.md R11; ACH-276). This document covers the harness, how to run it, the core=ts baseline (ACH-367), core=rust against core=ts on the same home (ACH-349, [below](#corerust-against-corets-4-hours-ach-349)), and the evidence for the flip once ACH-477 fixed the flush (ACH-492, [at the end](#after-ach-477-the-evidence-for-the-flip-ach-492)).
 
 ## How to run it
 
@@ -365,7 +365,7 @@ Measured on a server of its own on this home, at load 40 to 50. GET /api/health 
 - write and rename after letting the lock go, off the async workers (spawn_blocking), as TypeScript's async save does;
 - keep one writer at a time and the generation check, so an older write never lands over a newer one.
 
-When ACH-477 merges, the evidence for ACH-350 is:
+ACH-477 merged (1de27763), and the evidence below shows the regression gone ([after ACH-477](#after-ach-477-the-evidence-for-the-flip-ach-492)). The evidence for ACH-350 was:
 - this lock-hold test and the flush-memory test, run again;
 - a 1-hour soak pair (`run.ts --minutes 60` under each core, then compare.ts).
 
@@ -431,6 +431,7 @@ The first pair started at 20:03 UTC on c3a31f9f, which predates ACH-416, and was
 - **The fix.** A 4-minute core=rust check on 09d3be28 answered every prompt: mail 49 of 49, claim 30 of 30. The pair was then restarted there.
 - **What still held.** The memory picture: steady server RSS 380.8 MB against 272.5 MB, podcode-core 190.9 MB steady and 427.4 MB at peak.
 
+
 ### Limits
 
 - **One machine, many agents.** It was a Mac running many other agents, at load (1 min) medians of 25 to 29 with peaks of 110. Stalls depend on load. compare.ts marks a stall that the other run of the pair also had within 5 s as the machine's.
@@ -438,3 +439,98 @@ The first pair started at 20:03 UTC on c3a31f9f, which predates ACH-416, and was
 - **macOS only.** Linux's allocator, which matters for the flush memory, and its scheduler were not measured.
 - **Side measurements shared the machine.** The flush and read cost tests in [Why core=rust used more memory](#why-corerust-used-more-memory-and-what-is-left) ran their own servers from 20:04 to 20:11 UTC, during run 1. The lock and CPU-split tests ran after pair 3.
 
+## After ACH-477: the evidence for the flip (ACH-492)
+
+Main 98ee3aaa309d5b7d667fcf97ba5a62b0c2afa395 includes 1de27763 (ACH-477): `Store::begin_flush` builds the bytes under the lock, and the write and rename run on `spawn_blocking` after it. The test setup:
+- one build with `cargo build --release --locked --workspace --bins`, run from a frozen copy;
+- a scratch home (sha256 e58c7e57…, 150 MB, seed 367);
+- every process with its own TMPDIR (/tmp/tess-ach492/tmp), so every temp folder is one the run made;
+- the lock in place: core=rust's `rust-core.lock` owns `"core"`;
+- no window.
+
+| Acceptance (ACH-492) | Result | Verdict |
+| --- | --- | --- |
+| core=rust health p99 within core=ts's under flushes | A post every 150 ms: 8.2 against 15.5 ms | Met |
+| No core=rust-only stall over 200 ms | Lock-hold: 0 of its own, even under disk load. 1-hour pair: 0 against 0 | Met |
+| The footprint flat | podcode-core 33.7 MB after 0, 20, 40 and 60 flushes | Met |
+| The soak all 2xx | 5,656 against 5,641 operations, 0 non-2xx; mail 659/659 against 606/606 | Met |
+
+**Lock-hold.** GET /api/health ran 20 times a second on a core=rust server and a core=ts server at once, through three 60 s phases. In the third, dd wrote and synced 512 MB 142 times. Load (1 min) was 17 to 23.
+
+| Phase | core=rust: p50 / p95 / p99 / max | core=ts: p50 / p95 / p99 / max | Over 200 ms: core=rust (its own) / core=ts (its own) |
+| --- | --- | --- | --- |
+| No writes | 1.9 / 3.5 / 5.9 / 42.5 ms | 2.6 / 5.3 / 10.2 / 51.3 ms | 0 / 0 |
+| A post every 150 ms | 2.0 / 5.4 / 8.2 / 14.5 ms | 2.8 / 8.4 / 15.5 / 36.2 ms | 0 / 0 |
+| Posts and a disk-write load | 1.9 / 8.8 / 144.4 / 333.4 ms | 2.4 / 19.5 / 143.2 / 334.0 ms | 4 (0) / 4 (0) |
+
+Before ACH-477, the post phase gave core=rust 126.3 ms at p99 against core=ts's 29.0 ([above](#why-corerust-stalls-more)). Under the disk load both cores slow alike, and every stall over 200 ms came within 5 s of one in the other core: the disk's, not either core's.
+
+**Flush memory.** 60 channel posts, 400 ms apart, each forcing one flush, with `vmmap --summary` after every 20:
+- core=rust podcode-core: footprint 33.7 MB throughout; live heap 17.6 to 17.7 MB; no `MALLOC_LARGE (empty)` region.
+- core=ts ts-server: 164.5, 184.6, 145.9 and 124.2 MB.
+
+**1-hour pair.** From 06:00 to 07:01 UTC, at a load median of 13 and a maximum of 37. The memory matches the accepted call: podcode-core is flat at 100 MB, and the 9% over core=ts is the TypeScript server, still resident until R13 and R14 (153 MB), plus the engine hosts (78 MB).
+
+| Measure | core=rust | core=ts | core=rust / core=ts |
+| --- | --- | --- | --- |
+| Minutes; load (1 min) median, max | 60; 12.77, 37.19 | 60; 12.69, 37.19 |  |
+| Server RSS steady | 331.4 MB | 303.3 MB | 109% |
+| Server RSS peak | 348.3 MB | 336.3 MB | 104% |
+| Server RSS start / end | 183.1 / 335.4 MB | 219.5 / 322.2 MB |  |
+| podcode-core: steady / peak | 100.2 / 101.2 MB | 12.8 / 12.8 MB |  |
+| podcode-engines: steady / peak | 78.3 / 93.8 MB | - |  |
+| ts-server: steady / peak | 152.7 / 196.4 MB | 290.6 / 324.3 MB |  |
+| Server CPU, mean (one core = 100%) | 2.6% | 3.6% | 72% |
+| Server CPU by hour | 2.6 | 3.6 |  |
+| Stand-in engines: RSS peak / CPU | 351.8 MB / 0% | 349.5 MB / 0% |  |
+| /api/health p50 / p95 / p99 / max | 2 / 3.9 / 11.3 / 54.4 ms | 2.6 / 5.8 / 13 / 71 ms |  |
+| Probes; failed | 3563; 0 | 3567; 0 |  |
+| Stalls over 200 ms: all / after the first 10 min | 0 / 0 | 0 / 0 |  |
+| Stalls over 200 ms the other run did not have (within 5 s): all / after the first 10 min | 0 / 0 | 0 / 0 |  |
+| Socket events: count / total | 37245 / 52.2 MB | 35340 / 49.6 MB |  |
+
+| Event | core=rust: count, p50, max, total | core=ts: count, p50, max, total |
+| --- | --- | --- |
+| agent | 15618, 1505 B, 2056 B, 23414 KB | 14448, 1538 B, 2196 B, 22119 KB |
+| entry | 16614, 581 B, 4029 B, 19296 KB | 16045, 579 B, 3961 B, 18217 KB |
+| superPatch | 1956, 1775 B, 7806 B, 6106 KB | 1972, 1775 B, 7787 B, 6162 KB |
+| message | 1977, 1326 B, 2145 B, 2575 KB | 1818, 1289 B, 2081 B, 2309 KB |
+| snapshot | 1, 1696843 B, 1696843 B, 1657 KB | 1, 1696843 B, 1696843 B, 1657 KB |
+| post | 203, 595 B, 924 B, 121 KB | 218, 578 B, 911 B, 127 KB |
+| conversation | 659, 216 B, 216 B, 139 KB | 606, 214 B, 214 B, 127 KB |
+| channel | 203, 482 B, 484 B, 96 KB | 218, 480 B, 482 B, 102 KB |
+| dream | 12, 383 B, 480 B, 5 KB | 12, 382 B, 480 B, 5 KB |
+| terminals | 1, 35 B, 35 B, 0 KB | 1, 35 B, 35 B, 0 KB |
+| build | 1, 26 B, 26 B, 0 KB | 1, 26 B, 26 B, 0 KB |
+
+| Operation | core=rust: count, statuses, p50 / p95 | core=ts: count, statuses, p50 / p95 |
+| --- | --- | --- |
+| claim | 490, 200: 490, 18.5 / 33.6 ms | 494, 200: 494, 6.7 / 21.4 ms |
+| close | 486, 200: 486, 0 / 0 ms | 490, 200: 490, 0 / 0 ms |
+| issue | 490, 202: 490, 36.2 / 71 ms | 494, 202: 494, 25.9 / 85.1 ms |
+| mail | 659, 200: 659, 9 / 22.9 ms | 606, 200: 606, 3.4 / 12.2 ms |
+| mail-prompt | 659, 202: 659, 6.1 / 15.3 ms | 606, 202: 606, 9.4 / 40.1 ms |
+| post | 203, 201: 203, 2.5 / 6.6 ms | 218, 201: 218, 3.6 / 10 ms |
+| reconnect | 296, 200: 296, 22.1 / 38.7 ms | 309, 200: 309, 12.2 / 23.2 ms |
+| state | 220, 200: 220, 18.9 / 27.6 ms | 229, 200: 229, 7.6 / 13.8 ms |
+| submit | 490, 200: 490, 27.8 / 55 ms | 494, 200: 494, 17 / 38.9 ms |
+| tick | 349, 200: 349, 8.1 / 19 ms | 343, 200: 343, 5.6 / 13.9 ms |
+| transcript | 349, 200: 349, 3.3 / 7 ms | 351, 200: 351, 4.3 / 8.7 ms |
+| turn | 965, 202: 965, 6.1 / 16 ms | 1007, 202: 1007, 9.7 / 43.8 ms |
+
+**core=rust by hour.**
+
+| Hour | Server RSS median / max | podcode-core median | podcode-engines median | ts-server median | CPU | Load median |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 329.1 / 348.3 MB | 96.4 MB | 79 MB | 152.7 MB | 2.6% | 12.77 |
+
+**core=ts by hour.**
+
+| Hour | Server RSS median / max | podcode-core median | ts-server median | CPU | Load median |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 306.1 / 336.3 MB | 12.3 MB | 293.8 MB | 3.6% | 12.69 |
+
+**core=rust: probes over 200 ms** (0): none.
+
+
+**core=ts: probes over 200 ms** (0): none.
