@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { createApp } from '../server/app.ts';
-import { NotesApi } from '../server/notesApi.ts';
-import { ProjectRefs } from '../server/projectRefs.ts';
-import { RefMentions } from '../server/refMentions.ts';
-import { Store } from '../server/store.ts';
 import { findRefIds, isCommit, queryWords, refCode, refKind, sourceLine, splitLinks } from '../shared/refs.ts';
-import type { Agent, ChannelPost, Entry, PeerMessage, Project } from '../shared/types.ts';
+import type { ChannelPost, Entry, PeerMessage } from '../shared/types.ts';
 import type { Element, Root } from 'hast';
 import { rehypeRefChips } from '../web/ui/rehypeRefChips.ts';
 import { rehypeWordFade } from '../web/ui/rehypeWordFade.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 const KNOWN = new Set(['ACH-D7', 'ACH-D12', 'ACH-N1', 'XYZ-D2']);
 const known = (id: string) => KNOWN.has(id);
@@ -119,24 +115,38 @@ function writeRefs(root: string): void {
   fs.writeFileSync(path.join(root, 'XYZ', 'decisions.md'), '# Decisions (XYZ)\n\n## XYZ-D2  Use the notarize script too\n- decided by: Fen\n- date: 2026-11-08\n- why:\n- status: active\n- links:\n\nSame as ACH.\n');
 }
 
-function agent(id: string, name: string): Agent {
-  return { id, name } as Agent;
-}
+// R14-E4 (ACH-531): the mention index and the read API are the native core's, asked over HTTP
+// (GET /api/refs, /api/refs/:id, /api/refs/search) on a home holding the same notes, chats, messages
+// and channel posts the tests gave Store, RefMentions and NotesApi. e4-ledger.json maps each.
 
-function setup() {
-  const dir = tempDir('notes');
-  const store = new Store(path.join(dir, 'data'));
-  store.load();
-  store.agents.set('a-super', agent('a-super', 'SuperAgent'));
-  store.agents.set('a-fen', agent('a-fen', 'Fen'));
-  store.agents.set('a-rhea', agent('a-rhea', 'Rhea'));
-  const refsRoot = path.join(store.dataDir, 'projects');
-  writeRefs(refsRoot);
-  const refs = new ProjectRefs(refsRoot);
-  const mentions = new RefMentions(store);
-  const projects: Project[] = [{ id: 'p1', name: 'agent-comms-harness', path: '/x/agent-comms-harness', code: 'ACH' } as Project];
-  const api = new NotesApi({ refs, mentions, projects: () => projects });
-  return { store, refs, mentions, api };
+interface Seed { entries?: Entry[]; messages?: PeerMessage[]; channels?: { id: string; name: string }[]; posts?: Record<string, ChannelPost[]> }
+type IndexEntry = { id: string; code: string; state: string; mentions: number; gist?: string; replacedBy?: string; replaces?: string; title: string };
+type Citation = { who: string; where: string; open: unknown };
+
+async function notesHome(seed: Seed = {}) {
+  const t = await startRust({ seed: home => {
+    writeRefs(path.join(home, 'projects'));
+    const base = { engine: 'claude', worktree: null, model: '', effort: '', autonomy: 'edits', useMcp: false, status: 'idle', createdAt: 1, turns: 0, costUsd: 0, projectIds: ['p1'] };
+    const agents = [['a-super', 'SuperAgent'], ['a-fen', 'Fen'], ['a-rhea', 'Rhea']].map(([id, name]) => ({ ...base, id, name, home: path.join(home, 'agents', id) }));
+    fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify({
+      version: 1, projects: [{ id: 'p1', name: 'agent-comms-harness', path: '/x/agent-comms-harness', code: 'ACH' }], settings: { superPaused: true },
+      messages: seed.messages ?? [], conversations: [], channels: seed.channels ?? [], agents,
+    }));
+    fs.mkdirSync(path.join(home, 'transcripts'), { recursive: true });
+    for (const e of seed.entries ?? []) fs.appendFileSync(path.join(home, 'transcripts', `${e.agentId}.jsonl`), `${JSON.stringify(e)}\n`);
+    fs.mkdirSync(path.join(home, 'channels'), { recursive: true });
+    for (const [id, posts] of Object.entries(seed.posts ?? {})) fs.writeFileSync(path.join(home, 'channels', `${id}.jsonl`), posts.map(post => `${JSON.stringify(post)}\n`).join(''));
+  } });
+  const transcript = (agentId: string) => path.join(t.home, 'transcripts', `${agentId}.jsonl`);
+  /** Store.appendEntry: one more line in the agent's transcript; a line with an id already there rewrites that entry. */
+  const append = (e: Entry) => fs.appendFileSync(transcript(e.agentId), `${JSON.stringify(e)}\n`);
+  const index = async () => (await t.http('GET', '/api/refs')).json as { projects: Record<string, unknown>[]; entries: IndexEntry[] };
+  /** RefMentions.counts(): the cited ids and in how many places each. */
+  const counts = async () => new Map((await index()).entries.filter(e => e.mentions > 0).map(e => [e.id, e.mentions]));
+  const get = (id: string) => t.http('GET', `/api/refs/${id}`);
+  const citations = async (id: string) => { const detail = (await get(id)).json as { citations: Citation[]; mentions: number }; return { citations: detail.citations, count: detail.mentions }; };
+  const search = (q: string, code?: string) => t.http('GET', `/api/refs/search?q=${encodeURIComponent(q)}${code === undefined ? '' : `&code=${encodeURIComponent(code)}`}`);
+  return { t, transcript, append, index, counts, get, citations, search };
 }
 
 function entry(agentId: string, id: string, kind: Entry['kind'], text: string, extra: Partial<Entry> = {}): Entry {
@@ -149,170 +159,186 @@ function message(id: string, from: string, fromName: string, to: string, toName:
 
 // ---- mention indexing ---------------------------------------------------------
 
-test('mentions count chats, messages, handoffs and channel posts, and not tool output', () => {
-  const { store, mentions } = setup();
-  store.appendEntry(entry('a-super', 'e1', 'agent', 'That would go against ACH-D7.'));
-  store.appendEntry(entry('a-super', 'e2', 'user', 'Can we bring back ACH-D7 shadows?'));
-  store.appendEntry(entry('a-super', 'e3', 'tool', 'ref_get ACH-D7 ACH-D12', { tool: { name: 'ref_get' } as Entry['tool'] }));
-  store.messages.push(message('m1', 'a-fen', 'Fen', 'a-rhea', 'Rhea', 'The border is a stroke now, per ACH-D7.'));
-  store.messages.push(message('m2', 'a-super', 'SuperAgent', 'a-fen', 'Fen', 'Handing off', {
-    delegation: { kind: 'implementation', task: 'Re-run the Mac build, see ACH-N1', acceptanceCriteria: 'Green', context: '' } as PeerMessage['delegation'],
-  }));
-  store.channels.set('ch1', { id: 'ch1', name: 'release' } as never);
-  store.posts.set('ch1', [
-    { id: 'p1', channelId: 'ch1', ts: 3000, from: 'agent', agentId: 'a-fen', fromName: 'Fen', kind: 'post', text: 'Recorded ACH-D12 replacing ACH-D11.', to: [] } as ChannelPost,
-    { id: 'p2', channelId: 'ch1', ts: 3001, from: 'system', fromName: 'PodCode', kind: 'event', text: 'ACH-D7 event', to: [] } as ChannelPost,
-  ]);
-  const counts = mentions.counts();
-  assert.equal(counts.get('ACH-D7'), 3, 'two chat entries and one message; the tool call does not count');
-  assert.equal(counts.get('ACH-N1'), 1, 'the handoff task counts');
-  assert.equal(counts.get('ACH-D12'), 1);
-  assert.equal(counts.get('ACH-D11'), 1);
-  const { citations, count } = mentions.citations('ACH-D7');
-  assert.equal(count, 3);
-  assert.deepEqual(citations.map(c => `${c.who} ${c.where}`).sort(), ['Fen to Rhea', 'SuperAgent in your chat', 'You to SuperAgent']);
-  const handoff = mentions.citations('ACH-N1').citations[0];
-  assert.equal(handoff.where, 'to Fen, handoff');
-  assert.deepEqual(handoff.open, { kind: 'comms', conversationId: 'c-m2' });
-  assert.deepEqual(mentions.citations('ACH-D12').citations[0].open, { kind: 'channel', channelId: 'ch1' });
+test('mentions count chats, messages, handoffs and channel posts, and not tool output', async () => {
+  const h = await notesHome({
+    entries: [
+      entry('a-super', 'e1', 'agent', 'That would go against ACH-D7.'),
+      entry('a-super', 'e2', 'user', 'Can we bring back ACH-D7 shadows?'),
+      entry('a-super', 'e3', 'tool', 'ref_get ACH-D7 ACH-D12', { tool: { name: 'ref_get' } as Entry['tool'] }),
+    ],
+    messages: [
+      message('m1', 'a-fen', 'Fen', 'a-rhea', 'Rhea', 'The border is a stroke now, per ACH-D7.'),
+      message('m2', 'a-super', 'SuperAgent', 'a-fen', 'Fen', 'Handing off', {
+        delegation: { kind: 'implementation', task: 'Re-run the Mac build, see ACH-N1', acceptanceCriteria: 'Green', context: '' } as PeerMessage['delegation'],
+      }),
+    ],
+    channels: [{ id: 'ch1', name: 'release' }],
+    posts: { ch1: [
+      { id: 'p1', channelId: 'ch1', ts: 3000, from: 'agent', agentId: 'a-fen', fromName: 'Fen', kind: 'post', text: 'Recorded ACH-D12 replacing ACH-D11.', to: [] } as ChannelPost,
+      { id: 'p2', channelId: 'ch1', ts: 3001, from: 'system', fromName: 'PodCode', kind: 'event', text: 'ACH-D7 event', to: [] } as ChannelPost,
+    ] },
+  });
+  try {
+    const counts = await h.counts();
+    assert.equal(counts.get('ACH-D7'), 3, 'two chat entries and one message; the tool call does not count');
+    assert.equal(counts.get('ACH-N1'), 1, 'the handoff task counts');
+    assert.equal(counts.get('ACH-D12'), 1);
+    assert.equal(counts.get('ACH-D11'), 1);
+    const { citations, count } = await h.citations('ACH-D7');
+    assert.equal(count, 3);
+    assert.deepEqual(citations.map(c => `${c.who} ${c.where}`).sort(), ['Fen to Rhea', 'SuperAgent in your chat', 'You to SuperAgent']);
+    const handoff = (await h.citations('ACH-N1')).citations[0];
+    assert.equal(handoff.where, 'to Fen, handoff');
+    assert.deepEqual(handoff.open, { kind: 'comms', conversationId: 'c-m2' });
+    assert.deepEqual((await h.citations('ACH-D12')).citations[0].open, { kind: 'channel', channelId: 'ch1' });
+  } finally { await h.t.stop(); }
 });
 
-test('a rewritten entry replaces what it cited, and new lines are read incrementally', () => {
-  const { store, mentions } = setup();
-  store.appendEntry(entry('a-fen', 'e1', 'agent', 'Working on ACH-D7'));
-  assert.equal(mentions.counts().get('ACH-D7'), 1);
-  // Streaming rewrites the same entry: the id it cited is gone, another one is there.
-  store.appendEntry(entry('a-fen', 'e1', 'agent', 'Actually this is ACH-N1'));
-  let counts = mentions.counts();
-  assert.equal(counts.get('ACH-D7'), undefined);
-  assert.equal(counts.get('ACH-N1'), 1);
-  // A line that only updates meta keeps what the entry cites.
-  fs.appendFileSync(path.join(store.dataDir, 'transcripts', 'a-fen.jsonl'), `${JSON.stringify({ id: 'e1', agentId: 'a-fen', meta: { durationMs: 5 } })}\n`);
-  assert.equal(mentions.counts().get('ACH-N1'), 1);
-  store.appendEntry(entry('a-fen', 'e2', 'agent', 'And ACH-D7 again'));
-  counts = mentions.counts();
-  assert.equal(counts.get('ACH-D7'), 1);
-  assert.equal(counts.get('ACH-N1'), 1);
-  // Rewritten to cite nothing at all: it no longer counts.
-  store.appendEntry(entry('a-fen', 'e1', 'agent', 'Never mind'));
-  assert.equal(mentions.counts().get('ACH-N1'), undefined);
+test('a rewritten entry replaces what it cited, and new lines are read incrementally', async () => {
+  const h = await notesHome({ entries: [entry('a-fen', 'e1', 'agent', 'Working on ACH-D7')] });
+  try {
+    assert.equal((await h.counts()).get('ACH-D7'), 1);
+    // Streaming rewrites the same entry: the id it cited is gone, another one is there.
+    h.append(entry('a-fen', 'e1', 'agent', 'Actually this is ACH-N1'));
+    let counts = await h.counts();
+    assert.equal(counts.get('ACH-D7'), undefined);
+    assert.equal(counts.get('ACH-N1'), 1);
+    // A line that only updates meta keeps what the entry cites.
+    fs.appendFileSync(h.transcript('a-fen'), `${JSON.stringify({ id: 'e1', agentId: 'a-fen', meta: { durationMs: 5 } })}\n`);
+    assert.equal((await h.counts()).get('ACH-N1'), 1);
+    h.append(entry('a-fen', 'e2', 'agent', 'And ACH-D7 again'));
+    counts = await h.counts();
+    assert.equal(counts.get('ACH-D7'), 1);
+    assert.equal(counts.get('ACH-N1'), 1);
+    // Rewritten to cite nothing at all: it no longer counts.
+    h.append(entry('a-fen', 'e1', 'agent', 'Never mind'));
+    assert.equal((await h.counts()).get('ACH-N1'), undefined);
+  } finally { await h.t.stop(); }
 });
 
-test('a citation is counted once: channel prompts, peer copies and channel replies', () => {
-  const { store, mentions } = setup();
-  // The user posts in a channel; the agent's chat gets the same prompt marked with the channel.
-  store.channels.set('ch1', { id: 'ch1', name: 'test' } as never);
-  store.posts.set('ch1', [
-    { id: 'p1', channelId: 'ch1', ts: 1, from: 'user', fromName: 'You', kind: 'post', text: 'Is ACH-D7 still right?', to: [] } as ChannelPost,
-    { id: 'p2', channelId: 'ch1', ts: 2, from: 'agent', agentId: 'a-fen', fromName: 'Fen', kind: 'reply', inReplyTo: 'p1', threadId: 'p1', text: 'Yes, ACH-D7 holds.', to: [] } as ChannelPost,
-  ]);
-  store.appendEntry(entry('a-fen', 'u1', 'user', 'Is ACH-D7 still right?', { channel: { id: 'ch1', postId: 'p1' } }));
-  // Its reply is in its chat and posted to the thread.
-  store.appendEntry(entry('a-fen', 'r1', 'agent', 'Yes, ACH-D7 holds.'));
+test('a citation is counted once: channel prompts, peer copies and channel replies', async () => {
   // A message both parties' chats copy, and one older than state.json keeps.
   const live = message('m1', 'a-fen', 'Fen', 'a-rhea', 'Rhea', 'Review per ACH-N1');
-  store.messages.push(live);
   const old = message('m0', 'a-rhea', 'Rhea', 'a-fen', 'Fen', 'Old note on ACH-N1');
-  for (const who of ['a-fen', 'a-rhea']) {
-    store.appendEntry(entry(who, `peer:${live.id}`, 'peer', live.text, { peer: live }));
-    store.appendEntry(entry(who, `peer:${old.id}`, 'peer', old.text, { peer: old }));
-  }
-  const counts = mentions.counts();
-  assert.equal(counts.get('ACH-D7'), 2, 'the user post and the reply, once each');
-  assert.equal(counts.get('ACH-N1'), 2, 'the live message and the old one, once each');
+  const h = await notesHome({
+    // The user posts in a channel; the agent's chat gets the same prompt marked with the channel.
+    channels: [{ id: 'ch1', name: 'test' }],
+    posts: { ch1: [
+      { id: 'p1', channelId: 'ch1', ts: 1, from: 'user', fromName: 'You', kind: 'post', text: 'Is ACH-D7 still right?', to: [] } as ChannelPost,
+      { id: 'p2', channelId: 'ch1', ts: 2, from: 'agent', agentId: 'a-fen', fromName: 'Fen', kind: 'reply', inReplyTo: 'p1', threadId: 'p1', text: 'Yes, ACH-D7 holds.', to: [] } as ChannelPost,
+    ] },
+    entries: [
+      entry('a-fen', 'u1', 'user', 'Is ACH-D7 still right?', { channel: { id: 'ch1', postId: 'p1' } }),
+      // Its reply is in its chat and posted to the thread.
+      entry('a-fen', 'r1', 'agent', 'Yes, ACH-D7 holds.'),
+      ...['a-fen', 'a-rhea'].flatMap(who => [entry(who, `peer:${live.id}`, 'peer', live.text, { peer: live }), entry(who, `peer:${old.id}`, 'peer', old.text, { peer: old })]),
+    ],
+    messages: [live],
+  });
+  try {
+    const counts = await h.counts();
+    assert.equal(counts.get('ACH-D7'), 2, 'the user post and the reply, once each');
+    assert.equal(counts.get('ACH-N1'), 2, 'the live message and the old one, once each');
+  } finally { await h.t.stop(); }
 });
 
-test('a transcript that was rewritten smaller is read again from the start', () => {
-  const { store, mentions } = setup();
-  store.appendEntry(entry('a-fen', 'e1', 'agent', 'ACH-D7 and a lot more text to make the file longer than the next one'));
-  assert.equal(mentions.counts().get('ACH-D7'), 1);
-  fs.writeFileSync(path.join(store.dataDir, 'transcripts', 'a-fen.jsonl'), `${JSON.stringify(entry('a-fen', 'e9', 'agent', 'ACH-N1'))}\n`);
-  const counts = mentions.counts();
-  assert.equal(counts.get('ACH-D7'), undefined);
-  assert.equal(counts.get('ACH-N1'), 1);
-  store.deleteTranscript('a-fen');
-  assert.equal(mentions.counts().size, 0);
+test('a transcript that was rewritten smaller is read again from the start', async () => {
+  const h = await notesHome({ entries: [entry('a-fen', 'e1', 'agent', 'ACH-D7 and a lot more text to make the file longer than the next one')] });
+  try {
+    assert.equal((await h.counts()).get('ACH-D7'), 1);
+    fs.writeFileSync(h.transcript('a-fen'), `${JSON.stringify(entry('a-fen', 'e9', 'agent', 'ACH-N1'))}\n`);
+    const counts = await h.counts();
+    assert.equal(counts.get('ACH-D7'), undefined);
+    assert.equal(counts.get('ACH-N1'), 1);
+    fs.rmSync(h.transcript('a-fen'));
+    assert.equal((await h.counts()).size, 0);
+  } finally { await h.t.stop(); }
 });
 
 // ---- read API ----------------------------------------------------------------------
 
-test('the index lists projects and entries with state, replaces and mention counts', () => {
-  const { store, api } = setup();
-  store.appendEntry(entry('a-super', 'e1', 'agent', 'Per ACH-D7 and ACH-D7 again'));
-  const index = api.index();
-  const ach = index.projects.find(p => p.code === 'ACH')!;
-  assert.deepEqual(ach, { code: 'ACH', name: 'agent-comms-harness', projectId: 'p1', decisions: 2, notes: 1, replaced: 1 });
-  assert.equal(index.projects.find(p => p.code === 'XYZ')?.name, 'XYZ', 'a folder with no project reads by its code');
-  assert.ok(index.projects.some(p => p.code === 'ALL' && p.name === 'All projects'));
-  const byId = new Map(index.entries.map(e => [e.id, e]));
-  assert.equal(byId.get('ACH-D11')?.state, 'replaced');
-  assert.equal(byId.get('ACH-D11')?.replacedBy, 'ACH-D12');
-  assert.equal(byId.get('ACH-D12')?.replaces, 'ACH-D11');
-  assert.equal(byId.get('ACH-D12')?.state, 'active');
-  assert.equal(byId.get('ACH-N1')?.state, 'note');
-  assert.equal(byId.get('ACH-D7')?.mentions, 1, 'one entry citing it twice is one place');
-  assert.equal(byId.get('ACH-D7')?.gist, 'Surfaces stay flat.');
-  // Within a project: decisions newest first, then notes.
-  assert.deepEqual(index.entries.filter(e => e.code === 'ACH').map(e => e.id), ['ACH-D12', 'ACH-D11', 'ACH-D7', 'ACH-N1']);
+test('the index lists projects and entries with state, replaces and mention counts', async () => {
+  const h = await notesHome({ entries: [entry('a-super', 'e1', 'agent', 'Per ACH-D7 and ACH-D7 again')] });
+  try {
+    const index = await h.index();
+    const ach = index.projects.find(p => p.code === 'ACH')!;
+    assert.deepEqual(ach, { code: 'ACH', name: 'agent-comms-harness', projectId: 'p1', decisions: 2, notes: 1, replaced: 1 });
+    assert.equal(index.projects.find(p => p.code === 'XYZ')?.name, 'XYZ', 'a folder with no project reads by its code');
+    assert.ok(index.projects.some(p => p.code === 'ALL' && p.name === 'All projects'));
+    const byId = new Map(index.entries.map(e => [e.id, e]));
+    assert.equal(byId.get('ACH-D11')?.state, 'replaced');
+    assert.equal(byId.get('ACH-D11')?.replacedBy, 'ACH-D12');
+    assert.equal(byId.get('ACH-D12')?.replaces, 'ACH-D11');
+    assert.equal(byId.get('ACH-D12')?.state, 'active');
+    assert.equal(byId.get('ACH-N1')?.state, 'note');
+    assert.equal(byId.get('ACH-D7')?.mentions, 1, 'one entry citing it twice is one place');
+    assert.equal(byId.get('ACH-D7')?.gist, 'Surfaces stay flat.');
+    // Within a project: decisions newest first, then notes.
+    assert.deepEqual(index.entries.filter(e => e.code === 'ACH').map(e => e.id), ['ACH-D12', 'ACH-D11', 'ACH-D7', 'ACH-N1']);
+  } finally { await h.t.stop(); }
 });
 
-test('get returns the whole entry with its links split and its citations', () => {
-  const { store, api } = setup();
-  store.messages.push(message('m1', 'a-fen', 'Fen', 'a-rhea', 'Rhea', 'Done per ACH-D12.'));
-  const detail = api.get('ach-d12');
-  assert.equal(detail.id, 'ACH-D12');
-  assert.equal(detail.body, 'Tag first, publish with a separate yes.');
-  assert.equal(detail.why, 'Mac builds stalled in notarization for 3 hours.');
-  assert.deepEqual(detail.commits, ['b94cdda']);
-  assert.deepEqual(detail.related, ['ACH-N1']);
-  assert.deepEqual(detail.otherLinks, ['https://example.com/release']);
-  assert.equal(detail.replaces, 'ACH-D11');
-  assert.equal(detail.mentions, 1);
-  assert.equal(detail.citations[0].who, 'Fen');
-  assert.equal(detail.addedBy, undefined, 'a hand-written entry has no added-by');
-  assert.equal(api.get('ACH-N1').addedBy, 'Ada', 'added-by, recorded by PodCode, comes through');
-  assert.throws(() => api.get('ACH-D99'), /no note or decision ACH-D99/);
-  assert.throws(() => api.get('nonsense'), /Give an id/);
+test('get returns the whole entry with its links split and its citations', async () => {
+  const h = await notesHome({ messages: [message('m1', 'a-fen', 'Fen', 'a-rhea', 'Rhea', 'Done per ACH-D12.')] });
+  try {
+    const detail = (await h.get('ach-d12')).json;
+    assert.equal(detail.id, 'ACH-D12');
+    assert.equal(detail.body, 'Tag first, publish with a separate yes.');
+    assert.equal(detail.why, 'Mac builds stalled in notarization for 3 hours.');
+    assert.deepEqual(detail.commits, ['b94cdda']);
+    assert.deepEqual(detail.related, ['ACH-N1']);
+    assert.deepEqual(detail.otherLinks, ['https://example.com/release']);
+    assert.equal(detail.replaces, 'ACH-D11');
+    assert.equal(detail.mentions, 1);
+    assert.equal(detail.citations[0].who, 'Fen');
+    assert.equal(detail.addedBy, undefined, 'a hand-written entry has no added-by');
+    assert.equal((await h.get('ACH-N1')).json.addedBy, 'Ada', 'added-by, recorded by PodCode, comes through');
+    const missing = await h.get('ACH-D99');
+    assert.equal(missing.status, 404);
+    assert.match(missing.json.error, /no note or decision ACH-D99/);
+    const nonsense = await h.get('nonsense');
+    assert.equal(nonsense.status, 400);
+    assert.match(nonsense.json.error, /Give an id/);
+  } finally { await h.t.stop(); }
 });
 
-test('search matches titles and text, gives the source line, and searches every project', () => {
-  const { api } = setup();
-  const inAch = api.search('notariz', 'ACH');
-  assert.deepEqual(inAch.map(h => [h.entry.id, h.field]), [['ACH-N1', 'title'], ['ACH-D12', 'why']]);
-  assert.equal(inAch[1].line, 'Mac builds stalled in notarization for 3 hours.');
-  const body = api.search('poll info', 'ACH');
-  assert.deepEqual(body.map(h => [h.entry.id, h.field, h.line]), [['ACH-N1', 'body', 'Poll with info instead.']]);
-  assert.deepEqual(api.search('gradient', 'ACH'), []);
-  assert.deepEqual(api.search('notarize script', 'ACH'), [], 'XYZ is another project');
-  assert.deepEqual(api.search('notarize script').map(h => h.entry.id), ['XYZ-D2']);
-  assert.deepEqual(api.search('   '), []);
-  assert.throws(() => api.search('x', 'not a code'), /Not a project code/);
+test('search matches titles and text, gives the source line, and searches every project', async () => {
+  const h = await notesHome();
+  try {
+    type Hit = { entry: { id: string }; field: string; line: string };
+    const hits = async (q: string, code?: string) => (await h.search(q, code)).json.hits as Hit[];
+    const inAch = await hits('notariz', 'ACH');
+    assert.deepEqual(inAch.map(hit => [hit.entry.id, hit.field]), [['ACH-N1', 'title'], ['ACH-D12', 'why']]);
+    assert.equal(inAch[1].line, 'Mac builds stalled in notarization for 3 hours.');
+    const body = await hits('poll info', 'ACH');
+    assert.deepEqual(body.map(hit => [hit.entry.id, hit.field, hit.line]), [['ACH-N1', 'body', 'Poll with info instead.']]);
+    assert.deepEqual(await hits('gradient', 'ACH'), []);
+    assert.deepEqual(await hits('notarize script', 'ACH'), [], 'XYZ is another project');
+    assert.deepEqual((await hits('notarize script')).map(hit => hit.entry.id), ['XYZ-D2']);
+    assert.deepEqual(await hits('   '), []);
+    const refused = await h.search('x', 'not a code');
+    assert.equal(refused.status, 400);
+    assert.match(refused.json.error, /Not a project code/);
+  } finally { await h.t.stop(); }
 });
 
 test('the HTTP routes read the notes and never change them', async () => {
-  const h = harness();
-  const root = path.join(h.store.dataDir, 'projects');
-  writeRefs(root);
-  const before = fs.readFileSync(path.join(root, 'ACH', 'decisions.md'), 'utf8');
-  const server = createApp(h.manager, undefined, undefined, OPEN_AUTH).listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  const url = (p: string) => `http://127.0.0.1:${(server.address() as AddressInfo).port}${p}`;
+  const h = await notesHome();
   try {
-    const index = await (await fetch(url('/api/refs'))).json() as { entries: { id: string }[] };
+    const file = path.join(h.t.home, 'projects', 'ACH', 'decisions.md');
+    const before = fs.readFileSync(file, 'utf8');
+    const index = (await h.t.http('GET', '/api/refs')).json as { entries: { id: string }[] };
     assert.ok(index.entries.some(e => e.id === 'ACH-D7'));
-    const one = await (await fetch(url('/api/refs/ACH-N1'))).json() as { title: string };
-    assert.equal(one.title, 'Mac notarization can hang past 3 hours');
-    assert.equal((await fetch(url('/api/refs/ACH-N9'))).status, 404);
-    const search = await (await fetch(url('/api/refs/search?q=shadows&code=ACH'))).json() as { hits: { entry: { id: string } }[] };
+    assert.equal((await h.get('ACH-N1')).json.title, 'Mac notarization can hang past 3 hours');
+    assert.equal((await h.get('ACH-N9')).status, 404);
+    const search = (await h.search('shadows', 'ACH')).json as { hits: { entry: { id: string } }[] };
     assert.deepEqual(search.hits.map(hit => hit.entry.id), ['ACH-D7']);
     for (const method of ['POST', 'PATCH', 'DELETE', 'PUT']) {
-      const res = await fetch(url('/api/refs/ACH-D7'), { method, headers: { 'Content-Type': 'application/json' }, body: method === 'DELETE' ? undefined : '{}' });
+      const res = await h.t.http(method, '/api/refs/ACH-D7', method === 'DELETE' ? undefined : {});
       assert.equal(res.status, 404, `${method} has no route`);
     }
-    assert.equal(fs.readFileSync(path.join(root, 'ACH', 'decisions.md'), 'utf8'), before);
-  } finally {
-    server.close();
-  }
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+  } finally { await h.t.stop(); }
 });
 
 // ---- chips in rendered Markdown ------------------------------------------------------
@@ -350,25 +376,32 @@ test('word fading keeps a chip whole, as one word', () => {
 });
 
 test('every way a note is added tells the app to read the notes again: note_add, decision_add and a lesson', async () => {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'acme-core-web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const sup = await h.manager.createSuper();
-  h.manager.send(sup.id, 'Run the team.');
-  await settle();
-  const lead = h.runner(sup.id);
-  const refsEvents = () => h.events.filter(e => e.type === 'refs').length;
-  const request = await h.manager.commsTool(lead.ctx.commsToken!, 'delegate_task', { to_agent_id: ada.id, kind: 'implementation', task: 'Do it.', acceptance_criteria: 'Done.' }) as PeerMessage;
-  await settle();
-  const worker = h.runners.get(ada.id)!.at(-1)!;
-  const as = (tool: string, args: Record<string, unknown>) => h.manager.commsTool(worker.ctx.commsToken!, tool, args);
-  const start = refsEvents();
-  await as('note_add', { project: 'ALL', title: 'A note', body: 'Text.' });
-  assert.equal(refsEvents(), start + 1);
-  await as('decision_add', { project: 'ALL', title: 'A decision', decision: 'Do it.', why: 'Because.', decided_by: 'You' });
-  assert.equal(refsEvents(), start + 2);
-  await as('report_result', { message_id: request.id, outcome: 'done', summary: 'Built it.', evidence: 'ok', lesson: 'Lessons refresh the Notes tab too.' });
-  assert.equal(refsEvents(), start + 3, 'a lesson saved with a report');
-  assert.ok(h.manager.notes.index().entries.some(e => e.title.startsWith('Lesson: Lessons refresh')));
+  const t = await startRust();
+  try {
+    await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+    const web = await t.api.addProject({ path: t.dir('acme-core-web') });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'antigravity', projectId: web.id, worktree: false });
+    const sup = await t.api.createSuper();
+    const events = await t.ws();
+    const refsEvents = () => events.messages.filter(e => e?.type === 'refs').length;
+    await t.api.send(sup.id, 'Run the team.');
+    const lead = await t.engines.nextTurn({ text: 'Run the team.' });
+    const request = (await t.api.comms(lead.token!, 'delegate_task', { to_agent_id: ada.id, kind: 'implementation', task: 'Do it.', acceptance_criteria: 'Done.' })).json as PeerMessage;
+    const worker = await t.engines.nextTurn({ engine: 'agy' });
+    const as = async (tool: string, args: Record<string, unknown>) => {
+      const answer = await t.api.comms(worker.token!, tool, args);
+      assert.equal(answer.status, 200, `${tool}: ${answer.text}`);
+      await new Promise(resolve => setTimeout(resolve, 200));
+    };
+    const start = refsEvents();
+    await as('note_add', { project: 'ALL', title: 'A note', body: 'Text.' });
+    assert.equal(refsEvents(), start + 1);
+    await as('decision_add', { project: 'ALL', title: 'A decision', decision: 'Do it.', why: 'Because.', decided_by: 'You' });
+    assert.equal(refsEvents(), start + 2);
+    await as('report_result', { message_id: request.id, outcome: 'done', summary: 'Built it.', evidence: 'ok', lesson: 'Lessons refresh the Notes tab too.' });
+    assert.equal(refsEvents(), start + 3, 'a lesson saved with a report');
+    const index = (await t.http('GET', '/api/refs')).json as { entries: { title: string }[] };
+    assert.ok(index.entries.some(e => e.title.startsWith('Lesson: Lessons refresh')));
+    events.socket.close();
+  } finally { await t.stop(); }
 });

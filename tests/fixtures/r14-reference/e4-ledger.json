@@ -255,6 +255,90 @@
      "where": "same test, on a native core over HTTP"
     }
    ]
+  },
+  "tests/notesTab.test.ts": {
+   "serverImportsLeft": [],
+   "tests": [
+    {
+     "title": "findRefIds finds known ids in prose, with their positions",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "findRefIds ignores unknown ids and longer ids that start like a known one",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "findRefIds does not match lower case, code, URLs, paths or anchors",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "ids, links and source lines",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "mentions count chats, messages, handoffs and channel posts, and not tool output",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "a rewritten entry replaces what it cited, and new lines are read incrementally",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "Store.appendEntry became a line appended to the agent's transcript file in the core's home, between reads."
+    },
+    {
+     "title": "a citation is counted once: channel prompts, peer copies and channel replies",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "a transcript that was rewritten smaller is read again from the start",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "deleteTranscript became removing the file."
+    },
+    {
+     "title": "the index lists projects and entries with state, replaces and mention counts",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "get returns the whole entry with its links split and its citations",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "The two throws are the routes' 404 and 400 with the same messages."
+    },
+    {
+     "title": "search matches titles and text, gives the source line, and searches every project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "'Not a project code' is the route's 400."
+    },
+    {
+     "title": "the HTTP routes read the notes and never change them",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "rehypeRefChips turns known ids in prose into chips, never in code or links",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "word fading keeps a chip whole, as one word",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "every way a note is added tells the app to read the notes again: note_add, decision_add and a lesson",
+     "disposition": "native",
+     "where": "same test, on a native core: the 'refs' events on the app's socket (/ws) after each tool call with real turn tokens"
+    }
+   ]
   }
  },
  "followUps": [
