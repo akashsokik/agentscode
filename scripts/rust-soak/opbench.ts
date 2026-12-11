@@ -2,7 +2,7 @@
  * ACH-499: the soak's Store operations one at a time, on the soak's home, for a profile.
  *
  *   PODCODE_RUST_BIN=rust/target/release/podcode-core \
- *     node --import ./tests/isolate.ts scripts/rust-soak/opbench.ts --core ts|rust [--ops state,reconnect,claim,mail,entries]
+ *     node --import ./tests/isolate.ts scripts/rust-soak/opbench.ts --core rust [--ops state,reconnect,claim,mail,entries]
  *       [--n 60] [--scale 1] [--seed 367] [--hold-ms 0]
  *
  * It starts a server on a copy of the soak's synthetic home, as run.ts does (scratch folders only,
@@ -10,25 +10,22 @@
  * p95. --hold-ms keeps looping the first operation that long, with the server's pid printed, so a
  * sampler can be attached to it. The server it started is stopped at the end.
  */
-import path from 'node:path';
-import { buildTemplate, restoreEnv, seedSoakHome, templateDir } from './home.ts';
+import { buildTemplate, seedSoakHome, templateDir } from './home.ts';
 import { listener } from './sampler.ts';
 
-const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const argv = process.argv.slice(2);
 const get = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
-const core = (get('core') ?? 'ts') as 'ts' | 'rust';
+const core = (get('core') ?? 'rust') as 'ts' | 'rust';
 const ops = (get('ops') ?? 'state,reconnect,claim,mail').split(',');
 const n = Number(get('n') ?? 60);
 const holdMs = Number(get('hold-ms') ?? 0);
 const spec = { scale: Number(get('scale') ?? 1), seed: Number(get('seed') ?? 367) };
 
+if (core !== 'rust') throw new Error('TS opbench is archival: git show 46f34e57:scripts/rust-soak/opbench.ts');
+
 const { dir: template } = await buildTemplate(spec, templateDir(spec));
-process.env.PODCODE_CONTRACT_TARGET = 'rust';
-restoreEnv('PODCODE_CONTRACT_CORE', core === 'rust' ? 'rust' : undefined);
-if (!process.env.PODCODE_RUST_BIN) process.env.PODCODE_RUST_BIN = path.join(ROOT, 'rust', 'target', 'release', 'podcode-core');
-const { start } = await import('../../tests/contract/target.ts');
-const t = await start({ seed: seedSoakHome(template) });
+const { startRustTooling } = await import('../capture-kit/rust.ts');
+const t = await startRustTooling({ seed: seedSoakHome(template) });
 const pid = listener(Number(new URL(t.base).port));
 console.log(`core ${core}: ${t.base}, server pid ${pid}`);
 
@@ -49,6 +46,7 @@ async function inTurn<T>(agent: { id: string }, call: (token: string) => Promise
 }
 
 let socket: Awaited<ReturnType<typeof t.ws>> | null = null;
+const closeSocket = () => { try { socket?.socket.close(); } catch { /* gone */ } };
 const run: Record<string, () => Promise<number>> = {
   state: () => timed(() => t.http('GET', '/api/state')),
   entries: () => timed(() => t.http('GET', `/api/agents/${big[Math.floor(Math.random() * big.length)].id}/entries`)),
@@ -66,7 +64,7 @@ const run: Record<string, () => Promise<number>> = {
     // the transcript a window resumes, from its last entry.
     const a = big[Math.floor(Math.random() * big.length)];
     return timed(async () => {
-      try { socket?.socket.close(); } catch { /* gone */ }
+      closeSocket();
       socket = await t.ws();
       const entries = await t.http('GET', `/api/agents/${a.id}/entries`);
       const last = Array.isArray(entries.json) ? entries.json.at(-1)?.id : undefined;
@@ -91,6 +89,6 @@ try {
     while (Date.now() < until) await run[ops[0]]();
   }
 } finally {
-  try { socket?.socket.close(); } catch { /* gone */ }
+  closeSocket();
   await t.stop();
 }

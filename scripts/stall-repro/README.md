@@ -1,4 +1,14 @@
-# Stall repro (ACH-232)
+# Archival TS stall repro (ACH-232, ACH-518)
+
+`run.ts` and `child.ts` intentionally fail with a source reference. They measured the retired Node
+server event loop, so their numbers must not be presented as Rust measurements. Existing profiles,
+results and historical documentation are retained. To reproduce, use a separate historical checkout
+at `46f34e57` (for example `git show 46f34e57:scripts/stall-repro/run.ts`).
+
+Current scratch Rust workload tools are `scripts/rust-soak/run.ts` and `opbench.ts`; they do not measure
+Node event-loop delay. No new provider or benchmark run is implied by this archive.
+
+## Historical procedure (requires that historical checkout)
 
 The experiment behind ACH-232: does a burst of agent messages, with transcripts as big as 2026-12-04's, block the server's event loop?
 

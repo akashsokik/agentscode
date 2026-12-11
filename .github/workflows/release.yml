@@ -357,7 +357,7 @@ jobs:
             node scripts/release/verify-package.mjs "$PLATFORM" "$ARCH"
           fi
 
-      # The packaged app answers: its podcode-core in front of its server, Electron as Node (no window).
+      # The packaged app answers through podcode-core alone, with no TS server or Electron window.
       - name: smoke test
         run: node scripts/release/smoke.mjs ${{ matrix.platform }}
 

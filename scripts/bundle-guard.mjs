@@ -70,6 +70,21 @@ export const RETIRED_SERVER_PACKAGES = [
   '@openuidev/lang-core', '@openuidev/react-lang', 'mermaid', 'zod',
 ];
 
+/** Reject resolved server modules, including transitive imports that bundling would otherwise hide. */
+export function serverSourceGuard(root) {
+  const server = path.join(fs.realpathSync(root), 'server');
+  return {
+    name: 'podcode-no-server-imports',
+    moduleParsed({ id }) {
+      if (!path.isAbsolute(id)) return;
+      const relative = path.relative(server, id);
+      if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+        throw new Error(`Electron must not import retired server code: server/${relative}`);
+      }
+    },
+  };
+}
+
 /** Refuse the old server or its dependencies in the actual unpacked app, before signing. */
 export function retiredServerProblem(app, resources = path.dirname(app)) {
   if (!fs.existsSync(app)) return `Missing unpacked app: ${app}`;

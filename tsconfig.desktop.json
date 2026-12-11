@@ -1,10 +1,13 @@
 {
-  "extends": "./tsconfig.server.json",
+  "extends": "./tsconfig.node.json",
   "compilerOptions": {
     "noEmit": false,
     "rewriteRelativeImportExtensions": true,
     "rootDir": ".",
     "outDir": "out"
   },
-  "include": ["electron", "server", "shared"]
+  "include": [
+    "electron",
+    "shared"
+  ]
 }
