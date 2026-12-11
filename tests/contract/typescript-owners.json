@@ -5,10 +5,6 @@
     "POST /api/auth/socket-ticket": "R13 follow-up: terminal sockets in the core",
     "GET /api/internal/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
     "GET /api/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
-    "POST /api/front/check": "R13 follow-up: the front door's and push guard's checks in the core",
-    "POST /api/push-guard/check": "R13 follow-up: the front door's and push guard's checks in the core",
-    "POST /api/push-guard/redeem": "R13 follow-up: the front door's and push guard's checks in the core",
-    "WS /ws/terminal/*": "R13 follow-up: terminal sockets in the core",
-    "GET /login": "R13 follow-up: pages and statics in the core (login, statics, remote identity)"
+    "WS /ws/terminal/*": "R13 follow-up: terminal sockets in the core"
   }
 }
