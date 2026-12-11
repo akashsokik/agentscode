@@ -1,0 +1,163 @@
+{
+ "about": "ACH-472: written by oracle.mjs beside it; user_work_tests.rs replays it",
+ "messages": [
+  {
+   "id": "m-user",
+   "conversationId": "c-user"
+  },
+  {
+   "id": "m-auto",
+   "conversationId": "c-auto"
+  },
+  {
+   "id": "m-unset",
+   "conversationId": "c-unset"
+  },
+  {
+   "id": "m-yes",
+   "conversationId": "c-yes"
+  },
+  {
+   "id": "m-one",
+   "conversationId": "c-one"
+  },
+  {
+   "id": "m-zero",
+   "conversationId": "c-zero"
+  },
+  {
+   "id": "m-empty",
+   "conversationId": "c-empty"
+  },
+  {
+   "id": "m-gone",
+   "conversationId": "c-gone"
+  },
+  {
+   "id": "m-none"
+  },
+  {
+   "id": "m-null",
+   "conversationId": null
+  },
+  {
+   "id": "m-dup",
+   "conversationId": "c-auto"
+  },
+  {
+   "id": "m-dup",
+   "conversationId": "c-user"
+  },
+  {
+   "id": "m-twice",
+   "conversationId": "c-twice"
+  }
+ ],
+ "conversations": [
+  {
+   "id": "c-user",
+   "userStarted": true
+  },
+  {
+   "id": "c-auto",
+   "userStarted": false
+  },
+  {
+   "id": "c-unset"
+  },
+  {
+   "id": "c-yes",
+   "userStarted": "yes"
+  },
+  {
+   "id": "c-one",
+   "userStarted": 1
+  },
+  {
+   "id": "c-zero",
+   "userStarted": 0
+  },
+  {
+   "id": "c-empty",
+   "userStarted": ""
+  },
+  {
+   "userStarted": true
+  },
+  {
+   "id": "c-twice",
+   "userStarted": false
+  },
+  {
+   "id": "c-twice",
+   "userStarted": true
+  }
+ ],
+ "cases": [
+  {
+   "messageId": null,
+   "out": false
+  },
+  {
+   "messageId": "",
+   "out": false
+  },
+  {
+   "messageId": "m-user",
+   "out": true
+  },
+  {
+   "messageId": "m-auto",
+   "out": false
+  },
+  {
+   "messageId": "m-unset",
+   "out": false
+  },
+  {
+   "messageId": "m-yes",
+   "out": true
+  },
+  {
+   "messageId": "m-one",
+   "out": true
+  },
+  {
+   "messageId": "m-zero",
+   "out": false
+  },
+  {
+   "messageId": "m-empty",
+   "out": false
+  },
+  {
+   "messageId": "m-gone",
+   "out": false
+  },
+  {
+   "messageId": "m-none",
+   "out": true
+  },
+  {
+   "messageId": "m-null",
+   "out": false
+  },
+  {
+   "messageId": "m-dup",
+   "out": false
+  },
+  {
+   "messageId": "m-twice",
+   "out": false
+  },
+  {
+   "messageId": "m-missing",
+   "out": false
+  },
+  {
+   "messageId": "m-none",
+   "withoutBlank": true,
+   "out": false
+  }
+ ]
+}
