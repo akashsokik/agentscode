@@ -40,6 +40,9 @@ pub trait TurnsControl: Send + Sync {
     fn set_live(&self, agent: &str, key: &str, value: &str);
     /// runner.commands(): what the running Claude session can run, without its built-ins.
     fn commands(&self, agent: &str) -> LiveCommands;
+    /// manager.ts send, for a new agent's first task (ACH-530): `body` is `{text, mentionHints?}`,
+    /// `origin` "local" or "device"; Err is the status and words the send was refused with.
+    fn send(&self, agent: &str, body: Value, origin: &'static str) -> Switching;
 }
 
 /// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().

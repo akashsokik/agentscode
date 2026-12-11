@@ -318,3 +318,40 @@ fn apply_watch_hits_matches() {
         assert_eq!(Value::Bool(hit), case["out"]["hit"], "{}", case["name"]);
     }
 }
+
+// ACH-527: exact watch-line boundary cases from tests/wakeupsClip.test.ts.
+#[test]
+fn watch_lines_keep_all_original_surrogate_boundary_cases() {
+    let line = |title: String, text: String| {
+        let issue = serde_json::json!({ "id": "i1", "key": "ACH-1", "title": title, "status": "todo", "relations": [] });
+        let event = serde_json::json!({ "at": 1, "by": { "kind": "user" }, "kind": "comment", "text": text });
+        watch_hits(&[], &issue, &event, "Ada")[0].line.clone()
+    };
+    let emoji = "\u{1f600}";
+    let title = line(format!("{}{emoji}tail", "a".repeat(58)), "hi".into());
+    // A Rust String is valid UTF-8, so it cannot contain a lone surrogate.
+    assert!(
+        title.contains(&format!("\"{}…\"", "a".repeat(58))),
+        "{title}"
+    );
+    let split = line("t".into(), format!("{}{emoji}more", "b".repeat(298)));
+    assert!(
+        split.ends_with(&format!("\"{}…\"", "b".repeat(298))),
+        "{split}"
+    );
+    let kept = line(
+        "t".into(),
+        format!("{}{emoji}rest of the text", "c".repeat(297)),
+    );
+    assert!(
+        kept.contains(&format!("{}{emoji}…", "c".repeat(297))),
+        "{kept}"
+    );
+    let short = line(format!("Fix {emoji} rendering"), "ok".into());
+    assert!(
+        short.starts_with(&format!(
+            "ACH-1 \"Fix {emoji} rendering\": Ada wrote: \"ok\""
+        )),
+        "{short}"
+    );
+}

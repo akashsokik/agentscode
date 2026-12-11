@@ -65,7 +65,7 @@ test('picking and clearing the lead: PATCH /api/projects/:id/lead with leadId, o
   ]);
   // The server's route is the one the client calls; it broadcasts the project, which the store upserts,
   // so every sidebar shows the new lead without a reload.
-  assert.match(read('server/app.ts'), /app\.patch\('\/api\/projects\/:id\/lead'/);
+  assert.match(read('rust/podcode-core/src/core/routes.rs'), /Method::PATCH,\s*"\/api\/projects\/:id\/lead"/);
   assert.match(read('web/store.ts'), /case 'project':\s*return \{ \.\.\.snapshot, projects: upsertById<Project>\(snapshot\.projects, event\.project\) \};/);
 });
 

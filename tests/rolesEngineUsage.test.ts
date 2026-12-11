@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createCommsMcpServer } from '../server/comms/tools.ts';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import path from 'node:path';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 import { ENGINE_ROOM, roleInstructions } from '../shared/roles.ts';
+
+await ensureRustTestBinaries();
+const binary = path.resolve(import.meta.dirname, '../rust/target/release', process.platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp');
 
 // ACH-205 (ACH-D185): the SuperAgent and every lead are told, in one line each, to check engine room
 // before staffing: engine_usage and the usage field in list_agents (ACH-203).
@@ -30,19 +34,21 @@ test('the SuperAgent has it as its own line, right after staffing; a lead has it
   for (const role of ['dev', 'reviewer', 'tester', 'scout', 'planner'] as const) assert.ok(!roleInstructions(role).includes(ENGINE_ROOM), role);
 });
 
-test('the tools it names are registered for the SuperAgent and for a lead (server/comms/tools.ts)', async () => {
+test('the tools it names are registered for the SuperAgent and for a lead (native MCP)', async () => {
   const named = ENGINE_ROOM.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
   assert.deepEqual(named, ['engine_usage', 'list_agents']);
   for (const executive of [true, false]) {
-    const server = createCommsMcpServer(async () => ({}), { executive });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await server.connect(serverTransport);
+    const transport = new StdioClientTransport({ command: binary, args: [],
+      env: { PODCODE_TOKEN: 'scratch-role-usage', PODCODE_TOOLS_URL: 'http://127.0.0.1:1/api/comms', PODCODE_EXECUTIVE: executive ? '1' : '0', PODCODE_EYES: '0' }, stderr: 'pipe' });
     const client = new Client({ name: 'test', version: '1.0.0' });
-    await client.connect(clientTransport);
-    const tools = (await client.listTools()).tools;
-    for (const name of named) assert.ok(tools.some(t => t.name === name), `${name} is registered (${executive ? 'SuperAgent' : 'lead'})`);
-    // list_agents really carries the usage the line points to.
-    assert.match(tools.find(t => t.name === 'list_agents')!.description ?? '', /usage/);
-    await client.close();
+    try {
+      await client.connect(transport);
+      const tools = (await client.listTools()).tools;
+      for (const name of named) assert.ok(tools.some(t => t.name === name), `${name} is registered (${executive ? 'SuperAgent' : 'lead'})`);
+      // list_agents really carries the usage the line points to.
+      assert.match(tools.find(t => t.name === 'list_agents')!.description ?? '', /usage/);
+    } finally {
+      try { await client.close(); } finally { await transport.close(); }
+    }
   }
 });

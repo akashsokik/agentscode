@@ -119,6 +119,35 @@ mod tests {
         assert!(!local_origin(Some("https://localhost:4320"), &[4320]));
         assert!(!local_origin(Some("http://localhost:99"), &[4320]));
     }
+    // ACH-527: every vector from tests/origin.test.ts, including desktop's single-port rule.
+    #[test]
+    fn original_origin_vectors_and_desktop_port_scope() {
+        let ports = &[4320, 5174];
+        assert!(local_origin(None, ports));
+        for origin in [
+            "http://127.0.0.1:4320",
+            "http://localhost:4320",
+            "http://[::1]:4320",
+            "http://localhost:5174",
+        ] {
+            assert!(local_origin(Some(origin), ports), "{origin}");
+        }
+        for origin in [
+            "http://localhost:3000",
+            "http://127.0.0.1:8080",
+            "http://localhost",
+            "https://localhost:4320",
+            "https://evil.example",
+            "http://evil.example:4320",
+            "null",
+            "file://",
+        ] {
+            assert!(!local_origin(Some(origin), ports), "{origin}");
+        }
+        assert!(local_origin(Some("http://127.0.0.1:4320"), &[4320]));
+        assert!(!local_origin(Some("http://localhost:5174"), &[4320]));
+    }
+
     #[test]
     fn user_auth() {
         let get = Method::GET;
