@@ -218,6 +218,7 @@ test('alone: main\'s bridge token reaches the core over the channel alone, and t
     assert.equal(fs.existsSync(path.join(dir, 'browser-bridge.token')), false, 'no token file');
     const seen = argvAndEnv(core.pid);
     assert.ok(seen.includes('podcode-core'), `ps shows the core: ${seen.slice(0, 200)}`);
+    assert.ok(seen.includes(`PODCODE_HOME=${dir}`), 'ps shows its environment too, so the check below covers it');
     assert.equal(seen.includes(bridgeToken), false, 'not in argv or env');
     assert.equal(log.join('\n').includes(bridgeToken), false, 'not in its output');
   } finally {
