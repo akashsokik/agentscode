@@ -137,6 +137,45 @@ fn contract_key(serve: bool, contract: Option<&str>, key: Option<&str>) -> Resul
     Ok(Some(key.to_string()))
 }
 
+/// A contract run's parent pipe (ACH-495): PODCODE_CONTRACT_PARENT_FD names a descriptor whose other
+/// end the harness holds (its fourth stdio, 3). Only with PODCODE_CONTRACT=1, and never stdio's own.
+fn contract_parent_fd(contract: Option<&str>, fd: Option<&str>) -> Option<i32> {
+    if contract != Some("1") { return None; }
+    fd.and_then(|f| f.parse::<i32>().ok()).filter(|f| *f > 2)
+}
+
+/// Resolves once the parent pipe `fd` ends: the harness is gone, however it went (a report's timeout
+/// SIGKILLs it, a test may never call stop()). Read on a thread of its own, never tokio's blocking
+/// pool, so an open pipe never holds the runtime's shutdown; closed on exec, so nothing this process
+/// starts holds it. None when `fd` is no open descriptor.
+#[cfg(unix)]
+fn watch_parent_fd(fd: i32) -> Option<tokio::sync::oneshot::Receiver<()>> {
+    // SAFETY: fcntl on a descriptor number; it fails with EBADF when none is open there.
+    if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } == -1 {
+        eprintln!("podcode-core: PODCODE_CONTRACT_PARENT_FD={fd} is no open descriptor; not watched");
+        return None;
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 64];
+        loop {
+            // SAFETY: reads into a buffer of its own length, from the descriptor this thread watches.
+            let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+            if n > 0 || (n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted) {
+                continue;
+            }
+            break;
+        }
+        let _ = tx.send(());
+    });
+    Some(rx)
+}
+
+#[cfg(not(unix))]
+fn watch_parent_fd(_fd: i32) -> Option<tokio::sync::oneshot::Receiver<()>> {
+    None
+}
+
 /// A contract run's upstream instead of a TypeScript server (ACH-446): PODCODE_CONTRACT_UPSTREAM, a
 /// port, only with PODCODE_CONTRACT=1; anything else starts the TypeScript server as always.
 fn contract_upstream(contract: Option<&str>, upstream: Option<&str>) -> Option<u16> {
@@ -162,6 +201,9 @@ async fn terminated() {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let started = Instant::now();
+    // A contract run's parent pipe (ACH-495), before anything starts a process: closed on exec, so no
+    // child holds it, and read from now on. Acted on only once the run's key is accepted.
+    let parent_pipe = contract_parent_fd(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_PARENT_FD").ok().as_deref()).and_then(watch_parent_fd);
     // Before anything starts a process, as server/boot.ts: nothing this core starts (a check, git,
     // the TypeScript server) inherits the restart and install scripts' path overrides (ACH-N8).
     let dropped = podcode_core::core_routes::boot::scrub_process_env();
@@ -368,9 +410,25 @@ async fn main() {
             if let Err(err) = core.flush().await { eprintln!("podcode-core: could not save state.json on the way out: {err}"); }
         }
     };
+    // The contract harness gone (ACH-495): its parent pipe ended. TERM's way out, then.
+    let harness_gone = async move {
+        match parent_pipe.filter(|_| core_runtime::wakeups::contract_run()) {
+            Some(ended) => {
+                let _ = ended.await;
+                eprintln!("podcode-core: the contract harness is gone");
+            }
+            None => std::future::pending::<()>().await,
+        }
+    };
     if let Some(mut ts) = typescript {
         // The server mode: no parent pipe (stdin may be closed from the start); TERM ends both, and the
-        // TypeScript server ending ends this too, with its code.
+        // TypeScript server ending ends this too, with its code. A contract run's harness gone too.
+        let stop = async {
+            tokio::select! {
+                _ = terminated() => {}
+                _ = harness_gone => {}
+            }
+        };
         tokio::select! {
             _ = serve => {}
             status = ts.wait() => {
@@ -381,7 +439,7 @@ async fn main() {
                 drop(_lock);
                 std::process::exit(if code == 0 { 1 } else { code });
             }
-            _ = terminated() => {
+            _ = stop => {
                 if let Some(core) = &core { core.shutdown(); }
                 // It stops its agents on TERM (server/index.ts); KILL after 4 s.
                 if let Some(pid) = ts.id() { signal(pid, SIGTERM); }
@@ -407,6 +465,7 @@ async fn main() {
         _ = serve => {}
         _ = parent => {}
         _ = terminated() => {}
+        _ = harness_gone => {}
     }
     if let Some(core) = &core { core.shutdown(); }
     stop_families(front.as_deref());
@@ -440,7 +499,7 @@ fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{contract_key, contract_upstream, parse_args};
+    use super::{contract_key, contract_parent_fd, contract_upstream, parse_args};
 
     /// ACH-446: the stand-in upstream counts only in a contract run, and only as a port.
     #[test]
@@ -452,6 +511,17 @@ mod tests {
             assert_eq!(contract_upstream(Some("1"), Some(bad)), None, "{bad}");
         }
         assert_eq!(contract_upstream(Some("1"), None), None);
+    }
+
+    /// ACH-495: the parent pipe counts only in a contract run, and never as one of stdio's own.
+    #[test]
+    fn the_parent_pipe_counts_only_in_a_contract_run() {
+        assert_eq!(contract_parent_fd(Some("1"), Some("3")), Some(3));
+        assert_eq!(contract_parent_fd(None, Some("3")), None, "PODCODE_CONTRACT=1 is needed");
+        for bad in ["", "0", "1", "2", "x", "-3"] {
+            assert_eq!(contract_parent_fd(Some("1"), Some(bad)), None, "{bad}");
+        }
+        assert_eq!(contract_parent_fd(Some("1"), None), None);
     }
 
     #[test]

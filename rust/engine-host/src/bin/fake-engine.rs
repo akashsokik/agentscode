@@ -17,7 +17,14 @@
 
 use std::io::{BufRead, Read, Write};
 
+/// The parent it was started by (ACH-495), read before anything else: a fake orphaned before it
+/// reaches `$hang` (its launcher gone while it slept) would otherwise take init for its parent.
+#[cfg(unix)]
+static PARENT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
 fn main() {
+    #[cfg(unix)]
+    PARENT.get_or_init(std::os::unix::process::parent_id);
     if let (Ok(version), true) = (std::env::var("FAKE_ENGINE_VERSION"), std::env::args().nth(1).as_deref() == Some("--version")) {
         println!("{version}");
         return;
@@ -72,13 +79,15 @@ fn main() {
 /// its engine host with SIGKILL (kill_on_drop, a panic's unwinding) leaves the host no way to stop its
 /// engines, and a hanging fake lived on with init as its parent.
 fn hang() -> ! {
-    #[cfg(unix)]
-    let parent = std::os::unix::process::parent_id();
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(100));
         #[cfg(unix)]
-        if std::os::unix::process::parent_id() != parent {
-            std::process::exit(0);
+        {
+            // Its parent is gone when it changed since main began, or when it is init already.
+            let now = std::os::unix::process::parent_id();
+            if Some(&now) != PARENT.get() || now == 1 {
+                std::process::exit(0);
+            }
         }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }

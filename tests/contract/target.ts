@@ -216,6 +216,8 @@ export interface Target {
   /** Stops the server and starts it again on the same data folder. */
   restart(): Promise<void>;
   stop(): Promise<void>;
+  /** The server process's pid, for a child server the harness started (ts, rust); else undefined. */
+  readonly pid?: number;
 }
 
 // ---- the façade ---------------------------------------------------------------------------------
@@ -749,7 +751,12 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const { file, args } = command(kind);
       // Alone: the server mode as always, told the stand-in's port instead of starting TypeScript (a contract run only).
       const env = childEnv(run, port, key, options.assets, { ...options.env, ...(standIn ? { PODCODE_CONTRACT_UPSTREAM: String(standIn.port) } : {}) });
-      const started = spawn(file, args, { cwd: ROOT, env, detached: true, stdio: ['ignore', out, out] });
+      // podcode-core also gets a pipe whose end tells it this process is gone, however it went: a
+      // report's timeout SIGKILLs it, a test may never reach stop() (ACH-495).
+      if (kind === 'rust') env.PODCODE_CONTRACT_PARENT_FD = '3';
+      const started = spawn(file, args, { cwd: ROOT, env, detached: true, stdio: kind === 'rust' ? ['ignore', out, out, 'pipe'] : ['ignore', out, out] });
+      (started.stdio[3] as net.Socket | null | undefined)?.unref();
+      track(started);
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });
@@ -790,7 +797,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
 
   await launch();
   return {
-    kind, get base() { return base; }, home: run.data, run: run.root, key,
+    kind, get base() { return base; }, get pid() { return child?.pid; }, home: run.data, run: run.root, key,
     ...common(kind, run, key, () => base),
     placeholders: () => runPlaceholders(run, ROOT),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
@@ -801,6 +808,18 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
 
 function kill(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM'): void {
   try { process.kill(-child.pid!, signal); } catch { /* already gone */ }
+}
+
+/**
+ * The child servers still running (ACH-495). One a test never stopped (it threw before its try, or
+ * the run ends with --test-force-exit) goes, its whole group, when this process exits.
+ */
+const running = new Set<ChildProcess>();
+process.on('exit', () => { for (const child of running) kill(child, 'SIGKILL'); });
+
+function track(child: ChildProcess): void {
+  running.add(child);
+  child.once('exit', () => running.delete(child));
 }
 
 /** The whole process group: the server and anything it started (stand-in engines, shells). TERM, then KILL. */
