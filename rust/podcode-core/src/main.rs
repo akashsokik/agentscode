@@ -225,6 +225,9 @@ async fn main() {
         args.upstream = Some(internal);
         server_listener = Some(listener);
     }
+    // No TypeScript server started behind this core (the server mode with "server": "none", or a
+    // contract run's stand-in): nobody writes the browser bridge token's file but the core (ACH-476).
+    let without_typescript = args.serve && typescript.is_none();
     // The front door's switches and lock, before it listens: a second core on the same data dir stops here.
     let mut _lock = None;
     let front = if let Some(upstream) = args.upstream {
@@ -302,6 +305,22 @@ async fn main() {
         }
         _ => None,
     };
+    // The browser bridge's token (ACH-476), before anything binds: main's, which came with its
+    // acknowledgement of the keys and goes nowhere else; or, for a core main did not start with no
+    // TypeScript server behind it, one of its own in the data folder, as TypeScript writes one.
+    if let Some(core) = front.as_ref().and_then(|f| f.context.core()) {
+        match &desktop {
+            Some(desktop) => match desktop.bridge_token() {
+                Some(token) => core.browser.set_token(token.to_string()),
+                None => eprintln!("podcode-core: the desktop app gave no browser bridge token; the bridge waits for one from TypeScript"),
+            },
+            None if without_typescript => match core_runtime::browser_bridge::write_own_token(&switches::data_dir(args.data_dir.clone())) {
+                Ok(token) => core.browser.set_token(token),
+                Err(err) => eprintln!("podcode-core: could not write the browser bridge token: {err}"),
+            },
+            None => {}
+        }
+    }
     let listener = match server_listener {
         Some(listener) => listener,
         None => match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], args.port))).await {
