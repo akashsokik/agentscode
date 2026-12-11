@@ -716,7 +716,7 @@ fn native_mcp_launch(public_port: Option<u16>, executable: Option<&Path>, cwd: O
     let beside = executable.and_then(Path::parent).map(|dir| dir.join(name));
     let source = cwd.map(|dir| dir.join("rust/target/release").join(name));
     let binary = beside.iter().chain(source.iter()).find(|path| path.is_file()).cloned();
-    let unavailable = binary.is_none().then(|| "The comms MCP could not start: podcode-mcp was not found beside podcode-core or in rust/target/release. Build the native binaries with cargo build --release --workspace.".to_string());
+    let unavailable = binary.is_none().then(|| "The comms MCP could not start: podcode-mcp was not found beside podcode-core or in rust/target/release. Reinstall PodCode, or for a source build run cargo build --manifest-path rust/Cargo.toml --release --workspace from the repository root. Then restart PodCode (or your source core process) before retrying.".to_string());
     let command = binary.or(beside).or(source).unwrap_or_else(|| PathBuf::from(name));
     McpLaunch { command: command.to_string_lossy().into_owned(), args: Vec::new(), env: Vec::new(), tools_url: format!("http://127.0.0.1:{}/api/comms", public_port.unwrap_or(0)), unavailable }
 }
