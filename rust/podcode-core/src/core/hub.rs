@@ -23,6 +23,9 @@ use tokio_tungstenite::{
     WebSocketStream,
 };
 
+/// How often a /ws socket is pinged (server/app.ts's 30 s).
+pub const PING: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The first events a new client gets.
 pub type Greeting = Box<dyn Fn() -> Vec<ServerEvent> + Send + Sync>;
 
@@ -157,12 +160,16 @@ impl CoreHub {
     {
         let ws = WebSocketStream::from_raw_socket(io, Role::Server, None).await;
         let (mut sink, mut stream) = ws.split();
+        // A ping every 30 s, as server/app.ts pings its sockets, so proxies and sleeping laptops
+        // keep an idle one open (ACH-452).
+        let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
         loop {
             tokio::select! {
                 frame = rx.recv() => match frame {
                     Some(text) => if sink.send(Message::text(text)).await.is_err() { break },
                     None => break,
                 },
+                _ = ping.tick() => if sink.send(Message::Ping(Default::default())).await.is_err() { break },
                 message = stream.next() => match message {
                     Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                     Some(Ok(_)) => {}
