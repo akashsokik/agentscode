@@ -95,6 +95,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let restart = Arc::new(super::restart_arming::RestartArmingService::new(issues.clone(), wakeups.clone()));
     let super_commands = Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone()));
     super_commands.set_restart(restart.desk());
+    let restart_desk = restart.desk();
     let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
@@ -139,7 +140,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::turns::TurnsService::with_wakeups(comms, issues.clone(), wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
-        Arc::new(super::local_update::LocalUpdateService::new(issues, wakeups)),
+        // ACH-456: the local build's update row; its restart entry is the desk's to follow (ACH-474).
+        Arc::new(super::local_update::LocalUpdateService::new(issues, restart_desk)),
     ]
 }
 
