@@ -78,6 +78,11 @@ pub fn now_ms() -> f64 {
     wall_ms() + ADVANCED_MS.load(Ordering::SeqCst) as f64
 }
 
+/// Held by the tests that read the clock across awaits, and by the one that moves it: moved mid-way,
+/// their leases and quiet hours would shift under them (ACH-434). Tests share one process's clock.
+#[cfg(test)]
+pub(crate) static TEST_CLOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> = std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+
 fn advance(ms: f64) -> f64 {
     ADVANCED_MS.fetch_add(ms as i64, Ordering::SeqCst);
     now_ms()
