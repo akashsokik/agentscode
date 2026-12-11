@@ -402,6 +402,10 @@ impl EventHooks for Shared {
         self.machines.get()?;
         self.events.get().map(broadcast::Sender::subscribe)
     }
+    /// Only a `snapshot` or `terminals` frame carries the machines' part.
+    fn patches_event(&self, kind: &str) -> bool {
+        matches!(kind, "snapshot" | "terminals")
+    }
     fn patch_event(&self, frame: &mut Value) -> bool {
         let Some(machines) = self.machines.get() else { return false };
         match frame.get("type").and_then(Value::as_str) {
@@ -425,6 +429,12 @@ impl EventHooks for Shared {
 
 /// GET /api/state or /api/terminals: this machine's own answer, merged with the machines'.
 async fn merged_view(machines: &Machines, ctx: &Context, req: Request<Incoming>, view: View) -> Response<Body> {
+    // Under "core": "rust" this Mac's state is the core's own (ACH-499): taken in process and merged,
+    // then written once. Through the front door again it was written, read back and parsed (1.7 MB on
+    // the soak's home) before the merge, more than doubling GET /api/state against TypeScript.
+    if let (View::State, Some(core)) = (&view, ctx.core()) {
+        return json_response(StatusCode::OK, &machines.snapshot(core.snapshot().await));
+    }
     let (parts, _) = req.into_parts();
     let mut get = parts.clone();
     get.method = Method::GET;

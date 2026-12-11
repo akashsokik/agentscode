@@ -232,7 +232,7 @@ Operations that read and write the Store took longer under core=rust:
 - GET /api/state 22.5 against 8.1 ms;
 - reconnect 28.4 against 14.0 ms.
 
-Turns and mail prompts were faster: 8.7 against 19.3 ms and 8.4 against 19.6 ms. The slower ones most likely wait on the same Store lock as the stalls below. That was not measured on its own.
+Turns and mail prompts were faster: 8.7 against 19.3 ms and 8.4 against 19.6 ms. The slower ones were not waiting on the Store lock: the ratios held after ACH-477 freed it. A profile found the time in writing and re-reading JSON instead ([ACH-499 below](#store-operations-profiled-ach-499)).
 
 The full comparison, from `scripts/rust-soak/compare.ts /tmp/tess-ach349/rust437-4h /tmp/tess-ach349/ts437-4h`:
 
@@ -534,3 +534,36 @@ Before ACH-477, the post phase gave core=rust 126.3 ms at p99 against core=ts's 
 
 
 **core=ts: probes over 200 ms** (0): none.
+
+## Store operations, profiled (ACH-499)
+
+After ACH-477, the 1-hour pair still had core=rust's Store operations slower at p50: claim 2.8x, mail 2.6x, state 2.5x, reconnect 1.8x, submit 1.6x (above). The Store lock was not the cause, since ACH-477 had freed it and the ratios held. macOS `sample` on a symbolized podcode-core (the release profile with `strip` off), while one operation looped on the soak's home (`scripts/rust-soak/opbench.ts`), found where the time went.
+
+**The causes.**
+- **`js::write_string`** was podcode-core's busiest function in both the state and the claim profile. It wrote one character at a time, as state.json's writer did before ACH-477, and the superstore's copy did the same. Every answer the core builds and every super.json and issues.json write goes through it.
+- **GET /api/state went through the front door twice.** The machines family takes it, to merge the paired machines. Under core=rust it asked the core again over loopback HTTP, read the 1.7 MB answer back, parsed it, merged, and wrote it again. With no machine paired the merge adds only an empty `machines` list.
+- **The core hub copied every event for the family.** For each event it sent, it wrote the event out and read it back for the machines family, which patches only `snapshot` and `terminals`. A window's connect also wrote out and read back every greeting frame to find the snapshot, then the snapshot again to patch it.
+- **What is left is the superstore's write, a faithful port.** Every issue change writes super.json (which carries the issue list twice, as `issues` and `goals`, for older builds) and issues.json with a sha256 of the legacy list. It then reads both texts back for its cache. TypeScript does the same work (superAgent.ts `write`). The difference is serde_json's `Value` trees, an allocation for every node, against V8's native JSON. Both servers run on one thread, so mail and submit wait behind those writes under load, and mail is at parity on its own (2.0 against 2.6 ms).
+
+**The fix (perf/ACH-499-store-op-latency).**
+- `js::write_string` copies runs that need no escape whole, as state.json's writer does; the superstore's copy is now the same function. A test checks it writes byte for byte what the old writer wrote.
+- Under core=rust the machines family merges into the core's snapshot in process and writes it once. A test shows `js::stringify` writes the same with or without the serde_json round trip it replaces.
+- The hub asks a family only about the event types it patches (`EventHooks::patches_event`), and copies events as values.
+- The core's JSON answers use `serde_json::to_string`, which writes the same bytes as `Display` without going through `fmt`.
+
+**Before and after.** Two pairs ran at once for 8 minutes on the soak's home (scale 1, seed 367). Before used the branch point aa9f7c4f's binary (sha256 fd6d696a…), and after used the branch's (3a8b1131…); `run.json` now records both. Load (1 min) median was 27.6. Every operation answered with its expected status.
+
+| Operation | Before: core=rust / core=ts p50 | Ratio | After: core=rust / core=ts p50 | Ratio |
+| --- | --- | --- | --- | --- |
+| state | 21.3 / 9.9 ms | 2.15x | 12.2 / 9.4 ms | 1.30x |
+| reconnect | 24.5 / 16.6 ms | 1.48x | 20.8 / 16.5 ms | 1.26x |
+| mail | 10.0 / 4.4 ms | 2.27x | 9.5 / 5.1 ms | 1.86x |
+| claim | 19.4 / 9.4 ms | 2.06x | 17.5 / 9.0 ms | 1.94x |
+| submit | 34.4 / 22.2 ms | 1.55x | 32.8 / 23.2 ms | 1.41x |
+| turn | 7.0 / 14.2 ms | 0.49x | 7.2 / 13.6 ms | 0.53x |
+| transcript | 3.8 / 4.8 ms | 0.79x | 3.5 / 4.8 ms | 0.73x |
+
+The same operations one at a time (`opbench.ts`, 40 each, p50), core=rust: state 18.0 to 10.0 ms against core=ts's 7.8 ms, reconnect 19.7 to 14.7 against 11.2, claim 16.0 to 13.7 against 6.6.
+
+**What would close the rest.** The superstore's per-change cost, which claim, submit, and mail under load still carry. It could keep its cache from the issues it just wrote rather than re-reading them, or hold typed issues rather than `Value` trees. Either changes how the store reads back what it wrote, which must stay what TypeScript reads (ACH-D206). That is a change of its own, with its own oracle.
+

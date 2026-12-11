@@ -93,24 +93,46 @@ fn write_value(out: &mut String, value: &Value) {
     }
 }
 
-/// A string as JSON.stringify writes it: `"` and `\` escaped, the short escapes, other controls as `\u00xx`.
-fn write_string(out: &mut String, text: &str) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
+/// The bytes JSON.stringify escapes: the control characters, '"' and '\\'.
+const NEEDS_ESCAPE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut b = 0;
+    while b < 0x20 {
+        table[b] = true;
+        b += 1;
     }
+    table[b'"' as usize] = true;
+    table[b'\\' as usize] = true;
+    table
+};
+
+/// A string as JSON.stringify writes it: `"` and `\` escaped, the short escapes, other controls as `\u00xx`.
+/// Runs that need no escape go in as one slice, as state/jsjson.rs writes state.json (ACH-477): one
+/// character at a time made every answer the core builds (GET /api/state's 1.7 MB, each event) the
+/// core's busiest function (ACH-499). Every byte escaped is ASCII, so each run ends on a character boundary.
+pub(crate) fn write_string(out: &mut String, text: &str) {
+    out.push('"');
+    let mut start = 0;
+    for (i, &b) in text.as_bytes().iter().enumerate() {
+        if !NEEDS_ESCAPE[b as usize] {
+            continue;
+        }
+        out.push_str(&text[start..i]);
+        match b {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x08 => out.push_str("\\b"),
+            0x0c => out.push_str("\\f"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            _ => {
+                let _ = write!(out, "\\u{:04x}", b);
+            }
+        }
+        start = i + 1;
+    }
+    out.push_str(&text[start..]);
     out.push('"');
 }
 
@@ -323,4 +345,71 @@ const JS_SPACE: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}
 /// and `\w` are ASCII, as they are there.
 pub fn js_regex(pattern: &str) -> regex::Regex {
     regex::Regex::new(&pattern.replace(r"\s", JS_SPACE).replace(r"\b", r"(?-u:\b)").replace(r"\w", "[A-Za-z0-9_]")).expect("a valid pattern")
+}
+
+#[cfg(test)]
+mod write_string_tests {
+    use super::*;
+
+    /// The writer before ACH-499, one character at a time: what JSON.stringify writes.
+    fn reference(text: &str) -> String {
+        let mut out = String::from('"');
+        for c in text.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\u{8}' => out.push_str("\\b"),
+                '\u{c}' => out.push_str("\\f"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => {
+                    let _ = write!(out, "\\u{:04x}", c as u32);
+                }
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    /// ACH-499: copying runs whole writes byte for byte what one character at a time wrote, for every
+    /// control character, quotes and backslashes next to each other and to multi-byte characters.
+    #[test]
+    fn runs_copied_whole_write_what_json_stringify_writes() {
+        let mut cases: Vec<String> = ["", "plain", "quote \" and \\ back", "ünïcödé 日本 😀", "\u{2028}\u{2029}\u{7f}", "end\\", "\"start"].map(String::from).to_vec();
+        for b in 0u8..0x20 {
+            cases.push((b as char).to_string());
+            cases.push(format!("é{}😀{}x", b as char, b as char));
+        }
+        cases.push((0u8..0x80).map(char::from).collect());
+        cases.push("\"\\é\n".repeat(64));
+        for case in &cases {
+            let mut out = String::new();
+            write_string(&mut out, case);
+            assert_eq!(out, reference(case), "{case:?}");
+            assert_eq!(serde_json::from_str::<String>(&out).unwrap(), *case, "it reads back as {case:?}");
+        }
+        assert_eq!(stringify(&serde_json::json!({ "a\"b": ["\u{1}\\", "日本"] })), r#"{"a\"b":["\u0001\\","日本"]}"#);
+    }
+}
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::*;
+
+    /// ACH-499: what JSON.stringify writes of a value is the same whether it was first written by
+    /// serde_json and read back or not: numbers (whole floats, -0, exponents, big integers), key
+    /// order (integer-like keys first) and strings. So the machines family may merge the core's
+    /// snapshot as a value, where it used to read the core's written answer back first.
+    #[test]
+    fn stringify_is_the_same_with_or_without_a_serde_json_round_trip() {
+        let mut object = Map::new();
+        for (key, value) in [("b", serde_json::json!(1.0)), ("2", serde_json::json!(-0.0)), ("a", serde_json::json!(1e21)), ("1", serde_json::json!(0.1)), ("10", serde_json::json!(u64::MAX)), ("x", serde_json::json!(-9007199254740993i64))] {
+            object.insert(key.into(), value);
+        }
+        let value = serde_json::json!({ "map": Value::Object(object), "list": [1.5, "é\n\"", null, true, { "z": [], "0": {} }], "n": 2.5e-8 });
+        let read_back: Value = serde_json::from_str(&serde_json::to_string(&value).unwrap()).unwrap();
+        assert_eq!(stringify(&read_back), stringify(&value));
+    }
 }

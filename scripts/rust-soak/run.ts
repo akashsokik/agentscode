@@ -16,7 +16,8 @@
  * <out>/soak.pid and its output to <out>/soak.log, and returns. The run stops itself by
  * --minutes plus 15 minutes at the latest, and stops only its own server.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,6 +36,18 @@ export interface SoakOptions {
   out: string;
   paceMs: number;
   sampleMs: number;
+}
+
+/**
+ * What a run measured (ACH-499): the source's HEAD and the podcode-core binary's sha256, so a result is
+ * tied to its build (a stale binary once measured a fix that was not in it). Null when it cannot say.
+ */
+export function provenance(root: string, binary: string | undefined): { head: string | null; coreBinary: { path: string; sha256: string } | null } {
+  let head: string | null = null;
+  try { head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { /* not a checkout */ }
+  let coreBinary: { path: string; sha256: string } | null = null;
+  if (binary && fs.existsSync(binary)) coreBinary = { path: binary, sha256: createHash('sha256').update(fs.readFileSync(binary)).digest('hex') };
+  return { head, coreBinary };
 }
 
 export function parseArgs(argv: string[]): SoakOptions & { detach: boolean } {
@@ -83,7 +96,8 @@ export async function soak(options: SoakOptions): Promise<void> {
   const root = listener(port);
   if (!root) throw new Error(`No process listens on ${t.base}.`);
   log(`server: ${t.base}, pid ${root}, target ${options.target}, core ${options.core}; run folder ${t.run}`);
-  fs.writeFileSync(path.join(options.out, 'run.json'), `${JSON.stringify({ options, manifest, base: t.base, serverPid: root, startedAt: Date.now() }, null, 2)}\n`);
+  const source = provenance(ROOT, options.target === 'rust' ? process.env.PODCODE_RUST_BIN : undefined);
+  fs.writeFileSync(path.join(options.out, 'run.json'), `${JSON.stringify({ options, manifest, base: t.base, serverPid: root, startedAt: Date.now(), source }, null, 2)}\n`);
 
   const files = Object.fromEntries(['samples', 'probes', 'events', 'ops'].map(name => [name, fs.openSync(path.join(options.out, `${name}.jsonl`), 'w')]));
   const write = (name: string, row: unknown) => fs.writeSync(files[name], `${JSON.stringify(row)}\n`);
