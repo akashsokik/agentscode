@@ -75,17 +75,13 @@ fn not_modified(fresh: &axum::response::Response) -> axum::response::Response {
 pub(crate) fn static_path(path: &str) -> bool {
     // API errors, sign-in, sockets and the contract/private routes always stay with their owner.
     let lower = path.to_ascii_lowercase();
-    if lower == "/api"
+    !(lower == "/api"
         || lower.starts_with("/api/")
         || lower == "/login"
         || lower.starts_with("/login/")
         || lower.starts_with("/__")
         || lower == "/ws"
-        || lower.starts_with("/ws/")
-    {
-        return false;
-    }
-    true
+        || lower.starts_with("/ws/"))
 }
 
 fn names_proven(value: &Value, key: &str) -> bool {
