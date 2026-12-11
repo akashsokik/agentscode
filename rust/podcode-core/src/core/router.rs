@@ -34,6 +34,7 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
     ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
+    // But for the socket tickets ([`SOCKET_TICKET`], ACH-452), the core's.
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
 ];
 
@@ -48,6 +49,15 @@ pub enum Lane {
     Typescript,
     /// The core's: a switched-on family first, then its handler, or 503; never TypeScript.
     Core,
+}
+
+/// The socket tickets' route (ACH-452): in the core's lane, although under /api/auth/. The core
+/// issues /ws's and hands a terminal's or a browser tab's to TypeScript (socket_auth.rs).
+pub const SOCKET_TICKET: &str = "/api/auth/socket-ticket";
+
+/// Whether a path is the socket tickets' route, as the lane reads paths (any casing, trailing slashes).
+fn is_socket_ticket(path: &str) -> bool {
+    path.to_ascii_lowercase().trim_end_matches('/') == SOCKET_TICKET
 }
 
 fn is_typescript(path: &str) -> bool {
@@ -89,7 +99,7 @@ fn json_error(status: StatusCode, message: &str) -> Response<Body> {
 
 /// server/app.ts isLocalOrigin, with the ports this core knows are PodCode's own: the Host's (the
 /// front door's, as the page loaded) and the TypeScript server's.
-fn local_origin(origin: Option<&str>, host: &str, upstream: u16) -> bool {
+pub(crate) fn local_origin(origin: Option<&str>, host: &str, upstream: u16) -> bool {
     let Some(origin) = origin else { return true };
     if origin == format!("http://{host}") { return true; }
     let Some(rest) = origin.strip_prefix("http://") else { return false };
@@ -117,6 +127,7 @@ pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == super::browser_bridge::BRIDGE_PATH && upgrade { return Lane::Bridge; }
     if CORE_PAGES.contains(&path) { return Lane::Core; }
     if CONTRACT_CORE.contains(&path) && super::wakeups::contract_run() { return Lane::Core; }
+    if is_socket_ticket(path) { return Lane::Core; }
     if is_typescript(path) { return Lane::Typescript; }
     let lower = path.to_ascii_lowercase();
     if lower == "/api" || lower.starts_with("/api/") { return Lane::Core; }
@@ -291,7 +302,10 @@ mod tests {
         assert_eq!(lane_for("/api/machines", false), Lane::Typescript);
         assert_eq!(lane_for("/api/machines/m1/folders", false), Lane::Typescript);
         assert_eq!(lane_for("/api/remote/pair", false), Lane::Typescript);
-        assert_eq!(lane_for("/api/auth/socket-ticket", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/auth/socket-ticket", false), Lane::Core, "the core issues the socket tickets (ACH-452)");
+        assert_eq!(lane_for("/API/Auth/Socket-Ticket/", false), Lane::Core, "in any casing, as the lane reads paths");
+        assert_eq!(lane_for("/api/auth/socket-tickets", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/auth/other", false), Lane::Typescript, "the rest of /api/auth/ stays TypeScript's");
         assert_eq!(lane_for("/api/state", false), Lane::Core);
         assert_eq!(lane_for("/api/comms", false), Lane::Core);
         assert_eq!(lane_for("/api/never-heard-of", false), Lane::Core, "an unknown /api path fails closed");

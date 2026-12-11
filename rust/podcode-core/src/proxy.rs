@@ -89,6 +89,9 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     // route never goes to TypeScript (core_runtime/router.rs); the rest continues below as before.
     if let Some(core) = front.context.core() {
         match core.handle(req, &front.context, &front.families).await {
+            // A socket the core refused (ACH-452): no answer, the connection closes, as TypeScript's
+            // socket.destroy() closes it.
+            Ok(response) if response.extensions().get::<crate::core_runtime::socket_auth::Destroy>().is_some() => return Err(Box::new(crate::core_runtime::socket_auth::Destroy)),
             Ok(response) => return Ok(response),
             Err(not_core) => req = not_core,
         }
@@ -240,7 +243,9 @@ pub async fn serve(listener: TcpListener, front: Option<Arc<Front>>) {
                 None => http1::Builder::new().serve_connection(io, service_fn(standalone)).await,
             };
             if let Err(err) = result {
-                if !err.is_incomplete_message() {
+                // A refused socket's closed connection is not an error to report.
+                let refused = std::error::Error::source(&err).is_some_and(|cause| cause.is::<crate::core_runtime::socket_auth::Destroy>());
+                if !err.is_incomplete_message() && !refused {
                     eprintln!("podcode-core: connection: {err}");
                 }
             }

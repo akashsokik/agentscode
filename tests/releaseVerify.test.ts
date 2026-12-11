@@ -70,7 +70,14 @@ for (const [platform, arch] of cases) {
       assert.equal(whole.ok, true, whole.lines.join('\n'));
       const app = findApp(release);
       const binaries = bundledBinaries(app, platform, arch) as [string, string, boolean][];
-      assert.ok(binaries.some(([label]) => label.startsWith('podcode-engines')), 'podcode-engines is checked');
+      // ACH-458: the fixture uses bundledBinaries too, so it cannot tell us if the verifier
+      // forgot a binary entirely. Pin the required names independently on every platform.
+      const expectedNames = [
+        ...['podcode-core', 'podcode-engines', 'podcode-mcp', 'claude'].map(name => platform === 'win32' ? `${name}.exe` : name),
+        'pty.node',
+        ...(platform === 'darwin' ? ['spawn-helper'] : []),
+      ];
+      assert.deepEqual(binaries.map(([, file]) => path.basename(file)).sort(), expectedNames.sort(), 'every bundled native binary is checked by name');
       for (const [label, file] of binaries) {
         const kept = fs.readFileSync(file);
         fs.rmSync(file);
