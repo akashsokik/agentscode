@@ -1,6 +1,6 @@
 # R11 long run: the soak harness and the core=ts baseline (ACH-367)
 
-The flip to `"core": "rust"` (ACH-350) needs a long run on a copy of a real-shaped home, with memory and CPU measured against the TypeScript baseline (PLAN.md R11; ACH-276). This document covers the harness, how to run it, the core=ts baseline (ACH-367), and core=rust against core=ts on the same home (ACH-349, [below](#core-rust-against-core-ts-4-hours-ach-349)).
+The flip to `"core": "rust"` (ACH-350) needs a long run on a copy of a real-shaped home, with memory and CPU measured against the TypeScript baseline (PLAN.md R11; ACH-276). This document covers the harness, how to run it, the core=ts baseline (ACH-367), and core=rust against core=ts on the same home (ACH-349, [below](#corerust-against-corets-4-hours-ach-349)).
 
 ## How to run it
 
@@ -209,20 +209,166 @@ Each comparison is a pair: a core=rust soak and a core=ts soak started together 
 | 3 (the result) | branch 099340be, main 583e2c86, with ACH-437 | core=rust as it would flip, from 23:03 to 03:03 UTC |
 | 2 | branch 09d3be28, main 165eb23f | before ACH-437: the flush memory, from 21:38 to 01:38 UTC |
 | 1, stopped at 87 min | branch 355a4bd8, main c3a31f9f | before ACH-416: OrcaCode turns hung under core=rust |
+
 - **Locks in place.**
   - core=rust: podcode-core held `rust-core.lock` with `owns` ending in `"core"`, and the TypeScript server logged `"core": "rust" … the Rust core owns state.json, super.json, issues.json and the agents; this server only reads them`.
   - core=ts: the lock's `owns` was empty (the front door only).
 - **Scratch only.** Temp run folders, stand-in engines and contract mode, and no window (ALL-D20). The live `~/.podcode` was never read or written.
 
-PAIR3-PENDING
+### Result: pair 3, with ACH-437
+
+From 23:03 to 03:03 UTC. Load (1 min) had a median of 29 and a maximum of 110. About 22,300 operations each, every one answered with its expected status, and every mail and claim prompt led to its tool call (2,465 of 2,465 under core=rust).
+
+| Acceptance | core=rust against core=ts | Verdict |
+| --- | --- | --- |
+| Memory at or below the baseline | Steady server RSS 285.0 against 264.3 MB (108%); peak 375.2 against 345.9 MB (108%). podcode-core itself is flat at 86.6 MB steady and 112.7 MB at peak. | Above by 8%. Cause: the TypeScript server still resident (129 MB) and the engine hosts (70 MB), both by design until R14 ([below](#why-corerust-used-more-memory-and-what-is-left)). |
+| CPU at or below the baseline | 4.1% against 4.0% of a core (by hour 3.6, 3.8, 4.5, 4.6 against 3.6, 3.8, 4.3, 4.3). Pair 2: 3.8% against 3.8%. | At parity. The 0.1 point is within the spread between pairs. A 6-minute core=rust soak split its CPU as podcode-core 5.0%, ts-server 0.2% and podcode-engines 0.1%, so core=rust's CPU is the Rust core's own work. |
+| No stall over 200 ms | 21 probes over 200 ms against 12. 15 against 6 had no stall in the other run within 5 s. All came at loads of 16 to 94. | Not met by either. core=rust has more of its own. Cause: the state.json flush holds the Store lock across a blocking write ([below](#why-corerust-stalls-more)). |
+| Event sizes | Counts and sizes match: agent p50 1593 against 1622 B, entry 580 against 580 B, superPatch 1778 against 1778 B, snapshot 1.70 MB both. | Parity. |
+
+Operations that read and write the Store took longer under core=rust:
+- claim p50 24.7 against 9.6 ms;
+- submit 45.0 against 27.3 ms;
+- GET /api/state 22.5 against 8.1 ms;
+- reconnect 28.4 against 14.0 ms.
+
+Turns and mail prompts were faster: 8.7 against 19.3 ms and 8.4 against 19.6 ms. The slower ones most likely wait on the same Store lock as the stalls below. That was not measured on its own.
+
+The full comparison, from `scripts/rust-soak/compare.ts /tmp/tess-ach349/rust437-4h /tmp/tess-ach349/ts437-4h`:
+
+| Measure | core=rust | core=ts | core=rust / core=ts |
+| --- | --- | --- | --- |
+| Minutes; load (1 min) median, max | 240; 29.43, 110.47 | 240; 29.51, 110.47 |  |
+| Server RSS steady | 285 MB | 264.3 MB | 108% |
+| Server RSS peak | 375.2 MB | 345.9 MB | 108% |
+| Server RSS start / end | 228 / 270.7 MB | 221.5 / 247.2 MB |  |
+| podcode-core: steady / peak | 86.6 / 112.7 MB | 9.5 / 12.4 MB |  |
+| podcode-engines: steady / peak | 69.7 / 91.9 MB | - |  |
+| ts-server: steady / peak | 129.4 / 209.6 MB | 254.8 / 334 MB |  |
+| Server CPU, mean (one core = 100%) | 4.1% | 4% | 102% |
+| Server CPU by hour | 3.6, 3.8, 4.5, 4.6 | 3.6, 3.8, 4.3, 4.3 |  |
+| Stand-in engines: RSS peak / CPU | 377.8 MB / 0% | 349.2 MB / 0% |  |
+| /api/health p50 / p95 / p99 / max | 2.2 / 14.3 / 60.5 / 638.9 ms | 3.1 / 15.5 / 53.2 / 755.7 ms |  |
+| Probes; failed | 14168; 0 | 14191; 0 |  |
+| Stalls over 200 ms: all / after the first 10 min | 21 / 21 | 12 / 12 |  |
+| Stalls over 200 ms the other run did not have (within 5 s): all / after the first 10 min | 15 / 15 | 6 / 6 |  |
+| Socket events: count / total | 144306 / 202.8 MB | 143814 / 202.3 MB |  |
+
+| Event | core=rust: count, p50, max, total | core=ts: count, p50, max, total |
+| --- | --- | --- |
+| agent | 60601, 1593 B, 2142 B, 96048 KB | 58799, 1622 B, 2316 B, 94896 KB |
+| entry | 64317, 580 B, 4043 B, 74320 KB | 65327, 580 B, 3969 B, 74852 KB |
+| superPatch | 7816, 1778 B, 7796 B, 24490 KB | 7852, 1778 B, 7793 B, 24608 KB |
+| message | 7395, 1340 B, 2152 B, 9747 KB | 7557, 1314 B, 2085 B, 9702 KB |
+| snapshot | 1, 1697804 B, 1697804 B, 1658 KB | 1, 1697626 B, 1697626 B, 1658 KB |
+| conversation | 2465, 216 B, 216 B, 520 KB | 2519, 214 B, 214 B, 526 KB |
+| post | 830, 602 B, 918 B, 495 KB | 854, 603 B, 927 B, 504 KB |
+| channel | 830, 482 B, 484 B, 391 KB | 854, 480 B, 482 B, 401 KB |
+| dream | 48, 383 B, 480 B, 20 KB | 49, 383 B, 480 B, 20 KB |
+| terminals | 1, 35 B, 35 B, 0 KB | 1, 35 B, 35 B, 0 KB |
+| build | 1, 26 B, 26 B, 0 KB | 1, 26 B, 26 B, 0 KB |
+| models | 1, 1006 B, 1006 B, 1 KB | - |
+
+| Operation | core=rust: count, statuses, p50 / p95 | core=ts: count, statuses, p50 / p95 |
+| --- | --- | --- |
+| claim | 1955, 200: 1955, 24.7 / 123.8 ms | 1964, 200: 1964, 9.6 / 48 ms |
+| close | 1951, 200: 1951, 0 / 0 ms | 1960, 200: 1960, 0 / 0 ms |
+| issue | 1955, 202: 1955, 53.1 / 248.6 ms | 1964, 202: 1964, 46.7 / 168.3 ms |
+| mail | 2465, 200: 2465, 13 / 63.4 ms | 2519, 200: 2519, 5.3 / 30.9 ms |
+| mail-prompt | 2465, 202: 2465, 8.4 / 33 ms | 2519, 202: 2519, 19.6 / 81.4 ms |
+| post | 830, 201: 830, 3.4 / 17.4 ms | 854, 201: 854, 4.7 / 21.7 ms |
+| reconnect | 1110, 200: 1110, 28.4 / 94.1 ms | 1100, 200: 1100, 14 / 48.7 ms |
+| state | 848, 200: 848, 22.5 / 71 ms | 856, 200: 856, 8.1 / 19.9 ms |
+| submit | 1955, 200: 1955, 45 / 225.8 ms | 1964, 200: 1964, 27.3 / 90.5 ms |
+| tick | 1396, 200: 1396, 9.3 / 28.7 ms | 1376, 200: 1376, 7.1 / 28.2 ms |
+| transcript | 1459, 200: 1459, 4.1 / 22 ms | 1405, 200: 1405, 5.2 / 17 ms |
+| turn | 3922, 202: 3922, 8.7 / 31.8 ms | 3992, 202: 3992, 19.3 / 86 ms |
+
+**core=rust by hour.**
+
+| Hour | Server RSS median / max | podcode-core median | podcode-engines median | ts-server median | CPU | Load median |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 352.2 / 375 MB | 108.3 MB | 76.3 MB | 167.2 MB | 3.6% | 14.67 |
+| 2 | 352.9 / 375.2 MB | 110.6 MB | 76.1 MB | 169.6 MB | 3.8% | 22.04 |
+| 3 | 289.3 / 311.1 MB | 87.8 MB | 70 MB | 130.8 MB | 4.5% | 39.24 |
+| 4 | 285 / 304.9 MB | 86.6 MB | 69.7 MB | 129.4 MB | 4.6% | 44.65 |
+
+**core=ts by hour.**
+
+| Hour | Server RSS median / max | podcode-core median | ts-server median | CPU | Load median |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 311.8 / 345.3 MB | 12 MB | 299.7 MB | 3.6% | 14.93 |
+| 2 | 310 / 345.9 MB | 12 MB | 297.9 MB | 3.8% | 22.07 |
+| 3 | 267.6 / 305.4 MB | 9.5 MB | 258.1 MB | 4.3% | 39.23 |
+| 4 | 264.3 / 302.5 MB | 9.5 MB | 254.8 MB | 4.3% | 44.47 |
+
+**core=rust: probes over 200 ms** (21)
+
+| Time (UTC) | Minute | Probe | Load | core=ts too |
+| --- | --- | --- | --- | --- |
+| 00:04:14 | 60 | 228.8 ms | 16.41 | no |
+| 00:04:38 | 60 | 287.4 ms | 26.86 | no |
+| 01:18:08 | 134 | 287.6 ms | 64.12 | yes |
+| 01:18:16 | 134 | 225.1 ms | 70.84 | no |
+| 01:18:25 | 134 | 217.4 ms | 85.71 | yes |
+| 01:18:39 | 135 | 454.6 ms | 93.85 | yes |
+| 01:47:11 | 163 | 210.2 ms | 33.78 | no |
+| 01:48:36 | 164 | 339.1 ms | 51.93 | no |
+| 02:04:55 | 181 | 296.2 ms | 46.56 | yes |
+| 02:11:39 | 188 | 297.7 ms | 64.91 | no |
+| 02:11:55 | 188 | 236.9 ms | 69.22 | no |
+| 02:11:58 | 188 | 243.5 ms | 69.36 | no |
+| 02:17:27 | 193 | 200.5 ms | 38.94 | yes |
+| 02:17:35 | 193 | 331.7 ms | 43.08 | no |
+| 02:17:38 | 194 | 245.7 ms | 43.08 | no |
+| 02:18:43 | 195 | 238 ms | 56.09 | no |
+| 02:48:38 | 225 | 211.9 ms | 78.64 | yes |
+| 02:49:19 | 225 | 220.4 ms | 67.8 | no |
+| 02:54:57 | 231 | 322.1 ms | 43.15 | no |
+| 02:55:11 | 231 | 638.9 ms | 61.77 | no |
+| 03:02:19 | 238 | 325.8 ms | 62.63 | no |
+
+**core=ts: probes over 200 ms** (12)
+
+| Time (UTC) | Minute | Probe | Load | core=rust too |
+| --- | --- | --- | --- | --- |
+| 01:18:06 | 134 | 460.3 ms | 52.38 | yes |
+| 01:18:30 | 134 | 379.4 ms | 85.71 | yes |
+| 01:18:33 | 134 | 325 ms | 87.66 | no |
+| 01:18:36 | 134 | 332.9 ms | 87.66 | yes |
+| 01:19:17 | 135 | 447.5 ms | 93.84 | no |
+| 01:56:19 | 172 | 315.6 ms | 60.42 | no |
+| 02:04:55 | 181 | 504 ms | 46.56 | yes |
+| 02:10:00 | 186 | 755.7 ms | 53.46 | no |
+| 02:17:26 | 193 | 283.8 ms | 38.94 | yes |
+| 02:20:54 | 197 | 245.2 ms | 38.98 | no |
+| 02:48:39 | 225 | 284.6 ms | 81.22 | yes |
+| 03:03:10 | 239 | 481 ms | 70.17 | no |
+
+### Why core=rust stalls more
+
+`Runtime::flush` (rust/podcode-core/src/core/runtime.rs) runs on every 150 ms tick while the Store is dirty, and holds the tokio Store mutex throughout `Store::flush`:
+- it serialises about 5.7 MB;
+- then it does a blocking `fs::write` and rename (state/store.rs).
+
+GET /api/health takes the same mutex to count busy agents, as does every route that reads the Store. TypeScript writes state.json off its event loop instead (store.ts `writeLater`, `fsp.writeFile`, ACH-237), so it keeps answering while the file is written. So under CPU or disk load, the Rust flush's time under the lock reaches every request.
+
+Measured on a server of its own on this home, at load 40 to 50. GET /api/health ran 20 times a second for 60 s: first with no writes, then with a channel post every 150 ms (one flush per tick).
+
+| | No writes: p50 / p95 / p99 / max | A post every 150 ms: p50 / p95 / p99 / max | Over 20 ms (with posts) |
+| --- | --- | --- | --- |
+| core=rust | 2.3 / 5.0 / 8.7 / 31.3 ms | 2.5 / 43.1 / 126.3 / 253.3 ms | 150 of 966 |
+| core=ts | 4.1 / 12.2 / 23.3 / 56.7 ms | 4.2 / 16.0 / 29.0 / 97.1 ms | 27 of 1034 |
+
+A fix for its owner: build the body under the lock, then write and rename after letting it go, off the async workers (spawn_blocking), as TypeScript's async save does. Keep one writer at a time and the generation check, so an older write never lands over a newer one.
 
 ### Why core=rust used more memory, and what is left
 
 Three things added up. Only the first was a defect, and ACH-437 fixed it.
 
 1. **Each state.json write kept a large freed buffer resident (ACH-437, fixed).**
-   - `Store::flush` (rust/podcode-core/src/state/store.rs, `snapshot` and `flush`) runs up to every 150 ms while the Store is dirty.
-   - It deep-copies the agents, projects, channels and 2,000 messages into a `json!` value, then serialises that into a new ~5.7 MB String, writes it and drops it.
+   - Before ACH-437, `Store::flush` (rust/podcode-core/src/state/store.rs, `snapshot` and `flush`) ran up to every 150 ms while the Store was dirty.
+   - It deep-copied the agents, projects, channels and 2,000 messages into a `json!` value, serialised that into a new ~5.7 MB String, wrote it and dropped it.
    - macOS's allocator keeps those freed large blocks resident. vmmap reports them as `MALLOC_LARGE (empty)`.
    - Measured on a server of its own on this home: 60 channel posts, 400 ms apart, each forcing one flush, with `vmmap --summary` after every 20.
 
@@ -236,9 +382,14 @@ Three things added up. Only the first was a defect, and ACH-437 fixed it.
    - Inside a soak at about 10 minutes, podcode-core's footprint was 391 MB. Of that, 337 MB was `MALLOC_LARGE (empty)` and 24.5 MB was live allocations.
    - Reads cost almost nothing. Five each of GET /api/state, a socket snapshot, and the 65 MB transcript's entries moved podcode-core by 2 MB at most, from 76 MB settled. The transcript reads took 5 to 10 ms once warm (the R4 cache).
    - So this was not a leak, but RSS counts it. The allocator does hand the blocks back in the end: in pair 2, podcode-core's median went from 202-271 MB in hours 1-2 to 96-100 MB in hours 3-4. Linux's glibc allocator handles large blocks differently, and that was not measured here.
-   - ACH-437 made the flush reuse one kept buffer. Pair 3 shows the result.
-2. **The TypeScript server is still there (by design until R14).** Under core=rust it keeps the auth and remote lanes (R12 and R13), with none of the core state, at about 135 to 210 MB. It goes when the TypeScript server is retired (R14, ACH-279).
-3. **One engine host per agent runner (by design).** podcode-engines runs one process per agent that has had a turn, about 4 MB each: 55 to 80 MB for this home's 18 agents. Under core=ts the same adapters live inside the TypeScript server.
+   - ACH-437 made the flush reuse one kept buffer. In pair 3, podcode-core stays flat at 86.6 MB steady and 112.7 MB at peak, against 100.2 and 435.4 MB in pair 2.
+2. **The TypeScript server is still there (by design until R14).** Under core=rust it keeps the auth and remote lanes (R12 and R13), with none of the core state: 129 MB steady and 210 MB at peak in pair 3. It goes when the TypeScript server is retired (R14, ACH-279).
+3. **One engine host per agent runner (by design).** podcode-engines runs one process per agent that has had a turn, about 4 MB each: 70 MB steady and 92 MB at peak for this home's 18 agents in pair 3. Under core=ts the same adapters live inside the TypeScript server.
+
+So, after ACH-437:
+- the Rust core's own memory, podcode-core at 86.6 MB steady, is a third of what the TypeScript server holds under core=ts (254.8 MB);
+- with the engine hosts, the core's part is 156 MB against 264 MB;
+- the 8% over the baseline is the TypeScript server still running beside it, until R14.
 
 ### Pair 2, before ACH-437
 
@@ -272,3 +423,11 @@ The first pair started at 20:03 UTC on c3a31f9f, which predates ACH-416, and was
 - **What that did to the numbers.** core=rust did about a third less work: 34.4k socket events against 50.7k, and the mail and claim tool calls came from 64 to 67% of their prompts against 100%. So its lower CPU (3.4% against 4.3%) was not a like-for-like result.
 - **The fix.** A 4-minute core=rust check on 09d3be28 answered every prompt: mail 49 of 49, claim 30 of 30. The pair was then restarted there.
 - **What still held.** The memory picture: steady server RSS 380.8 MB against 272.5 MB, podcode-core 190.9 MB steady and 427.4 MB at peak.
+
+### Limits
+
+- **One machine, many agents.** It was a Mac running many other agents, at load (1 min) medians of 25 to 29 with peaks of 110. Stalls depend on load. compare.ts marks a stall that the other run of the pair also had within 5 s as the machine's.
+- **Stand-in engines, contract mode.** The SuperAgent's minute ran when the driver ticked, as in the baseline. The home's quiet hours (22:00 to 07:00 in the fixture) applied to both cores alike.
+- **macOS only.** Linux's allocator, which matters for the flush memory, and its scheduler were not measured.
+- **Side measurements shared the machine.** The flush and read cost tests in [Why core=rust used more memory](#why-corerust-used-more-memory-and-what-is-left) ran their own servers from 20:04 to 20:11 UTC, during run 1. The lock and CPU-split tests ran after pair 3.
+
