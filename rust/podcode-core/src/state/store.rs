@@ -127,11 +127,17 @@ pub struct StateWriter {
     finished: tokio::sync::Notify,
     /// Tests: runs inside each write, before the bytes go to disk.
     #[cfg(test)]
-    pub(crate) during_write: std::sync::Mutex<Option<Box<dyn Fn() + Send>>>,
+    pub(crate) during_write: std::sync::Mutex<Option<WriteHook>>,
     /// Tests: runs between the temporary file's write and its rename over state.json.
     #[cfg(test)]
-    pub(crate) before_rename: std::sync::Mutex<Option<Box<dyn Fn(&Path, &Path) + Send>>>,
+    pub(crate) before_rename: std::sync::Mutex<Option<RenameHook>>,
 }
+
+/// Tests: a hook inside a write, and one at its rename (the temporary file, then state.json).
+#[cfg(test)]
+pub(crate) type WriteHook = Box<dyn Fn() + Send>;
+#[cfg(test)]
+pub(crate) type RenameHook = Box<dyn Fn(&Path, &Path) + Send>;
 
 #[derive(Default)]
 struct WriterState {
