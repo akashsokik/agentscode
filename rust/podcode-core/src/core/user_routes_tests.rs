@@ -80,7 +80,7 @@ fn a_session_stands_for_the_key_only_on_user_routes() {
     let request = |path: &str, host: &str, user: &str| hyper::Request::builder().uri(path).header(header::HOST, host).header("x-podcode-user", user).body(()).unwrap();
     let swapped = |ctx: &crate::family::Context, path: &str, host: &str, user: &str| {
         let mut req = request(path, host, user);
-        let took = ctx.take_session(&mut req);
+        let took = ctx.take_session(&mut req) == crate::family::Session::Swapped;
         (took, req.headers()["x-podcode-user"].to_str().unwrap().to_string())
     };
     // core=ts: TypeScript owns sessions; the front door never swaps.
@@ -96,4 +96,10 @@ fn a_session_stands_for_the_key_only_on_user_routes() {
     assert_eq!(swapped(&ctx, "/api/state", "evil.example:4320", &session), (false, session.clone()), "a non-loopback Host");
     assert_eq!(swapped(&ctx, "/api/state", "127.0.0.1:4320", &"f".repeat(64)), (false, "f".repeat(64)), "an unknown session");
     assert_eq!(swapped(&ctx, "/api/state", "127.0.0.1:4320", &key), (false, key.clone()), "the key itself is left as it is");
+    // On TypeScript's own bridges a session gets their refusal, word for word; elsewhere it goes on as it came.
+    let refused = |path: &str| ctx.take_session(&mut request(path, "127.0.0.1:4320", &session));
+    assert_eq!(refused("/api/internal/work/context"), crate::family::Session::Refused("The core bridge requires the run key."));
+    assert_eq!(refused("/api/internal/machines/mirror"), crate::family::Session::Refused("The machines bridge requires the run key."));
+    assert_eq!(refused("/API/internal/work/context"), crate::family::Session::None, "another spelling never reaches the bridge");
+    assert_eq!(refused("/__core/desktop"), crate::family::Session::None);
 }

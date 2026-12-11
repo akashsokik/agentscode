@@ -90,18 +90,28 @@ impl Context {
     /// local Host, stands for the user, as server/userAuth.ts allows takes the run key or a session.
     /// The front door puts the run key in its place before anything answers, so families, core
     /// routes and the TypeScript server behind all see the user. Never on a key-only path (the core
-    /// bridges under /api/internal/, the front door's own /__core/): there a session stays a session,
-    /// and is refused as allowsCore refuses it. True when it swapped.
-    pub fn take_session<B>(&self, req: &mut Request<B>) -> bool {
-        let Some(core) = self.core() else { return false };
+    /// bridges under /api/internal/, the front door's own /__core/): there a session stays a session.
+    /// On one of TypeScript's bridges, which pass a session through `allows` and then refuse it with
+    /// `allowsCore`, the answer is that refusal (`Session::Refused`).
+    pub fn take_session<B>(&self, req: &mut Request<B>) -> Session {
+        let Some(core) = self.core() else { return Session::None };
         let local = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).map(is_local_host).unwrap_or(false);
-        if !local || key_only_path(req.uri().path()) { return false; }
-        let Some(key) = self.user_key.read().unwrap().clone() else { return false };
-        let Some(given) = req.headers().get(USER_HEADER).and_then(|v| v.to_str().ok()) else { return false };
-        if same(given.as_bytes(), key.as_bytes()) || !core.sessions.allows(given) { return false; }
-        let Ok(value) = hyper::header::HeaderValue::from_str(&key) else { return false };
+        if !local { return Session::None; }
+        let Some(key) = self.user_key.read().unwrap().clone() else { return Session::None };
+        let Some(given) = req.headers().get(USER_HEADER).and_then(|v| v.to_str().ok()) else { return Session::None };
+        if same(given.as_bytes(), key.as_bytes()) || !core.sessions.allows(given) { return Session::None; }
+        let path = req.uri().path();
+        if key_only_path(path) {
+            // Express routes are case-sensitive: only the bridges' own spelling reaches allowsCore.
+            return match path {
+                p if p.starts_with("/api/internal/machines/") => Session::Refused("The machines bridge requires the run key."),
+                p if p.starts_with("/api/internal/") => Session::Refused("The core bridge requires the run key."),
+                _ => Session::None,
+            };
+        }
+        let Ok(value) = hyper::header::HeaderValue::from_str(&key) else { return Session::None };
         req.headers_mut().insert(USER_HEADER, value);
-        true
+        Session::Swapped
     }
     /// The front door's part for a family that proves its caller itself (`Family::checks_caller`,
     /// R6's Bearer calls to /api/comms, ACH-265): a local Host, and a core that has the user's key,
@@ -109,6 +119,17 @@ impl Context {
     pub fn caller_gate(&self, req: &Request<Incoming>) -> bool {
         self.has_user_key() && local_host(req)
     }
+}
+
+/// What the front door made of a browser session (Context::take_session).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Session {
+    /// None in the request, or not one the core issued: the request goes on as it came.
+    None,
+    /// A live session on a user route: the run key is in its place now.
+    Swapped,
+    /// A live session on one of TypeScript's key-only bridges: 403 with this, as allowsCore answers.
+    Refused(&'static str),
 }
 
 /// The header the user's key (or a browser session) comes in.

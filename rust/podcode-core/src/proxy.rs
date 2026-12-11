@@ -82,7 +82,9 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
         return Ok(if status == StatusCode::NO_CONTENT { full(status, "text/plain", "") } else { full(status, "application/json; charset=utf-8", answer.to_string()) });
     }
     // Under "core": "rust", a live browser session counts as the user's key from here on (ACH-454).
-    front.context.take_session(&mut req);
+    if let crate::family::Session::Refused(error) = front.context.take_session(&mut req) {
+        return Ok(full(StatusCode::FORBIDDEN, "application/json; charset=utf-8", serde_json::json!({ "error": error }).to_string()));
+    }
     // Under "core": "rust" (ACH-339), the core answers /ws and every core route itself, and a core
     // route never goes to TypeScript (core_runtime/router.rs); the rest continues below as before.
     if let Some(core) = front.context.core() {
