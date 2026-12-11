@@ -2,7 +2,7 @@
 //! device's view starts a screencast with a `browser:stream` ask, main's frame reaches the viewer as
 //! a binary message, and revoking the device ends the view; nothing goes to TypeScript.
 use super::*;
-use crate::core_runtime::browser_bridge::Received;
+use crate::core_runtime::browser_bridge::{next_queued, outbox, Inbox, Received};
 use serde_json::json;
 
 fn core_with_agents() -> (Arc<Runtime>, tempfile::TempDir) {
@@ -12,9 +12,9 @@ fn core_with_agents() -> (Arc<Runtime>, tempfile::TempDir) {
 }
 
 /// The next text message main was sent, parsed.
-async fn next_to_main(main: &mut tokio::sync::broadcast::Receiver<Message>) -> Value {
+async fn next_to_main(main: &mut Inbox) -> Value {
     loop {
-        let message = tokio::time::timeout(std::time::Duration::from_secs(5), main.recv()).await.expect("main hears something").expect("open");
+        let message = tokio::time::timeout(std::time::Duration::from_secs(5), next_queued(main, "test")).await.expect("main hears something").expect("open");
         if let Message::Text(text) = message {
             let value: Value = serde_json::from_str(text.as_str()).unwrap();
             if value["type"] != "browser:ping" { return value; }
@@ -30,7 +30,7 @@ async fn a_device_views_an_agents_tab_through_the_cores_bridge() {
     let refused = core.streams.admit(&core, "t1", "dev_1").await.expect("refused");
     assert_eq!((refused.status, refused.code), (503, "browser-unavailable"));
 
-    let (to_main, mut main) = tokio::sync::broadcast::channel(16);
+    let (to_main, mut main) = outbox();
     let connection = core.browser.connect(to_main);
     assert_eq!(core.browser.receive(&json!({ "type": "browser:hello", "version": 2 }), connection), Received::Seen(None));
     let tabs = json!({ "type": "browser:tabs", "tabs": [
