@@ -201,12 +201,6 @@ async function serveWithoutSwitches(behind: boolean) {
   let out = '';
   child.stdout.on('data', chunk => { out += chunk; });
   child.stderr.on('data', chunk => { out += chunk; });
-  const until = Date.now() + 30_000;
-  while (!/PodCode is open at/.test(out)) {
-    assert.ok(Date.now() < until && child.exitCode === null, `the server started: ${out}`);
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  const write = () => fetch(`http://127.0.0.1:${port}/api/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-podcode-user': key, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ superWake: false }) });
   // The kill lands asynchronously: wait for the exit before removing the folder, or a last write of
   // the server's can land mid-removal (ENOTEMPTY, ACH-499's merge gate); retries cover the rest.
   const stop = async () => {
@@ -217,6 +211,18 @@ async function serveWithoutSwitches(behind: boolean) {
     }
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   };
+  // ACH-509: a failed start must release its pipes and scratch home too.
+  try {
+    const until = Date.now() + 30_000;
+    while (!/PodCode is open at/.test(out)) {
+      assert.ok(Date.now() < until && child.exitCode === null, `the server started: ${out}`);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  const write = () => fetch(`http://127.0.0.1:${port}/api/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-podcode-user': key, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ superWake: false }) });
   return { data: env.PODCODE_HOME!, out: () => out, write, stop };
 }
 
