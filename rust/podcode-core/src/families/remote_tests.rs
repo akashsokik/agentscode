@@ -288,6 +288,35 @@ async fn a_paired_device_reaches_typescript_only_as_itself_with_the_users_key() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_pairing_and_hello_ask_typescript_who_answers() {
+    // ACH-481: TypeScript's /identity rereads build.json, so it is asked only for the answers that
+    // name who answers, each time (ACH-471: a rebuild shows at once), and for nothing else.
+    let d = door(Some(KEY)).await;
+    let (lan, host) = d.turn_on().await;
+    let asked = || d.reached("/__remote/identity").len();
+    let (token, _) = d.pair(lan, &host).await;
+    assert_eq!(asked(), 1, "the pairing exchange names who answers");
+    let bearer = format!("Bearer {token}");
+    for (method, target, headers) in [
+        ("GET", "/api/state", vec![("Host", host.as_str()), ("Authorization", bearer.as_str())]),
+        ("GET", "/api/settings", vec![("Host", host.as_str()), ("Authorization", bearer.as_str())]),
+        ("POST", "/api/remote/prove", vec![("Host", host.as_str()), ("Authorization", bearer.as_str()), ("Content-Type", "application/json")]),
+        ("POST", "/api/remote/hello", vec![("Host", host.as_str()), ("Authorization", bearer.as_str())]),
+        ("GET", "/api/state", vec![("Host", host.as_str())]),
+        ("GET", "/api/state", vec![("Host", "example.com"), ("Authorization", bearer.as_str())]),
+    ] {
+        send(lan, method, target, &headers, if method == "POST" { "{}" } else { "" }).await;
+        assert_eq!(asked(), 1, "{method} {target}: not asked");
+    }
+    for target in ["/api/remote/hello", "/api/remote/hello/", "/api/remote/hello?x=1"] {
+        let (status, _, body) = send(lan, "GET", target, &[("Host", &host), ("Authorization", &bearer)], "").await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["machine"], "stand-in", "{target}");
+    }
+    assert_eq!(asked(), 4, "asked for each hello, never kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn without_the_users_key_nothing_is_forwarded() {
     let d = door(Some(KEY)).await;
     let (lan, host) = d.turn_on().await;

@@ -270,6 +270,24 @@ test('stale hub socket folders are swept; a live hub\'s, a young one and one hol
   }
 });
 
+test('a fixture write makes its folder again: hub.linger after the run lost its usage folder (ACH-480)', async () => {
+  const dir = tempDir('hub-linger');
+  const hub = await startEngineHub({ dir });
+  try {
+    const usage = path.join(dir, 'usage');
+    const linger = () => JSON.parse(fs.readFileSync(path.join(usage, 'linger.json'), 'utf8'));
+    fs.rmSync(usage, { recursive: true, force: true });
+    hub.linger('agy', 1500);
+    assert.deepEqual(linger(), { agy: 1500 }, 'written, its folder made again');
+    hub.linger('codex', 200);
+    hub.linger('agy', null);
+    assert.deepEqual(linger(), { codex: 200 }, 'the other engines kept');
+  } finally {
+    await hub.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the stand-in scripts quote every value for sh, so a path with quotes or $ is taken as written', () => {
   for (const value of ['/tmp/pce-a/ctl.sock', `it's $HOME \`x\` \\ "q"`]) {
     assert.equal(execFileSync('/bin/sh', ['-c', `printf %s ${shQuote(value)}`], { encoding: 'utf8' }), value);
