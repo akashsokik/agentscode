@@ -180,6 +180,8 @@ http.createServer((req, res) => {
   res.writeHead(503, { 'content-type': 'application/json', ...headers });
   res.end(JSON.stringify({ error: ${JSON.stringify(UNPORTED_ERROR)} }));
 }).listen(Number(process.env.PORT), '127.0.0.1');
+// As a real core says when it starts no TypeScript server (main.rs): the harness waits for nothing else.
+console.error('podcode-core: no TypeScript server behind the front door (a stand-in)');
 process.on('SIGTERM', () => process.exit(0));
 `);
   fs.chmodSync(file, 0o755);
