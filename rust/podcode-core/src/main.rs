@@ -43,6 +43,8 @@ mod switches;
 mod storage;
 mod terminals;
 mod transcripts;
+// ACH-454: browser sign-in sessions and the sign-in code, as userAuth.ts's UserKey keeps them.
+mod user_sessions;
 mod wakeups;
 // R11b's follow-up (ACH-352): the SuperAgent's update batching, library-first until R11 (ACH-276).
 mod superwatch;
