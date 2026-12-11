@@ -3,9 +3,9 @@
 //! tokens. With rust.json's "process" family on Rust, podcode-core owns `<data dir>/git-hooks/` and the
 //! tokens; TypeScript only points agents at the folder (pushGuardEnv).
 //!
-//! The files are written from pushguard/*, a copy of server/pushGuard.ts's templates with their values
-//! as @@NAMES@@ (scripts/push-guard-templates.ts writes it; tests/pushGuardTemplates.test.ts fails when
-//! it drifts), so both sides write the same bytes. The merge-lock hook's text is built into this
+//! The authoritative templates live in pushguard/* with values as @@NAMES@@ (ACH-513). A frozen
+//! reference records the TS baseline's template hashes and installed bytes/modes; verification
+//! needs neither Node nor the retired server. The merge-lock hook's text is built into this
 //! binary, but it is written only where TypeScript would write it: when TypeScript has the script
 //! (a packaged app may not), which it says when it describes the guard.
 
@@ -348,6 +348,28 @@ impl Overrides {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
+
+    fn reference() -> serde_json::Value {
+        serde_json::from_str(include_str!("pushguard/reference.json")).unwrap()
+    }
+
+    fn assert_digest(expected: &serde_json::Value, bytes: &[u8], name: &str) {
+        assert_eq!(bytes.len() as u64, expected["bytes"].as_u64().unwrap(), "{name}: byte length");
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), expected["sha256"].as_str().unwrap(), "{name}: exact bytes");
+    }
+
+    #[test]
+    fn templates_match_the_frozen_reference_without_node() {
+        let reference = reference();
+        let templates = reference["templates"].as_object().unwrap();
+        assert_eq!(templates.len(), 6);
+        for (name, text) in [("hooks.txt", HOOKS), ("proxy.sh", PROXY), ("pre-push.sh", PRE_PUSH),
+            ("git.sh", SHIM), ("env.sh", ENV_SH), ("zsh.sh", ZSH_FILE)] {
+            assert!(!text.contains('\r'), "{name}: embedded shell files keep LF (ACH-N251)");
+            assert_digest(&templates[name], text.as_bytes(), name);
+        }
+    }
 
     #[test]
     fn cksum_matches_posix_cksum() {
@@ -467,38 +489,71 @@ mod tests {
         out
     }
 
-    /// The same guard written by server/pushGuard.ts (through node) and here: the same files, bytes and modes.
+    /// The frozen TS installation, with only its folder and shim interpreter normalized (ACH-513).
     #[cfg(unix)]
     #[test]
-    fn the_same_files_as_typescript_writes_byte_for_byte() {
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    fn installed_files_match_the_frozen_reference_byte_for_byte() {
+        let reference = reference();
         let root = temp("golden");
-        let (ts_dir, rust_dir) = (root.join("ts/git-hooks"), root.join("rust/git-hooks"));
-        // The same folder name for both, so the paths the files name are equal: each side writes in turn.
         let dir = root.join("git-hooks");
-        let (url, real_git) = ("http://127.0.0.1:43210", "/usr/bin/git");
-        let script = format!(
-            "const m = await import({:?}); m.installPushGuard({:?}, {{ url: {:?}, realGit: {:?} }});",
-            format!("file://{}/server/pushGuard.ts", repo.display()),
-            dir.display().to_string(),
-            url,
-            real_git
-        );
-        let status = std::process::Command::new("node").args(["--input-type=module", "-e", &script]).current_dir(&repo).status().expect("node runs server/pushGuard.ts for this test");
-        assert!(status.success());
-        std::fs::create_dir_all(ts_dir.parent().unwrap()).unwrap();
-        std::fs::rename(&dir, &ts_dir).unwrap();
-        Guard { dir: dir.clone(), url: url.into(), real_git: real_git.into(), merge_lock: true }.install().unwrap();
-        std::fs::create_dir_all(rust_dir.parent().unwrap()).unwrap();
-        std::fs::rename(&dir, &rust_dir).unwrap();
-        let (ts, rust) = (tree(&ts_dir), tree(&rust_dir));
-        assert_eq!(ts.iter().map(|f| f.0.clone()).collect::<Vec<_>>(), rust.iter().map(|f| f.0.clone()).collect::<Vec<_>>(), "the same files");
-        for ((name, ts_bytes, ts_mode), (_, rust_bytes, rust_mode)) in ts.iter().zip(&rust) {
-            assert!(ts_bytes == rust_bytes, "{name} differs:\n--- ts\n{}\n--- rust\n{}", String::from_utf8_lossy(ts_bytes), String::from_utf8_lossy(rust_bytes));
-            assert_eq!(ts_mode, rust_mode, "{name}'s mode");
+        Guard { dir: dir.clone(), url: reference["url"].as_str().unwrap().into(),
+            real_git: reference["realGit"].as_str().unwrap().into(), merge_lock: true }.install().unwrap();
+        let actual = tree(&dir);
+        let expected = reference["files"].as_array().unwrap();
+        assert_eq!(actual.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(),
+            expected.iter().map(|f| f["path"].as_str().unwrap()).collect::<Vec<_>>(), "the same installed paths");
+        for ((name, bytes, mode), expected) in actual.iter().zip(expected) {
+            let mut text = String::from_utf8(bytes.clone()).unwrap().replace(dir.to_str().unwrap(), "@@DIR@@");
+            if name == "bin/git" {
+                let (interpreter, body) = text.split_once('\n').unwrap();
+                assert!(matches!(interpreter, "#!/bin/sh" | "#!/bin/dash"), "only the supported shim shells are normalized");
+                text = format!("#!@@SHELL@@\n{body}");
+            }
+            assert_digest(expected, text.as_bytes(), name);
+            assert_eq!(*mode as u64, expected["mode"].as_u64().unwrap(), "{name}'s mode");
         }
-        assert_eq!(ts.len(), 30, "23 hooks, the shim, env.sh, the merge lock and 4 zsh files");
+        assert_eq!(actual.len(), 30, "23 hooks, the shim, env.sh, the merge lock and 4 zsh files");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Execute only the installed hooks against a stand-in git; never push or contact a backend.
+    #[cfg(unix)]
+    #[test]
+    fn installed_guard_allows_forward_updates_and_refuses_destructive_or_bypassed_pushes() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let root = temp("semantics");
+        let dir = root.join("git-hooks");
+        let bin = root.join("standin");
+        std::fs::create_dir_all(&bin).unwrap();
+        put(&bin.join("git"), "#!/bin/sh\ncase \"$1\" in\nconfig) exit 1;;\nrev-parse) printf '%s\\n' \"$GUARD_TEST_REPO\";;\ncat-file) exit 0;;\nmerge-base) [ \"$GUARD_TEST_FORWARD\" = yes ];;\n*) exit 1;;\nesac\n", 0o755).unwrap();
+        Guard { dir: dir.clone(), url: "http://127.0.0.1:1".into(), real_git: "/bin/false".into(), merge_lock: false }.install().unwrap();
+        let path = std::env::join_paths([bin, PathBuf::from("/usr/bin"), PathBuf::from("/bin")]).unwrap();
+        let zero = "0".repeat(40);
+        let local = "1".repeat(40);
+        let remote = "2".repeat(40);
+        for (name, local, remote, forward, allowed) in [
+            ("new branch", local.as_str(), zero.as_str(), false, true),
+            ("fast forward", local.as_str(), remote.as_str(), true, true),
+            ("overwrite", local.as_str(), remote.as_str(), false, false),
+            ("delete", zero.as_str(), remote.as_str(), true, false),
+        ] {
+            let mut child = Command::new("/bin/sh").arg(dir.join("pre-push")).args(["origin", "https://example.invalid/repo"])
+                .env_clear().env("PATH", &path).env("HOME", &root).env("GUARD_TEST_REPO", root.join("repo"))
+                .env("GUARD_TEST_FORWARD", if forward { "yes" } else { "no" }).env("PODCODE_PUSH_OVERRIDE", "")
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            writeln!(child.stdin.take().unwrap(), "refs/heads/feature {local} refs/heads/feature {remote}").unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert_eq!(output.status.success(), allowed, "{name}: {}", String::from_utf8_lossy(&output.stderr));
+            if !allowed { assert!(String::from_utf8_lossy(&output.stderr).contains("PodCode refused this push")); }
+        }
+        for flag in ["--no-verify", "--no-v", "--mir"] {
+            let output = Command::new("/bin/sh").arg(dir.join("bin/git")).args(["push", flag])
+                .env_clear().env("PATH", &path).env("HOME", &root).output().unwrap();
+            assert!(!output.status.success(), "{flag}");
+            assert!(String::from_utf8_lossy(&output.stderr).contains("PodCode refused this git command"), "{flag}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
