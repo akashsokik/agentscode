@@ -200,18 +200,18 @@ test('end to end, core=rust: a binary without the marker is "core not active", n
   assert.equal(report.files[0].status, CORE_NOT_ACTIVE, JSON.stringify(report.files[0]));
 });
 
-test('ci runs the contract suite on Linux and macOS: core ts must pass, core rust reports and never fails the workflow', () => {
+test('ci runs the contract suite on Linux and macOS, both legs required: core rust as a build ships, core ts as the rollback (ACH-350)', () => {
   const ci = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const job = ci.slice(ci.indexOf('\n  contract:\n'));
   assert.ok(job.length > 1, 'a contract job');
   assert.match(job, /os: \[ubuntu-latest, macos-latest\]\n\s+core: \[ts, rust\]/);
-  assert.match(job, /continue-on-error: \$\{\{ matrix\.core == 'rust' \}\}/);
+  assert.doesNotMatch(job, /continue-on-error/, 'neither leg may fail quietly');
   assert.match(job, /PODCODE_CONTRACT_TARGET: rust/);
   // podcode-engines beside the core: the core=rust turns start it (ACH-418).
   assert.match(job, /cargo build --locked --release -p podcode-core -p engine-host/);
   assert.match(job, /if: matrix\.core == 'ts'\n\s+run: npm run -s test:contract:now/);
-  assert.match(job, /node scripts\/contract-core-report\.mjs --core rust/);
-  assert.doesNotMatch(job, /--strict/, 'the rust leg is not required until the flip (ACH-350)');
+  // The report fails the leg when a file does not pass, through tee.
+  assert.match(job, /set -o pipefail\n\s+node scripts\/contract-core-report\.mjs --core rust --strict /);
 });
 
 test('start() refuses core=rust with any target but rust, before it starts anything (ACH-340 review L1)', async () => {
