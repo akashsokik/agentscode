@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const exec = promisify(execFile);
 
-test('frozen review_sandbox reference retains reviewed bytes', { skip: process.platform === 'win32' ? 'POSIX scratch repositories' : false, timeout: 180_000 }, async () => {
+test('frozen review_sandbox reference retains reviewed bytes', { timeout: 180_000 }, async () => {
   const { stdout } = await exec(process.execPath, [fileURLToPath(new URL('../rust/podcode-core/testdata/review_sandbox/oracle.mjs', import.meta.url)), '--check'], {
     timeout: 150_000,
     maxBuffer: 16 * 1024 * 1024,

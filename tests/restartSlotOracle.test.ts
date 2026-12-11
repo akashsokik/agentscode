@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const exec = promisify(execFile);
 
-test('frozen restart_slot reference retains reviewed bytes', { skip: process.platform === 'win32' ? 'POSIX scratch trees (links, modes)' : false, timeout: 180_000 }, async () => {
+test('frozen restart_slot reference retains reviewed bytes', { timeout: 180_000 }, async () => {
   const { stdout } = await exec(process.execPath, [fileURLToPath(new URL('../rust/podcode-core/testdata/restart_slot/oracle.mjs', import.meta.url)), '--check'], {
     timeout: 150_000,
     maxBuffer: 16 * 1024 * 1024,
