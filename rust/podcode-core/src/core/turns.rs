@@ -882,7 +882,7 @@ impl Loop {
     fn glue_call<T>(&mut self, store: &mut Store, f: impl FnOnce(&mut Glue, &mut dyn GlueHost, &mut dyn Agents) -> T) -> T {
         let super_id = store.agents().find(|a| str_of(a, "role") == "super").map(|a| str_of(a, "id").to_string());
         let parts = store.turn_parts();
-        let mut host = GHost { core: &self.core, messages: parts.messages, data_dir: parts.data_dir, dirty: parts.dirty, rt: &self.rt, st: &mut self.st, comms: self.comms.as_deref(), super_id };
+        let mut host = GHost { core: &self.core, messages: parts.messages, conversations: parts.conversations, issues: self.issues.issues(), data_dir: parts.data_dir, dirty: parts.dirty, rt: &self.rt, st: &mut self.st, comms: self.comms.as_deref(), super_id };
         let mut agents = StoreAgents(parts.agents);
         f(&mut self.glue, &mut host, &mut agents)
     }
@@ -1127,6 +1127,14 @@ impl Loop {
             }
             Cmd::Peer { agent, text, task } => {
                 if !store.has_agent(&agent) { return; }
+                // manager.ts's Mailbox send: a SuperAgent turn begun by mail about work it started on its
+                // own counts against its wake budget like an update; mail about work the user asked for
+                // does not (ACH-25, ACH-472).
+                let is_super = store.agent(&agent).is_some_and(|a| str_of(a, "role") == "super");
+                let message_id = task.get("messageId").and_then(Value::as_str).filter(|m| !m.is_empty());
+                if is_super && !user_work(store.messages(), store.conversations(), message_id) {
+                    if let Some(issues) = self.issues.issues() { let _ = issues.store.note_wake(now_ms() as f64); }
+                }
                 self.runner_for(&agent);
                 let input = Input { text, task: Some(task), images: None };
                 self.scoped_call(store, &agent, |r, h| { let _ = r.send(h, input); });
@@ -1795,9 +1803,22 @@ mod describe;
 
 // ---- the glue's host ---------------------------------------------------------------------------
 
+/// manager.ts userWork (server/userWork.ts isUserWork): the message's conversation was begun in a turn the
+/// user gave an agent (`userStarted`, ALL-D2). Its first match by id, then its conversation's first match by
+/// id, as `find` takes them; a message with no conversation id matches a conversation with none, as
+/// `undefined === undefined` does. Checked against TypeScript by testdata/user-work (ACH-472).
+pub(crate) fn user_work(messages: &[Value], conversations: &[Value], message_id: Option<&str>) -> bool {
+    let Some(id) = message_id.filter(|id| !id.is_empty()) else { return false };
+    let Some(message) = messages.iter().find(|m| m.get("id").and_then(Value::as_str) == Some(id)) else { return false };
+    conversations.iter().find(|c| c.get("id") == message.get("conversationId")).is_some_and(|c| js::truthy(c.get("userStarted")))
+}
+
 struct GHost<'a> {
     core: &'a Runtime,
     messages: &'a [Value],
+    conversations: &'a [Value],
+    /// The issues' store, for the SuperAgent's autonomous spend (addAutonomousCost, ACH-472).
+    issues: Option<Arc<super::issues::Issues>>,
     data_dir: &'a std::path::Path,
     dirty: &'a mut bool,
     rt: &'a Runners,
@@ -1903,8 +1924,13 @@ impl GlueHost for GHost<'_> {
     fn queues_ended(&mut self, id: &str) { self.st.queues.ended(id); }
     fn dreamer_turn_ended(&mut self, id: &str) { self.push(Work::Dream { agent: id.into(), reason: None }); }
     fn dream(&mut self, id: &str, reason: &str) { self.push(Work::Dream { agent: id.into(), reason: Some(reason.into()) }); }
-    fn add_autonomous_cost(&mut self, _usd: f64) {}
-    fn user_work(&mut self, _message_id: Option<&str>) -> bool { false }
+    /// superStore.addAutonomousCost(usd): today's spend of the SuperAgent's own work, by the local day.
+    fn add_autonomous_cost(&mut self, usd: f64) {
+        let Some(issues) = &self.issues else { return };
+        let now = chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone());
+        if let Err(e) = issues.store.add_autonomous_cost(usd, &now) { eprintln!("[issues] the SuperAgent's spend was not recorded: {}", e.message); }
+    }
+    fn user_work(&mut self, message_id: Option<&str>) -> bool { user_work(self.messages, self.conversations, message_id) }
     fn note_for_super(&mut self, _id: &str, _task: Option<&Value>, _result: &Value) {}
     fn runner_for(&mut self, id: &str) { self.push(Work::RunnerFor(id.into())); }
     fn antigravity_text(&mut self, _text: &str, _now: i64) {}

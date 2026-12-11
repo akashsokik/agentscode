@@ -1,6 +1,7 @@
 import { ExternalRunner, hostBinaryPath, useExternalRunner } from './agents/external.ts';
 import { agentLook, assignLooks, cleanLook, freshLook, isSuperPair, migrateLooks } from '../shared/avatar.ts';
 import { diffSuper } from '../shared/superPatch.ts';
+import { isUserWork } from './userWork.ts';
 import { alignHints, findMentions, mentionContext, parseHints, type MentionAgent, type MentionIssue, type MentionProject, type MentionRef } from '../shared/mentions.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -5277,8 +5278,7 @@ export class AgentManager {
 
   /** Whether a peer message belongs to work the user asked the SuperAgent for. */
   private userWork(messageId: string | undefined): boolean {
-    const message = messageId ? this.store.messages.find(m => m.id === messageId) : undefined;
-    return Boolean(message && this.store.conversations.find(c => c.id === message.conversationId)?.userStarted);
+    return isUserWork(this.store.messages, this.store.conversations, messageId);
   }
 
   /** Mail to the SuperAgent waiting now, and why (the first reason), for the app. */
