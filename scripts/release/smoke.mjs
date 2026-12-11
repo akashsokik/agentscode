@@ -1,7 +1,5 @@
-// A packaged PodCode app answers (ACH-448): its own podcode-core, the front door, in front of its
-// own server run by its own Electron as Node, on a temporary data folder and free loopback ports,
-// until GET /api/health answers. No window opens: Electron runs as plain Node (ELECTRON_RUN_AS_NODE),
-// so this is safe on CI runners and on a developer's machine alike (ALL-D20).
+// ACH-449: the packaged Rust core serves health and the packaged web app on a scratch home.
+// No TS server or Electron process starts, so no window opens (ALL-D20).
 //
 //   node scripts/release/smoke.mjs <darwin|win32|linux> [--timeout-ms 90000]
 //
@@ -13,7 +11,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { appExecutable, findApp, PLATFORMS } from './verify-package.mjs';
+import { findApp, PLATFORMS } from './verify-package.mjs';
 
 /** A free loopback port. */
 export function freePort() {
@@ -35,7 +33,7 @@ export async function waitForHealth(port, deadline, alive = () => true) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
       const body = await res.text();
-      if (res.status === 200) return body;
+      if (res.status === 200 && res.headers.get('x-podcode-core') === 'rust') return body;
       last = `${res.status} ${body.slice(0, 200)}`;
     } catch (err) {
       last = err.message;
@@ -48,7 +46,7 @@ export async function waitForHealth(port, deadline, alive = () => true) {
 /** Stops a child and everything it started: SIGTERM to its group, then SIGKILL after 5 s (taskkill /F on Windows). */
 async function stop(child, platform) {
   const gone = () => child.exitCode !== null || child.signalCode !== null;
-  if (!child || gone()) return;
+  if (!child?.pid || gone()) return;
   if (platform === 'win32') {
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     return;
@@ -61,11 +59,10 @@ async function stop(child, platform) {
 
 export async function smoke(release, platform, timeoutMs = 90_000) {
   const app = findApp(release);
-  const electron = appExecutable(app, platform);
   const core = path.join(app.resources, platform === 'win32' ? 'podcode-core.exe' : 'podcode-core');
-  const server = path.join(app.resources, 'app', 'out', 'server', 'index.js');
   const home = mkdtempSync(path.join(os.tmpdir(), 'podcode-smoke-'));
-  const [publicPort, upstreamPort] = [await freePort(), await freePort()];
+  const publicPort = await freePort();
+  const out = path.join(app.resources, 'app', 'out');
   const output = [];
   const keep = name => chunk => {
     for (const line of String(chunk).split('\n')) if (line.trim()) output.push(`[${name}] ${line}`);
@@ -73,29 +70,34 @@ export async function smoke(release, platform, timeoutMs = 90_000) {
   };
   const detached = platform !== 'win32';
   // The environment a release user's app runs in, but on a scratch home: no contract or dev settings.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('PODCODE_')));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('PODCODE_') && !name.startsWith('AGENTSCODE_')));
+  Object.assign(env, { HOME: home, USERPROFILE: home, PODCODE_HOME: home, XDG_CONFIG_HOME: path.join(home, 'config'),
+    PATH: platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32') : '/usr/bin:/bin',
+    PODCODE_ASSET_ROOTS: JSON.stringify({ dist: path.join(out, 'dist'), public: path.join(out, 'public'), demos: path.join(out, 'docs', 'demos') }) });
   const children = [];
   try {
-    const serverChild = spawn(electron, [server], {
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1', PODCODE_NODE: electron, PODCODE_HOME: home, PORT: String(upstreamPort), PODCODE_PUBLIC_PORT: String(publicPort) },
-      stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached,
-    });
-    children.push(serverChild);
-    serverChild.stdout.on('data', keep('server'));
-    serverChild.stderr.on('data', keep('server'));
-    const coreChild = spawn(core, ['--port', String(publicPort), '--upstream', String(upstreamPort), '--data-dir', home], {
+    const coreChild = spawn(core, ['--port', String(publicPort), '--upstream', '0', '--data-dir', home], {
       // stdin a pipe kept open, as Electron main holds it: podcode-core exits when its stdin closes.
       env: { ...env, PODCODE_HOME: home }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached,
     });
     children.push(coreChild);
+    let startError;
+    coreChild.on('error', err => { startError = err; });
     coreChild.stdout.on('data', keep('podcode-core'));
     coreChild.stderr.on('data', keep('podcode-core'));
-    const names = ['the server', 'podcode-core'];
-    const alive = () => children.every(c => c.exitCode === null && c.signalCode === null);
+    const names = ['podcode-core'];
+    const alive = () => {
+      if (startError) throw startError;
+      return children.every(c => c.exitCode === null && c.signalCode === null);
+    };
     const health = await waitForHealth(publicPort, Date.now() + timeoutMs, alive).catch(err => {
       const gone = children.map((c, i) => (c.exitCode !== null || c.signalCode !== null ? `${names[i]} exited (${c.exitCode ?? c.signalCode})` : null)).filter(Boolean);
       throw new Error(`${err.message}${gone.length ? `; ${gone.join(', ')}` : ''}`);
     });
+    const front = await fetch(`http://127.0.0.1:${publicPort}/__core/health`, { signal: AbortSignal.timeout(5000) }).then(res => res.json());
+    if (front.upstream !== 0) throw new Error('the packaged core still needs a TypeScript server');
+    const page = await fetch(`http://127.0.0.1:${publicPort}/`, { signal: AbortSignal.timeout(5000) });
+    if (page.status !== 200 || !(await page.text()).includes('<html')) throw new Error('the packaged web app was not served');
     return { ok: true, health, output };
   } catch (err) {
     return { ok: false, error: err.message, output };

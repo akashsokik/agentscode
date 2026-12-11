@@ -14,9 +14,8 @@ name: release
 # plus the update feeds the installed apps read (latest-mac.yml, latest.yml, latest-linux.yml),
 # the .blockmap files for differential updates, and SHA256SUMS.
 #
-# Each platform builds natively because two parts of the app are platform specific: the Claude
-# Agent SDK's bundled binary (an optional dependency per platform and arch, chosen by npm ci) and
-# node-pty's native module (prebuilt for macOS and Windows, compiled on Linux).
+# Each platform builds natively for Electron and the three Rust binaries. The TypeScript server,
+# Claude Agent SDK and node-pty are development dependencies only (ACH-449).
 #
 # macOS signing is optional. With the secrets MAC_CSC_LINK (base64 .p12 of a Developer ID
 # Application certificate), MAC_CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and
@@ -27,13 +26,13 @@ name: release
 #
 # Windows signing is optional too. With the secrets WIN_CSC_LINK (base64 .pfx of a code signing
 # certificate) and WIN_CSC_KEY_PASSWORD set, electron-builder signs PodCode.exe, the installer and
-# every bundled .exe (podcode-core, podcode-engines, podcode-mcp, Claude Code). Without them the build
+# every bundled .exe (podcode-core, podcode-engines, podcode-mcp). Without them the build
 # is unsigned, and SmartScreen warns on first run (ACH-448).
 #
 # Every package is then verified (scripts/release/verify-package.mjs): each bundled binary is built
 # for its platform and arch and signed as the build says, then started headless (scripts/release/
-# smoke.mjs: the app's own podcode-core and server, Electron as Node, no window) until /api/health
-# answers. A workflow_dispatch with dry_run builds, verifies and smoke-tests the dispatched commit on
+# smoke.mjs: the app's own podcode-core, no Node server or window) until Rust health and the packaged
+# web app answer. A workflow_dispatch with dry_run builds, verifies and smoke-tests the dispatched commit on
 # all four platforms and publishes nothing; its version check is skipped.
 #
 # Notarization never holds a Mac runner on Apple's queue: the job signs the app, submits it with
@@ -199,8 +198,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
-      # npm ci on the target's own runner installs that platform's Claude Agent SDK binary and,
-      # on Linux, compiles node-pty (N-API, so the same build loads in Electron).
+      # Development dependencies still support source tests; electron-builder includes only the
+      # desktop runtime dependencies, and afterPack refuses any retired backend payload.
       - name: install
         run: npm ci
 

@@ -21,7 +21,7 @@ test('the packaged files put the hook at out/scripts/hooks, and only the hook', 
   const sets = pkg.build.files.filter((f): f is { from: string; to: string; filter: string[] } => typeof f === 'object');
   assert.deepEqual(sets, [{ from: 'scripts/hooks', to: 'out/scripts/hooks', filter: ['podcode-merge-lock'] }]);
   // NOTICE and the Rust crates' license texts ship from out/, where build:desktop writes them (ACH-338).
-  assert.deepEqual(pkg.build.files.filter(f => typeof f === 'string'), ['out/**/*', 'package.json'], 'the rest of the package is unchanged');
+  assert.deepEqual(pkg.build.files.filter(f => typeof f === 'string'), ['out/**/*', '!out/server{,/**/*}', '!out/shared{,/**/*}', 'package.json'], 'ACH-449 excludes the retired server while preserving the hook');
   const hook = path.join(root, 'scripts', 'hooks', 'podcode-merge-lock');
   assert.ok(fs.statSync(hook).isFile(), 'the source of the file set exists');
   assert.match(fs.readFileSync(hook, 'utf8'), /^#!/, 'it is a script');

@@ -64,6 +64,41 @@ export function bundleProblem(dist) {
   return `${copies} React copies in ${path.join(dist, 'assets')} (${found}): the app would open to a blank window. Look for a second node_modules (for example node_modules/node_modules, ACH-N160) or a duplicate react install, then build again.`;
 }
 
+// ACH-449: these packages belong to the retired TS backend (or the already bundled web app).
+export const RETIRED_SERVER_PACKAGES = [
+  'express', 'node-pty', '@anthropic-ai/claude-agent-sdk', '@modelcontextprotocol/sdk',
+  '@openuidev/lang-core', '@openuidev/react-lang', 'mermaid', 'zod',
+];
+
+/** Refuse the old server or its dependencies in the actual unpacked app, before signing. */
+export function retiredServerProblem(app, resources = path.dirname(app)) {
+  if (!fs.existsSync(app)) return `Missing unpacked app: ${app}`;
+  for (const relative of ['server', 'out/server', 'node', 'node.exe', 'bin/node', 'bin/node.exe']) {
+    const file = path.join(app, relative);
+    if (fs.existsSync(file) || isLink(file)) return `Retired TypeScript server/runtime in package: ${relative}`;
+  }
+  for (const name of ['node', 'node.exe']) {
+    if (fs.existsSync(path.join(resources, name))) return `Retired Node server runtime in resources: ${name}`;
+  }
+  const inspect = modules => {
+    if (!fs.existsSync(modules)) return null;
+    const packages = fs.readdirSync(modules, { withFileTypes: true }).flatMap(entry => entry.name.startsWith('@') && entry.isDirectory()
+      ? fs.readdirSync(path.join(modules, entry.name)).map(name => `${entry.name}/${name}`) : [entry.name]);
+    for (const name of packages) {
+      if (RETIRED_SERVER_PACKAGES.includes(name) || name.startsWith('@anthropic-ai/claude-agent-sdk-')) {
+        return `Retired server dependency in package: ${path.relative(app, path.join(modules, name))}`;
+      }
+      const nested = path.join(modules, name, 'node_modules');
+      if (!isLink(path.join(modules, name)) && !isLink(nested)) {
+        const problem = inspect(nested);
+        if (problem) return problem;
+      }
+    }
+    return null;
+  };
+  return inspect(path.join(app, 'node_modules'));
+}
+
 /** Run as a script, however it was named: /tmp and /private/tmp, relative or absolute (Rhea's L1). */
 function isMain() {
   try { return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1] ?? '')).href; } catch { return false; }

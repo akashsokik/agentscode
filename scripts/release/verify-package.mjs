@@ -16,6 +16,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, openSync, readSync, closeSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { retiredServerProblem } from '../bundle-guard.mjs';
 
 export const PLATFORMS = ['darwin', 'win32', 'linux'];
 export const ARCHES = ['arm64', 'x64'];
@@ -36,7 +37,7 @@ export function findApp(release) {
 
 const exe = (platform, name) => (platform === 'win32' ? `${name}.exe` : name);
 
-/** The app's own executable: what the user starts, and what the smoke test runs as Node. */
+/** The app's own executable: what the user starts and Windows signing verifies. */
 export function appExecutable(app, platform) {
   if (platform === 'darwin') return path.join(app.root, 'Contents', 'MacOS', 'PodCode');
   if (platform === 'win32') return path.join(app.root, 'PodCode.exe');
@@ -62,14 +63,13 @@ export function requiredFiles(pkg, platform, arch) {
   return [
     ['app-update.yml (updater feed)', path.join(resources, 'app-update.yml')],
     ['electron main', path.join(app, 'out', 'electron', 'main.js')],
+    ['electron preload', path.join(app, 'out', 'electron', 'preload.cjs')],
     ['electron updater module', path.join(app, 'out', 'electron', 'updater.js')],
-    ['server', path.join(app, 'out', 'server', 'index.js')],
     ['web app', path.join(app, 'out', 'dist', 'index.html')],
-    // The merge-lock git hook (ACH-318): out/server/pushGuard.js reads it from ../scripts/hooks, and
-    // installs it as bin/podcode-merge-lock. Without it releases silently have no merge lock.
+    // The merge-lock hook remains available to the Rust backend and source build tools (ACH-318).
     ['podcode-merge-lock hook', path.join(app, 'out', 'scripts', 'hooks', 'podcode-merge-lock')],
     ['electron-updater', path.join(modules, 'electron-updater', 'package.json')],
-    [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
+    ['browser bridge WebSocket dependency', path.join(modules, 'ws', 'package.json')],
     // Third-party notices (ACH-327, ACH-338): NOTICE and the Rust crates' license texts, which
     // build:desktop writes into out/ for the Cargo.lock it builds.
     ['NOTICE', path.join(app, 'out', 'NOTICE')],
@@ -79,23 +79,15 @@ export function requiredFiles(pkg, platform, arch) {
 
 /**
  * Every native binary the package carries, each to be built for this platform and arch and signed
- * as the build says: [label, path, required]. node-pty's module is found where it was installed
- * (built here, or one of its prebuilds); spawn-helper is macOS's only.
+ * as the build says: [label, path, required]. Only Rust backend binaries ship since ACH-449.
  */
 export function bundledBinaries(app, platform, arch) {
   const { resources } = app;
-  const modules = path.join(resources, 'app', 'node_modules');
-  const pty = path.join(modules, 'node-pty');
-  const ptyDirs = [path.join(pty, 'build', 'Release'), path.join(pty, 'prebuilds', `${platform}-${arch}`)];
-  const ptyDir = ptyDirs.find(dir => existsSync(path.join(dir, 'pty.node'))) ?? ptyDirs[0];
   return [
     // The Rust binaries (ACH-253, ACH-284, ACH-338), extra resources beside the app folder.
     ['podcode-core (Rust sidecar)', path.join(resources, exe(platform, 'podcode-core')), true],
     ['podcode-engines (Rust engine host)', path.join(resources, exe(platform, 'podcode-engines')), true],
     ['podcode-mcp (Rust comms MCP)', path.join(resources, exe(platform, 'podcode-mcp')), true],
-    [`Claude Code (claude-agent-sdk ${platform}-${arch})`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, exe(platform, 'claude')), true],
-    [`node-pty ${platform}-${arch}`, path.join(ptyDir, 'pty.node'), true],
-    ...(platform === 'darwin' ? [['node-pty spawn-helper', path.join(ptyDir, 'spawn-helper'), true]] : []),
   ];
 }
 
@@ -202,6 +194,8 @@ export function verify(release, platform, arch, options = {}) {
     lines.push(`${ok ? 'ok     ' : !why || why === 'missing' ? 'MISSING' : 'FAILED '} ${label}  ${path.relative(release, file)}${why ? `: ${why}` : ''}`);
   };
   for (const [label, file] of requiredFiles(app, platform, arch)) report(existsSync(file), label, file);
+  const retired = retiredServerProblem(path.join(app.resources, 'app'), app.resources);
+  report(!retired, 'no retired TypeScript server/runtime', app.resources, retired ?? undefined);
   let team;
   if (signatures && platform === 'darwin') {
     team = macTeam(app.root);
