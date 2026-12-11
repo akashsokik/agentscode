@@ -1359,7 +1359,7 @@ impl Loop {
         let paired_projects: Vec<MentionProject> = records("projects").iter().map(MentionProject::from_record).collect();
         let inputs = SendInputs { agent_id: id, engine, agents: &agents, projects: &projects, issues: &issues, paired: paired.is_some().then_some((&paired_agents[..], &paired_projects[..])), attachments: &attachments, skills: &skills };
         let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: origin.into() };
-        Ok(prepare_send(&inputs, &raw)?)
+        prepare_send(&inputs, &raw)
     }
 
     /// manager.ts switchEngine after the runner is gone: the agent on its new engine with a fresh
