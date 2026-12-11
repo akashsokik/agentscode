@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { coreKind, start, targetKind, type Target } from './target.ts';
+import { coreKind, start, targetKind, tsServerKind, type Target } from './target.ts';
 
 test('the cleanup route refuses a cross-origin write', async () => {
   const t = await start();
@@ -117,6 +117,24 @@ function typescriptFirst(res: { headers: Headers }, why: string): void {
 /** The view without its build time, the one thing two answers moments apart may differ in. */
 const timeless = (text: string) => text.replace(/,"at":\d+\}$/, ',"at":0}');
 
+/**
+ * The answer is byte for byte TypeScript's for the same request, on the same data. With no TypeScript
+ * server behind the core (PODCODE_CONTRACT_TS_SERVER=none, ACH-446) there is none to ask: the core's
+ * answer stands alone there, its parity proved by the runs with TypeScript behind (ACH-457).
+ */
+async function assertTypeScripts(t: Target, route: string, text: string, message?: string): Promise<void> {
+  if (tsServerKind() === 'none') return;
+  assert.equal(timeless(text), timeless((await fromTypeScript(t, route)).text), message);
+}
+
+/** The Work files as they are now: the core's, under core=rust (ACH-457). */
+function workFiles(home: string): Record<string, string | null> {
+  return Object.fromEntries(['work/owners.json', 'work/merges.json', 'issue-links/fast-forwards.json'].map(file => {
+    const at = path.join(home, file);
+    return [file, fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null];
+  }));
+}
+
 test('GET /api/work: Rust answers a project its slice proves with TypeScript\'s own bytes, and hands the rest back whole', async () => {
   const kind = targetKind();
   const t = await start({
@@ -167,11 +185,19 @@ test('GET /api/work: Rust answers a project its slice proves with TypeScript\'s 
     // answered that too (ACH-354: Rust serves projects with merges once TypeScript has recorded them).
     // Under core=rust the core built and recorded the rich one too (ACH-457).
     assert.deepEqual(Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, a.served])), { simple: true, rich: coreKind() === 'rust', all: true });
-    // Byte for byte what TypeScript sends for the same request, on the same data.
+    // Byte for byte what TypeScript sends for the same request, on the same data. Under core=rust
+    // TypeScript's build reads the Work files the core wrote, first, and must find nothing more to
+    // write: the files are what TypeScript's own writes would have made them (ACH-457).
+    const before = workFiles(t.home);
     for (const [name, route] of Object.entries(routes)) {
+      if (tsServerKind() === 'none') break;
       const ts = await fromTypeScript(t, route);
       assert.ok(ts.etag, 'the TypeScript server answered directly');
       assert.equal(timeless(answers[name].text), timeless(ts.text), `${name}: ${route}`);
+    }
+    if (coreKind() === 'rust') {
+      assert.notEqual(before['work/merges.json'], null, 'the core recorded the rich project\'s merges');
+      assert.deepEqual(workFiles(t.home), before, 'TypeScript found nothing the core had not written');
     }
     // Without the user's key no family sees the request, and TypeScript refuses it.
     assert.equal((await fetch(`${t.base}/api/work`)).status, 401);
@@ -241,7 +267,7 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     assert.deepEqual(fs.readFileSync(ownersFile), owners, 'Rust read never rewrites owner bytes');
     if (t.kind === 'rust') {
       assert.equal(answer.headers.get('etag'), null, 'second request is built by Rust');
-      assert.equal(timeless(answer.text), timeless((await fromTypeScript(t, route)).text));
+      await assertTypeScripts(t, route, answer.text);
       noFilter();
     }
     // A new commit forces handback again, even though a cached Rust view exists.
@@ -261,7 +287,7 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     assert.deepEqual(cached.json.projects, working.json.projects);
     // The shared cache is core=ts's (the family publishes its rows into TypeScript's). Under core=rust
     // the core keeps its own and TypeScript's is no one's answer (ACH-457): the poll above is the core's.
-    if (t.kind === 'rust' && coreKind() !== 'rust') assert.equal(timeless(cached.text), timeless((await fromTypeScript(t, `/api/work?project=${project.id}`)).text));
+    if (t.kind === 'rust' && coreKind() !== 'rust') await assertTypeScripts(t, `/api/work?project=${project.id}`, cached.text);
     const lead = await t.api.createAgent({ name: 'Lead', projectId: project.id, engine: 'antigravity', role: 'lead', autonomy: 'full', worktree: false });
     const reviewer = await t.api.createAgent({ name: 'Reviewer', projectId: project.id, engine: 'antigravity', role: 'reviewer', autonomy: 'full', worktree: false });
     await t.api.setProjectLead(project.id, { leadId: lead.id });
@@ -286,7 +312,7 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     assert.equal(approved.json.projects[0].inProgress[0].reviewer, 'Reviewer');
     if (t.kind === 'rust') {
       assert.equal(approved.headers.get('etag'), null);
-      assert.equal(timeless(approved.text), timeless((await fromTypeScript(t, route)).text));
+      await assertTypeScripts(t, route, approved.text);
     }
 
   } finally { await t.stop(); }

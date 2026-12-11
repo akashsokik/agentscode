@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { coreKind, start, targetKind, type Target } from './target.ts';
+import { coreKind, start, targetKind, tsServerKind, type Target } from './target.ts';
 
 /** git in a fixture repository, with fixed dates and an identity of its own (the run has none). */
 function git(cwd: string, ...args: string[]): string {
@@ -40,6 +40,24 @@ async function fromTypeScript(t: Target, route: string): Promise<{ text: string;
 
 /** The view without its build time, the one thing two answers moments apart may differ in. */
 const timeless = (text: string) => text.replace(/,"at":\d+\}$/, ',"at":0}');
+
+/**
+ * The answer is byte for byte TypeScript's for the same request, on the same data. With no TypeScript
+ * server behind the core (PODCODE_CONTRACT_TS_SERVER=none, ACH-446) there is none to ask: the core's
+ * answer stands alone there, its parity proved by the runs with TypeScript behind (ACH-457).
+ */
+async function assertTypeScripts(t: Target, route: string, text: string, message?: string): Promise<void> {
+  if (tsServerKind() === 'none') return;
+  assert.equal(timeless(text), timeless((await fromTypeScript(t, route)).text), message);
+}
+
+/** The Work files as they are now: the core's, under core=rust (ACH-457). */
+function workFiles(home: string): Record<string, string | null> {
+  return Object.fromEntries(['work/owners.json', 'work/merges.json', 'issue-links/fast-forwards.json'].map(file => {
+    const at = path.join(home, file);
+    return [file, fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null];
+  }));
+}
 
 /**
  * Branches merged by git alone (each built on the last, main reset onto the last, so main's reflog
@@ -77,8 +95,7 @@ test('cleanup branches come in code-point order, and Rust serves them with TypeS
     assert.deepEqual(row.cleanup.branches.map((b: { name: string }) => b.name), ['feat/Zed', 'feat/a-x', 'feat/a_x', 'feat/one', 'feat/two'], 'code points: Z before a, - before _');
     if (t.kind !== 'rust') return;
     assert.equal(res.headers.get('etag'), null, 'Rust served it: two or more cleanup branches no longer go to TypeScript');
-    const ts = await fromTypeScript(t, route);
-    assert.equal(timeless(res.text), timeless(ts.text));
+    await assertTypeScripts(t, route, res.text);
   } finally {
     await t.stop();
   }
@@ -207,7 +224,7 @@ test('merges: evidence, pushed, the merged list and cleanup folders, with TypeSc
     assert.ok(!branches['feat/gone'], 'never used: not offered');
     if (t.kind !== 'rust') return;
     assert.equal(res.headers.get('etag'), null, 'Rust served it');
-    assert.equal(timeless(res.text), timeless((await fromTypeScript(t, route)).text));
+    await assertTypeScripts(t, route, res.text);
   } finally {
     await t.stop();
   }
@@ -236,7 +253,7 @@ test('a rewritten main: content and backup evidence, with TypeScript\'s own byte
     assert.deepEqual([branches['feat/q'].evidence, branches['feat/q'].backup, branches['feat/p'].evidence], ['backup', 'backup/main-before', 'content']);
     if (t.kind !== 'rust') return;
     assert.equal(res.headers.get('etag'), null, 'Rust served it');
-    assert.equal(timeless(res.text), timeless((await fromTypeScript(t, route)).text));
+    await assertTypeScripts(t, route, res.text);
   } finally {
     await t.stop();
   }
@@ -337,7 +354,7 @@ test('a later message that fills in a known merge record goes to TypeScript, whi
     if (t.kind !== 'rust') return;
     const again = await t.http('GET', route);
     assert.equal(again.headers.get('etag'), null, 'nothing left to fill: Rust answers again');
-    assert.equal(timeless(again.text), timeless((await fromTypeScript(t, route)).text));
+    await assertTypeScripts(t, route, again.text);
   } finally {
     await t.stop();
   }
