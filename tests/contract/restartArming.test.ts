@@ -4,7 +4,7 @@
 // arms only with the run's own paths (PODCODE_CONTRACT_RESTART_SLOT), a scratch repository and app, and
 // a stand-in Node that fails the build's first step, so nothing is built, quit, swapped or restarted.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +31,32 @@ async function comms(t: Target, token: string, tool: string, args: Record<string
   return typeof response.json?.podcodeMidTurnMail === 'string' ? response.json.result : response.json;
 }
 
-test('take_action restart arms the worker in a scratch home; its entry follows the slot across a restart and the report lands when it ends', { skip, timeout: 240_000 }, async () => {
+/**
+ * The TypeScript servers this run's core started (`node server/index.ts`, with the run's PODCODE_HOME
+ * in their environment, which `ps -E` shows): one behind the core, none with "server": "none".
+ */
+function typescriptServers(t: Target): string[] {
+  return execFileSync('ps', ['-AwwE', '-o', 'command='], { encoding: 'utf8' }).split('\n')
+    .filter(line => /server\/index\.ts/.test(line) && line.includes(`PODCODE_HOME=${t.home} `));
+}
+
+/** No TypeScript server behind the front door: none started for this run, and the core passes nothing on (upstream 0). */
+async function serverAlone(t: Target, alone: boolean): Promise<void> {
+  const health = await t.http('GET', '/__core/health');
+  assert.equal(health.status, 200);
+  if (alone) {
+    assert.equal(health.json.upstream, 0, 'no TypeScript server behind the front door (proxy.rs NO_TYPESCRIPT)');
+    assert.deepEqual(typescriptServers(t), [], 'no TypeScript server process for this run');
+  } else {
+    assert.notEqual(health.json.upstream, 0);
+    assert.equal(typescriptServers(t).length, 1, 'the one the core started (so the check above sees one when there is one)');
+  }
+}
+
+for (const server of ['behind', 'none'] as const) test(server === 'behind'
+  ? 'take_action restart arms the worker in a scratch home; its entry follows the slot across a restart and the report lands when it ends'
+  : 'with rust.json "server": "none" (ACH-447, ACH-486), no TypeScript server at all: arming, the follower across a restart and the report the same', { skip: skip || (server === 'none' && process.env.PODCODE_CONTRACT_TS_SERVER === 'none' ? 'the stand-in already stands where TypeScript would be' : false), timeout: 240_000 }, async () => {
+  const alone = server === 'none';
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-restart-arming-')));
   const repo = path.join(root, 'repo');
   fs.mkdirSync(repo, { recursive: true });
@@ -46,8 +71,13 @@ test('take_action restart arms the worker in a scratch home; its entry follows t
   spawnSync(node, ['--warm']); // its first exec, before any clock (ACH-N268)
   const app = path.join(root, 'Applications', 'PodCode.app');
   fs.mkdirSync(app, { recursive: true });
-  const t = await start({ env: { PODCODE_CONTRACT_RESTART_SLOT: JSON.stringify({ appPath: app, runtime: node }) } });
+  const t = await start({
+    env: { PODCODE_CONTRACT_RESTART_SLOT: JSON.stringify({ appPath: app, runtime: node }) },
+    // The switch itself, as the user sets it; the harness adds front and core on Rust (seedRustCore).
+    ...(alone ? { seed: (home: string) => fs.writeFileSync(path.join(home, 'rust.json'), `${JSON.stringify({ server: 'none' })}\n`) } : {}),
+  });
   try {
+    if (process.env.PODCODE_CONTRACT_TS_SERVER !== 'none') await serverAlone(t, alone);
     await t.api.settings({ superAutonomy: 'full' });
     const p = await t.api.addProject({ path: repo, name: 'PodCode' });
     await t.api.createAgent({ name: 'Bo', projectId: p.id, engine: 'antigravity', role: 'dev', autonomy: 'full', worktree: false });
@@ -71,6 +101,7 @@ test('take_action restart arms the worker in a scratch home; its entry follows t
 
     // A restart replaces the core: the new one follows the entry again, from its start.
     await t.restart();
+    if (process.env.PODCODE_CONTRACT_TS_SERVER !== 'none') await serverAlone(t, alone);
     assert.equal((await t.api.superView()).log.find((a: { id: string }) => a.id === entryId).restartSlot.done, false, 'still running when the core came back');
     const entry = await until('the restart entry to be final', async () => {
       const found = (await t.api.superView()).log.find((a: { id: string }) => a.id === entryId);
