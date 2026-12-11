@@ -325,9 +325,12 @@ test('Work bridge requires the desktop key and a local Host', async () => {
     const url = `${t.base}/api/internal/work/context`;
     if (coreKind() === 'rust') {
       // Under core=rust the core builds Work itself (ACH-457): the bridge is no route of the front door's.
-      const keyed = await t.http('POST', '/api/internal/work/context', body);
-      assert.equal(keyed.status, 503, keyed.text);
-      assert.match(keyed.text, /core route not ported/);
+      // A plain fetch, not t.http: this proves the route is absent, so it is no unported route this file
+      // needs, and the gate report must not list it as one (ACH-488).
+      const keyed = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-podcode-user': t.key, Origin: t.base }, body: JSON.stringify(body) });
+      const text = await keyed.text();
+      assert.equal(keyed.status, 503, text);
+      assert.match(text, /core route not ported/);
       return;
     }
     for (const extra of [{}, { authorization: 'Bearer fake-agent' }, { cookie: `podcode_user=${t.key}` }]) {
