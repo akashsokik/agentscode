@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
-import { DEFAULT_SWITCHES, familyInRust, familyOwner, readRustSwitches, RUST_SWITCHES_FILE } from '../server/rustSwitches.ts';
+import { DEFAULT_SWITCHES, readRustSwitches, RUST_SWITCHES_FILE } from '../electron/coreSettings.ts';
+// Legacy bridge ownership checks remain until R14-J removes the TS rollback path.
+import { familyInRust, familyOwner } from '../server/rustSwitches.ts';
 import { CORE_BINARY, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { tempDir } from './helpers.ts';
 

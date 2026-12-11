@@ -1,0 +1,337 @@
+{
+  "source": "328d55dded37cc0756bc84780539b3798f2716ba",
+  "baseline": "All 18 original TS generator equality tests passed before freezing. No fixture bytes were changed.",
+  "entries": [
+    {
+      "test": "tests/browserBridgeGolden.test.ts",
+      "fixture": "rust/podcode-core/fixtures/browser/bridge.json",
+      "sha256": "01cfbc4a633891039ec77e599066897f30b19ec0b946690a3ccb84d027c8cfd9",
+      "bytes": 71173,
+      "formerAssertions": [
+        "the browser bridge golden matches TypeScript (args, addresses, console)"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/browser_bridge_tests.rs",
+      "rustTests": [
+        "arguments_read_as_zod_reads_them",
+        "addresses_open_and_refuse_as_shared_browser_ts_says",
+        "console_results_compact_as_compact_console_does",
+        "a_long_line_is_cut_at_600_utf16_units_and_a_pair_cut_in_half_loses_its_half",
+        "an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer",
+        "the_newest_connection_wins_and_one_that_closes_fails_its_asks",
+        "an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
+        "the_tabs_are_mains_last_word",
+        "main_hears_an_agent_is_gone_only_while_it_is_there",
+        "main_s_token_is_cached_and_rotation_is_rechecked_after_the_lookup_bound",
+        "a_frame_unpacks_as_unpack_frame_does",
+        "simultaneous_refused_tokens_do_not_fan_out_upstream_reads",
+        "an_unavailable_token_is_rate_limited_and_can_be_read_on_the_next_attempt",
+        "a_stalled_token_read_refuses_new_guesses_and_cancellation_allows_a_retry",
+        "a_stalled_main_keeps_only_the_newest_bulk_messages",
+        "a_stalled_main_still_gets_every_tool_request_and_agent_removed",
+        "a_handed_over_token_is_the_only_one_and_typescript_is_never_asked",
+        "with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup",
+        "the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start"
+      ]
+    },
+    {
+      "test": "tests/channelsGolden.test.ts",
+      "fixture": "tests/fixtures/mail/channels-golden.json",
+      "sha256": "affce63ac6a3e5527b414e6a07d2ee088f50bf20e12a8e17ef8b139a11498f92",
+      "bytes": 88900,
+      "formerAssertions": [
+        "the Channels golden trace matches what the TypeScript Channels do"
+      ],
+      "rustReplay": "rust/podcode-core/src/state/channels_tests.rs",
+      "rustTests": [
+        "replays_the_typescript_channels_golden_trace",
+        "channel_names_as_the_typescript_makes_them"
+      ]
+    },
+    {
+      "test": "tests/coreCommsGolden.test.ts",
+      "fixture": "tests/fixtures/mail/core-comms-golden.json",
+      "sha256": "04da61f586f0e5b2668595ae5b59b2ec8d93366163c1997163bba1c886365bea",
+      "bytes": 864941,
+      "formerAssertions": [
+        "the core /api/comms golden matches what the TypeScript manager does"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/comms_tools_tests.rs",
+      "rustTests": [
+        "the_comms_tools_replay_the_typescript_managers_trace_byte_for_byte",
+        "limit_1_the_superagent_takes_no_mail_from_another_machine",
+        "limit_2_a_devices_agents_are_answered_never_messaged_first",
+        "limit_3_a_paired_reviewers_report_never_counts_toward_the_merge_gate",
+        "limit_4_a_devices_mail_past_the_message_budget_is_refused",
+        "limit_5_paired_agents_are_listed_unless_awareness_is_off",
+        "limit_6_a_delegation_to_a_paired_mac_keeps_its_project_here",
+        "what_this_slice_does_not_own_fails_closed_and_registered_tools_are_called"
+      ]
+    },
+    {
+      "test": "tests/coreHomesGolden.test.ts",
+      "fixture": "rust/podcode-core/fixtures/core-homes/saved.json",
+      "sha256": "6e543e25ece93682f1d7ccd0d0989ceece039fb3d2f782bc6ec94c9dd0b15bb6",
+      "bytes": 22286,
+      "formerAssertions": [
+        "the core-homes golden matches what the TypeScript Store writes back for each era"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/runtime_tests.rs",
+      "rustTests": [
+        "the_lock_names_the_core_only_under_core_rust",
+        "the_core_does_not_start_while_another_live_process_holds_the_lock",
+        "every_recorded_home_loads_and_saves_back_byte_for_byte",
+        "a_ws_client_gets_hub_events_and_never_typescripts_frames",
+        "a_ws_client_is_in_the_hub_before_its_socket_opens",
+        "the_core_issues_a_ws_ticket_and_a_page_opens_the_socket_with_it_once",
+        "a_refused_ws_handshake_is_closed_with_nothing_sent",
+        "a_ticket_signs_the_window_in_and_the_key_leaves_it_unused",
+        "a_ticket_request_is_checked_here_and_every_sockets_is_the_cores",
+        "a_pages_terminal_socket_is_checked_here_and_served_by_the_terminals_family",
+        "a_browser_page_types_into_its_shell_through_the_core",
+        "a_terminal_socket_no_family_serves_opens_and_closes_with_4404",
+        "core_routes_answer_here_behind_typescripts_guards_and_never_reach_it",
+        "a_browser_session_the_core_issued_is_the_users",
+        "comms_and_family_routes_never_leave_the_core",
+        "a_service_that_registers_a_route_it_cannot_own_stops_the_boot",
+        "the_families_answer_from_the_core_without_asking_typescript",
+        "a_burst_of_saves_is_one_write_and_a_clean_store_writes_nothing",
+        "a_failed_write_stays_dirty_for_the_next_try",
+        "the_whole_mail_is_one_read_and_the_snapshot_keeps_the_last_500",
+        "the_state_json_write_runs_with_the_store_free"
+      ]
+    },
+    {
+      "test": "tests/coreIssueToolsGolden.test.ts",
+      "fixture": "tests/fixtures/issues/core-issue-tools-golden.json",
+      "sha256": "3c3aa37d02bce690ed21a26e73642ea95a7df821c9647c0da25610dc77af6a65",
+      "bytes": 1702019,
+      "formerAssertions": [
+        "the core issue tools golden matches what the TypeScript manager does"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/issue_tools_tests.rs",
+      "rustTests": [
+        "the_issue_tools_replay_the_typescript_managers_trace_byte_for_byte",
+        "two_agents_racing_for_one_issue_exactly_one_wins_it",
+        "a_reviewer_never_reviews_an_issue_it_built"
+      ]
+    },
+    {
+      "test": "tests/coreMailGolden.test.ts",
+      "fixture": "tests/fixtures/mail/core-mail-golden.json",
+      "sha256": "aa92f69abc15634007b1116393c12cd20c7a69cb92acb0917af3f2daeaf4aae4",
+      "bytes": 54472,
+      "formerAssertions": [
+        "the core paired-mail golden matches what the TypeScript manager does"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/comms_tests.rs",
+      "rustTests": [
+        "mail_cut_mid_delivery_is_queued_once_more_at_boot_and_written",
+        "paired_mail_replays_the_typescript_managers_trace_byte_for_byte",
+        "a_users_post_finds_mentions_retries_by_send_id_and_a_removed_channel_takes_its_images"
+      ]
+    },
+    {
+      "test": "tests/coreSuperCommandsGolden.test.ts",
+      "fixture": "tests/fixtures/super/core-super-commands-golden.json",
+      "sha256": "df31d445a8f6d4f471beb31d05bbd741a408a64035fc4f7224656e6cf9900b95",
+      "bytes": 1635155,
+      "formerAssertions": [
+        "the core SuperAgent commands golden matches what the TypeScript manager does"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/super_commands_tests.rs",
+      "rustTests": [
+        "the_commands_replay_the_typescript_managers_trace",
+        "the_users_answer_comes_back_to_the_super_agent_as_its_task"
+      ]
+    },
+    {
+      "test": "tests/coreUsageGolden.test.ts",
+      "fixture": "tests/fixtures/usage/core-tracker-golden.json",
+      "sha256": "89b8164d77fc973e25e9e2485ba12bad573c5eec53a1ff35c07ba6747624ceb4",
+      "bytes": 8022,
+      "formerAssertions": [
+        "the core usage tracker golden matches what the TypeScript tracker and its routes do"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+      "rustTests": [
+        "the_tracker_and_its_routes_replay_the_typescript_trace",
+        "a_read_finishes_and_is_kept_when_the_caller_goes"
+      ]
+    },
+    {
+      "test": "tests/coreWakeToolsGolden.test.ts",
+      "fixture": "tests/fixtures/wakeups/core-wake-tools-golden.json",
+      "sha256": "bdcc64e336163560d39cbb36189212d56b99e6f5317e67da924aaab4eba82357",
+      "bytes": 43980,
+      "formerAssertions": [
+        "the core wake tools golden matches what the TypeScript manager does"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/wakeups_tests.rs",
+      "rustTests": [
+        "the_clock_reads_hh_mm_in_its_zone",
+        "the_wake_tools_replay_the_typescript_managers_trace",
+        "an_issue_event_reaches_the_watches_before_the_change_answers",
+        "a_due_check_back_wakes_its_idle_agent_once_and_is_consumed",
+        "quiet_hours_hold_podcode_s_own_wake_up_but_not_the_user_s",
+        "the_contract_clock_and_tick_are_the_core_s_in_a_contract_run_only",
+        "quiet_hours_hold_the_super_agent_s_own_check_back_and_off_lets_it_go_once"
+      ]
+    },
+    {
+      "test": "tests/deriveCodeGolden.test.ts",
+      "fixture": "rust/podcode-core/fixtures/core-lifecycle/derive-code.json",
+      "sha256": "eb58118ed98017a1b235de7d8b93671588b6dd7c47bf313d5fe0e0c7e2cd4bb4",
+      "bytes": 2907,
+      "formerAssertions": [
+        "the derive-code golden matches what deriveCode gives"
+      ],
+      "rustReplay": "rust/podcode-core/src/core/lifecycle_tests.rs",
+      "rustTests": [
+        "derive_code_matches_typescript",
+        "folders_resolve_as_path_resolve_does",
+        "boot_gives_each_project_a_code_of_its_own_and_keeps_a_valid_one"
+      ]
+    },
+    {
+      "test": "tests/mailboxGolden.test.ts",
+      "fixture": "tests/fixtures/mail/mailbox-golden.json",
+      "sha256": "dd9fec775ff014dda51bedf7d7a0e4f5dc24556a7c7c0bd5c0920896d81f78e2",
+      "bytes": 177265,
+      "formerAssertions": [
+        "the Mailbox golden trace matches what the TypeScript Mailbox does"
+      ],
+      "rustReplay": "rust/podcode-core/src/state/mailbox_tests.rs",
+      "rustTests": [
+        "replays_the_typescript_mailbox_golden_trace"
+      ]
+    },
+    {
+      "test": "tests/refMentionsGolden.test.ts",
+      "fixture": "rust/podcode-core/fixtures/ref-mentions/oracle.json",
+      "sha256": "f508eda44733555b57f79891be69a3852306a054b5794d4271d0c219d2001284",
+      "bytes": 12249,
+      "formerAssertions": [
+        "the ref-mentions golden matches what server/refMentions.ts counts and cites"
+      ],
+      "rustReplay": "rust/podcode-core/src/ref_mentions_tests.rs",
+      "rustTests": [
+        "counts_and_citations_match_typescript",
+        "ids_are_found_where_typescript_finds_them"
+      ]
+    },
+    {
+      "test": "tests/storeGolden.test.ts",
+      "fixture": "tests/fixtures/state/store-golden.json",
+      "sha256": "bd124ed0ceabd036caf07fc15740dd2f9aa3bb3ed44f3203023b52758d06b532",
+      "bytes": 59442,
+      "formerAssertions": [
+        "the Store golden table matches what the TypeScript Store writes"
+      ],
+      "rustReplay": "rust/podcode-core/src/state/store_tests.rs",
+      "rustTests": [
+        "writes_what_the_typescript_store_writes",
+        "flush_writes_the_snapshot_through_a_temporary_file",
+        "delete_posts_removes_the_channel_file",
+        "append_entry_writes_one_json_stringify_line_and_refuses_an_id_that_names_another_folder",
+        "the_flush_writes_the_same_bytes_as_the_whole_document",
+        "an_older_state_write_never_lands_over_a_newer_one_and_its_buffer_is_reused",
+        "a_state_write_lands_whole_through_a_temporary_file"
+      ]
+    },
+    {
+      "test": "tests/wakeToolGolden.test.ts",
+      "fixture": "tests/fixtures/wakeups/waketool-golden.json",
+      "sha256": "7215153888eecc0eceb4d116eeebb82982d97849b232925cda1118d1ced83b56",
+      "bytes": 134052,
+      "formerAssertions": [
+        "the wake tool golden table matches what the TypeScript handlers return"
+      ],
+      "rustReplay": "rust/podcode-core/src/wakeups/tool_tests.rs",
+      "rustTests": [
+        "every_case_answers_as_typescript_does",
+        "the_tools_are_the_four_typescript_registers"
+      ]
+    },
+    {
+      "test": "tests/wakeupsGolden.test.ts",
+      "fixture": "tests/fixtures/wakeups/wakeups-golden.json",
+      "sha256": "2f8c02725a4cac081b017b5384a8e6bca809441b4bcb3de4b52195bfe0fc6e44",
+      "bytes": 73962,
+      "formerAssertions": [
+        "the wake-ups golden table matches what the TypeScript functions return"
+      ],
+      "rustReplay": "rust/podcode-core/src/wakeups/tests.rs",
+      "rustTests": [
+        "checkback_delay_reads_in_as_typescript_does",
+        "due_wakes_matches",
+        "with_hit_keeps_key_order_and_the_latest_ten",
+        "watch_hits_match_with_utf16_clipping",
+        "wake_prompt_matches",
+        "consume_matches_and_deletes_empty_lists",
+        "quiet_hours_match_including_the_off_switch",
+        "clip_counts_utf16_units_and_never_splits_a_character",
+        "plan_wakes_matches_turns_notes_and_lists",
+        "the_gate_holds_as_typescript_does_and_asks_for_the_same_counts",
+        "podcode_held_matches_with_user_work_skipping_the_soft_limits",
+        "the_tick_makes_the_same_calls_in_the_same_order",
+        "apply_watch_hits_matches"
+      ]
+    },
+    {
+      "test": "tests/workGolden.test.ts",
+      "fixture": "tests/fixtures/work/work-golden.json",
+      "sha256": "1477f49b0d526bc7912bc34349ba52f5ab7899b26c57a724691ac5eab1519e13",
+      "bytes": 23279,
+      "formerAssertions": [
+        "the Work golden table matches what the TypeScript readers return"
+      ],
+      "rustReplay": "rust/podcode-core/src/work/tests.rs",
+      "rustTests": [
+        "parse_worktrees_matches_typescript",
+        "parse_decorations_matches_typescript",
+        "names_in_merge_subject_matches_typescript",
+        "is_read_only_git_matches_typescript",
+        "layout_graph_matches_typescript",
+        "object_keys_and_numbers_are_written_as_javascript_writes_them",
+        "trims_what_javascript_trims",
+        "reads_merges_from_the_reflog_as_capture_merges_does",
+        "node_mtime_ms_from_seconds_and_nanoseconds",
+        "a_folder_outside_git_is_typescripts_empty_row",
+        "a_simple_repository_is_served_with_its_graph_owners_and_cleanup",
+        "what_the_slice_has_not_proved_goes_to_typescript"
+      ]
+    },
+    {
+      "test": "tests/promptPrepOracle.test.ts",
+      "fixture": "rust/podcode-core/fixtures/prompt-prep/oracle.json",
+      "sha256": "e82235e179de004f9c71d8294e66905f873b361cfdb2be3e32e025a57c4768af",
+      "bytes": 1096429,
+      "formerAssertions": [
+        "the prompt-prep golden matches what TypeScript prepares from a message"
+      ],
+      "rustReplay": "rust/podcode-core/src/prompts/tests.rs",
+      "rustTests": [
+        "mentions_and_helpers_match_typescript",
+        "sends_are_prepared_as_typescript_prepares_them"
+      ]
+    },
+    {
+      "test": "tests/refsWriterOracle.test.ts",
+      "fixture": "rust/podcode-core/fixtures/refs-writer/oracle.json",
+      "sha256": "a6ae63dbcdede977261289ce5ae3dd4d908d812a8fbcdf94b481fe30a3a63c8c",
+      "bytes": 200854,
+      "formerAssertions": [
+        "the refs-writer golden matches what the TypeScript notes writer and refsText give"
+      ],
+      "rustReplay": "rust/podcode-core/src/refs/writer_tests.rs",
+      "rustTests": [
+        "writes_what_typescript_writes",
+        "shows_each_reader_what_typescript_shows",
+        "an_agent_up_to_date_is_not_told_of_its_own_entry",
+        "the_default_date_is_today_in_utc",
+        "a_dropped_lesson_writes_nothing_and_a_hand_edit_is_refused",
+        "concurrent_adds_never_give_an_id_twice"
+      ]
+    }
+  ]
+}

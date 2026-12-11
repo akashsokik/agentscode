@@ -316,8 +316,10 @@ async function runAcp() {
       ended: false,
       cancel: () => {
         if (driver.ended) return;
-        end({ result: { stopReason: 'cancelled', ...(usage ? { usage } : {}) } });
+        // ACH-522: the host may retire the process as soon as it receives the prompt result.
+        // Report cancellation to the test hub before that result can make the process disappear.
         hub?.send({ t: 'cancel', turn, how: 'cancel' });
+        end({ result: { stopReason: 'cancelled', ...(usage ? { usage } : {}) } });
       },
       say: ({ text }) => { update('agent_message_chunk', { content: { type: 'text', text } }); },
       think: ({ text = 'Thinking it over.' }) => { update('agent_thought_chunk', { content: { type: 'text', text } }); },
