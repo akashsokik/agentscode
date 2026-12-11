@@ -1,0 +1,215 @@
+{
+  "sourceCommit": "4843c102cdd98770b03c882347d0b5c16af7c0aa",
+  "source": "server/pushGuard.ts installPushGuard and pushGuardTemplates",
+  "url": "http://127.0.0.1:43210",
+  "realGit": "/usr/bin/git",
+  "normalization": "Installed directory -> @@DIR@@; bin/git interpreter -> @@SHELL@@; no other byte changes.",
+  "templates": {
+    "hooks.txt": {
+      "bytes": 319,
+      "sha256": "92546b38b2e4ee6119049bc74698be2e2038e4e28b3a1a82aba4d89b49c43598"
+    },
+    "proxy.sh": {
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    "pre-push.sh": {
+      "bytes": 2605,
+      "sha256": "df02fede8f39c360dbe186a0e0668a155a852095c6bed27ee01f9eb8f8685674"
+    },
+    "git.sh": {
+      "bytes": 6387,
+      "sha256": "16020d9dbeb2be329ee11d5c98aa9a26a92bb3d72e6a81eda70fd7768b50794f"
+    },
+    "env.sh": {
+      "bytes": 326,
+      "sha256": "8e969a0d499f32e3cef0bda501c04837d0a06b3b3e5a3fd7c14c05b187034990"
+    },
+    "zsh.sh": {
+      "bytes": 295,
+      "sha256": "238349dce3ed899adb88e10f6390e9bc0f072c0b8e81fbd1053b773242c9ca38"
+    }
+  },
+  "files": [
+    {
+      "path": "applypatch-msg",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "bin/git",
+      "mode": 493,
+      "bytes": 6418,
+      "sha256": "02bfa1e4f7f404abd7d88a63e8fb76f35c272b9e6e79f870a4ccd06d453159e1"
+    },
+    {
+      "path": "bin/podcode-merge-lock",
+      "mode": 493,
+      "bytes": 1499,
+      "sha256": "b0e27c733cce8b12c45d59d9deb2f48fe28123896f86a653449bbf2d8848984a"
+    },
+    {
+      "path": "commit-msg",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "env.sh",
+      "mode": 420,
+      "bytes": 334,
+      "sha256": "85900cc01e67abe599615b104b30abb9104da202f10f05d2df9b149ce675d7f6"
+    },
+    {
+      "path": "post-applypatch",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-checkout",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-commit",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-index-change",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-merge",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-receive",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-rewrite",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "post-update",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "pre-applypatch",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "pre-auto-gc",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "pre-commit",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "pre-merge-commit",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "pre-push",
+      "mode": 493,
+      "bytes": 2620,
+      "sha256": "1edb5bb686a755e64e39c8cc80ebed1785baa9849263c432d7322e199d5d9b8c"
+    },
+    {
+      "path": "pre-rebase",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "pre-receive",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "prepare-commit-msg",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "proc-receive",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "push-to-checkout",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "reference-transaction",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "sendemail-validate",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "update",
+      "mode": 493,
+      "bytes": 570,
+      "sha256": "bb08b5e9fad5b24d96150a4c11a93498b4b194f7bcdaf7a6a2f64c7dc89d9aa4"
+    },
+    {
+      "path": "zsh/.zlogin",
+      "mode": 420,
+      "bytes": 303,
+      "sha256": "47606004f7fe1354f461862ef4ea165dee308a1f2259c191421b755a2e7132f3"
+    },
+    {
+      "path": "zsh/.zprofile",
+      "mode": 420,
+      "bytes": 309,
+      "sha256": "10e987079d3f6be3358721ea50c26c491aa35660c329f4c2ae7b3b46e4359f52"
+    },
+    {
+      "path": "zsh/.zshenv",
+      "mode": 420,
+      "bytes": 303,
+      "sha256": "cb1d7cc577e297268288148dbc788f9643b4043469744ffb447c6a97ac8f31b5"
+    },
+    {
+      "path": "zsh/.zshrc",
+      "mode": 420,
+      "bytes": 300,
+      "sha256": "b41838c3b491582e071157f265c0b6134163916fd37513a057a1ee9a962bd268"
+    }
+  ]
+}
