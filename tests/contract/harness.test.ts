@@ -119,7 +119,7 @@ for (const [how, ending, kinds] of [
     child.stdout.on('data', chunk => { out += chunk; });
     child.stderr.resume();
     await new Promise(resolve => child.once('close', resolve));
-    const pid = Number(out.trim().split('\\n')[0]);
+    const pid = Number(out.trim().split('\n')[0]);
     assert.ok(Number.isSafeInteger(pid) && pid > 1, `the started server's pid: ${JSON.stringify(out)}`);
     const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const until = Date.now() + 15_000;
