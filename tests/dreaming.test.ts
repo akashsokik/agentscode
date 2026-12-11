@@ -879,7 +879,11 @@ async function workedSession(h: ReturnType<typeof harness>, agentId: string, tur
   }
 }
 
-test('a new session after three turns starts a dream; the toggle turns dreaming off', async () => {
+test('a new session after three turns starts a dream; the toggle turns dreaming off', async t => {
+  // ACH-526: these are distinct phases in time. settle() drains callbacks but need not cross a
+  // millisecond; a toggle sharing the previous session's end timestamp would classify it as off.
+  let clock = at(1000);
+  t.mock.method(Date, 'now', () => clock);
   const h = harness();
   const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
   const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
@@ -888,6 +892,7 @@ test('a new session after three turns starts a dream; the toggle turns dreaming 
   await settle(20);
   assert.equal(h.dreams.requests.length, 0, 'two turns are not enough');
 
+  clock += 1000;
   await workedSession(h, ada.id, [{ ask: 'Add tests', answer: 'Added.' }]);
   h.dreams.replies.push(JSON.stringify({ memory: [{ op: 'add', text: 'Never use console.log; use the logger.', why: 'The user corrected it.', evidence: ['d1'] }], soul: null, diary: 'x', corrections: [{ digestId: 'd1', matchesMemoryId: null }] }));
   await h.manager.newSession(ada.id);
@@ -909,6 +914,7 @@ test('a new session after three turns starts a dream; the toggle turns dreaming 
   assert.equal(h.manager.dreams(ada.id).stats.dreamEntriesReverted, 1);
 
   // A session that begins after the first dream counts for the agent, and for the "on" group.
+  clock += 1000;
   await workedSession(h, ada.id, [{ ask: 'Add a ready endpoint', answer: 'Added.' }]);
   await h.manager.newSession(ada.id);
   await settle(20);
@@ -916,6 +922,7 @@ test('a new session after three turns starts a dream; the toggle turns dreaming 
   assert.equal(h.manager.dreams(ada.id).stats.sessions, 1);
 
   // Off: no dream runs, not even Dream now.
+  clock += 1000;
   await h.manager.update(ada.id, { dreaming: false });
   assert.equal(h.store.agents.get(ada.id)!.dreaming, false);
   await assert.rejects(h.manager.update(ada.id, { dreaming: 'yes' as never }), e => status(e) === 400);
