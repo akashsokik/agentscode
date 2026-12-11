@@ -449,10 +449,14 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
   });
   usageServer.unref();
   const claudeUsageUrl = `http://127.0.0.1:${(usageServer.address() as net.AddressInfo).port}/api/oauth/usage`;
+  // A write makes its folder again first (ACH-480): the run's usage folder was once gone when a test
+  // set hub.linger under load, and writeFileSync threw ENOENT. The stand-ins' reads already take a
+  // missing file as no fixture, so a write is the only step that ever needed the folder.
   const writeFixture = (name: string, value: unknown) => {
     const file = path.join(usageDir, name);
-    if (value === null) fs.rmSync(file, { force: true });
-    else fs.writeFileSync(file, JSON.stringify(value));
+    if (value === null) { fs.rmSync(file, { force: true }); return; }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(value));
   };
 
   const env = { PODCODE_FAKE_ENGINE: 'stub', PODCODE_FAKE_ENGINE_CTL: socketPath, PODCODE_FAKE_ENGINE_LOG: logPath, PODCODE_FAKE_USAGE_DIR: usageDir };
