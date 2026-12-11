@@ -205,3 +205,17 @@ test('behind the front door the core is Rust\'s by default; on its own, TypeScri
     assert.match(read('electron/main.ts'), /readRustSwitches\(dataDir, \{ frontDoor: true \}\)/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ACH-350 (Rhea's note): the same table switches.rs's test reads. Behind the front door this server
+// reads every rust.json as the core does, so a field of the wrong type never undoes a rollback in one
+// of them only.
+test('rust.json reads here as podcode-core reads it: the shared table (ACH-350)', () => {
+  const table = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'rust', 'podcode-core', 'testdata', 'switches', 'cases.json'), 'utf8')) as { cases: { text: string | null; want: Record<string, unknown> }[] };
+  const dir = tempDir('ach350-table');
+  for (const { text, want } of table.cases) {
+    fs.rmSync(path.join(dir, RUST_SWITCHES_FILE), { force: true });
+    if (text !== null) fs.writeFileSync(path.join(dir, RUST_SWITCHES_FILE), text);
+    const s = readRustSwitches(dir, { frontDoor: true });
+    assert.deepEqual({ front: s.front, core: s.core, server: s.server, families: s.families, engines: s.engines }, want, `rust.json ${text}`);
+  }
+});

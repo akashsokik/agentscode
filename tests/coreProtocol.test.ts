@@ -83,7 +83,12 @@ test('the core publishes its key over the channel before it binds, answers it ag
       assert.ok(Date.now() < until, `the front door listens once the key was taken: ${core.stderr()}`);
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-    assert.match(core.stderr(), /podcode-core listening on 127\.0\.0\.1:/, 'the listening line on stderr: stdout is the protocol alone');
+    // The line comes once the services started, a moment after the port accepts: under the Rust core
+    // (the default since ACH-350) the families boot in between (Rhea on ACH-350).
+    while (!/podcode-core listening on 127\.0\.0\.1:/.test(core.stderr())) {
+      assert.ok(Date.now() < until, `the listening line on stderr: stdout is the protocol alone: ${core.stderr()}`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
     const health = await (await fetch(`http://127.0.0.1:${publicPort}/__core/health`)).json() as { keyed: boolean };
     assert.equal(health.keyed, true, 'the front door holds the key it published');
     // A reloaded window: main asks again and gets the same key.
