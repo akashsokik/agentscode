@@ -42,19 +42,7 @@ pub async fn read(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
     }
     let _slot = slots().acquire().await.map_err(|e| Abort(e.to_string()))?;
     if matches!(args[0], "status" | "diff") {
-        let (filters, code) = execute(&["config", "--includes", "--null", "--name-only", "--get-regexp", "^filter\\."], cwd).await?;
-        if !filters.ok && code != Some(1) { return Err(Abort("cannot read filter configuration".into())); }
-        let mut drivers = Vec::new();
-        for key in filters.out.split('\0').filter(|s| !s.is_empty()) {
-            let Some((driver, _)) = key.rsplit_once('.') else { return Err(Abort("invalid filter configuration".into())) };
-            if !drivers.contains(&driver) { drivers.push(driver); }
-        }
-        let mut command: Vec<String> = Vec::new();
-        for driver in drivers {
-            for suffix in ["clean=", "process=", "required=false"] {
-                command.extend(["-c".into(), format!("{driver}.{suffix}")]);
-            }
-        }
+        let mut command = filter_overrides(cwd).await?;
         command.extend(["-c", "status.submoduleSummary=false", "-c", "diff.submodule=short", args[0], "--ignore-submodules=dirty"].map(str::to_string));
         command.extend(args[1..].iter().map(|a| a.to_string()));
         return Ok(execute(&command.iter().map(String::as_str).collect::<Vec<_>>(), cwd).await?.0);
@@ -62,7 +50,36 @@ pub async fn read(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
     Ok(execute(args, cwd).await?.0)
 }
 
-// Only read() can call this, including its fixed config query. Never expose arbitrary Git commands.
+// ACH-461 / ACH-N258: worktree remove reads files too; never run a configured clean/process driver.
+async fn filter_overrides(cwd: &Path) -> Result<Vec<String>, Abort> {
+    let (filters, code) = execute(&["config", "--includes", "--null", "--name-only", "--get-regexp", "^filter\\."], cwd).await?;
+    if !filters.ok && code != Some(1) { return Err(Abort("cannot read filter configuration".into())); }
+    let mut drivers = Vec::new();
+    for key in filters.out.split('\0').filter(|s| !s.is_empty()) {
+        let Some((driver, _)) = key.rsplit_once('.') else { return Err(Abort("invalid filter configuration".into())) };
+        if !drivers.contains(&driver) { drivers.push(driver); }
+    }
+    let mut command: Vec<String> = Vec::new();
+    for driver in drivers {
+        for suffix in ["clean=", "process=", "required=false"] {
+        command.extend(["-c".into(), format!("{driver}.{suffix}")]);
+        }
+    }
+    Ok(command)
+}
+
+/// Only the two explicit cleanup operations, after Work has revalidated its current removal list.
+pub async fn cleanup(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
+    if !matches!(args, ["worktree", "remove", "--", _] | ["worktree", "remove", "--force", "--", _] | ["branch", "-D", "--", _]) {
+        return Err(Abort("not a cleanup git command".into()));
+    }
+    let _slot = slots().acquire().await.map_err(|e| Abort(e.to_string()))?;
+    let mut command = if args[0] == "worktree" { filter_overrides(cwd).await? } else { Vec::new() };
+    command.extend(args.iter().map(|a| a.to_string()));
+    Ok(execute(&command.iter().map(String::as_str).collect::<Vec<_>>(), cwd).await?.0)
+}
+
+// Only the guarded read/cleanup entry points may execute commands.
 async fn execute(args: &[&str], cwd: &Path) -> Result<(GitResult, Option<i32>), Abort> {
     let mut command = tokio::process::Command::new("git");
     command

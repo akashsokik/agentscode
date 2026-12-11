@@ -45,7 +45,10 @@ pub trait TurnsControl: Send + Sync {
 /// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().
 /// Work's noteBranch (ACH-D34, ACH-457), which the core's Work service answers: an agent has this
 /// branch checked out in this folder; it is the agent's when the folder is its own.
+pub type WorkCheckout = std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, (u16, String)>> + Send>>;
+
 pub trait WorkNotes: Send + Sync {
+    fn checkout(&self, project_id: &str, folder: &str) -> WorkCheckout;
     fn note_branch(&self, project_id: &str, folder: &str, branch: Option<&str>, agent_id: &str, agent_name: &str);
 }
 
