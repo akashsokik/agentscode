@@ -53,6 +53,16 @@ const PODCODE_TURNS_IN_FLIGHT: usize = 2;
 
 pub fn set_contract_run(accepted: bool) {
     CONTRACT_RUN.store(accepted, Ordering::SeqCst);
+    // server/contract.ts contractClockStart (ACH-441): where a contract run's clock starts, ahead of
+    // the wall clock, so a test can pin the time of day quiet hours read.
+    if accepted {
+        if let Some(ms) = std::env::var("PODCODE_CONTRACT_CLOCK_MS").ok().filter(|v| !v.is_empty()) {
+            match ms.parse::<f64>() {
+                Ok(ms) if ms.is_finite() && (0.0..=MAX_ADVANCE_MS).contains(&ms) => { ADVANCED_MS.store(ms as i64, Ordering::SeqCst); }
+                _ => eprintln!("podcode-core: PODCODE_CONTRACT_CLOCK_MS must be a number of milliseconds from 0 to {}; the clock starts at the wall clock.", MAX_ADVANCE_MS as i64),
+            }
+        }
+    }
 }
 
 pub fn contract_run() -> bool {
@@ -67,6 +77,11 @@ fn wall_ms() -> f64 {
 pub fn now_ms() -> f64 {
     wall_ms() + ADVANCED_MS.load(Ordering::SeqCst) as f64
 }
+
+/// Held by the tests that read the clock across awaits, and by the one that moves it: moved mid-way,
+/// their leases and quiet hours would shift under them (ACH-434). Tests share one process's clock.
+#[cfg(test)]
+pub(crate) static TEST_CLOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> = std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 fn advance(ms: f64) -> f64 {
     ADVANCED_MS.fetch_add(ms as i64, Ordering::SeqCst);

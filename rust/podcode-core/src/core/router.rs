@@ -2,7 +2,8 @@
 //! table the wiring slices register their core routes into.
 //!
 //! Lanes, by path alone (docs/rust-migration/R11.md has the same table):
-//! 1. `/ws` (the event stream): the core hub (hub.rs).
+//! 1. `/ws` (the event stream): the core hub (hub.rs). A terminal's socket and a paired machine's
+//!    browser tab (`/ws/terminal/`, `/ws/browser/`): the core checks the handshake, a family serves it.
 //! 2. What TypeScript still serves under core=rust ([`TYPESCRIPT`]): forwarded, as before.
 //! 3. Every other `/api` path is the core's. A Rust family switched on in rust.json that owns the
 //!    request answers first, behind the front door's gate (runtime.rs); what it hands back, and
@@ -34,14 +35,8 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
     ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
-    ("/api/push-guard/", "R9b (ACH-310): the push guard"),
-    ("/api/front/check", "R9b (ACH-310): the front-door check"),
-    ("/api/update/local", "R9b (ACH-310): the restart slot"),
+    // But for the socket tickets ([`SOCKET_TICKET`], ACH-452, ACH-455), the core's.
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
-    // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
-    // checking the run key and a local Host itself (ACH-403). The other /api/internal/ routes stay
-    // the core's: the storage family answers its own there.
-    ("/api/internal/work/", "the Work bridge: TypeScript checks the run key (ACH-353, ACH-403)"),
 ];
 
 /// Who answers a request under core=rust.
@@ -49,10 +44,24 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
 pub enum Lane {
     /// The event stream, on the core hub.
     Hub,
+    /// Electron main's browser bridge (ACH-445): the core checks the token and serves it.
+    Bridge,
+    /// A page's terminal socket or a paired machine's browser tab (ACH-455): the core checks the
+    /// handshake, and the terminals or machines family serves it.
+    PageSocket,
     /// The front door's usual path: a switched-on family's, or TypeScript's.
     Typescript,
     /// The core's: a switched-on family first, then its handler, or 503; never TypeScript.
     Core,
+}
+
+/// The socket tickets' route (ACH-452): in the core's lane, although under /api/auth/. The core
+/// issues every socket's ticket (socket_auth.rs), since it checks every page socket (ACH-455).
+pub const SOCKET_TICKET: &str = "/api/auth/socket-ticket";
+
+/// Whether a path is the socket tickets' route, as the lane reads paths (any casing, trailing slashes).
+fn is_socket_ticket(path: &str) -> bool {
+    path.to_ascii_lowercase().trim_end_matches('/') == SOCKET_TICKET
 }
 
 fn is_typescript(path: &str) -> bool {
@@ -94,7 +103,7 @@ fn json_error(status: StatusCode, message: &str) -> Response<Body> {
 
 /// server/app.ts isLocalOrigin, with the ports this core knows are PodCode's own: the Host's (the
 /// front door's, as the page loaded) and the TypeScript server's.
-fn local_origin(origin: Option<&str>, host: &str, upstream: u16) -> bool {
+pub(crate) fn local_origin(origin: Option<&str>, host: &str, upstream: u16) -> bool {
     let Some(origin) = origin else { return true };
     if origin == format!("http://{host}") { return true; }
     let Some(rest) = origin.strip_prefix("http://") else { return false };
@@ -113,9 +122,17 @@ pub fn lane(req: &Request<Incoming>) -> Lane {
 /// hours read is. Outside a contract run they are not the core's, and TypeScript's 404 stands.
 pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick", "/__contract/idle"];
 
+/// Pages outside /api the core answers (ACH-454): the browser sign-in, whose sessions are the core's.
+/// Exact paths, as Express routes them (case-sensitive, one trailing slash).
+pub const CORE_PAGES: &[&str] = &["/login", "/login/"];
+
 pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
+    if path == super::browser_bridge::BRIDGE_PATH && upgrade { return Lane::Bridge; }
+    if upgrade && (path.starts_with("/ws/terminal/") || path.starts_with("/ws/browser/")) { return Lane::PageSocket; }
+    if CORE_PAGES.contains(&path) { return Lane::Core; }
     if CONTRACT_CORE.contains(&path) && super::wakeups::contract_run() { return Lane::Core; }
+    if is_socket_ticket(path) { return Lane::Core; }
     if is_typescript(path) { return Lane::Typescript; }
     let lower = path.to_ascii_lowercase();
     if lower == "/api" || lower.starts_with("/api/") { return Lane::Core; }
@@ -282,12 +299,18 @@ mod tests {
     fn lanes_under_core_rust() {
         assert_eq!(lane_for("/ws", true), Lane::Hub);
         assert_eq!(lane_for("/ws", false), Lane::Typescript, "a plain GET /ws is not the event stream");
+        assert_eq!(lane_for("/browser-bridge", true), Lane::Bridge, "main's socket is the core's (ACH-445)");
+        assert_eq!(lane_for("/browser-bridge", false), Lane::Typescript, "only as an upgrade, as app.ts's upgrade handler");
+        assert_eq!(lane_for("/Browser-Bridge", true), Lane::Typescript, "the path exactly, as app.ts compares it");
         assert_eq!(lane_for("/api/agents/a/entries", false), Lane::Core, "a family's route is the core's lane: the family answers there, or the core");
         assert_eq!(lane_for("/api/comms", false), Lane::Core, "the agents' tool calls never leave the core");
         assert_eq!(lane_for("/api/machines", false), Lane::Typescript);
         assert_eq!(lane_for("/api/machines/m1/folders", false), Lane::Typescript);
         assert_eq!(lane_for("/api/remote/pair", false), Lane::Typescript);
-        assert_eq!(lane_for("/api/auth/socket-ticket", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/auth/socket-ticket", false), Lane::Core, "the core issues the socket tickets (ACH-452)");
+        assert_eq!(lane_for("/API/Auth/Socket-Ticket/", false), Lane::Core, "in any casing, as the lane reads paths");
+        assert_eq!(lane_for("/api/auth/socket-tickets", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/auth/other", false), Lane::Typescript, "the rest of /api/auth/ stays TypeScript's");
         assert_eq!(lane_for("/api/state", false), Lane::Core);
         assert_eq!(lane_for("/api/comms", false), Lane::Core);
         assert_eq!(lane_for("/api/never-heard-of", false), Lane::Core, "an unknown /api path fails closed");
@@ -296,8 +319,14 @@ mod tests {
         assert_eq!(lane_for("/API/State", false), Lane::Core, "Express and the guards match /api case-insensitively");
         assert_eq!(lane_for("/API/Machines", false), Lane::Typescript);
         assert_eq!(lane_for("/", false), Lane::Typescript);
-        assert_eq!(lane_for("/login", false), Lane::Typescript);
-        assert_eq!(lane_for("/ws/terminal/t1", true), Lane::Typescript);
+        assert_eq!(lane_for("/login", false), Lane::Core, "the browser sign-in is the core's (ACH-454)");
+        assert_eq!(lane_for("/LOGIN", false), Lane::Typescript, "only /login itself, as Express routes it");
+        assert_eq!(lane_for("/api/front/check", false), Lane::Core);
+        assert_eq!(lane_for("/api/push-guard/check", false), Lane::Core);
+        assert_eq!(lane_for("/ws/terminal/t1", true), Lane::PageSocket, "the core checks a terminal's socket (ACH-455)");
+        assert_eq!(lane_for("/ws/browser/mach_0123abcd--tab", true), Lane::PageSocket);
+        assert_eq!(lane_for("/ws/terminal/t1", false), Lane::Typescript, "only as an upgrade");
+        assert_eq!(lane_for("/WS/terminal/t1", true), Lane::Typescript, "app.ts's path is case-sensitive");
     }
 
     #[test]
@@ -342,8 +371,9 @@ mod tests {
         assert!(router.register(Method::GET, "/api/state", handler.clone()).is_err());
         assert!(router.register(Method::POST, "/api/state", handler.clone()).is_ok());
         assert!(router.register(Method::GET, "/api/machines", handler.clone()).is_err());
-        assert!(router.register(Method::GET, "/login", handler).is_err());
-        assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state"]);
+        assert!(router.register(Method::GET, "/issues", handler.clone()).is_err(), "a page stays TypeScript's");
+        assert!(router.register(Method::GET, "/login", handler).is_ok(), "the sign-in page is the core's (ACH-454)");
+        assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state", "GET /login"]);
     }
 
     #[test]

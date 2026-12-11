@@ -24,6 +24,8 @@ pub mod paired_mail;
 pub mod issue_tools;
 pub mod eyes_tools;
 pub mod issue_merge;
+// R11-7e (ACH-430): take_action restart's slot: arming, and the entry that follows it.
+pub mod restart_arming;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;
@@ -36,7 +38,11 @@ pub mod super_gate;
 pub mod super_commands;
 // ACH-429: ref_get and ref_search on the core's /api/comms.
 pub mod ref_reads;
+// R13b (ACH-445): /browser-bridge, main's tabs and the agents' browser tools.
+pub mod browser_bridge;
+pub mod browser_live;
 pub mod super_undo;
+pub mod user_routes;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
 // ACH-361: a dream's model run on the agent's own engine.
@@ -48,10 +54,14 @@ pub mod issue_feed;
 pub mod ref_mentions;
 pub mod issue_links;
 pub mod merge_closes;
+pub mod work_writer;
+pub mod work_view;
 pub mod turns;
 pub mod turns_engine;
 // ACH-396: the engine usage tracker and its routes.
 pub mod usage_tracker;
+// ACH-452 (R13 gate g1): the socket tickets and the /ws handshake.
+pub mod socket_auth;
 
 pub use runtime::{services, Runtime};
 
@@ -67,3 +77,5 @@ pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
     owns.push("core".into());
     owns
 }
+
+pub mod local_update;

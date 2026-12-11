@@ -256,7 +256,7 @@
  },
  {
   "method": "GET",
-  "path": "/api/internal/browser/tabs",
+  "path": "/api/internal/browser/bridge-token",
   "class": "local-only"
  },
  {

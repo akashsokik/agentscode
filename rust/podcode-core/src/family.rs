@@ -13,7 +13,7 @@
 //! agent or transcript it names exists) declines, handing the request back to go to TypeScript.
 
 #[path = "families/files.rs"]
-mod files;
+pub(crate) mod files;
 
 use std::sync::RwLock;
 
@@ -86,12 +86,94 @@ impl Context {
         let given = req.headers().get("x-podcode-user").map(|v| v.as_bytes()).unwrap_or(b"");
         local_host(req) && same(given, key.as_bytes())
     }
+    /// Under core=rust the core holds browser sessions (ACH-454): a live one in x-podcode-user, from a
+    /// local Host, stands for the user, as server/userAuth.ts allows takes the run key or a session.
+    /// The front door puts the run key in its place before anything answers, so families, core
+    /// routes and the TypeScript server behind all see the user. Never on a key-only path (the core
+    /// bridges under /api/internal/, the front door's own /__core/): there a session stays a session.
+    /// On one of TypeScript's bridges, which pass a session through `allows` and then refuse it with
+    /// `allowsCore`, the answer is that refusal (`Session::Refused`).
+    pub fn take_session<B>(&self, req: &mut Request<B>) -> Session {
+        let Some(core) = self.core() else { return Session::None };
+        let local = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).map(is_local_host).unwrap_or(false);
+        if !local { return Session::None; }
+        let Some(key) = self.user_key.read().unwrap().clone() else { return Session::None };
+        let Some(given) = req.headers().get(USER_HEADER).and_then(|v| v.to_str().ok()) else { return Session::None };
+        if same(given.as_bytes(), key.as_bytes()) || !core.sessions.allows(given) { return Session::None; }
+        let path = req.uri().path();
+        if key_only_path(path) {
+            return bridge_refusal(req.method(), path).map_or(Session::None, Session::Refused);
+        }
+        let Ok(value) = hyper::header::HeaderValue::from_str(&key) else { return Session::None };
+        req.headers_mut().insert(USER_HEADER, value);
+        Session::Swapped
+    }
     /// The front door's part for a family that proves its caller itself (`Family::checks_caller`,
     /// R6's Bearer calls to /api/comms, ACH-265): a local Host, and a core that has the user's key,
     /// which the family needs to ask TypeScript who the caller is (ACH-N198). Everything else is the family's.
     pub fn caller_gate(&self, req: &Request<Incoming>) -> bool {
         self.has_user_key() && local_host(req)
     }
+}
+
+/// TypeScript's routes behind `allowsCore` (coreBrowser.ts, coreRefs.ts, coreWork.ts,
+/// desktopChannel.ts, rustMachines.ts): a browser session passes `allows` there, then gets this
+/// refusal. Method and path as Express routes them: case-sensitive, one segment for `:operation`, one
+/// trailing slash allowed. Any other key-only path is not one of them.
+pub fn bridge_refusal(method: &hyper::Method, path: &str) -> Option<&'static str> {
+    const CORE: &str = "The core bridge requires the run key.";
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let operation = |prefix: &str| path.strip_prefix(prefix).is_some_and(|op| !op.is_empty() && !op.contains('/'));
+    match *method {
+        hyper::Method::GET if path == "/api/internal/browser/bridge-token" => Some(CORE),
+        hyper::Method::POST if path == "/api/internal/renderer-error" => Some(CORE),
+        hyper::Method::POST if operation("/api/internal/refs/") || operation("/api/internal/work/") => Some(CORE),
+        hyper::Method::POST if operation("/api/internal/machines/") => Some("The machines bridge requires the run key."),
+        _ => None,
+    }
+}
+
+/// What the front door made of a browser session (Context::take_session).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Session {
+    /// None in the request, or not one the core issued: the request goes on as it came.
+    None,
+    /// A live session on a user route: the run key is in its place now.
+    Swapped,
+    /// A live session on one of TypeScript's key-only bridges: 403 with this, as allowsCore answers.
+    Refused(&'static str),
+}
+
+/// The header the user's key (or a browser session) comes in.
+const USER_HEADER: &str = "x-podcode-user";
+
+/// Whether a path takes the run key only, never a browser session (ACH-454): TypeScript's core
+/// bridges (/api/internal/*, `allowsCore`) and the front door's own routes (/__core/*). Read
+/// generously, so no spelling of one passes as a user route: percent-decoded, lower-cased, with
+/// repeated slashes as one.
+pub fn key_only_path(path: &str) -> bool {
+    let mut decoded = Vec::with_capacity(path.len());
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                decoded.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        decoded.push(bytes[i]);
+        i += 1;
+    }
+    let lower = String::from_utf8_lossy(&decoded).to_ascii_lowercase().replace('\\', "/");
+    let mut squeezed = String::with_capacity(lower.len());
+    for c in lower.chars() {
+        if c == '/' && squeezed.ends_with('/') { continue; }
+        squeezed.push(c);
+    }
+    squeezed.starts_with("/__core") || squeezed.starts_with("/api/internal")
 }
 
 /// Whether the request's Host is this machine's loopback (the shared half of both gates).
@@ -152,6 +234,16 @@ pub trait Family: Send + Sync {
     /// limits. Default: not this family's.
     fn serve_device_terminal(&self, _id: String, _io: hyper::upgrade::Upgraded) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
         None
+    }
+    /// Under `"core": "rust"` (ACH-455): whether this family serves a page's socket the core checked
+    /// (`/ws/terminal/<id>`, `/ws/browser/<id>`); asked before the core answers its handshake.
+    /// Default: no.
+    fn takes_page_socket(&self, _req: &Request<Incoming>) -> bool {
+        false
+    }
+    /// Serves that socket once the core answered its handshake (its 101 sent).
+    fn serve_page_socket(&self, _path: String, _io: hyper::upgrade::Upgraded) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        Box::pin(async {})
     }
 }
 

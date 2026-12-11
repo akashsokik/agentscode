@@ -6,12 +6,36 @@ use axum::{
     response::Response,
 };
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
+use tokio::{fs::File, io::AsyncReadExt};
 
 const CSP_SPA: &str = "frame-ancestors 'self'";
 const CSP_DEMO: &str = "sandbox allow-scripts allow-popups; frame-ancestors 'self'";
+pub(crate) const CHUNK_BYTES: usize = 64 * 1024;
+
+/// Both static lanes read the opened handle only as the client polls, at most one bounded frame.
+pub(crate) fn file_body(file: File, length: u64) -> Body {
+    Body::from_stream(futures_util::stream::try_unfold(
+        (file, length),
+        |(mut file, remaining)| async move {
+            if remaining == 0 {
+                return Ok::<_, io::Error>(None);
+            }
+            let mut chunk = vec![0; remaining.min(CHUNK_BYTES as u64) as usize];
+            let count = file.read(&mut chunk).await?;
+            if count == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "Static file ended before its advertised length.",
+                ));
+            }
+            chunk.truncate(count);
+            Ok(Some((chunk, (file, remaining - count as u64))))
+        },
+    ))
+}
 
 fn response(status: StatusCode, content_type: &str, body: impl Into<Body>) -> Response {
     let mut res = Response::new(body.into());
@@ -29,13 +53,13 @@ fn csp(mut res: Response, value: &str) -> Response {
     );
     res
 }
-fn path_parts(uri: &Uri) -> Result<Vec<String>, ApiError> {
+pub(crate) fn path_parts(uri: &Uri) -> Result<Vec<String>, ApiError> {
     let raw = uri.path();
     let decoded = percent_decode(raw)?;
     if decoded.contains('\0') {
         return Err(ApiError {
-            status: 400,
-            message: "Not a valid path.".into(),
+            status: 403,
+            message: "Only files inside docs/demos are served.".into(),
         });
     }
     let parts: Vec<String> = decoded
@@ -91,7 +115,11 @@ fn hex(b: u8) -> Option<u8> {
         _ => None,
     }
 }
-fn contained(root: &Path, parts: &[String], directory_index: bool) -> Result<PathBuf, ApiError> {
+pub(crate) fn contained(
+    root: &Path,
+    parts: &[String],
+    directory_index: bool,
+) -> Result<PathBuf, ApiError> {
     let base = fs::canonicalize(root).map_err(|_| ApiError {
         status: 404,
         message: "No demos here.".into(),
@@ -122,72 +150,42 @@ fn contained(root: &Path, parts: &[String], directory_index: bool) -> Result<Pat
     Ok(file)
 }
 fn mime(path: &Path) -> Option<&'static str> {
-    Some(
-        match path
-            .extension()
-            .and_then(|x| x.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "html" => "text/html; charset=utf-8",
-            "js" | "mjs" => "text/javascript; charset=utf-8",
-            "css" => "text/css; charset=utf-8",
-            "json" => "application/json; charset=utf-8",
-            "svg" => "image/svg+xml",
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "webp" => "image/webp",
-            "gif" => "image/gif",
-            "txt" => "text/plain; charset=utf-8",
-            "md" => "text/markdown; charset=utf-8",
-            "ico" => "image/vnd.microsoft.icon",
-            "wasm" => "application/wasm",
-            "map" => "application/json; charset=utf-8",
-            "woff2" => "font/woff2",
-            _ => return None,
-        },
-    )
+    static TYPES: std::sync::LazyLock<std::collections::HashMap<String, String>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../../tests/fixtures/statics/mime.json"))
+                .expect("Express MIME table")
+        });
+    TYPES
+        .get(&path.extension()?.to_str()?.to_ascii_lowercase())
+        .map(String::as_str)
 }
-fn serve_file(
+/// Shared metadata headers; the core opens the file first and streams that same handle.
+pub(crate) fn file_headers(
     file: &Path,
-    head: bool,
+    meta: &fs::Metadata,
     csp_header: Option<&str>,
     extra: &[(&'static str, &'static str)],
-) -> Response {
-    let Some(content_type) = mime(file) else {
-        return error(ApiError::new(404, "Unknown static media type."));
-    };
-    let Ok(meta) = fs::metadata(file) else {
-        return error(ApiError::new(404, "Not found."));
-    };
-    // fs.Stats constructs mtime with MathRound(mtimeMs), including a carry to the next second.
-    // Match both Express's stat ETag and its Last-Modified value; uncertain dates stay with TS.
-    let Some(modified) = meta
+) -> Result<axum::http::HeaderMap, ApiError> {
+    let modified = meta
         .modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-    else {
-        return error(ApiError::new(404, "Unknown modification time."));
-    };
+        .ok_or_else(|| ApiError::new(404, "Unknown modification time."))?;
+    // Node rounds fs.Stats.mtime to milliseconds, including a carry across a second.
     let millis = (modified.as_secs() as f64 * 1000.0 + modified.subsec_nanos() as f64 / 1_000_000.0)
         .round() as u64;
     if millis >= 253_402_300_800_000 {
-        return error(ApiError::new(404, "Unknown modification time."));
+        return Err(ApiError::new(404, "Unknown modification time."));
     }
-    let Ok(bytes) = fs::read(file) else {
-        return error(ApiError::new(404, "Not found."));
+    let header = |s: &str| {
+        HeaderValue::from_str(s).map_err(|_| ApiError::new(500, "Invalid file response header."))
     };
-    let mut res = response(
-        StatusCode::OK,
-        content_type,
-        if head { Vec::new() } else { bytes },
-    );
-    let h = res.headers_mut();
+    let mut h = axum::http::HeaderMap::new();
     h.insert(
-        header::CONTENT_LENGTH,
-        HeaderValue::from_str(&meta.len().to_string()).unwrap(),
+        header::CONTENT_TYPE,
+        header(mime(file).unwrap_or("application/octet-stream"))?,
     );
+    h.insert(header::CONTENT_LENGTH, meta.len().into());
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     h.insert(
         header::CACHE_CONTROL,
@@ -196,21 +194,49 @@ fn serve_file(
     let rounded = std::time::UNIX_EPOCH + std::time::Duration::from_millis(millis);
     h.insert(
         header::LAST_MODIFIED,
-        HeaderValue::from_str(&httpdate::fmt_http_date(rounded)).unwrap(),
+        header(&httpdate::fmt_http_date(rounded))?,
     );
-    let tag = format!("W/\"{:x}-{millis:x}\"", meta.len());
-    h.insert(header::ETAG, HeaderValue::from_str(&tag).unwrap());
+    h.insert(
+        header::ETAG,
+        header(&format!("W/\"{:x}-{millis:x}\"", meta.len()))?,
+    );
     if let Some(value) = csp_header {
-        h.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_str(value).unwrap(),
-        );
+        h.insert(header::CONTENT_SECURITY_POLICY, header(value)?);
     }
     for (k, v) in extra {
         h.insert(*k, HeaderValue::from_static(v));
     }
+    Ok(h)
+}
+pub(crate) fn serve_file(
+    file: &Path,
+    head: bool,
+    csp_header: Option<&str>,
+    extra: &[(&'static str, &'static str)],
+) -> Response {
+    let Ok(opened) = fs::File::open(file) else {
+        return error(ApiError::new(404, "Not found."));
+    };
+    let Ok(meta) = opened.metadata() else {
+        return error(ApiError::new(404, "Not found."));
+    };
+    if !meta.is_file() {
+        return error(ApiError::new(404, "Not found."));
+    }
+    let headers = match file_headers(file, &meta, csp_header, extra) {
+        Ok(headers) => headers,
+        Err(e) => return error(e),
+    };
+    let body = if head {
+        Body::empty()
+    } else {
+        file_body(File::from_std(opened), meta.len())
+    };
+    let mut res = Response::new(body);
+    *res.headers_mut() = headers;
     res
 }
+
 fn error(err: ApiError) -> Response {
     let status = StatusCode::from_u16(err.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     response(status, "text/plain; charset=utf-8", err.message)
@@ -358,6 +384,8 @@ impl AssetRoots {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::to_bytes;
+    use http_body_util::BodyExt;
     use std::fs;
     use tempfile::tempdir;
     #[test]
@@ -418,5 +446,49 @@ mod tests {
         assert!(browser_auth_sw(p.path(), d.path(), &Method::POST)
             .status()
             .is_client_error());
+    }
+
+    #[tokio::test]
+    async fn asset_roots_stream_every_file_lazily_in_bounded_frames() {
+        let root = tempdir().unwrap();
+        let assets = AssetRoots {
+            dist: root.path().join("dist"),
+            public: root.path().join("public"),
+            demos: root.path().join("demos"),
+        };
+        for folder in [&assets.dist, &assets.public, &assets.demos] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        fs::write(assets.dist.join("index.html"), "shell").unwrap();
+        let length = 2 * 1024 * 1024 + 19;
+        let expected: Vec<u8> = (0..length).map(|i| (i % 251) as u8).collect();
+        for (route, file) in [
+            ("/large.bin", assets.dist.join("large.bin")),
+            ("/client/route", assets.dist.join("index.html")),
+            ("/demos/large.bin", assets.demos.join("large.bin")),
+            ("/browser-auth-sw.js", assets.public.join("browser-auth-sw.js")),
+        ] {
+            fs::write(&file, vec![b'a'; length]).unwrap();
+            let uri = route.parse().unwrap();
+            let response = assets.serve(&uri, &Method::GET).unwrap();
+            assert_eq!(response.headers()[header::CONTENT_LENGTH], length.to_string());
+            // A response built by buffering the file would retain the old bytes.
+            fs::write(&file, &expected).unwrap();
+            let mut body = response.into_body();
+            let mut actual = Vec::new();
+            while let Some(frame) = body.frame().await {
+                let data = frame.unwrap().into_data().unwrap();
+                assert!(data.len() <= CHUNK_BYTES, "{route}: unbounded frame");
+                actual.extend_from_slice(&data);
+            }
+            assert_eq!(actual, expected, "{route}: file read before polling");
+        }
+        let uri = "/large.bin".parse().unwrap();
+        let get = assets.serve(&uri, &Method::GET).unwrap();
+        let head = assets.serve(&uri, &Method::HEAD).unwrap();
+        fs::write(assets.dist.join("large.bin"), "").unwrap();
+        assert!(to_bytes(get.into_body(), length).await.is_err());
+        assert_eq!(head.headers()[header::CONTENT_LENGTH], length.to_string());
+        assert!(to_bytes(head.into_body(), length).await.unwrap().is_empty());
     }
 }

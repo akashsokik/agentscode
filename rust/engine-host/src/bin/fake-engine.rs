@@ -9,11 +9,18 @@
 //!   {"$stderr": "text"}        write a line to stderr
 //!   {"$exit": <code>}          exit with that code (default 0 at the end)
 //!   {"$hang": true}            wait until killed (to test interrupts)
-//! It records its argv and stdin to $FAKE_ENGINE_RECORD (JSON) when set.
+//!   {"$prompt": true}          read stdin's lines up to the turn's prompt (`"type": "user"`) and keep its
+//!                              `uuid`: later lines write it wherever they say $PROMPT_UUID (ACH-450)
+//! It records its argv and stdin to $FAKE_ENGINE_RECORD (JSON) when set. With $FAKE_ENGINE_VERSION set,
+//! `--version` prints it and exits (claude.rs checks `claude --version` before a turn, ACH-442).
 
 use std::io::{BufRead, Read, Write};
 
 fn main() {
+    if let (Ok(version), true) = (std::env::var("FAKE_ENGINE_VERSION"), std::env::args().nth(1).as_deref() == Some("--version")) {
+        println!("{version}");
+        return;
+    }
     let script = std::env::var("FAKE_ENGINE_SCRIPT").expect("FAKE_ENGINE_SCRIPT names the recorded stream");
     let text = std::fs::read_to_string(&script).unwrap_or_else(|e| panic!("cannot read {script}: {e}"));
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,6 +33,7 @@ fn main() {
     };
     record("");
     let mut stdout = std::io::stdout();
+    let mut prompt_uuid = String::new();
     for line in std::io::Cursor::new(text).lines().map_while(Result::ok) {
         if line.trim().is_empty() { continue; }
         let directive = serde_json::from_str::<serde_json::Value>(&line).ok().filter(|v| v.as_object().map(|o| o.keys().any(|k| k.starts_with('$'))).unwrap_or(false));
@@ -34,11 +42,24 @@ fn main() {
                 let _ = std::io::stdin().read_to_string(&mut stdin_text);
                 record(&stdin_text);
             }
+            Some(d) if d.get("$prompt").is_some() => {
+                for read in std::io::stdin().lock().lines().map_while(Result::ok) {
+                    stdin_text.push_str(&read);
+                    stdin_text.push('\n');
+                    let Ok(message) = serde_json::from_str::<serde_json::Value>(&read) else { continue };
+                    if message["type"] == "user" {
+                        prompt_uuid = message["uuid"].as_str().unwrap_or("").to_string();
+                        break;
+                    }
+                }
+                record(&stdin_text);
+            }
             Some(d) if d.get("$sleep").is_some() => std::thread::sleep(std::time::Duration::from_millis(d["$sleep"].as_u64().unwrap_or(0))),
             Some(d) if d.get("$stderr").is_some() => eprintln!("{}", d["$stderr"].as_str().unwrap_or("")),
             Some(d) if d.get("$exit").is_some() => std::process::exit(d["$exit"].as_i64().unwrap_or(0) as i32),
             Some(d) if d.get("$hang").is_some() => loop { std::thread::sleep(std::time::Duration::from_secs(60)); },
             _ => {
+                let line = line.replace("$PROMPT_UUID", &prompt_uuid);
                 let _ = writeln!(stdout, "{line}");
                 let _ = stdout.flush();
             }

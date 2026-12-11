@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { buildReport, fileStatus, parseTap, renderMarkdown, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
-import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start } from './contract/target.ts';
+import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
+import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-340 (R11-2): the contract harness's core=rust mode and its coverage report, the progress view for
@@ -148,4 +148,38 @@ test('start() refuses core=rust with any target but rust, before it starts anyth
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
   }
+});
+
+// ACH-446, the R13 gate: a run with no TypeScript server behind podcode-core.
+test('no TypeScript server: only with the rust target and core; anything else refused', () => {
+  assert.equal(tsServerKind({}), 'behind');
+  assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none');
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust/);
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust/);
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be behind or none/);
+});
+
+test('no TypeScript server: what reached the stand-in is kept apart from unported core routes, and named with its owner', () => {
+  const templates = [{ method: 'GET', path: '/api/browser/tabs', match: /^\/api\/browser\/tabs$/ }];
+  const log = [
+    JSON.stringify({ method: 'POST', route: '/api/internal/machines/mirror', needs: 'typescript' }),
+    JSON.stringify({ method: 'POST', route: '/api/internal/machines/mirror', needs: 'typescript' }),
+    JSON.stringify({ method: 'GET', route: '/api/browser/tabs', needs: 'typescript' }),
+    JSON.stringify({ method: 'GET', route: '/api/usage/claude' }),
+  ].join('\n');
+  assert.deepEqual(typescriptRoutes(log, templates), [{ route: 'GET /api/browser/tabs', times: 1 }, { route: 'POST /api/internal/machines/mirror', times: 2 }]);
+  assert.deepEqual(unportedRoutes(log, templates), [{ route: 'GET /api/usage/claude', times: 1 }], 'an unported route stays an unported route');
+  const owners = { 'POST /api/internal/machines/*': 'ACH-1 (machines)', 'GET /api/browser/tabs': 'ACH-2 (tabs)' };
+  assert.equal(ownerOf('POST /api/internal/machines/mirror', owners), 'ACH-1 (machines)', 'by prefix');
+  assert.equal(ownerOf('GET /api/browser/tabs', owners), 'ACH-2 (tabs)');
+  assert.equal(ownerOf('GET /api/other', owners), undefined);
+  const report = { core: 'rust', tsServer: 'none', files: [
+    { file: 'tests/contract/a.test.ts', status: 'pass', counts: { pass: 2, fail: 0, skipped: 0 }, unported: [], typescript: typescriptRoutes(log, templates) },
+    { file: 'tests/contract/b.test.ts', status: 'pass', counts: { pass: 1, fail: 0, skipped: 0 }, unported: [], typescript: [] },
+  ] };
+  const md = renderMarkdown(report, {}, owners);
+  assert.match(md, /^Contract suite with core=rust and no TypeScript server \(2 files\)/);
+  assert.match(md, /Still needs the TypeScript server \(2\):\n\n- GET \/api\/browser\/tabs: tests\/contract\/a\.test\.ts \(owner: ACH-2 \(tabs\)\)\n- POST \/api\/internal\/machines\/mirror: tests\/contract\/a\.test\.ts \(owner: ACH-1 \(machines\)\)/);
+  assert.match(renderMarkdown({ ...report, files: [report.files[1]] }, {}, owners), /Still needs the TypeScript server \(0\):\n\n- nothing: every file ran with no TypeScript server behind podcode-core/);
+  assert.doesNotMatch(renderMarkdown({ ...report, tsServer: 'behind' }, {}, owners), /Still needs the TypeScript server/, 'only in that mode');
 });

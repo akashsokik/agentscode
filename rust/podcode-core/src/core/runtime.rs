@@ -13,9 +13,9 @@ use super::hub::CoreHub;
 use super::router::{CoreRequest, CoreRouter, Handler, Lane, MARKER};
 use crate::family::{Context, Family};
 use crate::proxy::{self, full, Body, BoxError};
-use crate::state::store::Store;
 use http_body_util::BodyExt;
-use hyper::{body::Incoming, header::{HeaderValue, SEC_WEBSOCKET_EXTENSIONS}, Method, Request, Response, StatusCode};
+use crate::state::store::Store;
+use hyper::{body::Incoming, header::HeaderValue, Method, Request, Response, StatusCode};
 use serde_json::Value;
 use hyper_util::rt::TokioIo;
 use std::{
@@ -43,6 +43,15 @@ pub trait TurnsControl: Send + Sync {
 }
 
 /// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().
+/// Work's noteBranch (ACH-D34, ACH-457), which the core's Work service answers: an agent has this
+/// branch checked out in this folder; it is the agent's when the folder is its own.
+pub type WorkCheckout = std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, (u16, String)>> + Send>>;
+
+pub trait WorkNotes: Send + Sync {
+    fn checkout(&self, project_id: &str, folder: &str) -> WorkCheckout;
+    fn note_branch(&self, project_id: &str, folder: &str, branch: Option<&str>, agent_id: &str, agent_name: &str);
+}
+
 pub trait DreamsControl: Send + Sync {
     /// A turn ended: the agent's .dream.json counts it (turnsSince).
     fn turn_ended(&self, agent: &Value);
@@ -82,6 +91,12 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let wakeups_turns = wakeups.clone();
     // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
     let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
+    // R11-7e (ACH-430): take_action restart arms the slot through the SuperAgent's commands.
+    let restart = Arc::new(super::restart_arming::RestartArmingService::new(issues.clone(), wakeups.clone()));
+    let super_commands = Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone()));
+    super_commands.set_restart(restart.desk());
+    let restart_desk = restart.desk();
+    let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -92,15 +107,19 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        super_commands,
         // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
         Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
         Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
+        // R13b (ACH-445): the browser tools over /api/comms, asked of main over the core's bridge.
+        Arc::new(super::browser_bridge::BrowserToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
         issue_merge,
+        // R11-7e (ACH-430): the restart slot's desk; an entry a restart left open is followed again.
+        restart,
         // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
         Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
@@ -109,13 +128,20 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // ACH-454: the browser sign-in (GET /login, the core's sessions) and POST /api/front/check.
+        Arc::new(super::user_routes::UserRoutesService::default()),
         // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
-        Arc::new(super::issue_links::IssueLinksService::new(issues.clone())),
+        links.clone(),
+        // ACH-457: GET /api/work built by the core, the only writer of the Work files; its merges close
+        // issues through the links above.
+        Arc::new(super::work_view::WorkViewService::new(links)),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
         Arc::new(super::turns::TurnsService::with_wakeups(comms, issues.clone(), wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
+        // ACH-456: the local build's update row; its restart entry is the desk's to follow (ACH-474).
+        Arc::new(super::local_update::LocalUpdateService::new(issues, restart_desk)),
     ]
 }
 
@@ -136,6 +162,9 @@ pub struct Runtime {
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
     /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
     window: std::sync::atomic::AtomicBool,
+    /// Browser sign-in sessions and the one-time sign-in code (ACH-454): the core's under core=rust,
+    /// where it serves /login, as server/userAuth.ts's UserKey keeps them.
+    pub sessions: crate::user_sessions::UserSessions,
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
     github_merges: RwLock<Option<OnPrsRead>>,
@@ -146,6 +175,8 @@ pub struct Runtime {
     turns: std::sync::OnceLock<Arc<dyn TurnsControl>>,
     /// The dreams service's part for the turn loop (ACH-361); None until it starts.
     dreams: std::sync::OnceLock<Arc<dyn DreamsControl>>,
+    /// The Work service's noteBranch (ACH-457); None until it starts.
+    work: std::sync::OnceLock<Arc<dyn WorkNotes>>,
     /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
     public_port: std::sync::OnceLock<u16>,
     /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
@@ -156,6 +187,13 @@ pub struct Runtime {
     shutting_down: std::sync::atomic::AtomicBool,
     /// What the services do when PodCode closes, in the order they asked (the prompt queues freeze).
     on_shutdown: std::sync::Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
+    /// The /ws socket tickets the core issued (ACH-452): POST /api/auth/socket-ticket, redeemed by
+    /// the /ws handshake.
+    tickets: Arc<super::socket_auth::SocketTickets>,
+    /// Main's browser bridge, served at /browser-bridge (R13b, ACH-445).
+    pub browser: super::browser_bridge::BrowserBridge,
+    /// Paired devices' live views of the agents' tabs (ACH-451), fed by the browser bridge.
+    pub streams: Arc<super::browser_live::LiveStreams>,
 }
 
 impl Runtime {
@@ -179,10 +217,19 @@ impl Runtime {
             })
         });
         router.register(Method::GET, "/api/health", health)?;
+        // The socket tickets: the core issues every one (ACH-452's /ws, ACH-455's terminals and tabs),
+        // since it checks every page socket's handshake.
+        let tickets = Arc::new(super::socket_auth::SocketTickets::default());
+        let issuing = tickets.clone();
+        let socket_ticket: Handler = Arc::new(move |r: CoreRequest| {
+            let tickets = issuing.clone();
+            Box::pin(async move { super::socket_auth::ticket_route(&tickets, r).await })
+        });
+        router.register(Method::POST, super::router::SOCKET_TICKET, socket_ticket)?;
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -231,6 +278,8 @@ impl Runtime {
     pub fn turns(&self) -> Option<Arc<dyn TurnsControl>> { self.turns.get().cloned() }
     pub fn set_dreams(&self, dreams: Arc<dyn DreamsControl>) { let _ = self.dreams.set(dreams); }
     pub fn dreams(&self) -> Option<Arc<dyn DreamsControl>> { self.dreams.get().cloned() }
+    pub fn set_work(&self, work: Arc<dyn WorkNotes>) { let _ = self.work.set(work); }
+    pub fn work(&self) -> Option<Arc<dyn WorkNotes>> { self.work.get().cloned() }
 
     /// The PR list's onRead (ACH-386 registers githubMerges).
     pub fn set_github_merges(&self, on_read: OnPrsRead) { *self.github_merges.write().unwrap() = Some(on_read); }
@@ -291,8 +340,16 @@ impl Runtime {
     // Err hands the request back unread, as a family's Reply does (family.rs).
     #[allow(clippy::result_large_err)]
     pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
+        // ACH-456: public pages obey localOnly, but never need the API user key.
+        if crate::family::files::static_path(req.uri().path()) && !proxy::is_upgrade(&req) {
+            if let Some(refused) = super::router::refuse(&req, ctx, true) { return Ok(refused); }
+            let response = podcode_core::statics_core::serve(ctx.assets.as_ref(), req.uri(), req.method(), req.headers()).await;
+            return Ok(response.map(|body| body.map_err(|e| -> BoxError { e.into() }).boxed_unsync()));
+        }
         let mut response = match super::router::lane(&req) {
-            Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
+            Lane::Hub => self.socket(req, ctx, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
+            Lane::Bridge => super::browser_bridge::upgrade(self, req, ctx).await,
+            Lane::PageSocket => self.page_socket(req, ctx, families).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
@@ -333,69 +390,99 @@ impl Runtime {
         response
     }
 
-    /// Whether the request is the user's: the desktop key, or a browser's sign-in session. Sessions
-    /// are TypeScript's (the auth lane until R13), so the core asks it: /api/front/check passes
-    /// TypeScript's own guards only for a caller UserKey.allows (ACH-266). Either way the window
-    /// counts as signed in, as UserKey.allows records it.
+    /// Whether the request is the user's: the desktop key, or a browser's sign-in session, which the
+    /// core holds under core=rust (ACH-454; userAuth.ts allows). The front door has usually put the
+    /// key in a live session's place already (Context::take_session); a session is checked here too
+    /// for a request that reached the core another way. Either way the window counts as signed in,
+    /// as UserKey.allows records it.
     async fn user(&self, req: &Request<Incoming>, ctx: &Context) -> bool {
         let user = ctx.authorized(req) || match req.headers().get("x-podcode-user").and_then(|v| v.to_str().ok()).filter(|t| !t.is_empty() && t.len() <= 256) {
-            // Only on this machine's loopback, where the guards would let it on (caller_gate).
-            Some(token) if ctx.caller_gate(req) => session_ok(ctx.upstream, token).await,
+            // Only on this machine's loopback, as the key itself.
+            Some(token) if ctx.caller_gate(req) => self.sessions.allows(token),
             _ => false,
         };
         if user { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
         user
     }
 
-    /// The event stream. TypeScript's guard sees the handshake first and decides (the user's key, a
-    /// socket ticket it issued, the origin), as for /ws/terminal (R7); on its 101 the page's socket
-    /// is served by the core hub and TypeScript's side is dropped, so its stale snapshot never reaches
-    /// the page.
-    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16, dist: Option<PathBuf>) -> Response<Body> {
-        let client_side = hyper::upgrade::on(&mut req);
-        let mut sender = match proxy::connect::<Incoming>(upstream).await {
-            Ok(sender) => sender,
-            Err(response) => return response,
-        };
-        let mut response = match sender.send_request(req).await {
-            Ok(response) => response,
-            Err(err) => return full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", format!("front door: {err}")),
-        };
-        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
+    /// The event stream (ACH-452): the core checks the handshake as server/app.ts's upgrade guard
+    /// does, then `ws`'s own checks; on its 101 the core hub serves the socket. A local Host, an
+    /// Origin of PodCode's own (or none), then the user's key, a browser session, or a /ws ticket the
+    /// core issued; refused, the connection closes with nothing sent, as TypeScript destroys it.
+    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, ctx: &Context, dist: Option<PathBuf>) -> Response<Body> {
+        use super::socket_auth::{destroyed, handshake};
+        if !self.socket_allowed(&req, ctx, "/ws").await {
+            return destroyed();
         }
-        // TypeScript's guard let the window in: it is signed in (UserKey.allows, redeemSocketTicket).
-        self.window.store(true, std::sync::atomic::Ordering::Relaxed);
-        let upstream_side = hyper::upgrade::on(&mut response);
+        let answer = match handshake(req.method(), req.headers()) {
+            Ok(answer) => answer,
+            Err(refused) => return refused,
+        };
+        let client_side = hyper::upgrade::on(&mut req);
         let core = self.clone();
         tokio::spawn(async move {
-            let (client, upstream) = tokio::join!(client_side, upstream_side);
-            drop(upstream);
-            if let Ok(client) = client {
+            if let Ok(client) = client_side.await {
                 // The first frames, as server/app.ts sends them on connect (ACH-345).
                 let (id, rx) = core.join_events(dist).await;
                 core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
             }
         });
-        // TypeScript's 101 (its accept value fits the page's key), without an extension: the core
-        // writes uncompressed frames.
-        let (mut parts, _) = response.into_parts();
-        parts.headers.remove(SEC_WEBSOCKET_EXTENSIONS);
-        Response::from_parts(parts, http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
+        answer
     }
-}
 
-/// Whether TypeScript takes `token` as the user's (a browser session): its guards answer
-/// /api/front/check with 200 only for a caller UserKey.allows.
-async fn session_ok(upstream: u16, token: &str) -> bool {
-    let Ok(mut sender) = proxy::connect::<http_body_util::Full<bytes::Bytes>>(upstream).await else { return false };
-    let Ok(request) = Request::post("/api/front/check")
-        .header(hyper::header::HOST, format!("127.0.0.1:{upstream}"))
-        .header(hyper::header::CONTENT_TYPE, "application/json")
-        .header("x-podcode-user", token)
-        .body(http_body_util::Full::new(bytes::Bytes::from_static(b"{}")))
-    else { return false };
-    matches!(sender.send_request(request).await, Ok(response) if response.status() == StatusCode::OK)
+    /// app.ts's upgrade guard after the path (ACH-452, ACH-455): a local Host; an Origin of `http://<Host>`
+    /// or PodCode's own (or none); then the user's key or a browser session, or else a ticket the
+    /// core issued for this path from this Origin. The key first: a ticket is used up only when it
+    /// is what lets the window in. Either way the window counts as signed in (UserKey's `used`).
+    async fn socket_allowed(&self, req: &Request<Incoming>, ctx: &Context, path: &str) -> bool {
+        let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+        let origin = match req.headers().get(hyper::header::ORIGIN).map(|o| o.to_str()) {
+            None => None,
+            Some(Ok(origin)) => Some(origin),
+            Some(Err(_)) => return false,
+        };
+        if !crate::family::is_local_host(host) || !super::router::local_origin(origin, host, ctx.upstream) {
+            return false;
+        }
+        if self.user(req, ctx).await {
+            return true;
+        }
+        let redeemed = self.tickets.redeem(&super::socket_auth::offered_ticket(req.headers()), path, origin);
+        if redeemed { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
+        redeemed
+    }
+
+    /// A page's terminal socket, or a paired machine's browser tab (ACH-455): the path as app.ts reads
+    /// it (else the connection closes), its guard (socket_allowed), then which family serves it,
+    /// before the core answers the handshake: the terminals family this Mac's terminals, the
+    /// machines family a paired machine's terminal or tab. A terminal nobody serves opens and closes
+    /// with 4404, as TypeScript's terminals.attach; a tab nobody serves is refused, as app.ts refuses
+    /// one with no machines.
+    async fn page_socket(self: &Arc<Self>, mut req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Response<Body> {
+        use super::socket_auth::{destroyed, handshake, page_socket, PageSocket};
+        let path = req.uri().path().to_string();
+        let Some(kind) = page_socket(&path) else { return destroyed() };
+        if !self.socket_allowed(&req, ctx, &path).await {
+            return destroyed();
+        }
+        let family = families.iter().find(|f| f.takes_page_socket(&req)).cloned();
+        if family.is_none() && matches!(kind, PageSocket::Browser(_)) {
+            return destroyed();
+        }
+        let answer = match handshake(req.method(), req.headers()) {
+            Ok(answer) => answer,
+            Err(refused) => return refused,
+        };
+        let upgrading = hyper::upgrade::on(&mut req);
+        tokio::spawn(async move {
+            let Ok(io) = upgrading.await else { return };
+            match family {
+                Some(family) => family.serve_page_socket(path, io).await,
+                None => super::socket_auth::no_such_terminal(io).await,
+            }
+        });
+        answer
+    }
 }
 
 #[cfg(test)]

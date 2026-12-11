@@ -1,6 +1,12 @@
 //! ACH-353: open checkout rows. The live source is a per-request TS snapshot; owner mutations decline.
 use super::*;
+use crate::core_runtime::work_writer::{Owner, WorkOwners};
 use serde::Deserialize;
+
+/// `Date.now()`.
+fn now_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +86,7 @@ fn owner<'a>(folder: &Path, live: &'a Live) -> Option<&'a LiveAgent> {
     let id = folder.strip_prefix(home).ok()?.components().next()?.as_os_str().to_str()?;
     live.agents.iter().find(|a| a.id == id)
 }
-fn ownable(branch: &str) -> bool {
+pub(crate) fn ownable(branch: &str) -> bool {
     !branch.is_empty()
         && !["main", "master", "HEAD"].contains(&branch)
         && !branch.starts_with("backup/")
@@ -190,7 +196,7 @@ pub fn has_losses(c: &Value) -> bool {
 const BUILD_OUTPUT: [&str; 11] = ["dist", "out", "build", "release", "coverage", "node_modules", ".vite", ".turbo", ".next", ".cache", ".DS_Store"];
 
 /// canCleanWorktree: never a worktree with submodules (a .gitmodules, a gitlink, or a modules folder).
-async fn can_clean(root: &Path) -> Result<bool, Declined> {
+pub(super) async fn can_clean(root: &Path) -> Result<bool, Declined> {
     if root.join(".gitmodules").exists() {
         return Ok(false);
     }
@@ -224,15 +230,17 @@ fn folder(wt: &text::Worktree, agent: Option<&LiveAgent>, reason: &str, changes:
 }
 
 /// The open checkouts as in-progress rows, and the leftovers as cleanup folders, in worktree order.
-pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree], facts: &Facts<'_>, live: &Live, has_record: &(dyn Fn(&str) -> bool + Sync)) -> Result<(Vec<Value>, Vec<Value>), Declined> {
+/// With `writer` (the core's owners, ACH-457) noteBranch writes and a row's recorded owner is read
+/// from it as TypeScript reads it, after the worktrees before this one were noted.
+pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree], facts: &Facts<'_>, live: &Live, has_record: &(dyn Fn(&str) -> bool + Sync), mut writer: Option<&mut WorkOwners>) -> Result<(Vec<Value>, Vec<Value>), Declined> {
     let cwd = Path::new(&repo.root);
     let root = real_or_self(cwd);
     let (mut rows, mut folders) = (Vec::new(), Vec::new());
-    if live.agents.iter().any(|a| !a.name.is_ascii()) {
+    if writer.is_none() && live.agents.iter().any(|a| !a.name.is_ascii()) {
         return decline("non-ASCII agent name: JS case folding");
     }
     let owned = facts.owners.get(&project.id);
-    if owned.is_some_and(|p| !p.is_object() && !p.is_null()) {
+    if writer.is_none() && owned.is_some_and(|p| !p.is_object() && !p.is_null()) {
         return decline("invalid owner project");
     }
     let Some(data_dir) = live.data_dir.as_deref() else { return decline("no data folder in the TS context") };
@@ -248,9 +256,13 @@ pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree
         }
         let branch = wt.branch.as_deref().filter(|b| !b.is_empty());
         let agent = owner(Path::new(&wt.path), live);
-        let known = branch.and_then(|b| owned.and_then(|p| p.get("branches")).and_then(|bs| bs.get(b)));
+        let mut known = branch.and_then(|b| owned.and_then(|p| p.get("branches")).and_then(|bs| bs.get(b))).cloned();
         if let (Some(a), Some(b)) = (agent, branch) {
-            if !wt.prunable && ownable(b) && !known.is_some_and(|v| v["agentId"] == a.id && v["name"] == a.name) {
+            if let Some(owners) = writer.as_deref_mut() {
+                if !wt.prunable {
+                    owners.note_branch(&project.id, Some(b), &Owner { agent_id: a.id.clone(), name: a.name.clone() }, now_ms()).map_err(Declined)?;
+                }
+            } else if !wt.prunable && ownable(b) && !known.as_ref().is_some_and(|v| v["agentId"] == a.id && v["name"] == a.name) {
                 return decline("noteBranch would write owners.json");
             }
         }
@@ -328,12 +340,16 @@ pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree
         } else {
             "open"
         };
+        // branchOwner, read now: the worktrees before this one may have noted it.
+        if let (None, Some(owners)) = (agent, writer.as_deref_mut()) {
+            known = owners.branch_owner(&project.id, branch, None).map_err(Declined)?;
+        }
         let mut row = json!({"branch":branch,"folder":wt.path,"inPlace":main});
         let row_obj = row.as_object_mut().unwrap();
         if let Some(a) = agent {
             row_obj.insert("agentId".into(), json!(a.id));
             row_obj.insert("agentName".into(), json!(a.name));
-        } else if let Some(known) = known.filter(|v| truthy(v)) {
+        } else if let Some(known) = known.as_ref().filter(|v| truthy(v)) {
             let (Some(id), Some(name)) = (known.get("agentId").and_then(Value::as_str), known.get("name").and_then(Value::as_str)) else {
                 return decline("invalid branch owner");
             };

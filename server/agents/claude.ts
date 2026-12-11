@@ -14,6 +14,7 @@ import {
   type SpawnedProcess,
 } from '@anthropic-ai/claude-agent-sdk';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -436,6 +437,8 @@ export class ClaudeRunner extends ClaudePolicy implements Runner {
    * (duration_ms) began before it belongs to an earlier turn, one the stop fallback already ended.
    */
   private turnStartedAt = 0;
+  /** The client uuid of the running turn's prompt, which the CLI echoes on the result that answers it (ACH-442). */
+  private turnPrompt: string | null = null;
   /** Set when the stop fallback ended a turn the CLI had not reported: its late result may still come. */
   private unreportedStop = false;
   private stopping = false;
@@ -480,10 +483,14 @@ export class ClaudeRunner extends ClaudePolicy implements Runner {
     this.ctx.hooks.turnStart(task);
     // Claude Code only runs a slash command when it starts the message, so send those as typed.
     const content = parseCommand(text) && !images?.length ? text : (this.ctx.preparePrompt?.(text) ?? text);
+    // Stamped, so this turn ends on the result that answers it and no other (ACH-442).
+    const uuid = randomUUID();
+    this.turnPrompt = uuid;
     this.input?.push({
       type: 'user',
       message: { role: 'user', content: userContent(content, images) },
       parent_tool_use_id: null,
+      uuid,
     });
   }
 
@@ -827,6 +834,10 @@ export class ClaudeRunner extends ClaudePolicy implements Runner {
         if (!this.turnActive) return; // already reported (forced stop)
         // The stopped turn's own result, arriving after the fallback started this one (ACH-162, R2): not this turn's end.
         if (this.lateResult(message)) return;
+        // A turn the CLI ran for something PodCode never sent, such as a background task's notification
+        // it queued while the agent sat idle and dequeues on resume just before this turn's prompt: not
+        // this turn's end, which is the result that answers this turn's prompt (ACH-442).
+        if (!this.answersTurn(message)) return;
         const pending = this.queue.length;
         const ok = message.subtype === 'success' && !message.is_error;
         const stopped = this.stopping;
@@ -858,6 +869,19 @@ export class ClaudeRunner extends ClaudePolicy implements Runner {
       default:
         return;
     }
+  }
+
+  /**
+   * Whether a result answers the running turn's prompt (ACH-442). The CLI echoes the client uuids of
+   * the prompts a turn consumed (a batch it merged, and any message folded in mid-turn), so a result
+   * that names others is another turn's: a background task's notification, run as its own turn. With
+   * no echo (an older CLI), a notification's turn still says so in its origin; anything else ends the
+   * turn, as before.
+   */
+  private answersTurn(message: { user_message_uuid?: string; user_message_uuids?: string[]; origin?: { kind: string } }): boolean {
+    const echoed = message.user_message_uuids ?? (message.user_message_uuid ? [message.user_message_uuid] : undefined);
+    if (echoed?.length && this.turnPrompt) return echoed.includes(this.turnPrompt);
+    return message.origin?.kind !== 'task-notification';
   }
 
   /**

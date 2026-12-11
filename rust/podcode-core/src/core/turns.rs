@@ -115,6 +115,8 @@ pub enum Cmd {
     Exited { agent: String, generation: u64, process: u64, code: Option<i32>, stderr: String },
     /// A provider's disposal waited long enough for its turn.
     DisposeTimeout { agent: String, generation: u64 },
+    /// An agy provider's `ready` did not come within READY_FALLBACK (ACH-459).
+    ReadyTimeout { agent: String, generation: u64, wait: u64 },
     /// Start: the prompts that waited behind a turn when PodCode stopped (ACH-106).
     Boot,
     /// Once a second: idle deadlines.
@@ -154,6 +156,11 @@ struct AgentView {
     accepting: bool,
     queued_user: usize,
     user_turn: bool,
+    /// manager.ts turnActivityAt: when its turn last showed a sign of life (claim clock ms), kept after
+    /// the turn as TypeScript keeps it; with `tools_running`, claimWorking's stuck rule (ACH-465).
+    activity_at: Option<i64>,
+    /// A tool call of its turn is still running (manager.ts toolsInFlight).
+    tools_running: bool,
 }
 
 #[derive(Clone)]
@@ -430,6 +437,11 @@ impl TurnHost for Seams {
         self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    fn turn_alive(&self, agent: &str, now: f64) -> bool {
+        let view = self.view();
+        let Some(a) = view.agents.get(agent) else { return true };
+        claim_upkeep::turn_alive(a.activity_at, a.tools_running, now)
+    }
     fn in_user_turn(&self, agent: &str) -> bool { self.user_turn(agent) }
     fn answers_beside(&self) -> bool { true }
     fn side(&self, agent: &str, message: &Value, prompt: &str) -> bool {
@@ -534,6 +546,10 @@ enum ClaimOp {
     Renew(String, bool),
     Free(String, String),
     Prompt(String),
+    /// manager.ts turnEnded's `claimTouches.delete(id)`, after its renewClaims (ACH-434).
+    ClearTouches(String),
+    /// manager.ts turnEnded's `lapseWarnTurns.delete(id)`, after its renewClaims (ACH-434).
+    EndWarnTurn(String),
 }
 
 /// Where the agent works (manager.ts noteWhereabouts, seedWhereabouts, moveTo): its `workingIn`.
@@ -771,6 +787,10 @@ impl Loop {
         self.st.queues.flush();
         let mut pending = Vec::new();
         if self.st.queues.pending() { pending.push("a prompt-queue write".to_string()); }
+        // An Antigravity turn that ended but whose process is still closing keeps its runner busy
+        // (ACH-434); in TypeScript that close is all but immediate, here it comes back through the
+        // engine host as `ready`. Not a turn: the turn is over (ACH-452).
+        if self.rt.providers.values().any(Provider::closing) { pending.push("an Antigravity turn's process closing".to_string()); }
         if let Err(err) = self.core.flush().await { pending.push(format!("a state.json save ({err})")); }
         if self.core.store.lock().await.dirty() { pending.push("a state.json save".to_string()); }
         pending
@@ -847,6 +867,8 @@ impl Loop {
                 accepting: runner.is_none_or(ScopedRunner::accepting),
                 queued_user: runner.map(ScopedRunner::queued_user_tasks).unwrap_or(0),
                 user_turn,
+                activity_at: self.st.turn_activity_at.get(id).copied(),
+                tools_running: self.glue.tools_in_flight(id).is_some_and(|t| !t.is_empty()),
             })
         }).collect();
         view.tokens = self.st.tokens.iter().map(|(agent, token)| (token.clone(), (agent.clone(), false)))
@@ -907,7 +929,18 @@ impl Loop {
                 ClaimOp::TouchByBranch(id, paths) => self.touch_claims_by_branch(&id, &paths),
                 ClaimOp::Renew(id, force) => self.renew_claims(store, &id, force),
                 ClaimOp::Free(id, why) => self.free_claims_of(store, &id, &why),
-                ClaimOp::Prompt(id) => { self.prompt_to_claim(store, &id); }
+                ClaimOp::ClearTouches(id) => { if let Some(desk) = self.comms.as_ref().and_then(|c| c.issue_desk()) { desk.clear_touches(&id); } }
+                ClaimOp::EndWarnTurn(id) => { self.st.upkeep.lapse_warn_turns.remove(&id); }
+                // manager.ts turnEnded: setImmediate(() => promptToClaim(id)). An Antigravity runner is still
+                // closing its agy process then (antigravity.ts ends the turn, then waits for the child's exit
+                // before ready), so promptToClaim finds it busy and the prompt waits for the next pass (the
+                // tick, after its lapse warnings, or the next issue change); every other engine's runner is
+                // idle by then. The provider now stays busy until the host says the process closed
+                // (turns_engine.rs `ready`), which holds the tick and an issue change in that window too; this
+                // holds the turn end's own prompt even when the host's ready came in the same read (ACH-434).
+                ClaimOp::Prompt(id) => {
+                    if store.agent(&id).map(|a| str_of(a, "engine")) != Some("antigravity") { self.prompt_to_claim(store, &id); }
+                }
             },
             Work::RunnerSend { agent, text, task } => {
                 self.runner_for(&agent);
@@ -1053,7 +1086,11 @@ impl Loop {
         js::set(agent, "workingIn", json!({ "projectId": project_id, "root": root, "branch": branch, "at": now }));
         store.save();
         if !same { if let Some(a) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": a })); } }
-        // work.noteBranch is the Work slice's (ACH-403).
+        // work.noteBranch (ACH-D34, ACH-457): a branch checked out in the agent's own folder is its own.
+        if let (Some(b), Some(work)) = (branch.as_deref().filter(|b| !b.is_empty()), self.core.work()) {
+            let name = store.agent(id).map(|a| str_of(a, "name").to_string()).unwrap_or_default();
+            work.note_branch(project_id, root, Some(b), id, &name);
+        }
         if branch.is_some() { return; }
         if let (false, Some(found)) = (fresh, self.branches.get(root).cloned()) {
             let _ = self.back.send(Cmd::Branch { agent: id.into(), root: root.into(), branch: found });
@@ -1158,7 +1195,13 @@ impl Loop {
                 });
                 if changed.is_some() {
                     store.save();
-                    if let Some(a) = store.agent(&agent) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+                    if let Some(a) = store.agent(&agent) {
+                        emit(&self.core, json!({ "type": "agent", "agent": a }));
+                        // The branch git found is the agent's own, as moveTo notes it (ACH-457).
+                        if let (Some(b), Some(work)) = (branch.as_deref().filter(|b| !b.is_empty()), self.core.work()) {
+                            work.note_branch(str_of(&a["workingIn"], "projectId"), &root, Some(b), &agent, str_of(a, "name"));
+                        }
+                    }
                 }
             }
             Cmd::SetLive { agent, key, value } => {
@@ -1201,7 +1244,25 @@ impl Loop {
             }
             Cmd::Line { agent, generation, process, msg } => {
                 let mut out = Vec::new();
-                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) { p.dispatch(process, &msg, &mut out); }
+                let mut armed = None;
+                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) {
+                    let before = p.ready_wait();
+                    p.dispatch(process, &msg, &mut out);
+                    armed = p.ready_wait().filter(|wait| before != Some(*wait));
+                }
+                // A turn's end that waits for agy's `ready`: ready anyway after READY_FALLBACK (ACH-459).
+                if let (Some(wait), Ok(rt)) = (armed, tokio::runtime::Handle::try_current()) {
+                    let (back, agent) = (self.back.clone(), agent.clone());
+                    rt.spawn(async move {
+                        tokio::time::sleep(engine::READY_FALLBACK).await;
+                        let _ = back.send(Cmd::ReadyTimeout { agent, generation, wait });
+                    });
+                }
+                self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
+            }
+            Cmd::ReadyTimeout { agent, generation, wait } => {
+                let mut out = Vec::new();
+                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) { p.ready_timeout(wait, &mut out); }
                 self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
             }
             Cmd::Exited { agent, generation, process, code, stderr } => {
@@ -1771,6 +1832,7 @@ impl GHost<'_> {
 
 impl GlueHost for GHost<'_> {
     fn now(&self) -> i64 { now_ms() }
+    fn claim_now(&self) -> i64 { super::wakeups::now_ms() as i64 }
     fn uuid(&mut self) -> String { uuid() }
     fn shutting_down(&self) -> bool { self.core.shutting_down() }
     fn switching(&self, id: &str) -> bool { self.st.switching.contains(id) }
@@ -1818,8 +1880,12 @@ impl GlueHost for GHost<'_> {
     fn claims_prompt_to_claim(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::Prompt(id.into()))); }
     fn claim_turns_delete(&mut self, id: &str) { self.st.claim_turns.remove(id); }
     fn claim_suggested_delete(&mut self, issue: &str) { self.st.upkeep.claim_suggested.remove(issue); }
-    fn claim_touches_delete(&mut self, id: &str) { if let Some(desk) = self.comms.and_then(|c| c.issue_desk()) { desk.clear_touches(id); } }
-    fn lapse_warn_turns_delete(&mut self, id: &str) { self.st.upkeep.lapse_warn_turns.remove(id); }
+    // TypeScript's turnEnded renews the agent's claims (renewClaims), then forgets the turn's touches and
+    // that PodCode started it to warn of a lapse. The renewal is queued work here, so these are too, in
+    // that order: cleared first, a warning turn that did nothing renewed its holder's only claim, so an
+    // idle holder never lapsed (ACH-159; found with ACH-434's tests).
+    fn claim_touches_delete(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::ClearTouches(id.into()))); }
+    fn lapse_warn_turns_delete(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::EndWarnTurn(id.into()))); }
     fn claim_prompted_for_delete(&mut self, id: &str) { self.st.upkeep.claim_prompted_for.remove(id); }
     fn turn_activity_set(&mut self, id: &str, at: i64) { self.st.turn_activity_at.insert(id.into(), at); }
     fn user_wakes_sent_delete(&mut self, id: &str) { self.st.user_wakes_sent.remove(id); }

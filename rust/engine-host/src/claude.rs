@@ -152,6 +152,43 @@ fn user_message(content: Value) -> String {
     json!({ "type": "user", "message": { "role": "user", "content": content }, "parent_tool_use_id": null }).to_string()
 }
 
+/// A turn's prompt, stamped with the client uuid the CLI echoes on the result that answers it (ACH-442).
+fn turn_message(content: Value, uuid: &str) -> String {
+    json!({ "type": "user", "message": { "role": "user", "content": content }, "parent_tool_use_id": null, "uuid": uuid }).to_string()
+}
+
+/// A fresh client uuid (v4 form), unique in this process: std's randomly keyed hashers and a counter.
+fn client_uuid() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let half = |salt: u64| {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(n);
+        h.write_u64(salt);
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.finish()
+    };
+    let bits = (u128::from(half(1)) << 64 | u128::from(half(2))) & !(0xf << 76) & !(0x3 << 62) | (0x4 << 76) | (0x2 << 62);
+    let hex = format!("{bits:032x}");
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
+/// claude.ts answersTurn (ACH-442): whether a result answers the running turn's prompt. The CLI echoes
+/// the client uuids of the prompts a turn consumed, so a result naming others is another turn's (a
+/// background task's notification, run as its own turn); with no echo (an older CLI), a notification's
+/// turn still says so in its origin, and anything else ends the turn, as before.
+fn answers_turn(message: &Value, prompt: Option<&str>) -> bool {
+    let echoed: Vec<&str> = match message.get("user_message_uuids").and_then(Value::as_array) {
+        Some(list) => list.iter().filter_map(Value::as_str).collect(),
+        None => message.get("user_message_uuid").and_then(Value::as_str).into_iter().collect(),
+    };
+    match prompt {
+        Some(prompt) if !echoed.is_empty() => echoed.contains(&prompt),
+        _ => message.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str) != Some("task-notification"),
+    }
+}
+
 /// claude.ts promptTokens: what the last request put in the context window.
 pub fn prompt_tokens(usage: Option<&Value>) -> u64 {
     let Some(u) = usage else { return 0 };
@@ -309,6 +346,8 @@ struct Session {
     next_request: u64,
     commands: Option<Value>,
     turn_active: bool,
+    /// The running turn's prompt uuid, which its result echoes (ACH-442).
+    turn_prompt: Option<String>,
     turn_started_at: i64,
     stopping: bool,
     stop_deadline: Option<Instant>,
@@ -383,7 +422,10 @@ impl Session {
         self.turn_active = true;
         self.turn_started_at = now_ms();
         self.last_text.clear();
-        self.send(user_message(user_content(&spec.prompt, &spec.images))).await;
+        // Stamped, so this turn ends on the result that answers it and no other (ACH-442).
+        let uuid = client_uuid();
+        self.turn_prompt = Some(uuid.clone());
+        self.send(turn_message(user_content(&spec.prompt, &spec.images), &uuid)).await;
     }
 
     async fn interrupt(&mut self) {
@@ -578,6 +620,9 @@ impl Session {
         if let Some(window) = context_window(message.get("modelUsage"), &self.last_model) { self.hook("context", json!({ "window": window })); }
         if !self.turn_active { return; } // already reported (forced stop)
         if self.late_result(message) { return; }
+        // A turn the CLI ran for something PodCode never sent (a background task's notification it queued
+        // while the agent sat idle, run on resume before this prompt): not this turn's end (ACH-442).
+        if !answers_turn(message, self.turn_prompt.as_deref()) { return; }
         let success = message.get("subtype").and_then(Value::as_str) == Some("success");
         let ok = success && !message.get("is_error").and_then(Value::as_bool).unwrap_or(false);
         let stopped = self.stopping;
@@ -614,7 +659,7 @@ pub async fn run_session(runner: String, out: Out, mut commands: mpsc::Unbounded
     let (events_tx, mut events) = mpsc::unbounded_channel();
     let mut s = Session {
         runner, out, proc: None, generation: 0, events: events_tx, cwd: String::new(), home: None, init_pending: None, held: Vec::new(), next_request: 0,
-        commands: None, turn_active: false, turn_started_at: 0, stopping: false, stop_deadline: None, unreported_stop: false, last_text: String::new(), last_model: String::new(), tools: HashMap::new(),
+        commands: None, turn_active: false, turn_prompt: None, turn_started_at: 0, stopping: false, stop_deadline: None, unreported_stop: false, last_text: String::new(), last_model: String::new(), tools: HashMap::new(),
         retiring: Vec::new(),
     };
     loop {
@@ -772,6 +817,37 @@ pub async fn run_query(id: String, query: QuerySpec, out: Out, mut cancel: mpsc:
 mod tests {
     use super::*;
     use crate::protocol::McpServer;
+
+    /// ACH-442: a result ends the turn only when it answers the turn's own prompt.
+    #[test]
+    fn a_turn_ends_on_its_own_result_not_on_a_queued_notifications() {
+        let ours = "11111111-1111-4111-8111-111111111111";
+        let notification = json!({ "type": "result", "subtype": "success", "result": "", "origin": { "kind": "task-notification" }, "user_message_uuid": "n-1", "user_message_uuids": ["n-1"] });
+        assert!(!answers_turn(&notification, Some(ours)), "the notification's own turn");
+        let reply = json!({ "type": "result", "subtype": "success", "result": "Done.", "user_message_uuid": ours, "user_message_uuids": ["n-1", ours] });
+        assert!(answers_turn(&reply, Some(ours)), "a turn that consumed the prompt, merged with the notification");
+        assert!(answers_turn(&json!({ "type": "result", "user_message_uuid": ours }), Some(ours)), "the single echo");
+        assert!(!answers_turn(&json!({ "type": "result", "user_message_uuid": "other" }), Some(ours)));
+        // An older CLI echoes nothing: a notification still says so in its origin; anything else ends the turn.
+        assert!(!answers_turn(&json!({ "type": "result", "origin": { "kind": "task-notification" } }), Some(ours)));
+        assert!(answers_turn(&json!({ "type": "result", "subtype": "success" }), Some(ours)));
+        assert!(answers_turn(&json!({ "type": "result", "origin": { "kind": "human" } }), Some(ours)));
+    }
+
+    #[test]
+    fn a_turns_prompt_carries_a_fresh_v4_uuid() {
+        let (a, b) = (client_uuid(), client_uuid());
+        assert_ne!(a, b);
+        for id in [&a, &b] {
+            let parts: Vec<&str> = id.split('-').collect();
+            assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12], "{id}");
+            assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()), "{id}");
+            assert!(parts[2].starts_with('4') && matches!(&parts[3][..1], "8" | "9" | "a" | "b"), "v4: {id}");
+        }
+        let line: Value = serde_json::from_str(&turn_message(json!("Please check the migration."), &a)).unwrap();
+        assert_eq!(line["uuid"], json!(a));
+        assert_eq!(line["message"]["content"], json!("Please check the migration."));
+    }
 
     #[test]
     fn the_sdk_arguments_in_its_order() {

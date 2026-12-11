@@ -72,7 +72,7 @@ fn not_modified(fresh: &axum::response::Response) -> axum::response::Response {
     response.body(Body::empty()).unwrap()
 }
 
-fn static_path(path: &str) -> bool {
+pub(crate) fn static_path(path: &str) -> bool {
     // API errors, sign-in, sockets and the contract/private routes always stay with their owner.
     let lower = path.to_ascii_lowercase();
     if lower == "/api"
@@ -82,11 +82,6 @@ fn static_path(path: &str) -> bool {
         || lower.starts_with("/__")
         || lower == "/ws"
         || lower.starts_with("/ws/")
-    {
-        return false;
-    }
-    if (lower == "/demos" || lower.starts_with("/demos/"))
-        && !(path == "/demos" || path.starts_with("/demos/"))
     {
         return false;
     }
@@ -348,6 +343,16 @@ impl Family for Files {
             let route = req.uri().path().trim_end_matches('/').to_owned();
             let data = ctx.data_dir.clone();
             let head = req.method() == Method::HEAD;
+            // ACH-461: Work authorizes a listed checkout against this repository, in the core.
+            let checkout = if matches!(route.as_str(), "/api/git/status" | "/api/git/diff") {
+                match (ctx.core(), q.get("folder").filter(|f| !f.is_empty())) {
+                    (Some(core), Some(folder)) => {
+                        let Some(work) = core.work() else { return Err(req) };
+                        Some(work.checkout(q.get("project").map(String::as_str).unwrap_or(""), folder).await)
+                    }
+                    _ => None,
+                }
+            } else { None };
             let outcome = tokio::task::spawn_blocking(move || {
                 let answer = |v: Option<Value>| v.map_or(Outcome::Decline, Outcome::Answer);
                 let rel = q.get("path").map(String::as_str).unwrap_or("");
@@ -362,8 +367,13 @@ impl Family for Files {
                         _ => Outcome::Decline,
                     };
                 }
-                let Some((root, base)) = root(&data, &q) else {
-                    return root_refusal(&data, &q).map_or(Outcome::Decline, Outcome::Refuse);
+                let (root, base) = match checkout {
+                    Some(Ok(root)) => (PathBuf::from(root), None),
+                    Some(Err((code, message))) => return Outcome::Refuse(files::ApiError::new(code, message)),
+                    None => match root(&data, &q) {
+                        Some(root) => root,
+                        None => return root_refusal(&data, &q).map_or(Outcome::Decline, Outcome::Refuse),
+                    },
                 };
                 // tree and read: TS's own refusals (outside, missing, wrong kind) are answered as TS words them.
                 let checked =

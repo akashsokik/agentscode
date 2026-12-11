@@ -42,7 +42,11 @@ mod restart_state;
 mod switches;
 mod storage;
 mod terminals;
+/// server/config.ts DEV_WEB_PORT: the dev web server, where a sign-in link points when the app is not built.
+const DEV_WEB_PORT: u16 = 5174;
 mod transcripts;
+// ACH-454: browser sign-in sessions and the sign-in code, as userAuth.ts's UserKey keeps them.
+mod user_sessions;
 mod wakeups;
 // R11b's follow-up (ACH-352): the SuperAgent's update batching, library-first until R11 (ACH-276).
 mod superwatch;
@@ -133,6 +137,13 @@ fn contract_key(serve: bool, contract: Option<&str>, key: Option<&str>) -> Resul
     Ok(Some(key.to_string()))
 }
 
+/// A contract run's upstream instead of a TypeScript server (ACH-446): PODCODE_CONTRACT_UPSTREAM, a
+/// port, only with PODCODE_CONTRACT=1; anything else starts the TypeScript server as always.
+fn contract_upstream(contract: Option<&str>, upstream: Option<&str>) -> Option<u16> {
+    if contract != Some("1") { return None; }
+    upstream.and_then(|p| p.parse::<u16>().ok()).filter(|p| *p > 0)
+}
+
 async fn terminated() {
     #[cfg(unix)]
     {
@@ -182,14 +193,19 @@ async fn main() {
                 std::process::exit(1);
             }
         };
-        let internal = match std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()) {
-            Ok(addr) => addr.port(),
+        // A contract run with no TypeScript server behind the core (ACH-446, the R13 gate): the harness
+        // names the port of its stand-in, and nothing is started. Only in a contract run.
+        let alone = contract_upstream(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_UPSTREAM").ok().as_deref());
+        let internal = match alone.map(Ok).unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port())) {
+            Ok(port) => port,
             Err(err) => {
                 eprintln!("podcode-core: no free port for the TypeScript server: {err}");
                 std::process::exit(1);
             }
         };
-        match tokio::process::Command::new("node")
+        if alone.is_some() {
+            eprintln!("podcode-core: no TypeScript server behind the front door (PODCODE_CONTRACT_UPSTREAM={internal})");
+        } else { match tokio::process::Command::new("node")
             .arg("server/index.ts")
             .env("PORT", internal.to_string())
             .env("PODCODE_PUBLIC_PORT", args.port.to_string())
@@ -201,7 +217,7 @@ async fn main() {
                 eprintln!("podcode-core: cannot start the TypeScript server (node server/index.ts): {err}");
                 std::process::exit(1);
             }
-        }
+        } }
         args.upstream = Some(internal);
         server_listener = Some(listener);
     }
@@ -295,7 +311,18 @@ async fn main() {
     // under core=rust the process family's push guard (ACH-381). One loop, here only.
     if let Some(front) = &front {
         front.context.set_public_port(bound);
-        if let Some(core) = front.context.core() { core.set_public_port(bound); }
+        if let Some(core) = front.context.core() {
+            core.set_public_port(bound);
+            // TypeScript's port is PodCode too: the browser never opens it (ACH-445).
+            core.browser.set_upstream(front.upstream);
+        }
+        // Under core=rust the core holds the browser sign-in (ACH-454): with no desktop app to hold
+        // the key, it prints the one-time link, as server/index.ts did; each use prints the next. The
+        // page is this port when the app is built here, else the dev web server's (config.ts).
+        if let (Some(core), false) = (front.context.core(), args.desktop_channel) {
+            let built = front.context.assets.as_ref().is_some_and(|a| a.dist.join("index.html").is_file());
+            core.sessions.print_first(if built { bound } else { DEV_WEB_PORT });
+        }
         for family in &front.families {
             family.boot(front);
         }
@@ -338,8 +365,12 @@ async fn main() {
         flush_core().await;
         return;
     }
+    // The server mode with no TypeScript server behind it (ACH-446, a contract run): no parent pipe and
+    // no child to wait for, so TERM ends it, as it ends the server mode with one.
+    let parent_watched = !args.serve;
     // The parent gone: the desktop channel's end, or (started otherwise) stdin's end.
     let parent = async {
+        if !parent_watched { return std::future::pending::<()>().await; }
         match &desktop {
             Some(desktop) => { desktop.closed().await; }
             None => parent_gone(front.clone()).await,
@@ -382,7 +413,19 @@ fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{contract_key, parse_args};
+    use super::{contract_key, contract_upstream, parse_args};
+
+    /// ACH-446: the stand-in upstream counts only in a contract run, and only as a port.
+    #[test]
+    fn the_contract_upstream_counts_only_in_a_contract_run() {
+        assert_eq!(contract_upstream(Some("1"), Some("4321")), Some(4321));
+        assert_eq!(contract_upstream(None, Some("4321")), None, "PODCODE_CONTRACT=1 is needed");
+        assert_eq!(contract_upstream(Some("0"), Some("4321")), None);
+        for bad in ["", "0", "x", "70000", "-1"] {
+            assert_eq!(contract_upstream(Some("1"), Some(bad)), None, "{bad}");
+        }
+        assert_eq!(contract_upstream(Some("1"), None), None);
+    }
 
     #[test]
     fn electron_names_its_runtime_to_the_front_door() {

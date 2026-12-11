@@ -7017,60 +7017,60 @@
  },
  {
   "method": "GET",
-  "url": "/api/internal/browser/tabs",
+  "url": "/api/internal/browser/bridge-token",
   "result": {
-   "key": "GET /api/internal/browser/tabs",
+   "key": "GET /api/internal/browser/bridge-token",
    "class": "local-only",
    "params": {}
   }
  },
  {
   "method": "GET",
-  "url": "/api/internal/browser/tabs/",
+  "url": "/api/internal/browser/bridge-token/",
   "result": {
-   "key": "GET /api/internal/browser/tabs",
+   "key": "GET /api/internal/browser/bridge-token",
    "class": "local-only",
    "params": {}
   }
  },
  {
   "method": "GET",
-  "url": "/api/internal/browser/tabs//",
+  "url": "/api/internal/browser/bridge-token//",
   "result": null
  },
  {
   "method": "GET",
-  "url": "/api/internal/browser/tabs?q=1&bad=%zz",
+  "url": "/api/internal/browser/bridge-token?q=1&bad=%zz",
   "result": {
-   "key": "GET /api/internal/browser/tabs",
+   "key": "GET /api/internal/browser/bridge-token",
    "class": "local-only",
    "params": {}
   }
  },
  {
   "method": "GET",
-  "url": "/API/INTERNAL/BROWSER/TABS",
+  "url": "/API/INTERNAL/BROWSER/BRIDGE-TOKEN",
   "result": null
  },
  {
   "method": "GET",
-  "url": "/api/internal/browser/Tabs",
+  "url": "/api/internal/browser/Bridge-token",
   "result": null
  },
  {
   "method": "get",
-  "url": "/api/internal/browser/tabs",
+  "url": "/api/internal/browser/bridge-token",
   "result": {
-   "key": "GET /api/internal/browser/tabs",
+   "key": "GET /api/internal/browser/bridge-token",
    "class": "local-only",
    "params": {}
   }
  },
  {
   "method": "HEAD",
-  "url": "/api/internal/browser/tabs",
+  "url": "/api/internal/browser/bridge-token",
   "result": {
-   "key": "GET /api/internal/browser/tabs",
+   "key": "GET /api/internal/browser/bridge-token",
    "class": "local-only",
    "params": {}
   }

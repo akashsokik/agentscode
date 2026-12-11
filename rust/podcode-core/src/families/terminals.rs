@@ -9,9 +9,11 @@
 //!   GET    /ws/terminal/:id        the page's socket: output as binary frames, keystrokes back, resize, exit
 //!   DELETE /api/projects/:id       passed to TypeScript; on success the project's shells end
 //!
-//! The guards stay TypeScript's while it holds the user's key, browser sessions and socket tickets: a
-//! socket's handshake goes to TypeScript's same path first (which redeems a ticket), and a POST or
-//! DELETE asks `POST /api/front/check`, with the request's own headers, before anything starts or ends.
+//! Under core=ts the guards stay TypeScript's while it holds the user's key, browser sessions and
+//! socket tickets: a socket's handshake goes to TypeScript's same path first (which redeems a ticket),
+//! and a POST or DELETE asks `POST /api/front/check`, with the request's own headers, before anything
+//! starts or ends. Under core=rust the core checks a page's socket and its ticket itself and hands the
+//! socket over (`serve_page_socket`, ACH-455), held to TypeScript's limits and ping (PAGE_LIMITS).
 //! On /ws, every TypeScript `terminals` frame is rewritten to list this Mac's terminals first, and a
 //! change here sends a fresh one (events.rs `patch_event`).
 
@@ -413,6 +415,10 @@ pub struct DeviceLimits {
 
 pub const DEVICE_LIMITS: DeviceLimits = DeviceLimits { max_message: 4 * 1024 * 1024, ping: std::time::Duration::from_secs(30) };
 
+/// What a page's terminal socket is held to under core=rust (ACH-455), as app.ts's terminalWss: `ws`'s
+/// default 100 MiB a message, and its ping every 30 s.
+pub const PAGE_LIMITS: DeviceLimits = DeviceLimits { max_message: 100 * 1024 * 1024, ping: std::time::Duration::from_secs(30) };
+
 /// Moves one page's bytes: the shell's output down as binary frames, keystrokes (binary) and resizes
 /// (`{type:'resize'}` text) up, the exit and the end as a close. An unknown id closes with 4404.
 async fn serve<S>(terminals: Arc<Terminals>, id: &str, io: S)
@@ -472,6 +478,16 @@ impl Family for TerminalsFamily {
     }
     fn name(&self) -> &'static str {
         "terminals"
+    }
+    fn takes_page_socket(&self, req: &Request<Incoming>) -> bool {
+        matches!(route(req.method(), req.uri().path(), proxy::is_upgrade(req)), Some(Route::Socket(_)))
+    }
+    fn serve_page_socket(&self, path: String, io: hyper::upgrade::Upgraded) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        let terminals = self.terminals.clone();
+        Box::pin(async move {
+            let id = path.strip_prefix("/ws/terminal/").unwrap_or_default().to_string();
+            serve_with(terminals, &id, TokioIo::new(io), Some(PAGE_LIMITS)).await
+        })
     }
     fn owns(&self, req: &Request<Incoming>) -> bool {
         route(req.method(), req.uri().path(), proxy::is_upgrade(req)).is_some()

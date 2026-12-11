@@ -109,9 +109,10 @@ const usage = new UsageTracker(() => manager.engineInfo(), undefined, { ...(cont
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
 // take_action restart arms the restart slot's detached worker (ACH-215); only the real server does.
 // With the "process" family on Rust, podcode-core launches the worker (ACH-408); never here as well.
-manager.restartSlotStart = processInRust() ? restartSlotInRust : launchRestartWorker;
+// ACH-456: a contract fixture may look like PodCode source; it must never launch a real updater.
+manager.restartSlotStart = contract ? null : processInRust() ? restartSlotInRust : launchRestartWorker;
 // The update row's local update compares this build with the release it was offered (ACH-239).
-manager.buildInfo = () => readBuildInfo(DIST_DIR);
+manager.buildInfo = () => readBuildInfo(contract?.assets?.dist ?? DIST_DIR);
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
@@ -134,12 +135,11 @@ const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_
 if (coreIsRust(DATA_DIR)) manager.useCoreReads(rustCoreReads({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }));
 // ...and Work's merge records go to the core, which closes the issues they name (ACH-386).
 if (coreIsRust(DATA_DIR)) manager.useCoreMerges((project, records) => callCore({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }, 'POST', '/api/core/issue-merges', { projectId: project.id, records }));
-// Under "core": "rust" a device's feed is the core's (ACH-427): a change in the agents' tabs is told to it.
-const coreTabs = coreIsRust(DATA_DIR)
-  ? (opened?: string) => { callCore({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }, 'POST', '/api/core/browser-tabs-changed', opened ? { opened } : {}).catch(err => console.error('[remote] the core did not take a tabs change:', (err as Error).message)); }
-  : undefined;
-const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}), ...(coreTabs ? { coreTabs } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
-const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
+// The build this server reports to devices: the page it serves (a contract run's own dist, as at
+// manager.buildInfo above and the app's distDir below; ACH-471).
+const remoteDist = contract?.assets?.dist ?? DIST_DIR;
+const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: remoteDist, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: remoteDist, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
 // ACH-376: with the front door and the "remote" family on Rust and the core here, podcode-core holds
@@ -209,7 +209,8 @@ server.listen(PORT, HOST, () => {
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
   if (!remoteInRust) void remote.start();
   ownMachines?.start();
-  if (!desktop) {
+  // Under core=rust podcode-core holds the browser sign-in and prints the link itself (ACH-454).
+  if (!desktop && !coreIsRust(DATA_DIR)) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next. Browser sessions are isolated by origin, including port.
     const page = DIST_DIR && fs.existsSync(path.join(DIST_DIR, 'index.html')) ? PUBLIC_PORT : DEV_WEB_PORT;

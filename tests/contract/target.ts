@@ -21,11 +21,19 @@
  *              first on PATH, so a real engine CLI can never run. They answer the start-up probes
  *              (the 15 s ones in sh, engine/probe.sh), run the turns a test drives through t.engines,
  *              and refuse gh
+ * target=rust with core=rust takes PODCODE_CONTRACT_TS_SERVER=none (ACH-446, the R13 gate): podcode-core
+ * is started alone, as the front door with no TypeScript server behind it. A stand-in answers where the
+ * TypeScript server would listen: every request that reaches it (a route or a bridge still forwarded to
+ * TypeScript, an upgrade, the core's own calls) gets a 503 "no TypeScript server behind podcode-core"
+ * and a line in the run's typescript-needed.jsonl and in PODCODE_CONTRACT_CORE_LOG, which
+ * scripts/contract-core-report.mjs lists.
+ *
  * A child server gets a free port the harness picked (with a retry when it was taken meanwhile), the
  * contract key, PODCODE_CONTRACT=1, and no PODCODE_ or AGENTSCODE_ setting of this process. The
  * folder is removed on stop(), unless PODCODE_CONTRACT_KEEP=1.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -88,6 +96,46 @@ export function seedRustCore(data: string): void {
   }
   fs.mkdirSync(data, { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify({ ...seeded, front: 'rust', core: 'rust' })}\n`);
+}
+
+/** PODCODE_CONTRACT_TS_SERVER: `behind` (the default) or `none`, podcode-core alone (ACH-446). */
+export type TsServerKind = 'behind' | 'none';
+
+/** The stand-in's answer where the TypeScript server would be (ACH-446). */
+export const NO_TS_ERROR = 'no TypeScript server behind podcode-core';
+
+export function tsServerKind(env: NodeJS.ProcessEnv = process.env): TsServerKind {
+  const kind = (env.PODCODE_CONTRACT_TS_SERVER || 'behind') as TsServerKind;
+  if (kind !== 'behind' && kind !== 'none') throw new Error(`PODCODE_CONTRACT_TS_SERVER must be behind or none; got ${kind}.`);
+  if (kind === 'none' && coreKind(env) !== 'rust') throw new Error('PODCODE_CONTRACT_TS_SERVER=none needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust.');
+  return kind;
+}
+
+/**
+ * Where the TypeScript server would listen, under PODCODE_CONTRACT_TS_SERVER=none: every request and
+ * upgrade gets a 503 naming its route, and a line `{method, route, needs: "typescript"}` in each log.
+ */
+async function noTypescript(logs: string[]): Promise<{ port: number; close(): Promise<void> }> {
+  const note = (method: string, url: string | undefined) => {
+    const route = (url ?? '').split('?')[0];
+    const line = `${JSON.stringify({ method, route, needs: 'typescript' })}\n`;
+    for (const log of logs) fs.appendFileSync(log, line);
+    return JSON.stringify({ error: NO_TS_ERROR, route: `${method} ${route}` });
+  };
+  const server = http.createServer((req, res) => {
+    const body = note(req.method ?? 'GET', req.url);
+    req.resume();
+    res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' }).end(body);
+  });
+  server.on('upgrade', (req, socket) => {
+    const body = note('WS', req.url);
+    socket.end(`HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  return {
+    port: (server.address() as net.AddressInfo).port,
+    close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),
+  };
 }
 
 /**
@@ -222,6 +270,8 @@ export class ContractApi {
 export class EventStream {
   readonly socket: WebSocket;
   readonly messages: any[] = [];
+  /** Each message as it came, unparsed: the frames byte for byte (ACH-452). */
+  readonly raw: string[] = [];
   private waiters: { match: (m: any) => boolean; resolve: (m: any) => void }[] = [];
   /** Set once the socket has closed: its code. */
   closed: number | null = null;
@@ -231,6 +281,7 @@ export class EventStream {
     socket.on('message', data => {
       let message: unknown;
       try { message = JSON.parse(String(data)); } catch { message = String(data); }
+      this.raw.push(String(data));
       this.messages.push(message);
       this.waiters = this.waiters.filter(w => (w.match(message) ? (w.resolve(message), false) : true));
     });
@@ -491,10 +542,10 @@ async function startInproc(options: StartOptions): Promise<Target> {
   const run = await makeRun();
   await seeded(run, options.seed);
   const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }, { MachineStore, plainSealer }, { Machines }, { linkMachines }] = await Promise.all([
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock, contractClockStart }, { MachineStore, plainSealer }, { Machines }, { linkMachines }, { writeBridgeToken }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
-    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'),
+    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'), import('../../server/browserBridge.ts'),
   ]);
   // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
   // and each server's turns reach its own hub (t.engines).
@@ -507,7 +558,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
   const sockets = new Set<import('node:net').Socket>();
   let terminals: InstanceType<typeof Terminals> | null = null;
   let machines: InstanceType<typeof Machines> | null = null;
-  const clock = new ContractClock();
+  // PODCODE_CONTRACT_CLOCK_MS: where this run's clock starts, as the child servers take it (ACH-441).
+  const clock = new ContractClock(contractClockStart(options.env ?? {}));
   let latestCode = '';
   const boot = async () => {
     const store = new Store(run.data);
@@ -538,7 +590,14 @@ async function startInproc(options: StartOptions): Promise<Target> {
       localNetwork: async () => 'unknown',
     });
     linkMachines(m, machines);
-    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
+    // ACH-456: update preflights use the same disposable build stamp as the served page.
+    m.buildInfo = () => {
+      try { return options.assets ? JSON.parse(fs.readFileSync(path.join(options.assets.dist, 'build.json'), 'utf8')) : null; }
+      catch { return null; }
+    };
+    // As server/index.ts does without a desktop app: a bridge token in the data folder for main (ACH-445).
+    const bridgeToken = writeBridgeToken(store.dataDir);
+    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, bridgeToken, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
     machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
@@ -597,7 +656,8 @@ export function childEnv(run: Run, port: number, key: string, assets?: StartOpti
     // The usage readers' stand-ins (ACH-304): macOS's security tool, and Claude's usage endpoint on the hub.
     PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
     PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
-    ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
+    // ACH-456: the spawner supplies explicit roots even when the TS server is absent.
+    PODCODE_ASSET_ROOTS: JSON.stringify(assets ?? { dist: path.join(ROOT, 'dist'), public: path.join(ROOT, 'public'), demos: path.join(ROOT, 'docs/demos') }),
     ...extra,
   };
 }
@@ -628,14 +688,16 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
 
 /**
  * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
- * be listening yet. Whatever stays in its lane (socket tickets, the remote listener) waits for its
- * answer. The probe asks for a socket ticket without the key: only TypeScript serves /api/auth (the
- * core router's TYPESCRIPT lane), it refuses with 401 and changes nothing, and until it listens the
- * front door says 502 (ACH-347).
+ * be listening yet. Whatever stays in its lane (the remote listener, the machines, a terminal's or a
+ * tab's socket ticket) waits for its answer. The probe reads the machines without the key: only
+ * TypeScript serves /api/machines (the core router's TYPESCRIPT lane; a family answers only with the
+ * key), it refuses with 401 and changes nothing, and until it listens the front door says 502
+ * (ACH-347). Not the socket tickets (the core's since ACH-452) nor the front-door check (the core's
+ * since ACH-454): their 401 comes before TypeScript listens.
  */
 async function typescriptAnswers(base: string): Promise<boolean> {
   try {
-    const response = await fetch(`${base}/api/auth/socket-ticket`, { method: 'POST', signal: AbortSignal.timeout(2_000) });
+    const response = await fetch(`${base}/api/machines`, { signal: AbortSignal.timeout(2_000) });
     await response.arrayBuffer();
     return response.status !== 502;
   } catch {
@@ -675,6 +737,9 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
   let base = '';
+  // ACH-446: podcode-core alone, a stand-in where the TypeScript server would listen.
+  const alone = kind === 'rust' && tsServerKind() === 'none';
+  const standIn = alone ? await noTypescript([path.join(run.root, 'typescript-needed.jsonl'), ...(process.env.PODCODE_CONTRACT_CORE_LOG ? [process.env.PODCODE_CONTRACT_CORE_LOG] : [])]) : null;
 
   const launch = async () => {
     for (let attempt = 1; attempt <= START_ATTEMPTS; attempt++) {
@@ -682,7 +747,9 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command(kind);
-      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets, options.env), detached: true, stdio: ['ignore', out, out] });
+      // Alone: the server mode as always, told the stand-in's port instead of starting TypeScript (a contract run only).
+      const env = childEnv(run, port, key, options.assets, { ...options.env, ...(standIn ? { PODCODE_CONTRACT_UPSTREAM: String(standIn.port) } : {}) });
+      const started = spawn(file, args, { cwd: ROOT, env, detached: true, stdio: ['ignore', out, out] });
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });
@@ -694,8 +761,8 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
           kill(started);
           throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
         }
-        while (core === 'rust' && exited === null && Date.now() < until && !(await typescriptAnswers(url))) await new Promise(resolve => setTimeout(resolve, 100));
-        if (core === 'rust' && (exited !== null || Date.now() >= until)) {
+        while (core === 'rust' && !standIn && exited === null && Date.now() < until && !(await typescriptAnswers(url))) await new Promise(resolve => setTimeout(resolve, 100));
+        if (core === 'rust' && !standIn && (exited !== null || Date.now() >= until)) {
           kill(started);
           throw new Error(`The TypeScript server behind the Rust core did not answer within ${START_BUDGET_MS / 1000} s. Its output:\n${fs.readFileSync(log, 'utf8').slice(-3000)}`);
         }
@@ -728,7 +795,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
     placeholders: () => runPlaceholders(run, ROOT),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
     restart: async () => { await halt(); await launch(); },
-    stop: async () => { await halt(); await removeRun(run); },
+    stop: async () => { await halt(); await standIn?.close(); await removeRun(run); },
   };
 }
 
@@ -775,6 +842,7 @@ export async function start(options: StartOptions = {}): Promise<Target> {
   // PODCODE_CONTRACT_CORE is checked for every target, so core=rust with another target fails here
   // rather than being silently ignored (ACH-340 review L1).
   coreKind();
+  tsServerKind();
   if (kind === 'url') {
     if (options.seed) throw new Error('A url target cannot be seeded by the harness: seed it before it starts.');
     return attach();
