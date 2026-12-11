@@ -730,6 +730,30 @@ test('Work status and diffs never execute configured clean or process filters', 
   assert.equal(fs.existsSync(marker), false);
 });
 
+test('cleanup removes a worktree without executing configured clean or process filters (ACH-467)', async () => {
+  const { dir, repo, project } = setup();
+  const home = path.join(dir, 'data', 'agents', 'fen', 'workspace');
+  fs.mkdirSync(home, { recursive: true });
+  const folder = path.join(home, 'wt-a');
+  git(repo, 'worktree', 'add', '-q', folder, 'feat/a');
+  const marker = path.join(dir, 'filter-ran');
+  const filter = path.join(dir, 'filter.sh');
+  fs.writeFileSync(filter, `#!/bin/sh\ntouch '${marker}'\ncat\n`, { mode: 0o755 });
+  // Every file goes through the repository's driver, the worktree's included (info/ is shared).
+  fs.writeFileSync(path.join(repo, '.git', 'info', 'attributes'), '* filter=Cleanup.Marker\n');
+  git(repo, 'config', 'filter.Cleanup.Marker.clean', filter);
+  git(repo, 'config', 'filter.Cleanup.Marker.process', filter);
+  git(repo, 'config', 'filter.Cleanup.Marker.required', 'true');
+  // The same content with another time: git must read the file again, through the filter, to call it clean.
+  const old = new Date('2001-02-03T04:05:06Z');
+  fs.utimesSync(path.join(folder, 'feat/a.txt'), old, old);
+  const real = fs.realpathSync(folder);
+  const result = await service(dir).cleanup(project, { projectId: 'p1', folders: [real], branches: [] });
+  assert.equal(fs.existsSync(marker), false, 'the configured filter never ran');
+  assert.deepEqual(result.removed.folders, [real], JSON.stringify(result.skipped));
+  assert.equal(fs.existsSync(folder), false);
+});
+
 test('untracked summary work is capped, and selecting one diff does not read every untracked file', async () => {
   const { dir, project, repo } = setup();
   const folder = path.join(dir, 'many');
