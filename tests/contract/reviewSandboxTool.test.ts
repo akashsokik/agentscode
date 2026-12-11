@@ -36,7 +36,7 @@ function fixture(root: string) {
   git('config', 'commit.gpgsign', 'false');
   write('.gitignore', 'node_modules/\nout/\n');
   // typecheck:now and test:now are the sandbox's (through heavy.mjs); typecheck and test, merge_issue's.
-  write('package.json', `${JSON.stringify({ name: 'sandbox-fixture', private: true, scripts: { 'typecheck:now': 'node -e ""', 'test:now': 'node --test tests/', typecheck: 'node -e ""', test: 'node --test tests/' } }, null, 2)}\n`);
+  write('package.json', `${JSON.stringify({ name: 'sandbox-fixture', private: true, scripts: { 'typecheck:now': 'node -e ""', 'test:now': 'node --test tests/fixture.test.mjs', typecheck: 'node -e ""', test: 'node --test tests/fixture.test.mjs' } }, null, 2)}\n`);
   // merge_issue links the repository's node_modules into its pinned worktree when the lock files match.
   write('package-lock.json', `${JSON.stringify({ name: 'sandbox-fixture', lockfileVersion: 3, requires: true, packages: {} }, null, 2)}\n`);
   write('scripts/heavy.mjs', fs.readFileSync(fileURLToPath(new URL('../../scripts/heavy.mjs', import.meta.url)), 'utf8'));
