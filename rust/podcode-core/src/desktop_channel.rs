@@ -417,8 +417,7 @@ impl Client {
         Ok(reply.get("bridgeToken").and_then(Value::as_str).filter(|b| hex64(b) && *b != token && *b != relay_key).map(String::from))
     }
     async fn publish(&self, payload: Value) -> Result<(), Error> {
-        // As publish_keys (ACH-490): main's answer, or the channel's end.
-        let reply = self.ask(payload, None).await?;
+        let reply = self.request(payload, SEAL_TIMEOUT).await?;
         if reply.get("ok") == Some(&Value::Bool(true)) {
             Ok(())
         } else {

@@ -144,6 +144,47 @@ test('a key main does not take stops the core before it ever binds', { skip, tim
   }
 });
 
+test('a main slow to take the key is waited for, as TypeScript waits for its stdin line; nothing binds meanwhile, and a main that goes away ends the core (ACH-490)', { skip, timeout: 30_000 }, async () => {
+  const ts = await upstream();
+  const publicPort = await freePort();
+  const core = start(publicPort, ts.port, tempDir('core-protocol-slow'));
+  let answer: (() => void) | null = null;
+  new CoreChannel(core.child.stdout!, core.child.stdin!, {
+    request(payload, reply) { if (payload.type === 'podcode:user-token') answer = () => reply({ type: 'podcode:user-token', ok: true }); },
+  });
+  try {
+    // Past the 3 s seal deadline it once had: still waiting for main, not gone and not bound.
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    assert.ok(answer, 'the core asked');
+    assert.equal(core.child.exitCode, null, `still waiting for main: ${core.stderr()}`);
+    assert.equal(await bound(publicPort), false, 'nothing binds before main took the key');
+    answer!();
+    const until = Date.now() + 10_000;
+    while (!(await bound(publicPort))) {
+      assert.ok(Date.now() < until, `it binds once main answers: ${core.stderr()}`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  } finally {
+    stop(core);
+  }
+  // A main that goes away without answering: no key, no core.
+  const gonePort = await freePort();
+  const gone = start(gonePort, ts.port, tempDir('core-protocol-gone'));
+  let asked = false;
+  new CoreChannel(gone.child.stdout!, gone.child.stdin!, { request() { asked = true; } });
+  try {
+    const until = Date.now() + 10_000;
+    while (!asked) { assert.ok(Date.now() < until, 'the core asked'); await new Promise(resolve => setTimeout(resolve, 50)); }
+    gone.child.stdin!.end();
+    assert.equal(await gone.exited, 1);
+    assert.match(gone.stderr(), /did not take the user's key/);
+    assert.equal(await bound(gonePort), false);
+  } finally {
+    stop(gone);
+    await ts.close();
+  }
+});
+
 test('a frame outside the protocol closes main\'s side, and its pending calls fail', async () => {
   const { PassThrough } = await import('node:stream');
   const from = new PassThrough();
