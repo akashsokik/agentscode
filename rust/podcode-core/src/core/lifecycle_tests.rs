@@ -67,3 +67,42 @@ fn boot_gives_each_project_a_code_of_its_own_and_keeps_a_valid_one() {
     assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len(), "each its own: {codes:?}");
     assert!(!assign_project_codes(&mut store, &RefFiles::new(dir.path().join("projects"))), "a second pass changes nothing");
 }
+
+/// manager.ts create with a first task (ACH-530): the agent is made, then its task goes to the turn
+/// loop as its first message, so its transcript has the user's line; with no turn loop to take it,
+/// the agent stays and its transcript says why the task did not start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_agents_first_task_is_sent_to_it() {
+    use super::super::{comms::CommsService, issues::IssuesService, turns::TurnsService};
+    let engines = json!({ "claude": { "available": true, "path": "/nowhere/claude", "version": "9.9.9" } });
+    let lines = |dir: &std::path::Path, id: &str| -> Vec<Value> {
+        fs::read_to_string(dir.join("transcripts").join(format!("{id}.jsonl"))).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+    };
+    let request = json!({ "name": "Bo", "engine": "claude", "projectId": null, "task": "  Write the release notes  " });
+
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("state.json"), json!({ "agents": [], "projects": [] }).to_string()).unwrap();
+    let issues = Arc::new(IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let turns = Arc::new(TurnsService::new(comms.clone(), issues.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues, comms, turns]).unwrap();
+    core.presentation.set_engines_for_test(engines.clone());
+    let agent = create_agent(&core, &request).await.expect("an agent with a first task is made");
+    let id = agent["id"].as_str().unwrap();
+    assert_eq!(agent["name"], "Bo");
+    let said = lines(dir.path(), id);
+    assert_eq!(said[0]["kind"], "system", "its start line first: {said:?}");
+    assert!(said.iter().any(|e| e["kind"] == "user" && e["text"] == "Write the release notes"), "the task, trimmed, is its first message: {said:?}");
+    assert!(!said.iter().any(|e| e["text"].as_str().is_some_and(|t| t.starts_with("Could not start the first task"))), "{said:?}");
+    core.shutdown();
+
+    // No turn loop: the agent is made all the same, as a refused send leaves it in TypeScript.
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("state.json"), json!({ "agents": [], "projects": [] }).to_string()).unwrap();
+    let core = Runtime::boot(dir.path(), Vec::new()).unwrap();
+    core.presentation.set_engines_for_test(engines);
+    let agent = create_agent(&core, &request).await.expect("the agent is made");
+    let said = lines(dir.path(), agent["id"].as_str().unwrap());
+    assert!(said.iter().any(|e| e["kind"] == "error" && e["text"] == "Could not start the first task: The turn loop stopped."), "{said:?}");
+    assert!(core.store.lock().await.agent(agent["id"].as_str().unwrap()).is_some());
+}
