@@ -44,7 +44,9 @@ test('rust.json "server": "none" counts only under the Rust core, as switches.rs
 test('wiring: main starts the core alone with "server": "none", and quitting and the updater stop the core', () => {
   const main = read('electron/main.ts');
   // The decision is read where the core starts, from the same rust.json, and its upstream is none.
-  assert.match(main, /withServer = typescriptServer\(switches\);\n[^\n]*\n  const upstream = withServer \? await freePort\(\) : NO_TYPESCRIPT;/);
+  assert.match(main, /withServer = typescriptServer\(switches\) && !coreOnly;\n[^\n]*\n  const upstream = withServer \? await freePort\(\) : NO_TYPESCRIPT;/);
+  assert.match(main, /const coreOnly = packagedCoreOnly\(\{ packaged: app\.isPackaged, appRoot: app\.getAppPath\(\), dataDir, switches, log:/);
+  assert.match(main, /upstreamPort: upstream, dataDir, coreOnly, desktopRuntime:/);
   assert.match(main, /  if \(withServer\) startServer\(\);\n  else startCoreAlone\(\);\n\}/);
   // Alone: no server child, no stdin line; the window opens once the core answers, and the browser
   // bridge's socket is the core's, with the token main handed it (ACH-476).

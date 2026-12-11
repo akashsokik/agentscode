@@ -140,8 +140,10 @@ fn tools(executive: bool, eyes: bool) -> Result<ToolRouter<Proxy>, Box<dyn Error
     {
         let name = tool["name"].as_str().ok_or("tool missing name")?;
         let variants = &tool["variants"];
-        let registered_for_client = if executive {
+        let registered_for_client = if executive && eyes {
             variants["executiveEyes"].as_bool().unwrap_or(false)
+        } else if executive {
+            variants["executive"].as_bool().unwrap_or(false)
         } else if eyes {
             variants["eyes"].as_bool().unwrap_or(false)
         } else {

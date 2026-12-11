@@ -1,59 +1,62 @@
-// Real rmcp stdio round trips, with one config shape per consuming engine; scratch manager and loopback API only.
+// ACH-512: frozen engine config shapes -> real Rust stdio MCP -> loopback contract endpoint.
+// Engine CLI argument builders are separately covered by cargo test -p engine-host; no providers run.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { harness, settle } from '../../../tests/helpers.ts';
-import { Hub } from '../../../server/hub.ts';
-import { createServer } from '../../../server/app.ts';
-import { OPEN_AUTH } from '../../../server/userAuth.ts';
-import { createCommsMcpServer, commsMcpConfig, codexCommsConfig } from '../../../server/comms/tools.ts';
-import { orcacodeMcpConfig } from '../../../server/agents/orcacode.ts';
-import { antigravityMcpServers } from '../../../server/agents/antigravity.ts';
-import { Client } from '../../../node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
-import { InMemoryTransport } from '../../../node_modules/@modelcontextprotocol/sdk/dist/esm/inMemory.js';
-import { StdioClientTransport } from '../../../node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
+import { readCatalog, VARIANTS } from './catalog.mjs';
+import { assertListing, launchConfig, withClient } from './client.mjs';
 
-const binary = path.resolve('rust/target/debug/podcode-mcp');
-const h = harness();
-h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-const superAgent = await h.manager.createSuper();
-h.manager.send(superAgent.id, 'scratch MCP round-trip');
-await settle();
-const token = h.runner(superAgent.id).ctx.commsToken;
-assert(token, 'scratch SuperAgent runner must have a real MCP token');
-h.manager.addIssue({ text: 'MCP round trip scratch issue' });
-const api = createServer(h.manager, new Hub(), { auth: OPEN_AUTH }).listen(0, '127.0.0.1');
-await new Promise(resolve => api.once('listening', resolve));
-const endpoint = `http://127.0.0.1:${api.address().port}/api/comms`;
-try {
-  const tsServer = createCommsMcpServer((tool, args) => h.manager.commsCall(token, tool, args), { executive: true, eyes: true });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const ts = new Client({ name: 'ts-reference', version: '1' });
-  await Promise.all([tsServer.connect(serverTransport), ts.connect(clientTransport)]);
-  const expected = await ts.callTool({ name: 'list_agents', arguments: {} });
-  for (const engine of ['claude', 'codex', 'orcacode', 'antigravity']) {
-    const superExec = engine === 'claude';
-    const eyes = superExec;
-    const config = commsMcpConfig(token, superExec, eyes);
-    if (engine === 'codex') assert.ok(codexCommsConfig(token, superExec, eyes).includes(config.command));
-    if (engine === 'orcacode') assert.equal(JSON.parse(orcacodeMcpConfig(token, superExec, eyes)).podcode.command, config.command);
-    if (engine === 'antigravity') assert.equal(antigravityMcpServers(token, superExec, eyes)[0].command, config.command);
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), `podcode-mcp-${engine}-`));
-    const transport = new StdioClientTransport({ command: binary, args: [], cwd: home,
-      env: { ...process.env, HOME: home, USERPROFILE: home, PODCODE_TOKEN: token, PODCODE_TOOLS_URL: endpoint,
-        PODCODE_EXECUTIVE: superExec ? '1' : '0', PODCODE_EYES: eyes ? '1' : '0' }, stderr: 'inherit' });
-    const rust = new Client({ name: `${engine}-rust-mcp`, version: '1' });
-    await rust.connect(transport);
-    const listing = await rust.listTools();
-    assert(listing.tools.some(tool => tool.name === 'list_agents'));
-    assert.equal(listing.tools.some(tool => tool.name === 'list_issues'), superExec);
-    assert.equal(listing.tools.some(tool => tool.name === 'browser_click'), !superExec);
-    assert.equal(listing.tools.some(tool => tool.name === 'browser_eval'), !superExec);
-    const result = await rust.callTool({ name: 'list_agents', arguments: {} });
-    assert.deepEqual(result.content, expected.content, `${engine} result must match TS MCP`);
-    await rust.close(); fs.rmSync(home, { recursive: true, force: true });
-    console.log(`${engine}: registered config, tools/list and list_agents response match TS MCP`);
+const profiles = JSON.parse(fs.readFileSync(new URL('./engine-profiles.json', import.meta.url), 'utf8'));
+const catalog = readCatalog();
+const calls = [];
+const result = [{ id: 'fixture-agent', name: 'Fixture', engine: 'codex' }];
+const token = 'scratch-mcp-contract-token';
+const api = http.createServer(async (request, response) => {
+  try {
+    assert.equal(request.method, 'POST');
+    assert.equal(request.url, '/api/comms');
+    assert.equal(request.headers.authorization, `Bearer ${token}`);
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const call = JSON.parse(body);
+    assert.equal(call.tool, 'list_agents');
+    assert.deepEqual(call.args, {}, 'schema strips unknown input before forwarding');
+    calls.push(call);
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ result, podcodeMidTurnMail: 'fixture mail' }));
+  } catch (error) {
+    response.writeHead(400, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ error: String(error) }));
   }
-  await ts.close(); await tsServer.close();
-} finally { await h.manager.shutdown(); await new Promise(resolve => api.close(resolve)); }
+});
+await new Promise((resolve, reject) => { api.once('error', reject); api.listen(0, '127.0.0.1', resolve); });
+const endpoint = `http://127.0.0.1:${api.address().port}/api/comms`;
+function substitute(value, values) {
+  if (Array.isArray(value)) return value.map(item => substitute(item, values));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, substitute(item, values)]));
+  return typeof value === 'string' && Object.hasOwn(values, value) ? values[value] : value;
+}
+try {
+  for (const [engine, profile] of Object.entries(profiles)) for (const variant of Object.keys(VARIANTS)) {
+    const expected = launchConfig(variant, endpoint, token);
+    const config = substitute(profile, { '@binary': expected.command, '@token': token, '@endpoint': endpoint,
+      '@executive': expected.env.PODCODE_EXECUTIVE, '@eyes': expected.env.PODCODE_EYES });
+    const server = engine === 'claude' ? config.mcpServers.podcode : engine === 'codex' ? config.mcp_servers.podcode
+      : engine === 'orcacode' ? config.podcode : config.mcpServers.find(server => server.name === 'podcode');
+    const launch = { command: server.command, args: server.args,
+      env: Array.isArray(server.env) ? Object.fromEntries(server.env.map(({ name, value }) => [name, value])) : server.env };
+    assert.deepEqual(launch, expected, `${engine}: fixture config retains the launch and role flags`);
+    await withClient(`${engine}-${variant}`, launch, async client => {
+      await assertListing(client, catalog, variant);
+      const before = calls.length;
+      const reply = await client.callTool({ name: 'list_agents', arguments: { unexpected: 'removed' } });
+      assert.equal(reply.isError, false);
+      assert.deepEqual(reply.content, [{ type: 'text', text: JSON.stringify(result) }, { type: 'text', text: 'fixture mail' }]);
+      assert.equal(calls.length, before + 1, 'one authenticated call reached the endpoint');
+    });
+    console.log(`${engine}/${variant}: fixture launch, live catalog, authenticated proxy and mail passed`);
+  }
+  assert.equal(calls.length, 16);
+} finally {
+  await new Promise(resolve => api.close(resolve));
+}

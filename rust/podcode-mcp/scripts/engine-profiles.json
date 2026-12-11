@@ -1,0 +1,72 @@
+{
+  "claude": {
+    "mcpServers": {
+      "podcode": {
+        "command": "@binary",
+        "args": [],
+        "env": {
+          "PODCODE_TOKEN": "@token",
+          "PODCODE_TOOLS_URL": "@endpoint",
+          "PODCODE_EXECUTIVE": "@executive",
+          "PODCODE_EYES": "@eyes"
+        }
+      }
+    }
+  },
+  "codex": {
+    "mcp_servers": {
+      "podcode": {
+        "command": "@binary",
+        "args": [],
+        "env": {
+          "PODCODE_TOKEN": "@token",
+          "PODCODE_TOOLS_URL": "@endpoint",
+          "PODCODE_EXECUTIVE": "@executive",
+          "PODCODE_EYES": "@eyes"
+        },
+        "enabled": true,
+        "tool_timeout_sec": 340,
+        "default_tools_approval_mode": "approve"
+      }
+    }
+  },
+  "orcacode": {
+    "podcode": {
+      "command": "@binary",
+      "args": [],
+      "env": {
+        "PODCODE_TOKEN": "@token",
+        "PODCODE_TOOLS_URL": "@endpoint",
+        "PODCODE_EXECUTIVE": "@executive",
+        "PODCODE_EYES": "@eyes"
+      }
+    }
+  },
+  "antigravity": {
+    "mcpServers": [
+      {
+        "name": "podcode",
+        "command": "@binary",
+        "args": [],
+        "env": [
+          {
+            "name": "PODCODE_TOKEN",
+            "value": "@token"
+          },
+          {
+            "name": "PODCODE_TOOLS_URL",
+            "value": "@endpoint"
+          },
+          {
+            "name": "PODCODE_EXECUTIVE",
+            "value": "@executive"
+          },
+          {
+            "name": "PODCODE_EYES",
+            "value": "@eyes"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -30,6 +30,7 @@ import { RendererErrorLog } from './rendererErrors.ts';
 import { coreAssetRoots, coreBinaryPath, freePort, NO_TYPESCRIPT, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
 import { resolveDataDir } from './dataDir.ts';
 import { readRustSwitches, typescriptServer } from './coreSettings.ts';
+import { packagedCoreOnly } from './coreStartup.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
@@ -77,15 +78,16 @@ async function startCore(): Promise<void> {
   const dataDir = resolveDataDir();
   // Main always starts podcode-core in front (ACH-397): the core is Rust's unless rust.json says "ts" (ACH-350).
   const switches = readRustSwitches(dataDir, { frontDoor: true });
-  if (switches.warning) console.error(`[podcode-core] ${switches.warning}`);
+  const coreOnly = packagedCoreOnly({ packaged: app.isPackaged, appRoot: app.getAppPath(), dataDir, switches, log: warning => console.error(`[podcode-core] ${warning}`) });
+  if (switches.warning && !coreOnly) console.error(`[podcode-core] ${switches.warning}`);
   const binary = coreBinaryPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: app.getAppPath() });
   if (!binary) throw new Error('podcode-core is not built here (npm run build:core).');
-  withServer = typescriptServer(switches);
+  withServer = typescriptServer(switches) && !coreOnly;
   // No TypeScript server (R13c): no port for one either; the core passes nothing on (NO_TYPESCRIPT).
   const upstream = withServer ? await freePort() : NO_TYPESCRIPT;
   const start = async () => {
     const started = await startFrontDoor({
-      binary, publicPort: PORT, upstreamPort: upstream, dataDir, desktopRuntime: process.execPath, assets: coreAssetRoots(app.getAppPath()),
+      binary, publicPort: PORT, upstreamPort: upstream, dataDir, coreOnly, desktopRuntime: process.execPath, assets: coreAssetRoots(app.getAppPath()),
       log: line => console.error(`[podcode-core] ${line}`), channel: (from, to) => attachChannel(new CoreChannel(from, to, coreHandlers)),
     });
     console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, ${withServer ? `to the server on ${upstream}` : 'with no TypeScript server behind it'} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
