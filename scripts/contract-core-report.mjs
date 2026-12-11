@@ -37,6 +37,71 @@ export function parseTap(output) {
   return { tests, pass: count('pass') ?? 0, fail: count('fail') ?? 0, skipped: (count('skipped') ?? 0) + (count('todo') ?? 0), cancelled: count('cancelled') ?? 0 };
 }
 
+/** How much of a failure's message the report keeps, and how many of a dead file's last lines. */
+const MESSAGE_LIMIT = 4000;
+const TAIL_LINES = 30;
+
+/** A YAML scalar as node's tap reporter writes it: quoted ('' for ', or JSON-like "..."), or plain. */
+function unquote(text) {
+  if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replaceAll("''", "'");
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+    try { return JSON.parse(text); } catch { return text.slice(1, -1); }
+  }
+  return text;
+}
+
+/**
+ * Each failing case of a node --test run with the tap reporter (ACH-489): its name, where it is, and
+ * its error's message, from the YAML block after its `not ok` line (a `|-` block or a quoted scalar).
+ * A subtest's failure comes with its parent's. Nothing is lost to a later rerun that passes.
+ */
+export function tapFailures(output) {
+  const lines = output.split(/\r?\n/);
+  const failures = [];
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^(\s*)not ok \d+ - (.*)$/.exec(lines[i]);
+    if (!head) continue;
+    const name = head[2].replace(/ # (?:SKIP|TODO)\b.*$/, '').replaceAll('\\#', '#').replaceAll('\\\\', '\\');
+    const pad = `${head[1]}  `;
+    const fields = {};
+    let j = i + 1;
+    if (lines[j] === `${pad}---`) {
+      for (j++; j < lines.length && lines[j] !== `${pad}...`; j++) {
+        const field = /^(\w+): ?(.*)$/.exec(lines[j].startsWith(pad) && !lines[j].startsWith(`${pad} `) ? lines[j].slice(pad.length) : '');
+        if (!field) continue;
+        const [, key, rest] = field;
+        if (/^[|>][-+]?$/.test(rest)) {
+          const body = [];
+          while (j + 1 < lines.length && lines[j + 1] !== `${pad}...` && (lines[j + 1].startsWith(`${pad}  `) || lines[j + 1].trim() === '')) body.push(lines[++j].slice(pad.length + 2));
+          fields[key] = body.join('\n').trimEnd();
+        } else fields[key] = unquote(rest);
+      }
+    }
+    const failure = { name, message: (fields.error ?? '').slice(0, MESSAGE_LIMIT) };
+    if (fields.location) failure.location = fromRoot(fields.location.replace(/^file:\/\//, ''));
+    if (fields.failureType) failure.failureType = fields.failureType;
+    failures.push(failure);
+    i = j;
+  }
+  return failures;
+}
+
+/** A path as the repository names it (macOS's /tmp is /private/tmp underneath), else as given. */
+function fromRoot(file) {
+  let root = ROOT;
+  try { root = fs.realpathSync(ROOT); } catch { /* as resolved */ }
+  for (const base of [root, ROOT]) {
+    const rel = path.relative(base, file.replace(/:\d+:\d+$/, ''));
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) return path.relative(base, file);
+  }
+  return file;
+}
+
+/** A file that ended with no test's failure to show for it (a crash, a timeout): its output's last lines. */
+export function outputTail(output, lines = TAIL_LINES) {
+  return output.split(/\r?\n/).filter(line => line.trim()).slice(-lines).join('\n').slice(-MESSAGE_LIMIT);
+}
+
 /** One file's status from its counts and output. */
 export function fileStatus(counts, output, { timedOut = false } = {}) {
   if (output.includes(CORE_NOT_ACTIVE)) return CORE_NOT_ACTIVE;
@@ -134,6 +199,19 @@ export function renderMarkdown(report, owners = loadOwners(), typescriptOwners =
     lines.push('', `Unported core routes met (${all.size}):`, '');
     for (const [route, files] of [...all].sort()) lines.push(`- ${route}: ${files.join(', ')}${Object.hasOwn(owners, route) ? ` (owner: ${owners[route]})` : ''}`);
   }
+  // What each failing case said (ACH-489), so a failure that passes when rerun alone still shows why.
+  const failed = report.files.flatMap(f => [
+    ...(f.failures ?? []).map(x => ({ file: f.file, what: `"${x.name}"${x.location ? ` (${x.location})` : ''}`, message: x.message })),
+    ...(f.tail ? [{ file: f.file, what: `${f.status}, its output's last lines`, message: f.tail }] : []),
+  ]);
+  if (failed.length) {
+    lines.push('', `Failures (${failed.length}):`, '');
+    for (const x of failed) {
+      lines.push(`- ${x.file}: ${x.what}`);
+      const text = (x.message || '(no message)').split('\n').slice(0, 20);
+      lines.push('  ```', ...text.map(line => `  ${line}`.trimEnd()), '  ```');
+    }
+  }
   const needs = new Map();
   for (const f of report.files) for (const u of f.typescript ?? []) needs.set(u.route, [...(needs.get(u.route) ?? []), f.file]);
   if (report.tsServer === 'none') {
@@ -179,10 +257,14 @@ export async function buildReport(files, { core = 'rust', tsServer = 'behind', t
   for (const file of files) {
     const { output, timedOut, logText } = await run(file, { core, timeoutMs, env, tsServer });
     const counts = parseTap(output);
+    const status = fileStatus(counts, output, { timedOut });
+    const failures = tapFailures(output);
     report.files.push({
       file: path.relative(ROOT, path.resolve(ROOT, file)),
-      status: fileStatus(counts, output, { timedOut }),
+      status,
       counts,
+      failures,
+      ...((status === 'error' || status === 'timeout') && !failures.length ? { tail: outputTail(output) } : {}),
       unported: unportedRoutes(logText, templates),
       typescript: typescriptRoutes(logText, templates),
       unportedInOutput: output.includes(UNPORTED),
