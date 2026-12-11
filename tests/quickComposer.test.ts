@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, CreateAgentRequest, SuperState } from '../shared/types.ts';
 import { answerQuick, newAgentName, sendQuick, STUCK_MS, targetAgentId, teamStatus, type QuickApi } from '../web/quick/route.ts';
-import { harness, projectDir, settle } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 const agent = (over: Partial<Agent>): Agent => ({
   id: 'a1', name: 'Ada', engine: 'claude', projectIds: null, worktree: null, home: '/h', dreaming: true, model: '', effort: '', autonomy: 'edits', useMcp: false,
@@ -77,39 +80,38 @@ test('the team strip: who needs you first, then stuck, working, failed, done and
 });
 
 test('end to end against the server: each target, and answering a question from the window', async () => {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const api: QuickApi = {
-    send: async (id, text) => h.manager.send(id, text),
-    createSuper: () => h.manager.createSuper(),
-    createAgent: input => h.manager.create(input),
-    answerSuper: async (askId, body) => h.manager.answerSuper(askId, body),
-  };
-  const team = () => ({ agents: [...h.store.agents.values()], superId: h.manager.superId() });
-
-  const toSuper = await sendQuick({ kind: 'super' }, 'Who is free?', team(), api);
-  assert.equal(h.store.agents.get(toSuper.agentId)!.role, 'super', 'set up on the way');
-  await settle();
-  assert.ok(h.store.readEntries(toSuper.agentId).some(e => e.kind === 'user' && e.text === 'Who is free?'));
-
-  await sendQuick({ kind: 'agent', agentId: ada.id }, 'Fix the header', team(), api);
-  assert.ok(h.store.readEntries(ada.id).some(e => e.kind === 'user' && e.text === 'Fix the header'));
-
-  const fresh = await sendQuick({ kind: 'new', projectId: web.id, engine: 'claude', model: '' }, 'Write the release notes', team(), api);
-  const made = h.store.agents.get(fresh.agentId)!;
-  assert.equal(made.name, 'Bo');
-  assert.deepEqual(made.projectIds, [web.id]);
-  await settle();
-  assert.ok(h.store.readEntries(made.id).some(e => e.kind === 'user' && e.text === 'Write the release notes'));
-
-  // The SuperAgent asks; the window answers.
-  const runner = h.runner(toSuper.agentId);
-  const { asked } = await h.manager.commsTool(runner.ctx.commsToken!, 'ask_user', { question: 'Merge Ada\'s branch?', options: ['Merge it', 'Not yet'], for_action: { kind: 'force_push', target: 'feat/ada' } }) as { asked: { id: string } };
-  await answerQuick(api, asked.id, 'Not yet');
-  assert.equal(h.manager.superView().asks.find(a => a.id === asked.id)!.answer, 'Not yet');
-  assert.ok(h.store.readEntries(toSuper.agentId).some(e => e.kind === 'user' && e.text === 'Not yet'));
+  const target = await startRust();
+  try {
+    await target.api.settings({ superPaused: true, superQuietFrom: '00:00', superQuietTo: '00:00' });
+    const web = await target.api.addProject({ path: target.dir('web') });
+    const ada = await target.api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id, worktree: false });
+    const api: QuickApi = {
+      send: async (id, text) => target.api.send(id, text),
+      createSuper: () => target.api.createSuper(),
+      createAgent: input => target.api.createAgent({ ...input, worktree: false }),
+      answerSuper: async (askId, body) => target.api.answerSuper(askId, body),
+    };
+    const team = async () => { const state = await target.api.state(); return { agents: state.agents, superId: state.superId }; };
+    const entries = (id: string) => target.api.entries(id) as Promise<{ kind: string; text?: string }[]>;
+    const toSuper = await sendQuick({ kind: 'super' }, 'Who is free?', await team(), api);
+    assert.equal((await team()).agents.find((a: Agent) => a.id === toSuper.agentId)!.role, 'super', 'set up on the way');
+    const turn = await target.engines.nextTurn({ text: 'Who is free?' });
+    assert.ok((await entries(toSuper.agentId)).some(e => e.kind === 'user' && e.text === 'Who is free?'));
+    await sendQuick({ kind: 'agent', agentId: ada.id }, 'Fix the header', await team(), api);
+    assert.ok((await entries(ada.id)).some(e => e.kind === 'user' && e.text === 'Fix the header'));
+    const fresh = await sendQuick({ kind: 'new', projectId: web.id, engine: 'claude', model: '' }, 'Write the release notes', await team(), api);
+    const made = (await team()).agents.find((a: Agent) => a.id === fresh.agentId)!;
+    assert.equal(made.name, 'Bo');
+    assert.deepEqual(made.projectIds, [web.id]);
+    assert.ok((await entries(made.id)).some(e => e.kind === 'user' && e.text === 'Write the release notes'));
+    assert.ok(turn.token);
+    const response = await target.api.comms(turn.token, 'ask_user', { question: "Merge Ada's branch?", options: ['Merge it', 'Not yet'], for_action: { kind: 'force_push', target: 'feat/ada' } });
+    assert.equal(response.status, 200, response.text);
+    const { asked } = response.json;
+    await answerQuick(api, asked.id, 'Not yet');
+    assert.equal((await target.api.superView()).asks.find((a: { id: string }) => a.id === asked.id)!.answer, 'Not yet');
+    assert.ok((await entries(toSuper.agentId)).some(e => e.kind === 'user' && e.text === 'Not yet'));
+  } finally { await target.stop(); }
 });
 
 test('the quick window sends what was picked from its @ picker, aligned to the text as sent', async () => {

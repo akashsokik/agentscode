@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +11,7 @@ import { hourly, ownStalls, renderComparison, stalls, steadyByName, type Loaded 
 import { parseArgs, provenance } from '../scripts/rust-soak/run.ts';
 import { cpuSeconds, quantile, renderSummary, sample, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
 import { tempDir } from './helpers.ts';
+import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -34,7 +36,7 @@ test('soak home: never the live data folder', () => {
   assert.equal(parseArgs(['--minutes', '10']).target, 'rust', 'core=ts behind podcode-core by default, as a build ships');
 });
 
-test('soak home: a tiny template loads through the server\'s Store and seeds a run with its own paths', { timeout: 120_000 }, async () => {
+test('soak home: a tiny template loads through Rust HTTP and seeds a run with its own paths', { timeout: 120_000 }, async () => {
   const dir = path.join(tempDir('soak-template'), 'tpl');
   const { manifest } = await buildTemplate({ scale: 0.01, seed: 3 }, dir);
   assert.ok(manifest.agents >= 4 && manifest.messages >= 20 && manifest.conversations >= 3, JSON.stringify(manifest));
@@ -42,19 +44,17 @@ test('soak home: a tiny template loads through the server\'s Store and seeds a r
   // Built once: a second call reuses it.
   assert.equal((await buildTemplate({ scale: 0.01, seed: 3 }, dir)).manifest.sha256, manifest.sha256);
 
-  const run = tempDir('soak-run');
-  const data = path.join(run, 'data');
-  seedSoakHome(dir)(data, run);
-  const state = fs.readFileSync(path.join(data, 'state.json'), 'utf8');
-  assert.ok(!state.includes('$DATA') && !state.includes('$FILES'), 'this run\'s paths in place');
-  const { Store } = await import('../server/store.ts');
-  const store = new Store(data);
-  store.load();
-  assert.equal(store.agents.size, manifest.agents);
-  assert.equal(store.messages.length, manifest.messages);
-  for (const project of store.projects.values()) assert.ok(fs.existsSync(project.path), project.path);
-  const agent = [...store.agents.values()][0];
-  assert.ok(store.readEntries(agent.id, 50).length > 0, 'its transcript reads');
+  const target = await startRust({ seed: seedSoakHome(dir) });
+  try {
+    const state = fs.readFileSync(path.join(target.home, 'state.json'), 'utf8');
+    assert.ok(!state.includes('$DATA') && !state.includes('$FILES'), 'this run\'s paths in place');
+    const snapshot = await target.api.state();
+    const mail = await target.api.call('GET', '/api/core/messages');
+    assert.equal(snapshot.agents.length, manifest.agents);
+    assert.equal(mail.length, manifest.messages);
+    for (const project of snapshot.projects) assert.ok(fs.existsSync(project.path), project.path);
+    assert.ok((await target.api.entries(snapshot.agents[0].id)).length > 0, 'its transcript reads');
+  } finally { await target.stop(); }
 });
 
 test('soak sampler: ps times, the process tree, quantiles', () => {
@@ -150,8 +150,13 @@ test('run.json says what was measured: the source HEAD and the podcode-core bina
   try {
     const binary = path.join(dir, 'podcode-core');
     fs.writeFileSync(binary, 'not really a binary');
-    const root = path.resolve(import.meta.dirname, '..');
+    const root = path.join(dir, 'repo');
+    fs.mkdirSync(root);
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'fixture');
     const source = provenance(root, binary);
+    assert.equal(source.head, git('rev-parse', 'HEAD'));
     assert.match(source.head ?? '', /^[0-9a-f]{40}$/);
     assert.deepEqual(source.coreBinary, { path: binary, sha256: createHash('sha256').update('not really a binary').digest('hex') });
     assert.deepEqual(provenance(dir, path.join(dir, 'missing')), { head: null, coreBinary: null }, 'no checkout, no binary: it says so');

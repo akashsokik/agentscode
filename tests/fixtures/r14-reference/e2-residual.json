@@ -1,0 +1,234 @@
+{
+  "source": "7de228d0f37e3799864f60bbd9f2ea9f555b4276",
+  "rollbackUntil": "R14-J; these are not native parity evidence",
+  "rollback": [
+    {
+      "file": "tests/contractAssets.test.ts",
+      "reason": "TS rollback adapter accepts disposable asset roots only behind its contract gate."
+    },
+    {
+      "file": "tests/contractClock.test.ts",
+      "reason": "TS rollback manager clock injection and separation from the claim clock."
+    },
+    {
+      "file": "tests/contractGate.test.ts",
+      "reason": "TS rollback contract activation, environment consumption and source-only guard."
+    },
+    {
+      "file": "tests/coreBrowserToken.test.ts",
+      "reason": "Legacy TS-side desktop token endpoint consumed by the bridged front door."
+    },
+    {
+      "file": "tests/coreLock.test.ts",
+      "reason": "TS write-ownership guard and detection of the Rust lock owner."
+    },
+    {
+      "file": "tests/coreReads.test.ts",
+      "reason": "TS host reads Rust state live and fails closed; legacy mounted Work bridge."
+    },
+    {
+      "file": "tests/coreRefs.test.ts",
+      "reason": "Legacy TS refs context/result bridge, authorization and stale-input refusal."
+    },
+    {
+      "file": "tests/coreRustMode.test.ts",
+      "reason": "TS rollback Store must not write files owned by Rust; core=ts path remains explicit."
+    },
+    {
+      "file": "tests/coreWork.test.ts",
+      "reason": "TS Work snapshot/version handback adapter and pending owner-write rejection."
+    },
+    {
+      "file": "tests/frontDoor.test.ts",
+      "reason": "Explicit TS-behind modes and existing desktop front-door bridge coverage."
+    },
+    {
+      "file": "tests/lanRelay.test.ts",
+      "reason": "Legacy parentPortLan adapter remains alongside shared Electron relay tests until J."
+    },
+    {
+      "file": "tests/processCore.test.ts",
+      "reason": "TS process-family handoff, result polling and no-silent-fallback behavior."
+    },
+    {
+      "file": "tests/pushGuardRust.test.ts",
+      "reason": "TS guard entry point delegates installation to Rust while rollback source exists."
+    },
+    {
+      "file": "tests/remoteCoreReads.test.ts",
+      "reason": "Legacy paired listener reads live native state and fails closed."
+    },
+    {
+      "file": "tests/remoteInternal.test.ts",
+      "reason": "Legacy internal remote authorization and forwarding bridge."
+    },
+    {
+      "file": "tests/rustMachines.test.ts",
+      "reason": "TS Machines delegation to Rust under the remote-family switch."
+    },
+    {
+      "file": "tests/rustMcp.test.ts",
+      "reason": "TS-owned runner MCP discovery in explicit rollback mode; native core no longer falls back."
+    },
+    {
+      "file": "tests/usageContract.test.ts",
+      "reason": "TS rollback usage reader must refuse real credentials/network in contract mode."
+    },
+    {
+      "file": "tests/usageRust.test.ts",
+      "reason": "TS usage reader family switch and fallback, retained only for explicit TS rollback."
+    }
+  ],
+  "sharedHelper": {
+    "file": "tests/remoteBrowserHelpers.ts",
+    "reason": "Still consumed by legacy remoteCoreReads and remoteInternal bridge tests; retirement belongs with their J removal."
+  },
+  "handoffs": {
+    "ACH-527": [
+      "tests/agentArchive.test.ts",
+      "tests/agentHome.test.ts",
+      "tests/antigravity.test.ts",
+      "tests/askUserGuard.test.ts",
+      "tests/askingUser.test.ts",
+      "tests/attachments.test.ts",
+      "tests/autonomy.test.ts",
+      "tests/avatar.test.ts",
+      "tests/batchedMail.test.ts",
+      "tests/browserStreams.test.ts",
+      "tests/changesStatus.test.ts",
+      "tests/channels.test.ts",
+      "tests/checkbackSlots.test.ts",
+      "tests/checks.test.ts",
+      "tests/cksum.test.ts",
+      "tests/claimConflicts.test.ts",
+      "tests/claimFollowups.test.ts",
+      "tests/claude-runner.test.ts",
+      "tests/clipSurrogates.test.ts",
+      "tests/contextUsage.test.ts",
+      "tests/decisionIssuesStall.test.ts",
+      "tests/desktopChannel.test.ts",
+      "tests/dreaming.test.ts",
+      "tests/engineDescribe.test.ts",
+      "tests/engineLimitRouting.test.ts",
+      "tests/engineSwitch.test.ts",
+      "tests/engineUsage.test.ts",
+      "tests/engines.test.ts",
+      "tests/externalClaude.test.ts",
+      "tests/externalEngines.test.ts",
+      "tests/externalRunner.test.ts",
+      "tests/eyes.test.ts",
+      "tests/fileCache.test.ts",
+      "tests/frontCheck.test.ts",
+      "tests/heavyFollowups.test.ts",
+      "tests/heldMailHealth.test.ts",
+      "tests/http.test.ts",
+      "tests/issueClaimHardening.test.ts",
+      "tests/issueClaimPrompts.test.ts",
+      "tests/issueClaims.test.ts",
+      "tests/issueLinks.test.ts",
+      "tests/issueLinksStall.test.ts",
+      "tests/issueModel.test.ts",
+      "tests/issueTools.test.ts",
+      "tests/lateReports.test.ts",
+      "tests/machineStore.test.ts",
+      "tests/mailbox.test.ts",
+      "tests/mailboxPendingIndex.test.ts",
+      "tests/manager.test.ts",
+      "tests/mentionMachines.test.ts",
+      "tests/mergeIssue.test.ts",
+      "tests/midTurnMail.test.ts",
+      "tests/origin.test.ts",
+      "tests/overviewData.test.ts",
+      "tests/prRepoPattern.test.ts",
+      "tests/processTracker.test.ts",
+      "tests/projectLeads.test.ts",
+      "tests/projectLeadsRestart.test.ts",
+      "tests/promptQueues.test.ts",
+      "tests/providerResources.test.ts",
+      "tests/pushGuard.test.ts",
+      "tests/quietHoursUserWork.test.ts",
+      "tests/refsGuidance.test.ts",
+      "tests/remoteAccess.test.ts",
+      "tests/remoteArchive.test.ts",
+      "tests/remoteBrowserStream.test.ts",
+      "tests/remoteBrowserTabs.test.ts",
+      "tests/remoteControl.test.ts",
+      "tests/remoteCreate.test.ts",
+      "tests/remoteHardening.test.ts",
+      "tests/remoteMessaging.test.ts",
+      "tests/remotePrsUsage.test.ts",
+      "tests/remoteRoutes.test.ts",
+      "tests/remoteServer.test.ts",
+      "tests/reportLessons.test.ts",
+      "tests/restartGrants.test.ts",
+      "tests/restartSlot.test.ts",
+      "tests/restartSlotCleanup.test.ts",
+      "tests/restartSlotWiring.test.ts",
+      "tests/reviewMergeTools.test.ts",
+      "tests/reviewSandbox.test.ts",
+      "tests/rolesEngineUsage.test.ts",
+      "tests/rolesMerge.test.ts",
+      "tests/routines.test.ts",
+      "tests/runnerKeepQueue.test.ts",
+      "tests/sameProjectVisible.test.ts",
+      "tests/sendId.test.ts",
+      "tests/sideAnswers.test.ts",
+      "tests/skills.test.ts",
+      "tests/staleMail.test.ts",
+      "tests/staleReviewEvents.test.ts",
+      "tests/stallHistogram.test.ts",
+      "tests/stallLog.test.ts",
+      "tests/stallLogApp.test.ts",
+      "tests/storage.test.ts",
+      "tests/storeSave.test.ts",
+      "tests/superAutonomy.test.ts",
+      "tests/superPatch.test.ts",
+      "tests/superPrompt.test.ts",
+      "tests/superStoreCache.test.ts",
+      "tests/terminals.test.ts",
+      "tests/threadAnswers.test.ts",
+      "tests/transcriptCache.test.ts",
+      "tests/turnStartIo.test.ts",
+      "tests/turnUsage.test.ts",
+      "tests/untrustedText.test.ts",
+      "tests/userAuth.test.ts",
+      "tests/userWorkWakeBudget.test.ts",
+      "tests/wakeups.test.ts",
+      "tests/wakeupsClip.test.ts",
+      "tests/walkthroughs.test.ts",
+      "tests/websocket.test.ts",
+      "tests/work.test.ts"
+    ],
+    "ACH-531": [
+      "tests/workGraphCalm.test.ts",
+      "tests/multiProject.test.ts",
+      "tests/notesTab.test.ts",
+      "tests/prPage.test.ts",
+      "tests/userProfile.test.ts",
+      "tests/localUpdate.test.ts",
+      "tests/orcacode.test.ts",
+      "tests/issuesRename.test.ts",
+      "tests/storageCleanup.test.ts"
+    ],
+    "ACH-532": [
+      "tests/browserBridge.test.ts",
+      "tests/machines.test.ts",
+      "tests/superAgent.test.ts",
+      "tests/superIssues.test.ts",
+      "tests/projectRefs.test.ts",
+      "tests/usage.test.ts",
+      "tests/rename.test.ts",
+      "tests/wakeCap.test.ts",
+      "tests/transcriptResume.test.ts"
+    ]
+  },
+  "previouslyExtractedOrFalsePositive": [
+    "tests/avatarSolid.test.ts",
+    "tests/avatarStyleSettings.test.ts",
+    "tests/brandMarkPinned.test.ts",
+    "tests/electronShellHelpers.test.ts",
+    "tests/envHygiene.test.ts",
+    "tests/packagedCoreStartup.test.ts",
+    "tests/turnHeader.test.ts"
+  ]
+}

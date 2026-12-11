@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { createApp } from '../server/app.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 import { RendererErrorLog } from '../electron/rendererErrors.ts';
 import { RENDERER_ERROR_MESSAGE, rendererErrorFrom, type RendererError } from '../shared/rendererErrors.ts';
-import { harness, tempDir } from './helpers.ts';
+import { tempDir } from './helpers.ts';
 
 // ACH-201: the main window's renderer errors are logged to a file in the user data dir, and the current
 // page's last uncaught one reaches /api/health, so the restart verifier can tell a blank app from a
@@ -84,24 +85,15 @@ test('the message to the server is checked: an error, null to clear, anything el
   assert.equal(rendererErrorFrom({ type: RENDERER_ERROR_MESSAGE, error: { ...error, message: 'x'.repeat(5000) } })?.message.length, 2000);
 });
 
-test('/api/health reports the last renderer error, and null with none (or no desktop app)', async () => {
-  const h = harness();
-  let current: RendererError | null = null;
-  const server = createApp(h.manager, undefined, undefined, OPEN_AUTH, undefined, undefined, () => current).listen(0, '127.0.0.1');
-  const plain = createApp(h.manager, undefined, undefined, OPEN_AUTH).listen(0, '127.0.0.1');
-  await Promise.all([server, plain].map(s => new Promise(resolve => s.once('listening', resolve))));
-  const health = async (s: typeof server) => await (await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/api/health`)).json() as { ok: boolean; rendererError: RendererError | null };
+// The injected error's original literals are exercised by r14_ui_parity::renderer_health;
+// coreOnly.test.ts drives the real desktop notification path with no TypeScript upstream.
+test('/api/health reports null with no desktop app', async () => {
+  const target = await startRust();
   try {
-    assert.equal((await health(server)).rendererError, null);
-    current = { kind: 'gone', message: "The window's renderer stopped (crashed).", at: new Date(AT).toISOString() };
-    const now = await health(server);
-    assert.equal(now.ok, true);
-    assert.deepEqual(now.rendererError, current);
-    assert.equal((await health(plain)).rendererError, null, 'no desktop app');
-  } finally {
-    await Promise.all([server, plain].map(s => new Promise<void>(resolve => s.close(() => resolve()))));
-    h.manager.shutdown();
-  }
+    const health = await target.api.health();
+    assert.equal(health.ok, true);
+    assert.equal(health.rendererError, null, 'no desktop app');
+  } finally { await target.stop(); }
 });
 
 test('wiring: the main window\'s events feed the log in the user data dir, and the server takes the message', () => {
@@ -115,7 +107,9 @@ test('wiring: the main window\'s events feed the log in the user data dir, and t
   // The hooks are the main window's (showWindow), not a browser tab's.
   const show = main.slice(main.indexOf('function showWindow'), main.indexOf('\n}\n', main.indexOf('function showWindow')));
   assert.match(show, /rendererErrors\.console/);
-  const index = read('../server/index.ts');
-  // The core passes it on to the server (ACH-397), checked as parentPort's was (tests/desktopChannel.test.ts).
-  assert.match(index, /rendererError: \(\) => rendererError, onRendererError: error => \{/);
+  const desktop = read('../rust/podcode-core/src/desktop.rs');
+  assert.match(desktop, /Kind::Event, Some\(RENDERER_ERROR_MESSAGE\)/);
+  assert.match(desktop, /\*RENDERER_ERROR\.lock\(\)\.unwrap\(\) = error;/);
+  assert.match(read('../rust/podcode-core/src/core_routes/boot.rs'), /"rendererError":renderer_error/);
+  assert.match(read('../rust/podcode-core/src/core/runtime.rs'), /boot::health\(&agents, asking, queued, held, window, renderer\)/);
 });

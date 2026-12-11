@@ -4,7 +4,7 @@ import test from 'node:test';
 import { baselineMissing } from '../web/dreams.ts';
 
 // ACH-95 (ACH-D130): a paired Mac's agent has its memory, dreams and soul here as a local one does.
-// The proxy paths and live events are tested end to end in tests/machines.test.ts (ACH-100).
+// The proxy paths and live events are tested end to end in tests/contract/machines.test.ts (ACH-100).
 
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -20,9 +20,9 @@ test('every memory, dream and soul call uses the agent\'s own id, so a machine\'
   for (const route of ['/memory`', '/memory/${entryId}`', '/dreams`', '/dream`', '/dreams/${dreamId}/undo`', '/soul-proposal`']) {
     assert.ok(api.includes(`/api/agents/\${id}${route}`), route);
   }
-  const remoteRoutes = read('server/remoteRoutes.ts');
+  const remoteRoutes = read('rust/podcode-core/src/remote_routes.rs');
   for (const route of ['GET /api/agents/:id/memory', 'PATCH /api/agents/:id/memory/:entryId', 'DELETE /api/agents/:id/memory/:entryId', 'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dream', 'POST /api/agents/:id/dreams/:dreamId/undo', 'POST /api/agents/:id/soul-proposal']) {
-    assert.ok(remoteRoutes.includes(`'${route}'`), `${route} is a remote route`);
+    assert.ok(remoteRoutes.includes(JSON.stringify(route)), `${route} is a remote route`);
   }
 });
 

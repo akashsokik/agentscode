@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import WebSocket from 'ws';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 import { buildId } from '../shared/buildInfo.ts';
-import type { ServerEvent } from '../shared/types.ts';
-import { readBuildId } from '../server/buildStamp.ts';
-import { createServer } from '../server/app.ts';
-import { Hub } from '../server/hub.ts';
-import { AgentManager } from '../server/manager.ts';
-import { Store } from '../server/store.ts';
 import { staleAction, typedOutsideComposers } from '../shared/staleBuild.ts';
 import { draftsHaveText, registerDraftStore, stashDrafts } from '../web/draftStore.ts';
 import { tempDir } from './helpers.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
 
 // A page left open from an older build reloads (issue ad10ed8e): the server says which build it
 // serves, the page compares, and reloads on its own only when nobody is using it, once.
@@ -61,14 +56,27 @@ test('no reload loop: once reloaded for a server build, a page still different o
   assert.equal(staleAction({ ...base, server: NEWER, hidden: true, reloadedFor }), 'reload');
 });
 
-test('the server reads the build it serves from build.json beside the page; anything else is null', () => {
-  const dist = tempDir('stale-dist');
-  assert.equal(readBuildId(dist), null, 'no build.json');
-  assert.equal(readBuildId(undefined), null);
-  fs.writeFileSync(path.join(dist, 'build.json'), 'not json');
-  assert.equal(readBuildId(dist), null);
-  fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ version: '0.3.1', commit: 'bc960f4', date: '2026-11-12T15:51:30.000Z' }));
-  assert.equal(readBuildId(dist), NEW);
+test('the server reads the build it serves from build.json beside the page; anything else is null', async () => {
+  const dir = tempDir('stale-dist');
+  const dist = path.join(dir, 'dist');
+  fs.mkdirSync(dist);
+  const target = await startRust({ assets: { dist, public: dir, demos: dir } });
+  const readBuild = async () => {
+    const ws = await target.ws();
+    try { return (await ws.next(e => e.type === 'build')).id; } finally { ws.close(); }
+  };
+  try {
+    assert.equal(await readBuild(), null, 'no build.json');
+    fs.writeFileSync(path.join(dist, 'build.json'), 'not json');
+    assert.equal(await readBuild(), null);
+    fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ version: '0.3.1', commit: 'bc960f4', date: '2026-11-12T15:51:30.000Z' }));
+    assert.equal(await readBuild(), NEW);
+  } finally { await target.stop(); }
+  const noAssets = await startRust();
+  try {
+    const ws = await noAssets.ws();
+    try { assert.equal((await ws.next(e => e.type === 'build')).id, null, 'no configured dist directory'); } finally { ws.close(); }
+  } finally { await noAssets.stop(); }
 });
 
 test('every new connection is told the build the server serves now, read afresh each time', async () => {
@@ -77,32 +85,16 @@ test('every new connection is told the build the server serves now, read afresh 
   fs.mkdirSync(dist);
   fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html>');
   fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ version: '0.3.1', commit: '2d61cf2', date: '2026-11-12T15:11:19.000Z' }));
-  const store = new Store(path.join(dir, 'data'));
-  store.load();
-  const hub = new Hub();
-  const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
-  manager.init();
-  const server = createServer(manager, hub, { distDir: dist, auth: OPEN_AUTH });
-  server.listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  const port = (server.address() as AddressInfo).port;
-  const buildEvent = () => new Promise<ServerEvent>((resolve, reject) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Origin: 'http://localhost:5174' } });
-    const timer = setTimeout(() => reject(new Error('no build event')), 3000);
-    ws.on('message', data => {
-      const event = JSON.parse(String(data)) as ServerEvent;
-      if (event.type === 'build') { clearTimeout(timer); ws.close(); resolve(event); }
-    });
-  });
+  const target = await startRust({ assets: { dist, public: dir, demos: dir } });
+  const buildEvent = async () => {
+    const ws = await target.ws();
+    try { return await ws.next(e => e.type === 'build'); } finally { ws.close(); }
+  };
   try {
     assert.deepEqual(await buildEvent(), { type: 'build', id: OLD });
-    // Rebuilt while the server runs: the next page compares with the new build, never with itself.
     fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ version: '0.3.1', commit: 'bc960f4', date: '2026-11-12T15:51:30.000Z' }));
     assert.deepEqual(await buildEvent(), { type: 'build', id: NEW });
-  } finally {
-    server.close();
-  }
+  } finally { await target.stop(); }
 });
 
 test('composer drafts count as unsent text and come back after a reload in the same tab', () => {

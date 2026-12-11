@@ -284,7 +284,7 @@ test('ACH-123: awareness "off" reads "Own project, this machine" (ACH-D160); the
   assert.ok(ids('awareness').includes('awareness'));
   assert.ok(!ids('nobody').includes('awareness'));
   // The server's refusal names the levels as Settings does.
-  assert.match(read('server/manager.ts'), /Choose "Own project, this machine", "Same project" or "All projects"\./);
+  assert.ok(read('rust/podcode-core/src/core_routes/settings.rs').includes(JSON.stringify('Choose "Own project, this machine", "Same project" or "All projects".')));
 });
 
 test('ACH-D83: Settings in MonoCode\'s own UI', () => {

@@ -15,7 +15,8 @@ const root = path.join(import.meta.dirname, '..');
 test('a child started under isolate.ts sees a fresh home, not the parent\'s, and no PODCODE_NODE', () => {
   const live = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-live-stand-in-'));
   try {
-    const script = `const { DATA_DIR } = await import('./server/config.ts');
+    const script = `const { resolveDataDir } = await import('./electron/dataDir.ts');
+      const DATA_DIR = resolveDataDir();
       console.log(JSON.stringify({ home: process.env.PODCODE_HOME ?? null, node: process.env.PODCODE_NODE ?? null, old: process.env.AGENTSCODE_HOME ?? null, side: process.env.PODCODE_SIDE_ANSWERS ?? null, target: process.env.PODCODE_CONTRACT_TARGET ?? null, held: process.env.PODCODE_HEAVY_HELD ?? null, dataDir: DATA_DIR }));`;
     const env: NodeJS.ProcessEnv = { ...process.env, PODCODE_HOME: live, AGENTSCODE_HOME: live, PODCODE_NODE: '/Applications/PodCode.app/Contents/MacOS/PodCode', PODCODE_SIDE_ANSWERS: '1', PODCODE_CONTRACT_TARGET: 'ts', PODCODE_HEAVY_HELD: 'suite' };
     delete env.NODE_TEST_CONTEXT;
@@ -25,7 +26,7 @@ test('a child started under isolate.ts sees a fresh home, not the parent\'s, and
     const seen = JSON.parse(r.stdout.trim().split('\n').pop()!) as Record<string, string | null>;
     assert.notEqual(seen.home, live, 'not the parent\'s home');
     assert.ok(seen.home && path.basename(seen.home).startsWith('podcode-test-home-'), String(seen.home));
-    assert.equal(seen.dataDir, seen.home, 'the server\'s data folder is the fresh one');
+    assert.equal(seen.dataDir, seen.home, 'the desktop\'s data folder is the fresh one');
     assert.equal(seen.node, null, 'PODCODE_NODE is dropped');
     assert.equal(seen.old, null, 'the old AGENTSCODE_HOME is dropped');
     assert.equal(seen.side, null, 'other app settings are dropped');
@@ -63,7 +64,9 @@ test('a child a test starts keeps what the test set for it: its own home, the pu
     // This process is isolated, so its environment carries the mark; the test adds what the child needs.
     assert.ok(process.env[ISOLATED_HOME]);
     const seen = child({ ...process.env, PODCODE_HOME: given, PODCODE_PUBLIC_PORT: '4999', PORT: '4998' }, `
-      const { DATA_DIR, PORT, PUBLIC_PORT } = await import('./server/config.ts');
+      const { resolveDataDir } = await import('./electron/dataDir.ts');
+      const DATA_DIR = resolveDataDir();
+      const { PORT, PODCODE_PUBLIC_PORT: PUBLIC_PORT } = process.env;
       console.log(JSON.stringify({ home: process.env.PODCODE_HOME ?? null, dataDir: DATA_DIR, port: String(PORT), publicPort: String(PUBLIC_PORT) }));`);
     assert.equal(seen.home, given, 'the home the test handed it');
     assert.equal(seen.dataDir, given);

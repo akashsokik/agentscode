@@ -1,22 +1,44 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createParser } from '@openuidev/lang-core';
-import { OPENUI_COMPONENTS } from '../shared/openui.ts';
-import { openuiGuide, openuiLibrary } from '../server/openuiGuide.ts';
+import { createLibrary, createParser, defineComponent } from '@openuidev/lang-core';
+import { OPENUI_COMPONENTS, OPENUI_ROOT } from '../shared/openui.ts';
+import { startRust, type Target } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 import { chartSource, clickOutcome, sortRows } from '../web/openui/charts.ts';
 
-test('the guide lists every PodCode component and the PodCode rules', () => {
-  const guide = openuiGuide();
+await ensureRustTestBinaries();
+const library = createLibrary({ root: OPENUI_ROOT, components: Object.entries(OPENUI_COMPONENTS).map(([name, spec]) => defineComponent({ name, props: spec.props, description: spec.description, component: null })) });
+let target: Target | undefined;
+let pendingGuide: Promise<string> | undefined;
+function openuiGuide(): Promise<string> {
+  return pendingGuide ??= (async () => {
+    target = await startRust();
+    await target.api.settings({ superPaused: true });
+    const project = await target.api.addProject({ path: target.dir('openui') });
+    const agent = await target.api.createAgent({ name: 'Guide', engine: 'antigravity', projectId: project.id, worktree: false });
+    await target.api.send(agent.id, 'Read the guide');
+    const turn = await target.engines.nextTurn({ text: 'Read the guide' });
+    assert.ok(turn.token);
+    const answer = await target.api.comms(turn.token, 'openui_guide');
+    assert.equal(answer.status, 200, answer.text);
+    assert.equal(typeof answer.json?.guide, 'string', answer.text);
+    return answer.json.guide;
+  })();
+}
+test.after(async () => target?.stop());
+
+test('the guide lists every PodCode component and the PodCode rules', async () => {
+  const guide = await openuiGuide();
   for (const name of Object.keys(OPENUI_COMPONENTS)) assert.match(guide, new RegExp(`\\b${name}\\(`), name);
   assert.match(guide, /```openui-lang/);
   assert.match(guide, /never set colours/);
   assert.match(guide, /stands alone/);
-  assert.equal(openuiGuide(), guide);
+  assert.equal(await openuiGuide(), guide);
 });
 
-test('the example in the guide parses against the library with no errors', () => {
-  const program = /```openui-lang\n([\s\S]*?)```/.exec(openuiGuide())![1];
-  const result = createParser(openuiLibrary().toJSONSchema(), 'Stack').parse(program);
+test('the example in the guide parses against the library with no errors', async () => {
+  const program = /```openui-lang\n([\s\S]*?)```/.exec(await openuiGuide())![1];
+  const result = createParser(library.toJSONSchema(), 'Stack').parse(program);
   assert.equal(result.root?.typeName, 'Stack');
   assert.deepEqual(result.meta.errors, []);
   assert.deepEqual(result.meta.unresolved, []);
@@ -24,7 +46,7 @@ test('the example in the guide parses against the library with no errors', () =>
 });
 
 test('a program with an unknown component or a missing prop reports it', () => {
-  const parser = createParser(openuiLibrary().toJSONSchema(), 'Stack');
+  const parser = createParser(library.toJSONSchema(), 'Stack');
   const bad = parser.parse('root = Stack([m, x])\nm = Metric()\nx = Gauge(3)');
   assert.ok(bad.meta.errors.length > 0);
 });

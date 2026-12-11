@@ -3,7 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import test from 'node:test';
 import { LanRelays } from '../electron/lanRelay.ts';
-import { LAN_MESSAGE, type LanMachine, type LanReply } from '../server/lanProtocol.ts';
+import { LAN_MESSAGE, type LanMachine, type LanReply } from '../shared/desktopMessages.ts';
 import { parentPortLan } from '../server/lanClient.ts';
 
 // ACH-89: the desktop app's main process opens LAN connections for the server through loopback

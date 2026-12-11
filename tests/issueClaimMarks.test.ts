@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { openBlockers as serverBlockers } from '../server/superAgent.ts';
 import { openBlockers as sharedBlockers } from '../shared/issues.ts';
 import type { SuperIssue } from '../shared/types.ts';
 import { fileURLToPath } from 'node:url';
@@ -95,8 +94,9 @@ test('Blocked lists only the open issues that block this one, by the server\'s o
   assert.deepEqual(openBlockers(issues, issues[1]), []);
   // A blocker that is gone counts as cleared.
   assert.deepEqual(openBlockers([target], target), []);
-  // One rule: the server's ready issues use shared/'s function, and the Issues view re-exports it.
-  assert.equal(serverBlockers, sharedBlockers);
+  // Rust owns ready-issue filtering; the UI still re-exports its shared rule.
+  const native = read('rust/podcode-core/src/superstore/issues.rs');
+  assert.match(native, /filter\(\|i\| open_blockers\(&issues, i\)\.is_empty\(\)\)/);
   assert.match(fs.readFileSync(new URL('../web/issues/issueClaims.ts', import.meta.url), 'utf8'), /import \{ openBlockers \} from '\.\.\/\.\.\/shared\/issues\.ts';\n[\s\S]*export \{ openBlockers \};/);
   assert.deepEqual(sharedBlockers(issues, target).map(b => b.key), ['ACH-11', 'ACH-12']);
   assert.equal(blockedNote(1), 'Ready once it is done or canceled.');
