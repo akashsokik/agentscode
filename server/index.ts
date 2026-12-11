@@ -109,9 +109,10 @@ const usage = new UsageTracker(() => manager.engineInfo(), undefined, { ...(cont
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
 // take_action restart arms the restart slot's detached worker (ACH-215); only the real server does.
 // With the "process" family on Rust, podcode-core launches the worker (ACH-408); never here as well.
-manager.restartSlotStart = processInRust() ? restartSlotInRust : launchRestartWorker;
+// ACH-456: a contract fixture may look like PodCode source; it must never launch a real updater.
+manager.restartSlotStart = contract ? null : processInRust() ? restartSlotInRust : launchRestartWorker;
 // The update row's local update compares this build with the release it was offered (ACH-239).
-manager.buildInfo = () => readBuildInfo(DIST_DIR);
+manager.buildInfo = () => readBuildInfo(contract?.assets?.dist ?? DIST_DIR);
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);

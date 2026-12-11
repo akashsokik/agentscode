@@ -310,6 +310,9 @@ impl Remote {
     // ---- the LAN listener's requests --------------------------------------------------------------
 
     async fn identity(&self, key: &str) -> Result<Identity, String> {
+        if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
+            return Ok(core_identity(front.context.assets.as_ref()));
+        }
         self.identity
             .get_or_try_init(|| async {
                 let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
@@ -751,3 +754,16 @@ pub fn system_interfaces() -> Vec<(String, Vec<(String, bool)>)> {
 #[cfg(test)]
 #[path = "remote_tests.rs"]
 mod tests;
+
+/// ACH-456: the core owns its device identity; no internal TypeScript request or cached build stamp.
+fn core_identity(assets: Option<&podcode_core::statics::AssetRoots>) -> Identity {
+    let stamp = assets.and_then(|a| std::fs::read(a.dist.join("build.json")).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
+    let package: Value = serde_json::from_str(include_str!("../../../../package.json")).unwrap();
+    let text = |key: &str| stamp[key].as_str().filter(|s| !s.is_empty());
+    let build = text("date").map(|date| format!("{}+{}@{date}", stamp["version"].as_str().unwrap_or(""), stamp["commit"].as_str().unwrap_or("")));
+    Identity {
+        machine: super::machines::hostname(), platform: remote_local_network::node_platform().into(),
+        server: json!({"version": text("version").map(Value::from).unwrap_or_else(|| package["version"].clone()), "commit": text("commit"), "build": build}),
+    }
+}

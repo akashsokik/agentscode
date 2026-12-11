@@ -116,6 +116,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::turns::TurnsService::with_wakeups(comms, issues.clone(), wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
+        Arc::new(super::local_update::LocalUpdateService::new(issues, wakeups)),
     ]
 }
 
@@ -291,6 +292,12 @@ impl Runtime {
     // Err hands the request back unread, as a family's Reply does (family.rs).
     #[allow(clippy::result_large_err)]
     pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
+        // ACH-456: public pages obey localOnly, but never need the API user key.
+        if crate::family::files::static_path(req.uri().path()) && !proxy::is_upgrade(&req) {
+            if let Some(refused) = super::router::refuse(&req, ctx, true) { return Ok(refused); }
+            let response = podcode_core::statics_core::serve(ctx.assets.as_ref(), req.uri(), req.method(), req.headers()).await;
+            return Ok(response.map(|body| body.map_err(|e| -> BoxError { e.into() }).boxed_unsync()));
+        }
         let mut response = match super::router::lane(&req) {
             Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
             Lane::Core => self.core_route(req, ctx, families).await,

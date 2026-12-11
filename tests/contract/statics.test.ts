@@ -106,3 +106,34 @@ test('statics: every socket reads the build stamp from the dist currently being 
     }
   });
 });
+
+// ACH-456: these requests formerly escaped to TypeScript. The roots are disposable and no page opens.
+test('statics: anonymous reads, encoded paths, errors and range variants retain the TS response', async () => {
+  await fixture(async (t, assets) => {
+    const request = (method: string, route: string, headers: Record<string,string> = {}) => new Promise<{status:number; headers:http.IncomingHttpHeaders; text:string}>((resolve,reject) => {
+      const req=http.request(t.base+route,{method,headers},res=>{
+        const chunks:Buffer[]=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode!,headers:res.headers,text:Buffer.concat(chunks).toString()}));
+      });req.on('error',reject);req.end();
+    });
+    assert.equal((await request('GET','/')).text,'<!doctype html><main>contract shell</main>');
+    assert.equal((await request('GET','/demos/%00')).text,'Only files inside docs/demos are served.');
+    assert.equal((await request('GET','/demos/%00')).status,403);
+    assert.equal((await request('GET','/demos/%ZZ')).status,400);
+    assert.equal((await request('GET','/DEMOS/example/')).text,'<!doctype html><main>contract shell</main>');
+    assert.equal((await request('POST','/demos/example/')).status,405);
+    assert.equal((await request('HEAD','/demos/missing.html')).text,'');
+    const full=await request('GET','/app.js');
+    for (const [range, expected] of [['bytes=0-1,2-3','expo'],['bytes=-2',';\n'],['bytes=7-','const answer = 42;\n']] as const) {
+      const res=await request('GET','/app.js',{Range:range});assert.equal(res.status,206);assert.equal(res.text,expected);
+    }
+    for (const range of ['bytes=invalid','bytes=a-b','bytes=0-0,3-3']) assert.equal((await request('GET','/app.js',{Range:range})).text,full.text);
+    assert.equal((await request('GET','/app.js',{Range:'bytes=0-2','If-Range':'"wrong"'})).status,200);
+    assert.equal((await request('GET','/app.js',{'If-None-Match':full.headers.etag!})).status,304);
+    const head=await request('HEAD','/app.js',{Range:'bytes=0-2'});assert.equal(head.status,206);assert.equal(head.headers['content-length'],'3');assert.equal(head.text,'');
+    const redirect=await request('GET','/folder?x=1');
+    assert.equal(redirect.status,301);assert.equal(redirect.headers.location,'/folder/?x=1');assert.equal(redirect.headers['content-type'],'text/html; charset=UTF-8');
+    for (const [ext,type] of [['svg','image/svg+xml'],['map','application/json; charset=utf-8'],['ttf','font/ttf'],['zip','application/zip']] as const) {
+      fs.writeFileSync(path.join(assets.dist,`asset.${ext}`),'fixture');assert.equal((await request('GET',`/asset.${ext}`)).headers['content-type'],type);
+    }
+  });
+});
