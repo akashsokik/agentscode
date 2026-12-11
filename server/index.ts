@@ -135,8 +135,11 @@ const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_
 if (coreIsRust(DATA_DIR)) manager.useCoreReads(rustCoreReads({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }));
 // ...and Work's merge records go to the core, which closes the issues they name (ACH-386).
 if (coreIsRust(DATA_DIR)) manager.useCoreMerges((project, records) => callCore({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }, 'POST', '/api/core/issue-merges', { projectId: project.id, records }));
-const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
-const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
+// The build this server reports to devices: the page it serves (a contract run's own dist, as at
+// manager.buildInfo above and the app's distDir below; ACH-471).
+const remoteDist = contract?.assets?.dist ?? DIST_DIR;
+const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: remoteDist, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: remoteDist, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
 // ACH-376: with the front door and the "remote" family on Rust and the core here, podcode-core holds
