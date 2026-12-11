@@ -2,9 +2,27 @@
 //! `/browser-bridge` itself, Electron main's end of the browser bridge (electron/bridge.ts, protocol
 //! v2), and answers the agents' browser_* tool calls through it (manager.ts browserTool).
 //!
-//! Paired devices' live views of the agents' tabs (screencast frames, notices and the stream ops) are
-//! the core's own since ACH-451: main's frames and notices go to core/browser_live.rs, and its stream
-//! ops are asks over this bridge (BrowserBridge::stream). Nothing is relayed to TypeScript.
+//! - **The socket.** A local Host, no Origin (main sends none; a web page always does) and the token
+//!   main holds, compared in constant time; anything else is refused before the handshake (a bare
+//!   403 and the connection closed, where TypeScript destroys the socket: main retries either way).
+//!   The core pings once the socket opens, as main may say hello before it listens.
+//! - **The token (ACH-397).** Main gives it to the TypeScript server it starts, over its stdin, or a
+//!   TypeScript started without main writes one to the data folder for main to read (`npm run dev`).
+//!   Until R13c hands it to the core, the core asks TypeScript for it over the run-key lane
+//!   ([`TOKEN_ROUTE`], TypeScript's own port) and keeps it; a token that differs from the one kept is
+//!   checked against a fresh read, at most once per 3 s, as TypeScript writes a new one each start.
+//! - **What main says.** `browser:hello` makes the browser available; `browser:tabs` replaces the
+//!   tabs and `browser:event` opens, changes or closes one, and paired devices are sent their part
+//!   (remoteServer.ts onTabs); `browser:response` answers an ask. The newest connection wins: asks
+//!   over an older one fail, as do those open when it closes, and one main leaves for 45 s.
+//! - **Paired devices' live views** (screencast frames, notices and the stream ops) are the core's
+//!   own since ACH-451: main's frames and notices go to core/browser_live.rs, and its stream ops
+//!   are asks over this bridge (BrowserBridge::stream). Nothing is relayed to TypeScript.
+//! - **The tools.** browserTool's checks, in its order: the arguments as zod reads them (400), a
+//!   plan-only agent's writes (403), scripts while Settings has them off (403), an address the
+//!   browser may open (400: never PodCode itself, on the front door's port or TypeScript's), a
+//!   screenshot's file in the agent's home; then main's answer, a console one compacted
+//!   ([`compact_console`]), or its refusal as a 409 with main's text.
 //!
 //! Under "core": "ts" none of this runs: the front door forwards `/browser-bridge` to TypeScript.
 
@@ -24,8 +42,8 @@ use podcode_core::js;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use std::time::{Duration, Instant};
+use tokio::sync::{broadcast, oneshot};
 use tokio_tungstenite::tungstenite::{
     protocol::{Role, WebSocketConfig},
     Message,
@@ -48,12 +66,34 @@ pub const WRITE_OPS: [&str; 5] = ["click", "type", "press", "eval", "close"];
 const MAX_PAYLOAD: usize = 4 * 1024 * 1024;
 /// How long an ask waits for main (BrowserBridge's default timeoutMs).
 const ANSWER_TIME: Duration = Duration::from_secs(45);
+/// Bound refused-token lookups, including distinct guesses and an unavailable TS server (ACH-462).
+const TOKEN_REFRESH_TIME: Duration = Duration::from_secs(3);
 const PING: &str = r#"{"type":"browser:ping"}"#;
 /// About 12k characters of console per call (CONSOLE_BUDGET).
 pub const CONSOLE_BUDGET: usize = 12_000;
 
 /// What the core sends main on one connection.
-pub type Outbox = mpsc::UnboundedSender<Message>;
+pub type Outbox = broadcast::Sender<Message>;
+type Inbox = broadcast::Receiver<Message>;
+/// A stalled main retains the newest 16 queued messages.
+/// Use a power of two because broadcast rounds its ring capacity up (ACH-462).
+const QUEUE_CAPACITY: usize = 16;
+
+fn outbox() -> (Outbox, Inbox) { broadcast::channel(QUEUE_CAPACITY) }
+
+async fn next_queued(inbox: &mut Inbox, peer: &str) -> Option<Message> {
+    loop {
+        match inbox.recv().await {
+            Ok(message) => return Some(message),
+            Err(broadcast::error::RecvError::Closed) => return None,
+            Err(broadcast::error::RecvError::Lagged(count)) => dropped_messages(peer, count),
+        }
+    }
+}
+
+fn dropped_messages(peer: &str, count: u64) {
+    eprintln!("[browser-bridge] dropped {count} oldest queued messages for {peer}");
+}
 
 /// What changed in main's tabs: `opened` is a tab an agent (or a page's new window) just opened.
 #[derive(Debug, Default, PartialEq)]
@@ -105,9 +145,17 @@ pub struct BrowserBridge {
     state: Mutex<State>,
     answer_time: Duration,
     /// The token main uses, as TypeScript last said.
-    token: Mutex<Option<String>>,
+    token: Mutex<TokenCache>,
+    /// One lookup at a time; other guesses are refused without waiting on its network request.
+    token_refresh: tokio::sync::Mutex<()>,
     /// TypeScript's own port: a page there is PodCode too.
     upstream: OnceLock<u16>,
+}
+
+#[derive(Default)]
+struct TokenCache {
+    kept: Option<String>,
+    next_read: Option<Instant>,
 }
 
 impl Default for BrowserBridge {
@@ -123,7 +171,7 @@ fn is_tab(value: &Value) -> bool {
 
 impl BrowserBridge {
     pub fn new(answer_time: Duration) -> BrowserBridge {
-        BrowserBridge { state: Mutex::default(), answer_time, token: Mutex::default(), upstream: OnceLock::new() }
+        BrowserBridge { state: Mutex::default(), answer_time, token: Mutex::default(), token_refresh: tokio::sync::Mutex::default(), upstream: OnceLock::new() }
     }
 
     /// TypeScript's port, once the front door knows it.
@@ -286,13 +334,25 @@ impl BrowserBridge {
 
     /// Whether `given` is main's token: the one kept, or else TypeScript's now (kept from then on).
     pub async fn token_ok(&self, ctx: &Context, given: &[u8]) -> bool {
-        let kept = self.token.lock().unwrap().clone();
-        if kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) {
+        self.token_ok_at(ctx, given, Instant::now()).await
+    }
+
+    async fn token_ok_at(&self, ctx: &Context, given: &[u8], now: Instant) -> bool {
+        if self.token.lock().unwrap().kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) {
             return true;
+        }
+        let Ok(_refresh) = self.token_refresh.try_lock() else { return false };
+        {
+            let mut cache = self.token.lock().unwrap();
+            if cache.kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) { return true; }
+            if cache.next_read.is_some_and(|next| now < next) { return false; }
+            // Set before I/O: failures and cancelled requests also consume their attempt. The
+            // refresh guard releases on cancellation, so a later retry cannot get stuck forever.
+            cache.next_read = Some(now + TOKEN_REFRESH_TIME);
         }
         let Some(fresh) = typescript_token(ctx).await else { return false };
         let ok = same(fresh.as_bytes(), given);
-        *self.token.lock().unwrap() = Some(fresh);
+        self.token.lock().unwrap().kept = Some(fresh);
         ok
     }
 }
@@ -360,13 +420,13 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let (mut sink, mut stream) = socket.split();
-    let (outbox, mut out) = mpsc::unbounded_channel::<Message>();
+    let (outbox, mut out) = outbox();
     let connection = core.browser.connect(outbox.clone());
     // Main says hello on open too; this covers a race.
     let _ = outbox.send(Message::text(PING));
     loop {
         tokio::select! {
-            next = out.recv() => match next {
+            next = next_queued(&mut out, "main") => match next {
                 Some(message) => if sink.send(message).await.is_err() { break },
                 None => break,
             },

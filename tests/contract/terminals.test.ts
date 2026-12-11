@@ -251,3 +251,60 @@ test('the busy check names the program running in a terminal, and leaves idle sh
     await app.close();
   }
 });
+
+// ACH-455: under core=rust the core issues a terminal's ticket and checks its socket itself. This pins
+// what the TypeScript server does with a browser page's terminal (PODCODE_CONTRACT_TARGET=ts is the oracle).
+test('a browser page opens its terminal with a one-time ticket for that terminal only', async () => {
+  const app = await boot();
+  try {
+    const { project } = await app.addProject('ticketed');
+    const info = (await app.call('POST', '/api/terminals', { projectId: project.id, cols: 80, rows: 24 })).data as TerminalInfo;
+    const route = `/ws/terminal/${info.id}`;
+    const ticket = async (path: string) => {
+      const answer = await app.t.http('POST', '/api/auth/socket-ticket', { path }, { Origin: app.t.base });
+      assert.equal(answer.status, 200, answer.text);
+      assert.equal(answer.headers.get('cache-control'), 'no-store');
+      assert.match(answer.json.ticket, /^[0-9a-f]{64}$/);
+      return answer.json.ticket as string;
+    };
+    /** A socket as web/browserAuth.ts opens one: no key, the ticket as its subprotocol. */
+    const open = (given: string, path = route) => new Promise<{ outcome: string; ws?: WebSocket; output: () => string; closed: Promise<[number, string]> }>(resolve => {
+      const ws = new WebSocket(`${app.ws}${path}`, [`podcode-ticket.${given}`], { headers: { Origin: app.t.base } });
+      let output = '';
+      ws.on('message', (data, binary) => { if (binary) output += Buffer.from(data as Buffer).toString('utf8'); });
+      const closed = new Promise<[number, string]>(done => ws.once('close', (code, reason) => done([code, String(reason)])));
+      ws.once('open', () => resolve({ outcome: `open ${ws.protocol}`, ws, output: () => output, closed }));
+      ws.once('error', () => resolve({ outcome: 'refused', output: () => output, closed }));
+    });
+    const until = async (what: string, check: () => boolean) => {
+      const end = Date.now() + 8000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`Timed out waiting for ${what}.`);
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+    };
+
+    const first = await ticket(route);
+    const page = await open(first);
+    assert.equal(page.outcome, `open podcode-ticket.${first}`, 'the ticket is the protocol the server picks');
+    page.ws!.send(Buffer.from('echo "ticketed=$((40 + 2))"\r', 'utf8'), { binary: true });
+    await until('the shell\'s answer', () => /ticketed=42/.test(page.output()));
+    page.ws!.send(JSON.stringify({ type: 'resize', cols: 97, rows: 31 }));
+    page.ws!.send(Buffer.from('echo "size=$(stty size)"\r', 'utf8'), { binary: true });
+    await until('the new size', () => /size=31 97/.test(page.output()));
+    page.ws!.close();
+    await page.closed;
+
+    assert.equal((await open(first)).outcome, 'refused', 'once only');
+    assert.equal((await open(await ticket('/ws'))).outcome, 'refused', '/ws\'s ticket opens no terminal');
+    const other = `/ws/terminal/term_${'1'.repeat(12)}`;
+    assert.equal((await open(await ticket(other))).outcome, 'refused', 'another terminal\'s ticket opens none');
+
+    // An unknown terminal, with a ticket of its own: it opens, then closes with 4404 and why.
+    const unknown = await open(await ticket(other), other);
+    assert.match(unknown.outcome, /^open podcode-ticket\./);
+    assert.deepEqual(await unknown.closed, [4404, 'No such terminal.']);
+  } finally {
+    await app.close();
+  }
+});
