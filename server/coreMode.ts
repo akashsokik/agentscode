@@ -173,10 +173,15 @@ export function refuseCoreWrite(file: string): void {
 }
 
 /**
- * What this server still answers under "core": "rust": the core's TypeScript lane
- * (rust/podcode-core/src/core/router.rs `TYPESCRIPT`, matched as it matches: case-insensitive, the
- * prefix itself or anything under it), its own /api/health, and the loopback bridges Rust families
- * call on its port (/api/internal/). Every other /api route is the core's.
+ * What this server still answers under "core": "rust": its TypeScript lane (matched as
+ * rust/podcode-core/src/core/router.rs `TYPESCRIPT` matches: case-insensitive, the prefix itself or
+ * anything under it), its own /api/health, and the loopback bridges Rust families call on its port
+ * (/api/internal/). Every other /api route is the core's.
+ *
+ * Wider than router.rs `TYPESCRIPT` on purpose (ACH-494); do not sync the two. With no front door
+ * before it (tests/coreRustMode.test.ts) this server keeps answering what the core has since taken
+ * behind one: /api/machines (ACH-483), /api/push-guard/ and /api/front/check (ACH-454),
+ * /api/update/local (ACH-456). Behind the front door those never reach it.
  */
 export const TYPESCRIPT_LANE: readonly string[] = ['/api/remote/', '/api/machines', '/api/push-guard/', '/api/front/check', '/api/update/local', '/api/auth/'];
 const ALSO_HERE: readonly string[] = ['/api/health', '/api/internal/'];
