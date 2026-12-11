@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
+import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
 import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
@@ -88,6 +88,85 @@ test('the report goes on after a failure and keeps each file apart', async () =>
   assert.deepEqual(seen, ['tests/contract/a.test.ts rust', 'tests/contract/b.test.ts rust']);
   assert.deepEqual(report.files.map((f: { status: string }) => f.status), ['fail', 'timeout']);
   assert.deepEqual(report.files[0].unported, [{ route: 'GET /api/x', times: 1 }]);
+});
+
+// Node's tap reporter, as a contract file prints it: an assertion's block message, a thrown error's
+// quoted one, and a failing subtest under its parent.
+const FAILING_TAP = [
+  'TAP version 13',
+  '# Subtest: passes',
+  'ok 1 - passes',
+  '  ---',
+  '  duration_ms: 0.5',
+  '  ...',
+  '# Subtest: a strict equal fails',
+  'not ok 2 - a strict equal fails',
+  '  ---',
+  '  duration_ms: 0.5',
+  '  type: \'test\'',
+  `  location: '${path.join(process.cwd(), 'tests', 'contract', 'dreams.test.ts')}:4:1'`,
+  '  failureType: \'testCodeFailure\'',
+  '  error: |-',
+  '    one is not two',
+  '    ',
+  '    1 !== 2',
+  '    ',
+  '  code: \'ERR_ASSERTION\'',
+  '  stack: |-',
+  '    TestContext.<anonymous> (file:///x.ts:4:45)',
+  '  ...',
+  '# Subtest: throws',
+  'not ok 3 - throws: it\'s gone',
+  '  ---',
+  '  failureType: \'testCodeFailure\'',
+  '  error: "ENOENT: no such file or directory, open \'/x/usage/linger.json\'"',
+  '  ...',
+  '# Subtest: outer',
+  '    # Subtest: inner',
+  '    not ok 1 - inner',
+  '      ---',
+  "      error: 'a ''quoted'' failure'",
+  '      ...',
+  'not ok 4 - outer',
+  '  ---',
+  '  failureType: \'subtestsFailed\'',
+  "  error: '1 subtest failed'",
+  '  ...',
+  '1..4',
+  '# tests 5',
+  '# pass 1',
+  '# fail 4',
+  '',
+].join('\n');
+
+test('a failing case keeps its message: in the report\'s JSON and its markdown (ACH-489)', async () => {
+  const failures = tapFailures(FAILING_TAP);
+  assert.deepEqual(failures.map((f: { name: string }) => f.name), ['a strict equal fails', 'throws: it\'s gone', 'inner', 'outer']);
+  assert.equal(failures[0].message, 'one is not two\n\n1 !== 2', 'a block message whole, with no stack');
+  assert.equal(failures[0].location, 'tests/contract/dreams.test.ts:4:1');
+  assert.equal(failures[1].message, "ENOENT: no such file or directory, open '/x/usage/linger.json'");
+  assert.equal(failures[2].message, "a 'quoted' failure");
+  assert.equal(failures[3].failureType, 'subtestsFailed');
+  assert.deepEqual(tapFailures('TAP version 13\nok 1 - passes\n# pass 1\n'), []);
+
+  const report = await buildReport(['tests/contract/dreams.test.ts', 'tests/contract/b.test.ts'], {
+    templates: [],
+    run: async (file: string) => file.endsWith('dreams.test.ts')
+      ? { output: FAILING_TAP, timedOut: false, logText: '' }
+      : { output: 'Error: Cannot find module x\n    at boot (y.js:1:1)\n', timedOut: false, logText: '' },
+  });
+  assert.equal(report.files[0].status, 'fail');
+  assert.equal(report.files[0].failures.length, 4);
+  assert.match(JSON.stringify(report), /1 !== 2/, 'the JSON keeps the message');
+  assert.equal(report.files[0].tail, undefined, 'a file with failing cases needs no tail');
+  assert.equal(report.files[1].status, 'error');
+  assert.deepEqual(report.files[1].failures, []);
+  assert.equal(report.files[1].tail, 'Error: Cannot find module x\n    at boot (y.js:1:1)', 'a file that died before any test keeps its last lines');
+  const markdown = renderMarkdown(report, {}, {});
+  assert.match(markdown, /Failures \(5\):/);
+  assert.match(markdown, /- tests\/contract\/dreams\.test\.ts: "a strict equal fails" \(tests\/contract\/dreams\.test\.ts:4:1\)\n  ```\n  one is not two\n\n  1 !== 2\n  ```/);
+  assert.match(markdown, /ENOENT: no such file or directory/);
+  assert.match(markdown, /- tests\/contract\/b\.test\.ts: error, its output's last lines\n  ```\n  Error: Cannot find module x/);
 });
 
 /** A stand-in podcode-core: /api/health, with or without the Rust core's marker; every other route the 503. */
