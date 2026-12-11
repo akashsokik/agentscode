@@ -1,3 +1,11 @@
+<!-- ACH-462 follow-up: the captured table below predates the browserBridge gate. -->
+Browser bridge dependency (ACH-462): `tests/contract/browserBridge.test.ts` still needs the
+TypeScript server to supply `GET /api/internal/browser/bridge-token`. Under
+`PODCODE_CONTRACT_TS_SERVER=none`, main's `/browser-bridge` handshake is refused until R13c
+(ACH-447) hands the token directly to the core. The bridge's Rust implementation is not proof
+of a TypeScript-free startup. Token reads are limited to one in flight and one attempt per 3 s;
+a known valid token bypasses that limit. ACH-451 removes the separate TypeScript stream relay.
+
 <!-- ACH-453 (on ACH-446): scripts/contract-core-report.mjs --core rust --no-ts-server, macOS, 2026-12-10 23:3x (machine-local quiet hours: tests that need an agy turn also fail for ACH-441; http.test.ts failed once under the full run and passes alone, 5 of 5, on this binary and ACH-446s). POST /api/internal/machines/:operation is no longer met: the core answers it (ACH-453). -->
 Contract suite with core=rust and no TypeScript server (41 files)
 
@@ -52,7 +60,9 @@ Unported core routes met (2):
 - GET /api/browser/tabs: tests/contract/browserReads.test.ts (owner: family browser under core=rust (ACH-378): main's tabs from TypeScript's run-key bridge until R13)
 - GET /api/work: tests/contract/work.test.ts, tests/contract/workMerges.test.ts (owner: family work (ACH-403))
 
-Still needs the TypeScript server (41):
+Still needs the TypeScript server (41 captured routes, plus the ACH-462 startup dependency):
+
+- GET /api/internal/browser/bridge-token: tests/contract/browserBridge.test.ts (owner: ACH-447/R13c token handoff; added by ACH-462 source inspection, not part of the captured run)
 
 - GET /API/UPDATE/LOCAL: tests/contract/userAuth.test.ts (owner: R13 follow-up: the local update routes in the core)
 - GET /API/update/local: tests/contract/userAuth.test.ts (owner: R13 follow-up: the local update routes in the core)
