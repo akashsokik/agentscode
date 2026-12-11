@@ -206,7 +206,8 @@ server.listen(PORT, HOST, () => {
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
   if (!remoteInRust) void remote.start();
   ownMachines?.start();
-  if (!desktop) {
+  // Under core=rust podcode-core holds the browser sign-in and prints the link itself (ACH-454).
+  if (!desktop && !coreIsRust(DATA_DIR)) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next. Browser sessions are isolated by origin, including port.
     const page = DIST_DIR && fs.existsSync(path.join(DIST_DIR, 'index.html')) ? PUBLIC_PORT : DEV_WEB_PORT;

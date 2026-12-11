@@ -223,3 +223,49 @@ async function midTurnLease(alive: boolean) {
 
 test('a holder whose turn shows life after the claim clock moved keeps its claim (ACH-469)', () => midTurnLease(true));
 test('a holder whose turn stayed quiet past the limit loses its claim at the lease end (ACH-469)', () => midTurnLease(false));
+
+/**
+ * ACH-459 (ACH-434, ACH-N295): antigravity.ts ends agy's turn, then its runner stays busy until agy's
+ * process closed, so a claim pass inside that close window (the minute tick's, an issue change's)
+ * prompts nobody; the agent is asked once it is ready. The stub agy lingers 1.5 s after the server
+ * ends it, so the window is long and fixed; the tick or the issue comes 150 ms after the agent shows
+ * no longer working. Counted as the core's "<key> is ready; PodCode asked D1" lines: a prompt sent in
+ * the window would only start its turn after the old process exits.
+ */
+async function closeWindow(kind: 'tick' | 'issue') {
+  const t = await startAwake();
+  try {
+    t.engines.linger('agy', 1500);
+    const p = await project(t, 'window');
+    const d = await developer(t, p.id, 'D1');
+    await t.api.send(d.id, 'User work');
+    const work = await t.engines.nextTurn({ engine: 'agy', text: 'User work' });
+    // The tick's case: the issue is ready while D1 is busy, so only a pass can ask.
+    if (kind === 'tick') await addIssue(t, p.id, 'Ready in the window');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const asked = async () => (await t.api.entries(d.id)).filter((e: { text?: string }) => / is ready; PodCode asked D1 to take it\./.test(e.text ?? '')).length;
+    assert.equal(await asked(), 0, 'not while its turn runs');
+    const ended = work.complete('Done.');
+    for (let n = 0; n < 2000; n++) {
+      const state = await t.api.state();
+      if (state.agents.find((a: { id: string; status: string }) => a.id === d.id)?.status !== 'working') break;
+      await new Promise(resolve => setTimeout(resolve, 2));
+    }
+    await new Promise(resolve => setTimeout(resolve, 150));
+    if (kind === 'tick') await t.http('POST', '/__contract/tick');
+    else await addIssue(t, p.id, 'Ready in the window');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(await asked(), 0, `a ${kind} inside agy's close window prompts nobody`);
+    await ended;
+    // Past the window: D1 is ready, and asked once (by its own ready's pass or the next tick).
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    await t.http('POST', '/__contract/tick');
+    const prompt = await t.engines.nextTurn({ engine: 'agy', text: 'you are idle, and' });
+    await prompt.complete('Later.');
+    await settle(t);
+    assert.equal(await asked(), 1, 'asked once, after the window');
+  } finally { await t.stop(); }
+}
+
+test("a minute tick inside agy's close window prompts nobody (ACH-459)", () => closeWindow('tick'));
+test("an issue change inside agy's close window prompts nobody (ACH-459)", () => closeWindow('issue'));
