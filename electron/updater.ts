@@ -17,8 +17,8 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { app, clipboard, dialog, shell, type BrowserWindow } from 'electron';
 import electronUpdater, { type UpdateInfo } from 'electron-updater';
-import { resolveDataDir } from '../server/dataDir.ts';
-import { updaterLog } from '../server/updaterLog.ts';
+import { resolveDataDir } from './dataDir.ts';
+import { updaterLog } from './updaterLog.ts';
 import { downloadUrl, installBlockedReason, installRefusal, MAC_INSTALL_COMMAND, releaseNotesUrl, type InstallResult, type UpdateSnapshot } from '../shared/updates.ts';
 
 const { autoUpdater } = electronUpdater;

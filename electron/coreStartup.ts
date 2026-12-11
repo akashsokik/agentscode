@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { typescriptServer, type RustSwitches } from '../server/rustSwitches.ts';
+import { typescriptServer, type RustSwitches } from './coreSettings.ts';
 
 /** ACH-510: an old rollback switch cannot start a server omitted from this package. */
 export function packagedCoreOnly(options: {

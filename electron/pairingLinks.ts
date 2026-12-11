@@ -1,5 +1,5 @@
 import { pairingLink, parsePairingLink } from '../shared/remote.ts';
-import { checkBindAddress } from '../server/remoteAddress.ts';
+import { checkBindAddress } from './remoteAddress.ts';
 
 /**
  * podcode:// pairing links opened from outside the app (ACH-90): `open 'podcode://…/pair#…'`, a click

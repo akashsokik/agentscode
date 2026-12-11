@@ -5,7 +5,7 @@ import test from 'node:test';
 import { CoreChannel } from '../electron/core-protocol.ts';
 import { packagedCoreOnly } from '../electron/coreStartup.ts';
 import { CORE_BINARY, NO_TYPESCRIPT, coreBinaryPath, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
-import { readRustSwitches, typescriptServer } from '../server/rustSwitches.ts';
+import { readRustSwitches, typescriptServer } from '../electron/coreSettings.ts';
 import { tempDir } from './helpers.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');

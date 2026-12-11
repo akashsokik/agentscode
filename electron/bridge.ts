@@ -16,14 +16,14 @@
  * server main started, main's own token, which it gave the server over its stdin (ACH-397); for a
  * server main did not start (`npm run dev`), the one that server writes to DATA_DIR/browser-bridge.token.
  */
-import { resolveDataDir } from '../server/dataDir.ts';
+import { resolveDataDir } from './dataDir.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import type { BrowserEvent, BrowserTabState } from '../shared/browser.ts';
 import { BrowserError, type BrowserHost } from './browser.ts';
-import { packFrame } from '../server/browserBridge.ts';
+import { packFrame } from './browserFrame.ts';
 
 export const BRIDGE_VERSION = 2;
 const RECONNECT_MS = 3000;

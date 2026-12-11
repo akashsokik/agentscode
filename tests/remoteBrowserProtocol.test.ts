@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { blockedRemoteKey, frameToCss, jpegSize, MODS, parseViewerMessage, remoteKeyEvent, STREAM, streamSize } from '../shared/remoteBrowser.ts';
-import { packFrame, unpackFrame } from '../server/browserBridge.ts';
+import { packFrame, unpackFrame } from '../electron/browserFrame.ts';
 
 // ACH-96 S9.2: what a viewer may send a Mac's agent tab, checked on that Mac (section 4, rules 5
 // and 7), and how frames, sizes and positions are worked out (section 6, section 7's conditions).
