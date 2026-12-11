@@ -221,7 +221,7 @@ test('parity: one recorded Claude session through the Agent SDK and through the 
   const { bin, record } = recordingClaude(dir);
   const png = path.join(dir, 'shot.png');
   fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64'));
-  const run = async (make: (ctx: RunnerContext) => Runner) => {
+  const run = async (side: string, make: (ctx: RunnerContext) => Runner) => {
     const calls: unknown[] = [];
     let ready = 0;
     const hooks: RunnerHooks = {
@@ -238,11 +238,18 @@ test('parity: one recorded Claude session through the Agent SDK and through the 
     await waitFor(() => ready === 1, 'the recorded turn to end', 30_000);
     await runner.dispose?.();
     const [head, ...lines] = fs.readFileSync(record, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
-    const strip = (m: Record<string, unknown>) => { const { request_id: _id, ...rest } = m; return rest; };
+    // ACH-460: ACH-442 gives each prompt a fresh client UUID. Check it before removing randomness.
+    const prompts = lines.filter(line => line.type === 'user');
+    assert.equal(prompts.length, 1, `${side}: one user prompt was recorded`);
+    for (const prompt of prompts) {
+      assert.equal(typeof prompt.uuid, 'string', `${side}: the user prompt carries a UUID`);
+      assert.match(prompt.uuid as string, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, `${side}: a v4 client UUID`);
+    }
+    const strip = (m: Record<string, unknown>) => { const { request_id: _id, uuid: _uuid, ...rest } = m; return rest; };
     return { calls: JSON.parse(JSON.stringify(calls)), head, stdin: lines.filter(l => l.type !== 'control_response').map(strip) };
   };
-  const sdk = await run(ctx => new ClaudeRunner(ctx));
-  const rust = await run(ctx => new ExternalRunner(ctx, HOST));
+  const sdk = await run('SDK', ctx => new ClaudeRunner(ctx));
+  const rust = await run('Rust', ctx => new ExternalRunner(ctx, HOST));
   assert.deepEqual(rust.head, sdk.head, 'the same argv, in the same order, and the SDK entrypoint');
   assert.deepEqual(rust.stdin, sdk.stdin, 'the same initialize (hooks, instructions) and user message');
   // The one difference: the SDK spawns the CLI before turnStart, the host just after it (as for Codex).
