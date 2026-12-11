@@ -31,6 +31,7 @@
 use super::jsjson;
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
+use std::sync::Arc;
 use std::{
     collections::HashSet,
     fs,
@@ -100,9 +101,113 @@ pub struct Store {
     dirty: bool,
     /// How many times state.json was written, for tests of who flushes when.
     flushes: u64,
-    /// The buffer state.json is written from, kept across flushes (ACH-437): a fresh multi-MB String
-    /// each flush (every 150 ms while dirty) left its freed block resident on macOS.
-    flush_buf: String,
+    /// Writes state.json, one at a time and newest last, and keeps the buffer each is built in (ACH-477).
+    writer: Arc<StateWriter>,
+}
+
+/// state.json's writer (ACH-477). The Store builds the file's bytes under its lock; the write and
+/// rename can then run after the lock is let go (`Runtime::flush`, on a blocking thread), as the
+/// TypeScript Store writes off its event loop (store.ts writeLater, ACH-237).
+/// - One write at a time, and each carries the generation it was built at: a write older than one
+///   already on disk is dropped, so an older state never lands over a newer one.
+/// - The bytes go to a temporary file that is renamed over state.json, so a crash leaves the old
+///   file or the new one, never a torn one.
+/// - The buffer the bytes were built in comes back here and is reused by the next flush (ACH-437):
+///   a fresh multi-MB String each flush (every 150 ms while dirty) left its freed block resident on
+///   macOS (MALLOC_LARGE empty).
+#[derive(Default)]
+pub struct StateWriter {
+    /// Generations and the spare buffer: held only briefly, so a build never waits on the disk.
+    state: std::sync::Mutex<WriterState>,
+    /// The newest generation on disk; held across a write, so writes go one at a time.
+    disk: std::sync::Mutex<u64>,
+    /// Writes built and not yet finished, and the signal that one finished (ACH-477): a flush
+    /// that finds the Store clean waits for them, so a quit never exits mid-write.
+    in_flight: std::sync::atomic::AtomicUsize,
+    finished: tokio::sync::Notify,
+    /// Tests: runs inside each write, before the bytes go to disk.
+    #[cfg(test)]
+    pub(crate) during_write: std::sync::Mutex<Option<WriteHook>>,
+    /// Tests: runs between the temporary file's write and its rename over state.json.
+    #[cfg(test)]
+    pub(crate) before_rename: std::sync::Mutex<Option<RenameHook>>,
+}
+
+/// Tests: a hook inside a write, and one at its rename (the temporary file, then state.json).
+#[cfg(test)]
+pub(crate) type WriteHook = Box<dyn Fn() + Send>;
+#[cfg(test)]
+pub(crate) type RenameHook = Box<dyn Fn(&Path, &Path) + Send>;
+
+#[derive(Default)]
+struct WriterState {
+    /// The last generation built.
+    built: u64,
+    /// The buffer a finished write handed back, for the next build.
+    spare: Option<String>,
+}
+
+impl StateWriter {
+    /// Waits until every write built so far has finished (landed, been dropped as older, or failed).
+    pub async fn settled(&self) {
+        use std::sync::atomic::Ordering;
+        loop {
+            let finished = self.finished.notified();
+            tokio::pin!(finished);
+            finished.as_mut().enable();
+            if self.in_flight.load(Ordering::SeqCst) == 0 { return; }
+            finished.await;
+        }
+    }
+
+    /// Writes built and not yet finished.
+    pub fn in_flight(&self) -> usize { self.in_flight.load(std::sync::atomic::Ordering::SeqCst) }
+}
+
+/// One state.json write, built under the Store's lock: [`StateWrite::write`] does the disk part.
+/// Until it is written or dropped it counts as in flight ([`StateWriter::settled`]).
+pub struct StateWrite {
+    writer: Arc<StateWriter>,
+    generation: u64,
+    body: String,
+    data_dir: PathBuf,
+}
+
+impl StateWrite {
+    /// Writes the bytes (temporary file, then rename) unless a newer write is already on disk; the
+    /// buffer goes back to the writer either way.
+    pub fn write(mut self) -> io::Result<()> {
+        let body = std::mem::take(&mut self.body);
+        let writer = self.writer.clone();
+        let result = {
+            let mut written = writer.disk.lock().unwrap_or_else(|e| e.into_inner());
+            if self.generation <= *written {
+                Ok(())
+            } else {
+                #[cfg(test)]
+                if let Some(hook) = writer.during_write.lock().unwrap().as_ref() { hook(); }
+                let file = self.data_dir.join("state.json");
+                let result = fs::create_dir_all(&self.data_dir).and_then(|()| {
+                    let tmp = file.with_extension("json.tmp");
+                    fs::write(&tmp, body.as_bytes())?;
+                    #[cfg(test)]
+                    if let Some(hook) = writer.before_rename.lock().unwrap().as_ref() { hook(&tmp, &file); }
+                    fs::rename(tmp, &file)
+                });
+                if result.is_ok() { *written = self.generation; }
+                result
+            }
+        };
+        writer.state.lock().unwrap_or_else(|e| e.into_inner()).spare = Some(body);
+        result
+    }
+}
+
+impl Drop for StateWrite {
+    fn drop(&mut self) {
+        self.writer.in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        self.writer.finished.notify_waiters();
+    }
 }
 
 fn id_of(v: &Value) -> Option<String> {
@@ -121,7 +226,7 @@ impl Store {
         let mut store = Store {
             data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
             messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
-            dirty: false, flushes: 0, flush_buf: String::new(),
+            dirty: false, flushes: 0, writer: Default::default(),
         };
         fs::create_dir_all(data_dir.join("transcripts"))?;
         fs::create_dir_all(store.channels_dir())?;
@@ -244,23 +349,39 @@ impl Store {
         out.push('}');
     }
 
-    /// Writes state.json now (to a temporary file, then renamed over it).
+    /// Writes state.json now (to a temporary file, then renamed over it), here and under the
+    /// caller's lock: for the rare saves that must be on disk before they answer (a stop, settings).
+    /// The 150 ms save goes through [`Store::begin_flush`] instead.
     pub fn flush(&mut self) -> io::Result<()> {
+        self.begin_flush().write()
+    }
+
+    /// The Store as state.json's bytes, now, for a write after the lock is let go (ACH-477): the
+    /// Store is clean from here, and a failed write must call [`Store::save`] again.
+    pub fn begin_flush(&mut self) -> StateWrite {
         self.dirty = false;
         self.flushes += 1;
         self.trim_messages();
-        // One buffer, kept: cleared, not freed, so each flush reuses the same block (ACH-437).
-        let mut body = std::mem::take(&mut self.flush_buf);
+        let (generation, spare) = {
+            let mut state = self.writer.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.built += 1;
+            (state.built, state.spare.take())
+        };
+        self.writer.in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        // One buffer, kept: cleared, not freed, so each flush reuses the same block (ACH-437). A second
+        // flush while one is still writing builds in a new one; one of them is kept afterwards.
+        let mut body = spare.unwrap_or_default();
         body.clear();
         self.write_snapshot(&mut body);
-        let written = fs::create_dir_all(&self.data_dir).and_then(|()| {
-            let tmp = self.state_file().with_extension("json.tmp");
-            fs::write(&tmp, body.as_bytes())?;
-            fs::rename(tmp, self.state_file())
-        });
-        self.flush_buf = body;
-        written
+        StateWrite { writer: self.writer.clone(), generation, body, data_dir: self.data_dir.clone() }
     }
+
+    /// The writer, for tests that look inside a write.
+    #[cfg(test)]
+    pub(crate) fn writer(&self) -> &Arc<StateWriter> { &self.writer }
+
+    /// state.json's writer, to wait on its writes in flight after the Store's lock is let go.
+    pub fn state_writer(&self) -> Arc<StateWriter> { self.writer.clone() }
 
     /// A change to save (`save()`: the TypeScript Store writes 150 ms after the last one). The host
     /// writes a dirty Store with flush(); Mailbox and Channels flush themselves where the TypeScript

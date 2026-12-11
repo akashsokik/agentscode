@@ -55,7 +55,7 @@ fn write(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&number(n.as_f64().unwrap_or(f64::NAN))),
+        Value::Number(n) => number_into(n.as_f64().unwrap_or(f64::NAN), out),
         Value::String(s) if s == UNDEFINED => out.push_str("null"),
         Value::String(s) => string(s, out),
         Value::Array(items) => {
@@ -82,22 +82,59 @@ fn write(value: &Value, out: &mut String) {
     }
 }
 
+/// The bytes JSON.stringify escapes: the control characters, '"' and '\\'.
+const NEEDS_ESCAPE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut b = 0;
+    while b < 0x20 { table[b] = true; b += 1; }
+    table[b'"' as usize] = true;
+    table[b'\\' as usize] = true;
+    table
+};
+
 fn string(s: &str, out: &mut String) {
+    // Runs that need no escape go in as one slice: per-character pushes made a 5.7 MB state.json
+    // take 18 ms to build, under the Store's lock (ACH-477). Every byte escaped is ASCII, so each
+    // run ends on a character boundary.
     out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
+    let bytes = s.as_bytes();
+    let mut start = 0;
+    for (i, &b) in bytes.iter().enumerate() {
+        if !NEEDS_ESCAPE[b as usize] { continue; }
+        let escaped = match b {
+            b'"' => "\\\"",
+            b'\\' => "\\\\",
+            0x08 => "\\b",
+            0x0c => "\\f",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            b'\t' => "\\t",
+            0x00..=0x1f => "",
+            _ => continue,
+        };
+        out.push_str(&s[start..i]);
+        if escaped.is_empty() {
+            use std::fmt::Write as _;
+            let _ = write!(out, "\\u{:04x}", b);
+        } else {
+            out.push_str(escaped);
         }
+        start = i + 1;
     }
+    out.push_str(&s[start..]);
     out.push('"');
+}
+
+/// [`number`] appended to `out`. A whole number below 2^53 in size, the timestamps and counts
+/// state.json is full of, goes straight in as an integer, as Number::toString writes it (ACH-477).
+fn number_into(x: f64, out: &mut String) {
+    if x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
+        use std::fmt::Write as _;
+        // -0 is "0", as JavaScript writes it.
+        let _ = write!(out, "{}", if x == 0.0 { 0 } else { x as i64 });
+    } else {
+        out.push_str(&number(x));
+    }
 }
 
 /// ECMA-262 Number::toString for a finite number; `null` for NaN and the infinities, as JSON has it.
@@ -162,5 +199,23 @@ mod tests {
         assert_eq!(to_string(&v), "{\"a\":1,\"error\":\"y\",\"b\":2,\"c\":3}");
         assert_eq!(to_string(&json!([1, undefined()])), "[1,null]");
         assert_eq!(to_string(&json!({ "only": undefined() })), "{}");
+    }
+
+    /// ACH-477's fast paths write what the general ones did: integers below 2^53 in size, and
+    /// strings copied as runs between escapes.
+    #[test]
+    fn the_fast_paths_write_what_the_general_ones_do() {
+        let edges = [0.0, -0.0, 1.0, -1.0, 9.0, 10.0, 1796959532553.0, -1796959532553.0, 9_007_199_254_740_991.0, -9_007_199_254_740_991.0,
+            9_007_199_254_740_992.0, 1e20, 1e21, 0.5, -2.5, 1e-7];
+        for x in edges {
+            let mut out = String::new();
+            number_into(x, &mut out);
+            assert_eq!(out, number(x), "{x}");
+        }
+        let cases: &[(&str, &str)] = &[
+            ("", "\"\""), ("plain", "\"plain\""), ("\"start", "\"\\\"start\""), ("end\\", "\"end\\\\\""),
+            ("a\n\nb", "\"a\\n\\nb\""), ("\u{7f}é\u{0}", "\"\u{7f}é\\u0000\""), ("✓\t😀", "\"✓\\t😀\""),
+        ];
+        for (s, want) in cases { assert_eq!(to_string(&json!(s)), *want, "{s:?}"); }
     }
 }
