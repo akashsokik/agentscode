@@ -18,8 +18,11 @@
 //! goes to TypeScript's internal app rewritten by remote_forward.rs (the device's own caller headers
 //! and token stripped, the user's key and the device's id set), with no event hooks: the front door's
 //! /ws merging never touches a device's feed. With no user key yet nothing is forwarded (503).
-//! Revoking a device writes remote.json, ends the device's connections and sockets here, then tells
-//! TypeScript (POST /__remote/revoked/:id), which ends what it holds for the device.
+//! Revoking a device writes remote.json and ends the device's connections and sockets here. Under
+//! "core": "ts" it then tells TypeScript (POST /__remote/revoked/:id), which ends what it holds for the
+//! device. Under "core": "rust" TypeScript holds nothing of a device's (the core serves its requests,
+//! sockets, terminals, tabs and mail), so the core's own revoke is the whole of it and TypeScript is
+//! never asked (ACH-484): a core-only PodCode revokes with no TypeScript server at all.
 //!
 //! Contract runs only (PODCODE_CONTRACT=1 with an accepted contract key, the server mode): with
 //! PODCODE_CONTRACT_REMOTE_LOOPBACK=<a Tailscale or LAN address>, that address is the machine's only
@@ -275,9 +278,10 @@ impl Remote {
         Ok(admin_response(&answer, head))
     }
 
-    /// A device was revoked (remote.json written): end its connections and sockets here, then tell
-    /// TypeScript, which ends its terminals and what else it holds for the device. A failure to tell
-    /// it is logged; the revoke stands (TypeScript's gate reads remote.json on every request).
+    /// A device was revoked (remote.json written): end its connections and sockets here. Under core=rust
+    /// the core ends its terminals, tabs and waiting mail, and that is all (ACH-484). Under core=ts
+    /// TypeScript is told, and it ends its terminals and what else it holds for the device. A failure to
+    /// tell it is logged; the revoke stands (TypeScript's gate reads remote.json on every request).
     fn revoked(&self, id: &str) {
         self.conns.lock().unwrap().close_device(id);
         let terminals = self.devices.revoked(id);
@@ -302,6 +306,9 @@ impl Remote {
                 if cancelled.status() != StatusCode::NO_CONTENT {
                     eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
                 }
+                // remoteServer.ts revokeDevice's other steps are the core's here: the device's sockets and
+                // HTTP connections closed above, its tabs (streams) and its conversation cap (devices).
+                return;
             }
             if let Err(why) = typescript(upstream, &key, hyper::Method::POST, &format!("{INTERNAL_PREFIX}/revoked/{id}")).await.and_then(|(status, _)| if status == StatusCode::NO_CONTENT { Ok(()) } else { Err(format!("answered {status}")) }) {
                 eprintln!("[remote] TypeScript did not take the revoke of a device: {why}");
