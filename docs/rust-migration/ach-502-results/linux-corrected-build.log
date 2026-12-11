@@ -1,0 +1,11 @@
+   Compiling podcode-core v0.0.1 (/tmp/ach-502-linux-source/rust/podcode-core)
+warning: unused dependency `serde_json`
+  --> podcode-mcp/Cargo.toml:26:1
+   |
+26 | serde_json = "1"
+   | ^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `podcode-mcp` (manifest) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 1m 14s
