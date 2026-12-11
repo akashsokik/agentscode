@@ -245,6 +245,33 @@ async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
+/// server/app.ts adds a client to the hub in the tick it answers 101, so a window whose socket is
+/// open gets every event after (ACH-489). The core joins it before its 101: while the join waits
+/// (here on the Store; on a loaded Mac, on the engines' first probes) the handshake waits too,
+/// and an event sent the moment the socket opens comes after the greeting, never lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ws_client_is_in_the_hub_before_its_socket_opens() {
+    let door = door(vec![]).await;
+    let mut request = format!("ws://127.0.0.1:{}/ws", door.port).into_client_request().unwrap();
+    request.headers_mut().insert("x-podcode-user", KEY.parse().unwrap());
+    let store = door.core.store.lock().await;
+    let connect = tokio::spawn(tokio_tungstenite::connect_async(request));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!connect.is_finished(), "no 101 while the client cannot join yet");
+    assert_eq!(door.core.hub.clients(), 0);
+    drop(store);
+    let (mut client, _) = tokio::time::timeout(std::time::Duration::from_secs(10), connect).await.expect("the handshake in time").unwrap().unwrap();
+    assert_eq!(door.core.hub.clients(), 1, "joined by the time its socket is open");
+    let event = ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
+    door.core.hub.broadcast(&event, None, Audience::All);
+    for kind in ["snapshot", "terminals", "build", "agentRemoved"] {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap();
+        let frame: Value = serde_json::from_str(frame.into_text().unwrap().as_str()).unwrap();
+        assert_eq!(frame["type"], kind, "the greeting, then the event sent as the socket opened");
+    }
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
 // ---- the app's socket under core=rust (ACH-452) ----------------------------------------------------
 
 /// A request as written; what the door sent back up to the end of its head, or "" when it closed
@@ -537,7 +564,12 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     let health: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": true, "rendererError": null }), "the key was used: a window is signed in (UserKey.windowSignedIn)");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
-    assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
+    // The paired machines are the core's (ACH-483): with no machines family here, TypeScript's /api
+    // 404, from the core; TypeScript never mounts them under core=rust.
+    assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "the core's, not TypeScript's");
+    assert_eq!(send(door.port, "GET", "/api/machines/m1/archive", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()));
+    assert_eq!(send(door.port, "GET", "/api/machines", &[]).await.0, 401, "the user's key first, as TypeScript's guards");
+    assert_eq!(send(door.port, "GET", "/api/remote/hello", &[key()]).await, (200, None, "ts /api/remote/hello".into()), "R12's remote listener stays TypeScript's, unmarked");
     // The web app's pages are the core's statics (ACH-456) and /login the core's sign-in (ACH-454):
     // with no built app here, a page is Express's 404, from the core.
     let (status, _, body) = send(door.port, "GET", "/issues", &[]).await;
@@ -617,7 +649,7 @@ fn a_service_that_registers_a_route_it_cannot_own_stops_the_boot() {
     impl Service for Greedy {
         fn name(&self) -> &'static str { "greedy" }
         fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
-            router.register(Method::GET, "/api/machines", Arc::new(|_| Box::pin(async { not_ported() })))
+            router.register(Method::GET, "/api/remote/hello", Arc::new(|_| Box::pin(async { not_ported() })))
         }
     }
     let dir = temp("greedy");

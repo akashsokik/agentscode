@@ -421,7 +421,7 @@ impl Remote {
                         return json_refusal(refused.status, &json!({ "error": refused.error, "code": refused.code }));
                     }
                 }
-                return self.device_socket(&lan, req, front, core, device, socket);
+                return self.device_socket(&lan, req, front, core, device, socket).await;
             }
         }
         if rewrite_headers(req.headers_mut(), &key, &device.id, self.upstream).is_err() {
@@ -463,7 +463,7 @@ impl Remote {
 
     /// A device's feed or terminal under core=rust (ACH-427): the handshake answered here, then the
     /// core hub's feed or the terminals family's socket, until it closes or the device is revoked.
-    fn device_socket(&self, lan: &LanConn, mut req: Request<Incoming>, front: Arc<Front>, core: Arc<crate::core_runtime::Runtime>, device: podcode_core::remote_store::RemoteDevice, socket: Socket) -> Response<Body> {
+    async fn device_socket(&self, lan: &LanConn, mut req: Request<Incoming>, front: Arc<Front>, core: Arc<crate::core_runtime::Runtime>, device: podcode_core::remote_store::RemoteDevice, socket: Socket) -> Response<Body> {
         let terminals = front.families.iter().find(|f| f.name() == "terminals").cloned();
         if matches!(socket, Socket::Terminal(_)) && terminals.is_none() {
             return refusal(StatusCode::NOT_FOUND);
@@ -473,17 +473,30 @@ impl Remote {
             Err(status) => return refusal(status),
         };
         let (joined, cancel) = self.conns.lock().unwrap().join(lan.generation, &device.id);
+        // The feed joins the core hub before its 101 goes out, as the local /ws does (ACH-489): a
+        // device whose socket is open gets every event after. The tabs first: the core's own, as
+        // main last reported them (ACH-445).
+        let feed = match socket {
+            Socket::Feed => {
+                let tabs = crate::core_runtime::browser_bridge::device_tabs(&core).await;
+                let id = device.id.clone();
+                Some(core.join_device(&device.id, tabs, move |not_super| super::remote_device::device_view(id, not_super)).await)
+            }
+            _ => None,
+        };
         let upgrading = hyper::upgrade::on(&mut req);
         let me = self.me.clone();
         tokio::spawn(async move {
-            if let Ok(upgraded) = upgrading.await {
+            let upgraded = upgrading.await;
+            if let (Err(_), Some((client, _))) = (&upgraded, &feed) {
+                core.hub.leave(client);
+            }
+            if let Ok(upgraded) = upgraded {
                 match socket {
                     Socket::Feed => {
-                        // The tabs first: the core's own, as main last reported them (ACH-445).
-                        let tabs = crate::core_runtime::browser_bridge::device_tabs(&core).await;
-                        let id = device.id.clone();
-                        let (client, frames) = core.join_device(&device.id, tabs, move |not_super| super::remote_device::device_view(id, not_super)).await;
-                        super::remote_device::serve_feed(core.hub.clone(), TokioIo::new(upgraded), client, frames, cancel).await;
+                        if let Some((client, frames)) = feed {
+                            super::remote_device::serve_feed(core.hub.clone(), TokioIo::new(upgraded), client, frames, cancel).await;
+                        }
                     }
                     Socket::Terminal(id) => {
                         if let Some(serving) = terminals.and_then(|family| family.serve_device_terminal(id, upgraded)) {

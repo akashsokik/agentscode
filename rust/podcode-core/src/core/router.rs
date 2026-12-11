@@ -34,7 +34,6 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 /// writes state.json, super.json or issues.json; each part reaches core state through the core.
 pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
-    ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
     // But for the socket tickets ([`SOCKET_TICKET`], ACH-452, ACH-455), the core's.
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
 ];
@@ -242,7 +241,7 @@ impl CoreRouter {
             // A route TypeScript has but no slice ported yet; any other /api path is TypeScript's
             // own answer (server/app.ts: `app.use('/api', ...)` 404), as another casing of a real
             // route is: Express matches routes case-sensitively.
-            None if is_typescript_route(req.method(), &path) => not_ported(),
+            None if is_typescript_route(req.method(), &path) && !is_machines_route(&path) => not_ported(),
             None => json_error(StatusCode::NOT_FOUND, "Not found."),
         }
     }
@@ -259,6 +258,14 @@ static TYPESCRIPT_ROUTES: std::sync::LazyLock<Vec<(Method, Vec<Segment>)>> = std
         .filter_map(|r| Some((r["method"].as_str()?.parse().ok()?, segments(r["path"].as_str()?))))
         .collect()
 });
+
+/// The paired machines' routes (/api/machines and under it). Under core=rust they are the core's:
+/// the machines family answers them (ACH-389), and TypeScript never mounts them there (index.ts:
+/// `machinesInRust`), so one the family declines (a request it marked as its own, a route no machine
+/// has) gets TypeScript's /api 404, here, with no TypeScript server behind (ACH-483).
+fn is_machines_route(path: &str) -> bool {
+    path == "/api/machines" || path.starts_with("/api/machines/")
+}
 
 /// Whether TypeScript has a route for this request (HEAD is a GET, as in Express).
 pub fn is_typescript_route(method: &Method, path: &str) -> bool {
@@ -304,8 +311,8 @@ mod tests {
         assert_eq!(lane_for("/Browser-Bridge", true), Lane::Typescript, "the path exactly, as app.ts compares it");
         assert_eq!(lane_for("/api/agents/a/entries", false), Lane::Core, "a family's route is the core's lane: the family answers there, or the core");
         assert_eq!(lane_for("/api/comms", false), Lane::Core, "the agents' tool calls never leave the core");
-        assert_eq!(lane_for("/api/machines", false), Lane::Typescript);
-        assert_eq!(lane_for("/api/machines/m1/folders", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/machines", false), Lane::Core, "the core holds the paired machines (ACH-483)");
+        assert_eq!(lane_for("/api/machines/m1/folders", false), Lane::Core);
         assert_eq!(lane_for("/api/remote/pair", false), Lane::Typescript);
         assert_eq!(lane_for("/api/auth/socket-ticket", false), Lane::Core, "the core issues the socket tickets (ACH-452)");
         assert_eq!(lane_for("/API/Auth/Socket-Ticket/", false), Lane::Core, "in any casing, as the lane reads paths");
@@ -317,7 +324,8 @@ mod tests {
         assert_eq!(lane_for("/api", false), Lane::Core);
         assert_eq!(lane_for("/apis", false), Lane::Typescript);
         assert_eq!(lane_for("/API/State", false), Lane::Core, "Express and the guards match /api case-insensitively");
-        assert_eq!(lane_for("/API/Machines", false), Lane::Typescript);
+        assert_eq!(lane_for("/API/Machines", false), Lane::Core);
+        assert_eq!(lane_for("/API/Remote/Pair", false), Lane::Typescript, "the remote listener's, in any casing");
         assert_eq!(lane_for("/", false), Lane::Typescript);
         assert_eq!(lane_for("/login", false), Lane::Core, "the browser sign-in is the core's (ACH-454)");
         assert_eq!(lane_for("/LOGIN", false), Lane::Typescript, "only /login itself, as Express routes it");
@@ -370,7 +378,7 @@ mod tests {
         assert!(router.register(Method::GET, "/api/state", handler.clone()).is_ok());
         assert!(router.register(Method::GET, "/api/state", handler.clone()).is_err());
         assert!(router.register(Method::POST, "/api/state", handler.clone()).is_ok());
-        assert!(router.register(Method::GET, "/api/machines", handler.clone()).is_err());
+        assert!(router.register(Method::GET, "/api/remote/hello", handler.clone()).is_err());
         assert!(router.register(Method::GET, "/issues", handler.clone()).is_err(), "a page stays TypeScript's");
         assert!(router.register(Method::GET, "/login", handler).is_ok(), "the sign-in page is the core's (ACH-454)");
         assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state", "GET /login"]);

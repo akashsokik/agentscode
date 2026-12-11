@@ -156,7 +156,25 @@ impl Lock {
     }
 }
 
+/// The lock, whole before it exists (ACH-488). Its token and pid are written under a name of its
+/// own, which is then hard-linked to the lock's name: a rival never reads it half written, so it
+/// never takes a lock with no pid yet for a dead owner's and breaks it, and the git hook never lets
+/// a checkout through it. The link fails when the lock is there, as `create_new` did. A filesystem
+/// without hard links gets the lock written in place, as before.
 fn create_lock(file: &Path, token: &str) -> std::io::Result<()> {
+    let text = format!("{token}\n{}\n", std::process::id());
+    let temp = file.with_file_name(format!(".{LOCK_FILE}.{token}"));
+    write_new(&temp, &text)?;
+    let linked = std::fs::hard_link(&temp, file);
+    let _ = std::fs::remove_file(&temp);
+    match linked {
+        Err(err) if err.kind() != std::io::ErrorKind::AlreadyExists => write_new(file, &text),
+        linked => linked,
+    }
+}
+
+/// A new file (never an existing one), its owner's only, with `text` in it.
+fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create_new(true);
@@ -165,7 +183,7 @@ fn create_lock(file: &Path, token: &str) -> std::io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         open.mode(0o600);
     }
-    open.open(file)?.write_all(format!("{token}\n{}\n", std::process::id()).as_bytes())
+    open.open(file)?.write_all(text.as_bytes())
 }
 
 /// Whether the lock's owner is gone: no pid, a pid below 1, or no such process (ESRCH).
