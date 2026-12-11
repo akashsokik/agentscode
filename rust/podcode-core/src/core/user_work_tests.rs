@@ -120,3 +120,38 @@ async fn a_superagent_mail_turns_cost_counts_only_outside_the_users_work() {
     let cost = core.store.lock().await.agent("s1").and_then(|a| a.get("costUsd")).and_then(Value::as_f64);
     assert_eq!(cost, Some(0.75), "the agent's own cost counts both turns");
 }
+
+/// ACH-482: exercise the real GHost with an unbooted IssuesService. A child test process lets us
+/// assert its actual stderr, including once-only logging across separate host instances.
+#[tokio::test]
+async fn autonomous_cost_without_issues_logs_once() {
+    const CHILD: &str = "PODCODE_TEST_AUTONOMOUS_COST_NONE";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "core_runtime::turns::user_work_tests::autonomous_cost_without_issues_logs_once", "--nocapture"])
+            .env(CHILD, "1")
+            .output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "child failed: {stderr}\n{}", String::from_utf8_lossy(&output.stdout));
+        assert_eq!(stderr.matches("[issues] the SuperAgent's spend was not recorded: issues service is unavailable").count(), 1, "{stderr}");
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let issues = Arc::new(IssuesService::default());
+    assert!(issues.issues().is_none());
+    let (back, _cmds) = tokio::sync::mpsc::unbounded_channel();
+    let mut turn_loop = Loop::new(core.clone(), None, issues, back, Arc::new(RwLock::new(View::default())));
+    {
+        let mut store = core.store.lock().await;
+        for usd in [0.0, -1.0, f64::NAN] {
+            turn_loop.glue_call(&mut store, |_, host, _| host.add_autonomous_cost(usd));
+        }
+        assert!(!turn_loop.st.autonomous_cost_unavailable_noted, "non-positive and NaN costs do not need recording");
+        for usd in [0.25, 0.5] {
+            turn_loop.glue_call(&mut store, |_, host, _| host.add_autonomous_cost(usd));
+        }
+    }
+    core.shutdown();
+}

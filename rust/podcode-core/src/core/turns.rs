@@ -645,6 +645,8 @@ struct Shared {
     /// manager.ts deliverSandbox's afterSwitch (ACH-426): reviewers whose review_sandbox results wait
     /// for their engine switch to end; asked again once it does (the results stay in the upkeep's memory).
     sandbox_waits: HashSet<String>,
+    /// A missing issues service must not silently lose autonomous cost or flood the log (ACH-482).
+    autonomous_cost_unavailable_noted: bool,
 }
 
 impl Shared {
@@ -786,7 +788,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -1960,7 +1962,14 @@ impl GlueHost for GHost<'_> {
     fn dream(&mut self, id: &str, reason: &str) { self.push(Work::Dream { agent: id.into(), reason: Some(reason.into()) }); }
     /// superStore.addAutonomousCost(usd): today's spend of the SuperAgent's own work, by the local day.
     fn add_autonomous_cost(&mut self, usd: f64) {
-        let Some(issues) = &self.issues else { return };
+        if usd.is_nan() || usd <= 0.0 { return; }
+        let Some(issues) = &self.issues else {
+            if !self.st.autonomous_cost_unavailable_noted {
+                self.st.autonomous_cost_unavailable_noted = true;
+                eprintln!("[issues] the SuperAgent's spend was not recorded: issues service is unavailable");
+            }
+            return;
+        };
         let now = chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone());
         if let Err(e) = issues.store.add_autonomous_cost(usd, &now) { eprintln!("[issues] the SuperAgent's spend was not recorded: {}", e.message); }
     }
