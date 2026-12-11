@@ -218,7 +218,11 @@ async fn main() {
     let started = Instant::now();
     // A contract run's parent pipe (ACH-495), before anything starts a process: closed on exec, so no
     // child holds it, and read from now on. Acted on only once the run's key is accepted.
-    let parent_pipe = contract_parent_fd(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_PARENT_FD").ok().as_deref()).and_then(watch_parent_fd);
+    let parent_fd = contract_parent_fd(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_PARENT_FD").ok().as_deref());
+    // ACH-503: consume the name before the watcher starts a thread. No child owns this descriptor,
+    // including engine hosts, restart workers and git (not just the TypeScript server).
+    std::env::remove_var("PODCODE_CONTRACT_PARENT_FD");
+    let parent_pipe = parent_fd.and_then(watch_parent_fd);
     // Before anything starts a process, as server/boot.ts: nothing this core starts (a check, git,
     // the TypeScript server) inherits the restart and install scripts' path overrides (ACH-N8).
     let dropped = podcode_core::core_routes::boot::scrub_process_env();

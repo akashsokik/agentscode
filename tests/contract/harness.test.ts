@@ -75,6 +75,8 @@ test('only the stand-in engines run, and only to answer start-up probes', { skip
       const calls = t.engines.invocations();
       assert.ok(calls.length > 0, 'the server asked its engines for their versions');
       for (const call of calls) {
+        // ACH-503: the parent's descriptor belongs only to the core, never its child processes.
+        assert.equal(call.env.includes('PODCODE_CONTRACT_PARENT_FD'), false, `${call.engine} inherited the core's parent descriptor variable`);
         assert.ok(['claude', 'codex', 'orcacode', 'agy'].includes(call.engine));
         const probe = call.argv.includes('--version') || call.argv.includes('--help') || call.argv.includes('models') || call.argv.includes('--list-models') || call.argv.includes('--list-providers') || call.engine === 'claude';
         assert.ok(probe, `only start-up probes: ${call.engine} ${call.argv.join(' ')}`);
