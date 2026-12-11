@@ -311,7 +311,11 @@ async fn main() {
     // under core=rust the process family's push guard (ACH-381). One loop, here only.
     if let Some(front) = &front {
         front.context.set_public_port(bound);
-        if let Some(core) = front.context.core() { core.set_public_port(bound); }
+        if let Some(core) = front.context.core() {
+            core.set_public_port(bound);
+            // TypeScript's port is PodCode too: the browser never opens it (ACH-445).
+            core.browser.set_upstream(front.upstream);
+        }
         // Under core=rust the core holds the browser sign-in (ACH-454): with no desktop app to hold
         // the key, it prints the one-time link, as server/index.ts did; each use prints the next. The
         // page is this port when the app is built here, else the dev web server's (config.ts).
