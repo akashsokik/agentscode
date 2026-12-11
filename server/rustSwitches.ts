@@ -23,11 +23,19 @@ export interface RustSwitches {
   families: Record<string, Owner>;
   engines: Record<string, string>;
   core: Owner;
-  /** Why the file was not used, when it was there but unreadable or malformed. */
+  /**
+   * R13c (ACH-447): 'none' with core 'rust' runs podcode-core alone, with no TypeScript server behind
+   * it (electron/main.ts starts none). Left out, or anything but "none" in the file: 'ts', as before.
+   */
+  server?: ServerKind;
+  /** Why the file was not used, when it was there but unreadable or malformed, or a switch in it does not count. */
   warning?: string;
 }
 
-export const DEFAULT_SWITCHES: RustSwitches = Object.freeze({ front: 'ts', families: {}, engines: {}, core: 'ts' }) as RustSwitches;
+/** Whether a TypeScript server runs behind podcode-core: 'ts' (the default), or 'none' (R13c). */
+export type ServerKind = 'ts' | 'none';
+
+export const DEFAULT_SWITCHES: RustSwitches = Object.freeze({ front: 'ts', families: {}, engines: {}, core: 'ts', server: 'ts' }) as RustSwitches;
 
 const owner = (value: unknown): Owner => (value === 'rust' ? 'rust' : 'ts');
 
@@ -49,12 +57,25 @@ export function readRustSwitches(dataDir: string): RustSwitches {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_SWITCHES, warning: `${file} is not an object; using the defaults` };
   const r = raw as Record<string, unknown>;
   const map = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
-  return {
+  const switches: RustSwitches = {
     front: owner(r.front),
     families: Object.fromEntries(Object.entries(map(r.families)).map(([k, v]) => [k, owner(v)])),
     engines: Object.fromEntries(Object.entries(map(r.engines)).filter(([, v]) => typeof v === 'string')) as Record<string, string>,
     core: owner(r.core),
+    server: r.server === 'none' ? 'none' : 'ts',
   };
+  // "server": "none" is read only under the Rust core (switches.rs read says the same).
+  if (switches.server === 'none' && switches.core !== 'rust') switches.warning = `${file}: "server": "none" counts only with "core": "rust"; the TypeScript server still starts`;
+  return switches;
+}
+
+/**
+ * Whether a TypeScript server runs behind podcode-core (R13c, ACH-447): always, unless "server": "none"
+ * under "core": "rust". switches.rs typescript_server is the same rule; electron/main.ts starts the
+ * server by it.
+ */
+export function typescriptServer(switches: Pick<RustSwitches, 'core' | 'server'>): boolean {
+  return !(switches.core === 'rust' && switches.server === 'none');
 }
 
 /** Who writes a file family now: what rust.json says, else TypeScript. */
