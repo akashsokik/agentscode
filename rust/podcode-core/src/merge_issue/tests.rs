@@ -325,3 +325,43 @@ async fn a_rust_compile_error_only_the_merged_tree_has_blocks_the_merge() {
     assert_eq!(git(&["worktree", "list", "--porcelain"]).trim().lines().count(), 3, "the pinned worktree is gone");
     assert!(!repo.join(".git").join(LOCK_FILE).exists(), "the lock is released");
 }
+
+/// ACH-488: the lock never exists half written. A rival reading it (acquire's stale check, the git
+/// hook) between its creation and its write saw no pid, took it for a dead owner's, and broke it, so
+/// two merges ran at once; under load the mergeLock contract read it empty. Here one thread takes
+/// and releases the lock over and over while another reads it as fast as it can: every lock it
+/// finds has its token and pid, and nothing of the making is left behind.
+#[test]
+fn a_rival_never_reads_the_lock_half_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock_dir = dir.path().to_path_buf();
+    let file = lock_dir.join(LOCK_FILE);
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reader = {
+        let (file, done) = (file.clone(), done.clone());
+        std::thread::spawn(move || {
+            let (mut seen, mut torn) = (0u64, Vec::new());
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                if let Ok(text) = std::fs::read_to_string(&file) {
+                    seen += 1;
+                    let lines: Vec<&str> = text.split('\n').collect();
+                    if lines.len() != 3 || lines[0].len() != 36 || lines[1] != std::process::id().to_string() || !lines[2].is_empty() {
+                        torn.push(text);
+                    }
+                }
+            }
+            (seen, torn)
+        })
+    };
+    for _ in 0..2000 {
+        let lock = acquire(&lock_dir).expect("nobody else holds it");
+        assert_eq!(acquire(&lock_dir).err().as_deref(), Some(LOCKED), "held: a second merge is refused");
+        lock.release();
+    }
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (seen, torn) = reader.join().unwrap();
+    assert!(seen > 0, "the reader saw the lock at all");
+    assert!(torn.is_empty(), "{} of {seen} reads found the lock half written, first {:?}", torn.len(), torn.first());
+    let left: Vec<_> = std::fs::read_dir(&lock_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "nothing left behind: {left:?}");
+}

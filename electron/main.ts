@@ -114,7 +114,9 @@ const coreHandlers = {
     if (payload.type === USER_TOKEN_MESSAGE && typeof payload.token === 'string' && /^[a-f0-9]{64}$/.test(payload.token) && typeof payload.relayKey === 'string' && /^[a-f0-9]{64}$/.test(payload.relayKey)) {
       relayKey = payload.relayKey;
       useUserKey(payload.token);
-      reply({ type: USER_TOKEN_MESSAGE, ok: true });
+      // The browser bridge's token goes to the core with the acknowledgement (ACH-476), over the
+      // channel alone, as the server gets it over its stdin: never a file, argv or env.
+      reply({ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken });
       return;
     }
     if (payload.type === LAN_MESSAGE) {
@@ -290,9 +292,9 @@ function startServer(): void {
 
 /**
  * R13c (ACH-447): podcode-core alone is PodCode. It listens once main took its key, and answers
- * /api/health itself, so the window opens on that. There is no stdin line to give, and no browser
- * bridge socket yet: the core learns main's bridge token only from a TypeScript server
- * (browser_bridge.rs), so the integrated browser's agent tools wait for the token to reach it another way.
+ * /api/health itself, so the window opens on that. There is no stdin line to give. The browser
+ * bridge's socket is the core's, with the token main handed it with its acknowledgement of the
+ * keys (ACH-476), so the agents' browser tools work as with a server.
  */
 function startCoreAlone(): void {
   const started = Date.now();
@@ -307,6 +309,7 @@ function startCoreAlone(): void {
   };
   const poll = setInterval(check, 500);
   check();
+  bridge.useSocket(bridgeToken);
 }
 
 /** podcode-core, then the server behind it (ACH-397); the app cannot start without the core. */

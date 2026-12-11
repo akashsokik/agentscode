@@ -389,3 +389,59 @@ async fn a_stalled_main_still_gets_every_tool_request_and_agent_removed() {
     assert_eq!(asking.await.unwrap(), Ok(json!([])));
     for stream in streams { stream.abort(); }
 }
+
+/// ACH-476: main's token, handed over the desktop channel (or the core's own): the only one accepted,
+/// and TypeScript is never asked, even for the token TypeScript would say.
+#[tokio::test]
+async fn a_handed_over_token_is_the_only_one_and_typescript_is_never_asked() {
+    let token = Arc::new(Mutex::new("a".repeat(64)));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let port = fake_typescript(token.clone(), reads.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
+    let bridge = BrowserBridge::default();
+    bridge.set_token("c".repeat(64));
+    assert!(bridge.token_ok(&ctx, "c".repeat(64).as_bytes()).await, "main's own");
+    assert!(!bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await, "not TypeScript's");
+    let later = Instant::now() + TOKEN_REFRESH_TIME * 3;
+    assert!(!bridge.token_ok_at(&ctx, "a".repeat(64).as_bytes(), later).await, "not after the lookup bound either");
+    assert!(!bridge.token_ok(&ctx, "c".repeat(63).as_bytes()).await, "a prefix is not the token");
+    assert_eq!(reads.load(Ordering::SeqCst), 0, "TypeScript was never asked");
+    // A core restarted by main gets main's token again; the newest one handed over counts.
+    bridge.set_token("d".repeat(64));
+    assert!(bridge.token_ok(&ctx, "d".repeat(64).as_bytes()).await);
+    assert!(!bridge.token_ok(&ctx, "c".repeat(64).as_bytes()).await);
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
+}
+
+/// R13c: with no TypeScript server behind the core and no token handed over, nobody is asked.
+#[tokio::test]
+async fn with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::new(dir.path().to_owned(), crate::proxy::NO_TYPESCRIPT, Some(KEY.into()));
+    assert!(!BrowserBridge::default().token_ok(&ctx, "a".repeat(64).as_bytes()).await);
+}
+
+/// ACH-476: browserBridge.ts writeBridgeToken for a core main did not start: 64 hex digits, readable
+/// only by this user, a new one each start.
+#[test]
+fn the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("podcode");
+    let first = write_own_token(&data).unwrap();
+    assert!(first.len() == 64 && first.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{first}");
+    assert_eq!(std::fs::read_to_string(data.join(TOKEN_FILE)).unwrap(), first);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(data.join(TOKEN_FILE), std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let second = write_own_token(&data).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(std::fs::read_to_string(data.join(TOKEN_FILE)).unwrap(), second);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(data.join(TOKEN_FILE)).unwrap().permissions().mode() & 0o777, 0o600, "made private again");
+    }
+}

@@ -59,11 +59,31 @@ function commonDir(repo: string): string {
   return path.resolve(admin, common);
 }
 
-async function acquire(lockDir: string): Promise<{ token: string; release(): void }> {
+/**
+ * The lock, whole before it exists (ACH-488): its token and pid go under a name of their own, which is
+ * then linked to the lock's name, so a rival never reads it half written (no pid yet, taken for a dead
+ * owner's and broken). The link fails when the lock is there, as `wx` does. A filesystem with no hard
+ * links gets it written in place, as before.
+ */
+function createLock(file: string, token: string): void {
+  const text = `${token}\n${process.pid}\n`;
+  const temp = path.join(path.dirname(file), `.podcode-merge.lock.${token}`);
+  fs.writeFileSync(temp, text, { flag: 'wx', mode: 0o600 });
+  try { fs.linkSync(temp, file); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error;
+    fs.writeFileSync(file, text, { flag: 'wx', mode: 0o600 });
+  } finally {
+    try { fs.unlinkSync(temp); } catch { /* already gone */ }
+  }
+}
+
+/** The repository's merge lock, shared with podcode-core's merges (merge_issue/mod.rs acquire). */
+export async function acquire(lockDir: string): Promise<{ token: string; release(): void }> {
   fs.mkdirSync(lockDir, { recursive: true });
   const file = path.join(lockDir, 'podcode-merge.lock');
   const token = randomUUID();
-  try { fs.writeFileSync(file, `${token}\n${process.pid}\n`, { flag: 'wx', mode: 0o600 }); }
+  try { createLock(file, token); }
   catch {
     let stale = false;
     try {
@@ -72,7 +92,7 @@ async function acquire(lockDir: string): Promise<{ token: string; release(): voi
       else { try { process.kill(pid, 0); } catch (error) { stale = (error as NodeJS.ErrnoException).code === 'ESRCH'; } }
     } catch { stale = true; }
     if (!stale) throw new Error('Another PodCode merge is holding the repository lock.');
-    try { fs.unlinkSync(file); fs.writeFileSync(file, `${token}\n${process.pid}\n`, { flag: 'wx', mode: 0o600 }); }
+    try { fs.unlinkSync(file); createLock(file, token); }
     catch { throw new Error('Another PodCode merge is holding the repository lock.'); }
   }
   return { token, release: () => { try { if (fs.readFileSync(file, 'utf8').startsWith(`${token}\n`)) fs.unlinkSync(file); } catch { /* already released */ } } };
