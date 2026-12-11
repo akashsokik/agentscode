@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { execFileSync as execSync } from 'node:child_process';
-import { mergeCheckEnv, mergeIssue, runMergeCheck, type MergeCheckName, type MergeCheckTiming } from '../server/mergeIssue.ts';
+import { acquire, mergeCheckEnv, mergeIssue, runMergeCheck, type MergeCheckName, type MergeCheckTiming } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
 import { LOAD_BUDGET_MS } from './helpers.ts';
 
@@ -370,4 +370,48 @@ test('ACH-423: a merged tree that builds passes cargo test and clippy, and main 
   assert.deepEqual(result.checks.map(c => [c.name, c.exitCode]), [['typecheck', 0], ['test', 0], ['test:rust', 0], ['lint:rust', 0]]);
   assert.match(fs.readFileSync(result.checks[2].log, 'utf8'), /test greets_from_outside \.\.\. ok/);
   assert.equal(git(f.repo, 'rev-parse', 'HEAD').trim(), result.mergeSha);
+});
+
+// ACH-488: the lock never exists half written. A rival reading it between its creation and its write
+// saw no pid, took it for a dead owner's and broke it (podcode-core's acquire is the same, and the git
+// hook let a checkout through). Another process reads it as fast as it can while this one takes and
+// releases it: every lock it finds has its token and pid, and nothing of the making is left behind.
+test('a rival process never reads the merge lock half written', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach488-lock-'));
+  try {
+    const file = path.join(dir, 'podcode-merge.lock');
+    const stop = path.join(dir, '..', `${path.basename(dir)}.stop`);
+    const reader = spawn(process.execPath, ['-e', `
+      const fs = require('fs'); const [file, stop, pid] = process.argv.slice(1);
+      let seen = 0, torn = 0, first = null;
+      process.stdout.write('ready\\n');
+      while (!fs.existsSync(stop)) {
+        let text; try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+        seen++;
+        const lines = text.split('\\n');
+        if (lines.length !== 3 || lines[0].length !== 36 || lines[1] !== pid || lines[2] !== '') { torn++; if (first === null) first = text; }
+      }
+      process.stdout.write(JSON.stringify({ seen, torn, first }));
+    `, file, stop, String(process.pid)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    reader.stdout.on('data', chunk => { out += chunk; });
+    await new Promise<void>(resolve => { const wait = () => (out.startsWith('ready') ? resolve() : setTimeout(wait, 10)); wait(); });
+    try {
+      for (let n = 0; n < 2000; n++) {
+        const lock = await acquire(dir);
+        await assert.rejects(acquire(dir), /^Error: Another PodCode merge is holding the repository lock\.$/);
+        lock.release();
+      }
+    } finally {
+      fs.writeFileSync(stop, '');
+    }
+    await new Promise(resolve => reader.once('close', resolve));
+    const { seen, torn, first } = JSON.parse(out.slice('ready\n'.length)) as { seen: number; torn: number; first: string | null };
+    assert.ok(seen > 0, 'the reader saw the lock at all');
+    assert.equal(torn, 0, `${torn} of ${seen} reads found the lock half written, first ${JSON.stringify(first)}`);
+    assert.deepEqual(fs.readdirSync(dir), [], 'nothing left behind');
+    fs.rmSync(stop, { force: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
