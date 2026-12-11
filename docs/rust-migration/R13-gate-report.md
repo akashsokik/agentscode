@@ -1,5 +1,8 @@
 ACH-485: regenerated no-TypeScript gate report, 2026-12-11.
 
+This replaces ACH-487's earlier capture; its mergeLock evidence (two failures in seven no-TS
+runs, versus three passes with TS behind) remains tracked by ACH-488.
+
 Captured at 05:01:23 UTC from `d2e4f343` (main `7b7a7118` plus ACH-485's harness change),
 after `cargo build --release --workspace --bins`, with an empty `GIT_CONFIG_GLOBAL`.
 The table is one complete 47-file run: 43 files passed, four failed; 200 checks passed,
