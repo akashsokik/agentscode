@@ -53,7 +53,7 @@ const REORDERABLE: Record<string, string[]> = {
 };
 
 export interface NormaliseContext {
-  /** Literal strings to replace, as [text, placeholder]; applied longest first. */
+  /** Literal path roots to replace at segment boundaries, as [text, placeholder]; longest first. */
   replace?: [string, string][];
   /** Ports to write as $PORT. */
   ports?: number[];
@@ -82,6 +82,15 @@ export function runPlaceholders(run: { root: string; home: string; data: string 
     else if (text.startsWith('/var/') || text.startsWith('/tmp/')) all.push([`/private${text}`, placeholder]);
   }
   return all;
+}
+
+/** Replace a literal root, preserving longer path segments such as /workspace beside /work. */
+export function replacePathRoot(text: string, literal: string, placeholder: string): string {
+  if (!literal) return text;
+  return text.replaceAll(literal, (match, offset: number, source: string) => {
+    const next = source[offset + match.length];
+    return next === undefined || /[/\\\s"'`]/.test(next) ? placeholder : match;
+  });
 }
 
 export class Normaliser {
@@ -119,7 +128,7 @@ export class Normaliser {
 
   string(text: string): string {
     let out = text;
-    for (const [literal, placeholder] of this.replace) if (literal) out = out.split(literal).join(placeholder);
+    for (const [literal, placeholder] of this.replace) out = replacePathRoot(out, literal, placeholder);
     for (const port of this.ports) out = out.replace(new RegExp(`(127\\.0\\.0\\.1|localhost|\\[::1\\]):${port}\\b`, 'g'), '$1:$PORT');
     out = out.replace(SECRET, '<secret>');
     out = out.replace(UUID, id => this.id(id.toLowerCase()));

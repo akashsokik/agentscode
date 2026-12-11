@@ -51,6 +51,20 @@ test('paths and the port become placeholders, longest first, with and without /p
   assert.equal(n.string('http://127.0.0.1:4321/api and ws://localhost:4321/ws, not :43210 or 10.0.0.1:4321'), 'http://127.0.0.1:$PORT/api and ws://localhost:$PORT/ws, not :43210 or 10.0.0.1:4321');
 });
 
+test('path roots stop at a segment boundary when the checkout is /work (ACH-505)', () => {
+  const run = { root: '/scratch/run', home: '/scratch/run/home', data: '/scratch/run/podcode' };
+  const n = new Normaliser({ replace: runPlaceholders(run, '/work') });
+  const otherPaths = '/workspace /worktree /work-copy /work.txt';
+  assert.equal(n.string(otherPaths), otherPaths);
+  assert.equal(n.string('/scratch/run/podcode/agents/ada/workspace'), '$DATA/agents/ada/workspace');
+  for (const suffix of ['', '/server/index.ts', '\\server', ' next', '\nnext', '"', "'", '`']) {
+    assert.equal(n.string(`/work${suffix}`), `$REPO${suffix}`);
+  }
+  assert.equal(n.string('/scratch/run/home/.zshrc'), '$HOME/.zshrc', 'longest root still wins');
+  const literal = new Normaliser({ replace: [['/work[1]', '$ROOT$&']] });
+  assert.equal(literal.string('/work[1]/file'), '$ROOT$&/file', 'paths and placeholders stay literal');
+});
+
 test('reorderable lists are sorted before ids are numbered, so insertion order does not matter', () => {
   const a = new Normaliser().normalise({ agents: [{ name: 'Bo', id: BO }, { name: 'Ada', id: ADA }] });
   const b = new Normaliser().normalise({ agents: [{ name: 'Ada', id: ADA }, { name: 'Bo', id: BO }] });
