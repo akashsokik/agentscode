@@ -4,9 +4,9 @@
  * agents, 2,000 peer messages over 366 conversations (state.json about 5 MB), a backlog 1.5 times the
  * 48-issue bench (72 issues), and transcripts of 65, 24, 17 and 17 MB, with many channels and posts.
  *
- * The shapes are the server's own: projects, agents, channels and issues go in through a TypeScript
+ * The shapes are the server's own: projects, agents, channels and issues go in through the Rust
  * server's routes (tests/contract/target.ts, stand-in engines), and what has no route (transcripts,
- * peer mail) is written with its Store, as tests/contract/homes/generate.ts does. Text is varied, from
+ * peer mail) uses the documented state.json/JSONL format after stopping the child. Text is varied, from
  * a seeded generator, so a synthetic transcript does not parse faster than a live one (measurements.md
  * (d): repeated strings parse more than twice as fast).
  *
@@ -92,7 +92,7 @@ export function assertScratch(dir: string): void {
 }
 
 export function templateDir(spec: HomeSpec, root = os.tmpdir()): string {
-  return path.join(root, `podcode-soak-home-s${spec.seed}-x${spec.scale}`);
+  return path.join(root, `podcode-soak-home-rust-v1-s${spec.seed}-x${spec.scale}`);
 }
 
 export interface Manifest {
@@ -106,6 +106,7 @@ export interface Manifest {
   messages: number;
   conversations: number;
   transcriptsMb: number[];
+  generator?: 'rust-v1';
 }
 
 /** A hash of a folder's files: names and bytes, in order. */
@@ -147,18 +148,8 @@ export async function buildTemplate(spec: HomeSpec = FULL, dir = templateDir(spe
   const next = rng(spec.seed);
   const count = (n: number, min = 1) => Math.max(min, Math.round(n * spec.scale));
 
-  // The routes first, on a TypeScript server of its own (target=ts, stand-in engines, a temp run folder).
-  const previous = { target: process.env.PODCODE_CONTRACT_TARGET, core: process.env.PODCODE_CONTRACT_CORE };
-  process.env.PODCODE_CONTRACT_TARGET = 'ts';
-  delete process.env.PODCODE_CONTRACT_CORE;
-  const { start } = await import('../../tests/contract/target.ts');
-  let t: Awaited<ReturnType<typeof start>>;
-  try {
-    t = await start();
-  } finally {
-    restoreEnv('PODCODE_CONTRACT_TARGET', previous.target);
-    restoreEnv('PODCODE_CONTRACT_CORE', previous.core);
-  }
+  const { startRustTooling } = await import('../capture-kit/rust.ts');
+  const t = await startRustTooling();
   const call = async (method: string, route: string, body?: unknown): Promise<any> => {
     const res = await t.http(method, route, body);
     if (res.status >= 300) throw new Error(`${method} ${route}: ${res.status} ${res.text.slice(0, 300)}`);
@@ -195,16 +186,15 @@ export async function buildTemplate(spec: HomeSpec = FULL, dir = templateDir(spe
     await t.idle();
   } finally {
     // The run folder stays until the history is written and copied.
+    const previousKeep = process.env.PODCODE_CONTRACT_KEEP;
     process.env.PODCODE_CONTRACT_KEEP = '1';
-    await t.stop();
-    delete process.env.PODCODE_CONTRACT_KEEP;
+    try { await t.stop(); } finally { restoreEnv('PODCODE_CONTRACT_KEEP', previousKeep); }
   }
 
-  // What has no route, with the server's own Store: peer mail and conversations, then transcripts.
-  const { Store } = await import('../../server/store.ts');
-  const store = new Store(t.home);
-  store.load();
-  const agents = [...store.agents.values()];
+  // Neutral bulk fixture data, after the Rust child has stopped.
+  const stateFile = path.join(t.home, 'state.json');
+  const state = JSON.parse(fs.readFileSync(stateFile, 'utf8')) as Json;
+  const agents = state.agents as {id:string;name:string}[];
   const T0 = Date.parse('2026-11-20T09:00:00Z');
   let clock = T0;
   const conversations: Conversation[] = [];
@@ -212,7 +202,7 @@ export async function buildTemplate(spec: HomeSpec = FULL, dir = templateDir(spe
     const startedBy = agents[i % agents.length];
     conversations.push({ id: `soak-conv-${i}`, startedBy: startedBy.id, messageLimit: 30, stopped: next() < 0.2, createdAt: (clock += 60_000) } as Conversation);
   }
-  store.conversations.push(...conversations);
+  state.conversations.push(...conversations);
   for (let i = 0; i < count(MESSAGES); i++) {
     const conversation = conversations[i % conversations.length];
     const from = agents[Math.floor(next() * agents.length)];
@@ -222,9 +212,9 @@ export async function buildTemplate(spec: HomeSpec = FULL, dir = templateDir(spe
       id: `soak-msg-${i}`, conversationId: conversation.id, fromAgentId: from.id, fromName: from.name, toAgentId: to.id, toName: to.name,
       text: prose(next, Math.round(MESSAGE_BYTES * (0.4 + next() * 1.2))), expectsReply: next() < 0.5, ts: (clock += 30_000), status: 'delivered',
     } as PeerMessage;
-    store.messages.push(message);
+    state.messages.push(message);
   }
-  store.flush();
+  fs.writeFileSync(stateFile, JSON.stringify(state)+'\n');
 
   // Transcripts written straight as the Store's own JSONL (one JSON.stringify(entry) per line), in turns.
   const transcriptsMb: number[] = [];
@@ -278,7 +268,7 @@ export async function buildTemplate(spec: HomeSpec = FULL, dir = templateDir(spe
 
   const counted = hashDir(data);
   const manifest: Manifest = {
-    spec, ...counted, agents: agentIds.length, issues: count(ISSUES, 2), messages: count(MESSAGES), conversations: count(CONVERSATIONS), transcriptsMb,
+    generator: 'rust-v1', spec, ...counted, agents: agentIds.length, issues: count(ISSUES, 2), messages: count(MESSAGES), conversations: count(CONVERSATIONS), transcriptsMb,
   };
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   return { dir, manifest };

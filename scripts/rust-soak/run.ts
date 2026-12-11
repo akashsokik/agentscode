@@ -2,15 +2,14 @@
  * The soak (ACH-367, R11-10a; ACH-349 reuses it for core=rust). One command:
  *
  *   PODCODE_RUST_BIN=rust/target/release/podcode-core \
- *     node --import ./tests/isolate.ts scripts/rust-soak/run.ts --minutes 10 [--core ts|rust] [--target rust|ts]
+ *     node --import ./tests/isolate.ts scripts/rust-soak/run.ts --minutes 10 [--core rust] [--target rust]
  *       [--scale 1] [--seed 367] [--out <dir>] [--pace-ms 1000] [--detach]
  *
  * It builds (or reuses) the synthetic home in a scratch folder, starts a server on a copy of it
  * (tests/contract/target.ts: a temp run folder, stand-in engines, contract mode, no window), drives
  * traffic, samples it, and writes samples.jsonl, probes.jsonl, events.jsonl, ops.jsonl, summary.json and
  * summary.md to --out (outside the run folder, which is removed at the end). The default target is
- * rust with core ts: podcode-core in front of the TypeScript server, as a build ships, so a core=rust
- * run differs only in the core switch.
+ * Rust with core=rust and no TypeScript server. Historical TS comparisons remain evidence only.
  *
  * --detach starts the same run as its own process (not a child of this shell), writes its pid to
  * <out>/soak.pid and its output to <out>/soak.log, and returns. The run stops itself by
@@ -22,7 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { drive, type OpRecord } from './driver.ts';
-import { assertScratch, buildTemplate, restoreEnv, seedSoakHome, templateDir } from './home.ts';
+import { assertScratch, buildTemplate, seedSoakHome, templateDir } from './home.ts';
 import { listener, readProcesses, renderSummary, sample, summarise, type EventSize, type Probe, type Sample } from './sampler.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -56,7 +55,7 @@ export function parseArgs(argv: string[]): SoakOptions & { detach: boolean } {
   const options = {
     minutes,
     target: (get('target') ?? 'rust') as 'rust' | 'ts',
-    core: (get('core') ?? 'ts') as 'ts' | 'rust',
+    core: (get('core') ?? 'rust') as 'ts' | 'rust',
     scale: Number(get('scale') ?? 1),
     seed: Number(get('seed') ?? 367),
     out: path.resolve(get('out') ?? path.join(os.tmpdir(), `podcode-soak-${new Date().toISOString().replace(/[:.]/g, '-')}`)),
@@ -65,8 +64,8 @@ export function parseArgs(argv: string[]): SoakOptions & { detach: boolean } {
     detach: argv.includes('--detach'),
   };
   if (!(minutes > 0)) throw new Error('--minutes is a positive number.');
-  if (!['rust', 'ts'].includes(options.target) || !['ts', 'rust'].includes(options.core)) throw new Error('--target is rust or ts; --core is ts or rust.');
   if (options.core === 'rust' && options.target !== 'rust') throw new Error('--core rust needs --target rust.');
+  if (options.target !== 'rust' || options.core !== 'rust') throw new Error('The active soak is Rust-only. TS comparisons are archival; see git show 46f34e57:scripts/rust-soak/run.ts.');
   if (!(options.scale > 0 && options.scale <= 1)) throw new Error('--scale is in (0, 1].');
   return options;
 }
@@ -84,19 +83,13 @@ export async function soak(options: SoakOptions): Promise<void> {
   const { dir: template, manifest } = await buildTemplate({ scale: options.scale, seed: options.seed }, templateDir({ scale: options.scale, seed: options.seed }));
   log(`home ready: ${template} (${Math.round(manifest.bytes / 1024 / 1024)} MB, sha256 ${manifest.sha256.slice(0, 12)})`);
 
-  const previous = { target: process.env.PODCODE_CONTRACT_TARGET, core: process.env.PODCODE_CONTRACT_CORE };
-  process.env.PODCODE_CONTRACT_TARGET = options.target;
-  restoreEnv('PODCODE_CONTRACT_CORE', options.core === 'rust' ? 'rust' : undefined);
-  if (options.target === 'rust' && !process.env.PODCODE_RUST_BIN) process.env.PODCODE_RUST_BIN = path.join(ROOT, 'rust', 'target', 'release', 'podcode-core');
-  const { start } = await import('../../tests/contract/target.ts');
-  const t = await start({ seed: seedSoakHome(template) });
-  restoreEnv('PODCODE_CONTRACT_TARGET', previous.target);
-  restoreEnv('PODCODE_CONTRACT_CORE', previous.core);
+  const { startRustTooling } = await import('../capture-kit/rust.ts');
+  const t = await startRustTooling({ seed: seedSoakHome(template) });
   const port = Number(new URL(t.base).port);
   const root = listener(port);
   if (!root) throw new Error(`No process listens on ${t.base}.`);
   log(`server: ${t.base}, pid ${root}, target ${options.target}, core ${options.core}; run folder ${t.run}`);
-  const source = provenance(ROOT, options.target === 'rust' ? process.env.PODCODE_RUST_BIN : undefined);
+  const source = provenance(ROOT, process.env.PODCODE_RUST_BIN || path.join(ROOT, 'rust/target/release/podcode-core'));
   fs.writeFileSync(path.join(options.out, 'run.json'), `${JSON.stringify({ options, manifest, base: t.base, serverPid: root, startedAt: Date.now(), source }, null, 2)}\n`);
 
   const files = Object.fromEntries(['samples', 'probes', 'events', 'ops'].map(name => [name, fs.openSync(path.join(options.out, `${name}.jsonl`), 'w')]));

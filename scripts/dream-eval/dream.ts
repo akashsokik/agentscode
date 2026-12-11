@@ -1,11 +1,7 @@
-// The eval's only contact with the dreaming code in server/ (server/dream.ts, through AgentManager).
-// It reuses that code and reimplements none of it; if a name changes there, this is the file to update.
+// Neutral readers for archived dream evidence (ACH-518).
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DreamRecord, MemoryEntry } from '../../shared/types.ts';
-import type { AgentManager, ManagerOptions } from '../../server/manager.ts';
-import { fakeDreamReply } from './fake.ts';
-import type { Scenario } from './scenario.ts';
 
 export type { DreamRecord };
 
@@ -29,29 +25,6 @@ export function attribute(memory: MemoryEntry[], beforeDream: Set<string>): Attr
   return memory.map(entry => beforeDream.has(entry.id)
     ? { entry, by: 'agent' as const, rewritten: Boolean(entry.dreamId) }
     : { entry, by: entry.dreamId ? 'dream' as const : 'agent' as const, rewritten: false });
-}
-
-/** Turn dreaming on or off for an agent (Agent.dreaming; on by default). */
-export async function setDreaming(manager: AgentManager, agentId: string, on: boolean): Promise<void> {
-  await manager.update(agentId, { dreaming: on });
-}
-
-/** Remove memory entries through the app's own path (what a user's delete does). Returns how many. */
-export function forgetWhere(manager: AgentManager, agentId: string, which: (entry: MemoryEntry) => boolean): number {
-  const doomed = manager.memory(agentId).filter(which);
-  for (const entry of doomed) manager.forgetMemory(agentId, entry.id);
-  return doomed.length;
-}
-
-/**
- * Manager options that swap the dream pass's model call for the scripted one (dry runs only). Each dry
- * dream costs nothing, unless DREAM_EVAL_DRY_DREAM_USD says otherwise: that exists to test --max-cost.
- */
-export function fakeDreamOptions(scenario: Scenario): Pick<ManagerOptions, 'dreamEngine'> {
-  const costUsd = Number(process.env.DREAM_EVAL_DRY_DREAM_USD ?? 0) || 0;
-  return {
-    dreamEngine: async ({ prompt }) => ({ text: fakeDreamReply(prompt, scenario), tokens: 0, costUsd }),
-  };
 }
 
 /** Every dream an agent had, oldest first, from home/dreams.jsonl (a later line with the same id wins). */

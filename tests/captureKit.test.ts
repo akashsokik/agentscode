@@ -11,6 +11,9 @@ import { createApp, demosRoute, DEMOS_DIR } from '../server/app.ts';
 import { UserKey } from '../server/userAuth.ts';
 import { findChrome, launchChrome, parseCpuTime } from '../scripts/capture-kit/chrome.ts';
 import { harness, LOAD_BUDGET_MS, tempDir } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-217 (part (b) of ACH-177): the offscreen capture kit (scripts/capture-kit) and the /demos route.
 // The kit's cleanup is tested with a stand-in Chrome, so CI needs none; the real-Chrome shot skips

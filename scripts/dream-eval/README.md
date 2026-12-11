@@ -1,3 +1,33 @@
+# Dream scenario fixture evaluator (ACH-518)
+
+The active command replays scenario actions and scores their resulting files/tool records using frozen
+pre-session-2 memory. It runs no backend, provider, shell commands or dream pass, and spends no tokens.
+Every result is labelled `evidence: "neutral-fixture"`. Summary dream fields are historical records;
+fixture differences are not evidence of current Rust dream quality or real model quality.
+
+```sh
+node scripts/dream-eval/run.ts --dry --seed 518
+node scripts/dream-eval/run.ts --dry --scenarios hard --arms off,on
+node scripts/dream-eval/run.ts --list
+```
+
+`reference.json` records memory attribution, removed counts and dream records from the original TS dry
+harness at `46f34e57`, captured with `node scripts/dream-eval/run.ts --dry --seed 518` on 2026-12-11.
+All 12 scenarios × four arms passed its plumbing assertions before freezing. The replay still executes
+the scenario's actions against an isolated scratch project, resets between sessions and runs the same
+scorer, so changes in scenario actions or scoring can fail the check. Fixture memory is never regenerated
+from live TS imports. New scenarios need an explicitly reviewed fixture; missing fixtures fail.
+
+Results and scratch links stay under `/tmp/dream-eval` as before. `--samples`, `--arms`, `--scenarios` and
+`--seed` apply to replay. Engine/model/timeout/auto-memory options are archival metadata only and do not
+start engines. `DREAM_EVAL_DRY_DREAM_USD` remains a synthetic charge for testing cost-cap reports; it is
+not actual spend. Omitting `--dry` fails before creating folders or listeners.
+
+The live TS/model experiment and its comms adapter are archival. Reproduce only from a historical
+checkout (`git show 46f34e57:scripts/dream-eval/harness.ts`). Existing old results are unchanged.
+
+## Historical experiment documentation (not the active fixture command)
+
 # Offline dreaming eval
 
 Does an agent apply lessons from one session in the next, and how much of that is dreaming's doing?
