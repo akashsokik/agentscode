@@ -12,6 +12,14 @@ import path from 'node:path';
 
 export const CORE_BINARY = process.platform === 'win32' ? 'podcode-core.exe' : 'podcode-core';
 
+/**
+ * The upstream port that means no TypeScript server behind podcode-core (R13c, ACH-447): rust.json's
+ * "server": "none" under "core": "rust". The core answers what it serves and a 503 naming the route
+ * for the rest (proxy.rs NO_TYPESCRIPT); nothing can listen on port 0, so no request, key or token it
+ * would pass on ever reaches another process.
+ */
+export const NO_TYPESCRIPT = 0;
+
 export interface CoreAssetRoots { dist: string; public: string; demos: string }
 /** The bundled server lives in out/server; resolve the same roots from Electron's app root. */
 export function coreAssetRoots(appRoot: string): CoreAssetRoots {
@@ -124,7 +132,7 @@ export interface FrontDoorOptions {
   assets?: CoreAssetRoots;
   /** The port clients use (4320 in the app): podcode-core listens here. */
   publicPort: number;
-  /** The TypeScript server's own loopback port, behind it. */
+  /** The TypeScript server's own loopback port, behind it; [`NO_TYPESCRIPT`] when there is none (R13c). */
   upstreamPort: number;
   /** The data dir whose rust.json it reads and whose rust-core.lock it holds; default as the server resolves it. */
   dataDir?: string;
@@ -225,6 +233,11 @@ export function watchFrontDoor(first: CoreSidecar, watch: FrontDoorWatch): void 
     if (watch.onGiveUp) {
       watch.log('gave up on podcode-core');
       watch.onGiveUp();
+      return;
+    }
+    // No TypeScript server to relay to (R13c): nothing can answer the port in its place.
+    if (watch.upstreamPort === NO_TYPESCRIPT) {
+      watch.log(`gave up on podcode-core, and no TypeScript server runs behind it: 127.0.0.1:${watch.publicPort} is not answering`);
       return;
     }
     try {
