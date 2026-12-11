@@ -65,9 +65,14 @@ export interface Sample {
   helpers?: { count: number; rssKb: number };
 }
 
-/** podcode-core, or the TypeScript server; null for anything else the server started. */
+/**
+ * podcode-core, the TypeScript server, or podcode-core's engine host; null for anything else the
+ * server started. Under core=rust the engine host (podcode-engines, ACH-346) runs the engine adapters
+ * that live inside the TypeScript server under core=ts, so its memory is the server's (ACH-349).
+ */
 export const serverName = (command: string): string | null => {
   if (/podcode-core/.test(command)) return 'podcode-core';
+  if (/podcode-engines/.test(command)) return 'podcode-engines';
   if (/server\/index\.ts/.test(command)) return 'ts-server';
   return null;
 };

@@ -1,6 +1,8 @@
 /**
  * The PodCode desktop app: a window on the PodCode server. It starts podcode-core, the front door,
  * and the bundled server (compiled to out/server) behind it, and opens a window once it listens.
+ * With rust.json's "server": "none" under "core": "rust" (R13c, ACH-447) it starts podcode-core
+ * alone: no TypeScript server, no stdin line to one, and quitting stops the core itself.
  * When a PodCode server already answers on the port (say `npm run dev`), the window opens
  * on that one instead, so two servers never share ~/.podcode. Ported from Agent Office.
  */
@@ -28,9 +30,9 @@ import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
-import { coreAssetRoots, coreBinaryPath, freePort, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
+import { coreAssetRoots, coreBinaryPath, freePort, NO_TYPESCRIPT, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
 import { resolveDataDir } from '../server/dataDir.ts';
-import { readRustSwitches } from '../server/rustSwitches.ts';
+import { readRustSwitches, typescriptServer } from '../server/rustSwitches.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
@@ -53,6 +55,11 @@ let server: ChildProcess | null = null;
 let core: CoreSidecar | null = null;
 /** The TypeScript server's own port behind the front door. */
 let upstreamPort: number | null = null;
+/**
+ * Whether a TypeScript server runs behind the core: false with rust.json's "server": "none" under
+ * "core": "rust" (R13c, ACH-447), read as the core starts. Startup, quit and the updater all go by it.
+ */
+let withServer = true;
 /** The user's key, once podcode-core published it: the server gets it too, again after a restart (ACH-397). */
 let userKey: string | null = null;
 /** The core's relay key (ACH-421): for the server only, over its stdin; never in a window's requests. */
@@ -75,13 +82,15 @@ async function startCore(): Promise<void> {
   if (switches.warning) console.error(`[podcode-core] ${switches.warning}`);
   const binary = coreBinaryPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: app.getAppPath() });
   if (!binary) throw new Error('podcode-core is not built here (npm run build:core).');
-  const upstream = await freePort();
+  withServer = typescriptServer(switches);
+  // No TypeScript server (R13c): no port for one either; the core passes nothing on (NO_TYPESCRIPT).
+  const upstream = withServer ? await freePort() : NO_TYPESCRIPT;
   const start = async () => {
     const started = await startFrontDoor({
       binary, publicPort: PORT, upstreamPort: upstream, dataDir, desktopRuntime: process.execPath, assets: coreAssetRoots(app.getAppPath()),
       log: line => console.error(`[podcode-core] ${line}`), channel: (from, to) => attachChannel(new CoreChannel(from, to, coreHandlers)),
     });
-    console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, to the server on ${upstream} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
+    console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, ${withServer ? `to the server on ${upstream}` : 'with no TypeScript server behind it'} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
     return started;
   };
   core = await start();
@@ -279,6 +288,27 @@ function startServer(): void {
   }, 500);
 }
 
+/**
+ * R13c (ACH-447): podcode-core alone is PodCode. It listens once main took its key, and answers
+ * /api/health itself, so the window opens on that. There is no stdin line to give, and no browser
+ * bridge socket yet: the core learns main's bridge token only from a TypeScript server
+ * (browser_bridge.rs), so the integrated browser's agent tools wait for the token to reach it another way.
+ */
+function startCoreAlone(): void {
+  const started = Date.now();
+  const check = () => {
+    if (ready || quitting) return clearInterval(poll);
+    if (Date.now() - started > START_TIMEOUT_MS) {
+      clearInterval(poll);
+      fatal('PodCode could not start', `podcode-core did not answer on port ${PORT} within a minute.`);
+      return;
+    }
+    void serverAnswers().then(up => { if (up) markReady(); });
+  };
+  const poll = setInterval(check, 500);
+  check();
+}
+
 /** podcode-core, then the server behind it (ACH-397); the app cannot start without the core. */
 async function startPodCode(): Promise<void> {
   try {
@@ -288,7 +318,8 @@ async function startPodCode(): Promise<void> {
     fatal('PodCode could not start', `podcode-core, the front door, did not start: ${(err as Error).message}${tail ? `\n\n${tail}` : ''}`);
     return;
   }
-  startServer();
+  if (withServer) startServer();
+  else startCoreAlone();
 }
 
 /**
@@ -312,10 +343,11 @@ function watchAttachedServer(): void {
 
 /**
  * Stops the bundled server, which stops every agent first (SIGTERM runs manager.shutdown() in
- * server/index.ts). Resolves once it has exited, or after the grace period.
+ * server/index.ts). Resolves once it has exited, or after the grace period. With no TypeScript server
+ * (R13c) it stops podcode-core instead, which runs the agents then.
  */
 function stopServer(): Promise<void> {
-  if (!server) return Promise.resolve();
+  if (!server) return withServer ? Promise.resolve() : stopCoreAlone();
   quitting = true;
   return new Promise(resolve => {
     const timer = setTimeout(() => {
@@ -328,6 +360,20 @@ function stopServer(): Promise<void> {
     });
     server?.kill();
   });
+}
+
+/**
+ * R13c (ACH-447): with no TypeScript server, podcode-core runs the agents. Its channel's end stops
+ * them and saves state.json, and the core exits and frees rust-core.lock, so a restart's relaunch
+ * finds the data dir free. TERM after half the grace period, KILL after all of it. Nothing starts it
+ * again meanwhile (quitting); the core stays set until it has gone, so a second quit waits for it.
+ */
+async function stopCoreAlone(): Promise<void> {
+  const running = core;
+  if (!running) return;
+  quitting = true;
+  await running.stop(SHUTDOWN_GRACE_MS / 2);
+  if (core === running) core = null;
 }
 
 function onServerExit(code: number): void {
@@ -656,7 +702,8 @@ if (!app.requestSingleInstanceLock()) {
   // The sidecar also exits by itself when this process ends (its stdin pipe closes).
   app.on('will-quit', () => { quitting = true; const running = core; core = null; void running?.stop(); });
   app.on('before-quit', (event) => {
-    if (!server) {
+    // Nothing of ours runs the agents: no server, and no core alone (R13c) either.
+    if (!server && (withServer || !core)) {
       // The quit goes through, and Electron closes the windows next. Close the browser tabs
       // first, or the window's close parks them in a new holder window and the quit never ends.
       browser.shutdown();
@@ -664,8 +711,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     event.preventDefault();
     if (quitting) return;
-    // Stop the agents, then quit again. The second quit goes through normally (no server left), so
-    // the quit events fire and a downloaded update installs on the way out.
+    // Stop the agents, then quit again. The second quit goes through normally (no server left, or
+    // no core alone), so the quit events fire and a downloaded update installs on the way out.
     void stopServer().then(() => app.quit());
   });
   // Installing an update closes the windows before before-quit fires. The holder is macOS only.

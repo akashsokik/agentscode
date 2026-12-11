@@ -194,8 +194,10 @@ async fn main() {
             }
         };
         // A contract run with no TypeScript server behind the core (ACH-446, the R13 gate): the harness
-        // names the port of its stand-in, and nothing is started. Only in a contract run.
-        let alone = contract_upstream(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_UPSTREAM").ok().as_deref());
+        // names the port of its stand-in, and nothing is started. Only in a contract run. Otherwise
+        // rust.json's "server": "none" under "core": "rust" (R13c, ACH-447): none, and no port for one.
+        let alone = contract_upstream(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_UPSTREAM").ok().as_deref())
+            .or_else(|| (!switches::read(&switches::data_dir(args.data_dir.clone())).0.typescript_server()).then_some(proxy::NO_TYPESCRIPT));
         let internal = match alone.map(Ok).unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port())) {
             Ok(port) => port,
             Err(err) => {
@@ -203,7 +205,9 @@ async fn main() {
                 std::process::exit(1);
             }
         };
-        if alone.is_some() {
+        if internal == proxy::NO_TYPESCRIPT {
+            eprintln!("podcode-core: no TypeScript server behind the front door (rust.json: \"server\": \"none\")");
+        } else if alone.is_some() {
             eprintln!("podcode-core: no TypeScript server behind the front door (PODCODE_CONTRACT_UPSTREAM={internal})");
         } else { match tokio::process::Command::new("node")
             .arg("server/index.ts")
@@ -232,6 +236,9 @@ async fn main() {
         // Under "core": "rust" (ACH-339) this process is also the core: "core" in the lock's owns
         // tells TypeScript not to write the core files.
         let core_on = switches.core == "rust";
+        // With "server": "none" under it (R13c, ACH-447) nothing runs behind the front door, whatever
+        // --upstream named: nothing is ever passed on (proxy.rs NO_TYPESCRIPT).
+        let upstream = if switches.typescript_server() { upstream } else { proxy::NO_TYPESCRIPT };
         match switches::Lock::acquire(&dir, &core_runtime::lock_owns(&switches)) {
             Ok(lock) => _lock = Some(lock),
             Err(why) => {
@@ -328,6 +335,7 @@ async fn main() {
         }
     }
     let listening = match &front {
+        Some(front) if front.upstream == proxy::NO_TYPESCRIPT => format!("podcode-core listening on 127.0.0.1:{bound} (front door, no TypeScript server behind it; {} µs)", started.elapsed().as_micros()),
         Some(front) => format!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => format!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
     };

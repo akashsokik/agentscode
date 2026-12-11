@@ -65,6 +65,8 @@ pub fn default_settings() -> Map<String, Value> {
 pub struct TurnParts<'a> {
     pub agents: &'a mut IndexMap<String, Value>,
     pub messages: &'a [Value],
+    /// The conversations, for manager.ts userWork (a message's conversation the user began, ACH-472).
+    pub conversations: &'a [Value],
     pub settings: &'a Map<String, Value>,
     pub data_dir: &'a Path,
     pub dirty: &'a mut bool,
@@ -427,7 +429,7 @@ impl Store {
     /// the glue holds an agent and calls its host, which reads the messages and the settings, saves
     /// and appends to transcripts. Apart, so neither borrow waits on the other.
     pub fn turn_parts(&mut self) -> TurnParts<'_> {
-        TurnParts { agents: &mut self.agents, messages: &self.messages, settings: &self.settings, data_dir: &self.data_dir, dirty: &mut self.dirty }
+        TurnParts { agents: &mut self.agents, messages: &self.messages, conversations: &self.conversations, settings: &self.settings, data_dir: &self.data_dir, dirty: &mut self.dirty }
     }
     pub fn data_dir(&self) -> &Path { &self.data_dir }
 
