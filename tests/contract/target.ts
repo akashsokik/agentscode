@@ -690,21 +690,16 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
 
 /**
  * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
- * be listening yet. Whatever stays in its lane (the remote listener, the machines, a terminal's or a
- * tab's socket ticket) waits for its answer. The probe reads the machines without the key: only
- * TypeScript serves /api/machines (the core router's TYPESCRIPT lane; a family answers only with the
- * key), it refuses with 401 and changes nothing, and until it listens the front door says 502
- * (ACH-347). Not the socket tickets (the core's since ACH-452) nor the front-door check (the core's
- * since ACH-454): their 401 comes before TypeScript listens.
+ * be listening yet, nor have written what it writes at start (the browser bridge's token for a main it
+ * did not start, browserBridge.ts writeBridgeToken). Whatever stays in its lane waits for it. A route
+ * probe kept drifting as the lanes moved into the core: /api/machines answered TypeScript's 401 until
+ * ACH-483 made it the core's, and then this returned before TypeScript had started (ACH-501). So it
+ * reads TypeScript's own start line instead, which it prints once it listens (server/index.ts "PodCode
+ * is open at ..., served on internal port N"), in this start's part of the log.
  */
-async function typescriptAnswers(base: string): Promise<boolean> {
-  try {
-    const response = await fetch(`${base}/api/machines`, { signal: AbortSignal.timeout(2_000) });
-    await response.arrayBuffer();
-    return response.status !== 502;
-  } catch {
-    return false;
-  }
+function typescriptListening(log: string, marker: string): boolean {
+  const said = fs.readFileSync(log, 'utf8').split(marker)[1] ?? '';
+  return /PodCode is open at http:\/\/localhost:\d+ .*, served on internal port \d+/.test(said);
 }
 
 async function healthy(base: string): Promise<boolean> {
@@ -768,7 +763,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
           kill(started);
           throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
         }
-        while (core === 'rust' && !standIn && exited === null && Date.now() < until && !(await typescriptAnswers(url))) await new Promise(resolve => setTimeout(resolve, 100));
+        while (core === 'rust' && !standIn && exited === null && Date.now() < until && !typescriptListening(log, `--- start ${attempt} on port ${port}`)) await new Promise(resolve => setTimeout(resolve, 100));
         if (core === 'rust' && !standIn && (exited !== null || Date.now() >= until)) {
           kill(started);
           throw new Error(`The TypeScript server behind the Rust core did not answer within ${START_BUDGET_MS / 1000} s. Its output:\n${fs.readFileSync(log, 'utf8').slice(-3000)}`);
