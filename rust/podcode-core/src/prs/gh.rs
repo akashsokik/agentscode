@@ -236,4 +236,36 @@ mod tests {
         assert!(capped(&b"12345"[..], 4).await.is_err());
         assert_eq!(capped(&b"1234"[..], 4).await.unwrap(), b"1234");
     }
+
+    /// tests/prRepoPattern.test.ts:14-18 (R14-E3b, ACH-541): the detail's repo is owner/name in
+    /// GitHub's characters, no part exactly "." or "..". isDetailRepo is valid_repo here
+    /// (prs.rs is_detail_repo); the original's non-text inputs (undefined, null, 7, a list) cannot
+    /// reach it: the route reads the repo from the query string (prs.rs Ask::Detail).
+    #[test]
+    fn the_details_repo_owner_name_in_githubs_characters_no_part_exactly_dot_or_dot_dot() {
+        for good in ["okikorg/app", "OkikOrg/App", "o-r/r_s", "a.b/c.d", "me/app.js", "me/app..old", "okikorg/.github", "me/...x", "me/..x"] {
+            assert!(valid_repo(good), "{good}");
+            assert!(crate::prs::is_detail_repo(good), "{good}");
+        }
+        for bad in ["../x", "x/..", "./x", "x/.", "../..", "..", ".", "okikorg", "a/b/c", "", "a b/c", "a/b;rm", "/x", "x/"] {
+            assert!(!valid_repo(bad), "{bad}");
+            assert!(!crate::prs::is_detail_repo(bad), "{bad}");
+        }
+    }
+
+    /// tests/prRepoPattern.test.ts:20-30: gh never takes a "." or ".." part, and a remote that names
+    /// one is no GitHub repo; a ".github" repo still reads. TypeScript's ghArgs threw GhError for such
+    /// a repo; here the argument builders take only a repo valid_repo passed (the route's Ask and
+    /// repo_from_remote both check it), so the guard is asserted where it lives.
+    #[test]
+    fn gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo() {
+        for bad in ["../x", "x/..", "./x", "x/.", "../.."] {
+            assert!(!valid_repo(bad), "{bad}: no gh arguments are built for it");
+        }
+        assert_eq!(list_args("okikorg/.github", false)[..5], ["pr", "list", "--repo", "okikorg/.github", "--state"]);
+        assert_eq!(repo_from_remote("git@github.com:../x.git"), None);
+        assert_eq!(repo_from_remote("https://github.com/okikorg/../x"), None);
+        assert_eq!(repo_from_remote("git@github.com:okikorg/app.git").as_deref(), Some("okikorg/app"));
+        assert_eq!(repo_from_remote("https://github.com/okikorg/.github").as_deref(), Some("okikorg/.github"));
+    }
 }
