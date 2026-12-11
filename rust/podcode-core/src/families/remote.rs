@@ -312,8 +312,9 @@ impl Remote {
     // ---- the LAN listener's requests --------------------------------------------------------------
 
     /// Who answers a device. Under core=rust the core's own (core_identity); else TypeScript's
-    /// /identity, asked on every request and never kept: TypeScript reads build.json on each hello
-    /// (remoteServer.ts serverBuild), so a rebuild while the server runs shows at once (ACH-471).
+    /// /identity, asked for each pairing or hello (remote_edge::needs_identity, ACH-481) and never
+    /// kept: TypeScript reads build.json on each hello (remoteServer.ts serverBuild), so a rebuild
+    /// while the server runs shows at once (ACH-471).
     async fn identity(&self, key: &str) -> Result<Identity, String> {
         if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
             return Ok(core_identity(front.context.assets.as_ref()));
@@ -331,12 +332,17 @@ impl Remote {
             return Ok(self.lan_upgrade(lan, req).await);
         }
         let Some(key) = self.key() else { return Ok(starting()) };
-        let identity = match self.identity(&key).await {
-            Ok(identity) => identity,
-            Err(_) => return Ok(starting()),
-        };
         let method = req.method().as_str().to_string();
         let target = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".into());
+        // Who answers, only for the answers that name it (pairing and hello; ACH-481).
+        let identity = if remote_edge::needs_identity(&method, &target) {
+            match self.identity(&key).await {
+                Ok(identity) => Some(identity),
+                Err(_) => return Ok(starting()),
+            }
+        } else {
+            None
+        };
         let path = target.split('?').next().unwrap_or("").to_string();
         // Only the pairing exchange and the proof read a body at the edge; every other body streams on.
         let limit = match (method.as_str(), path.as_str()) {
@@ -356,7 +362,7 @@ impl Remote {
         let edge = EdgeRequest { method: &method, target: &target, host: host.as_deref(), origin: origin.as_deref(), authorization: authorization.as_deref(), content_type: content_type.as_deref(), peer: Some(&lan.peer), body: &body };
         let verdict = {
             let mut inner = self.inner.lock().unwrap();
-            remote_edge::request_verdict(&mut inner.access, &lan.binding, &identity, &edge)
+            remote_edge::request_verdict(&mut inner.access, &lan.binding, identity.as_ref(), &edge)
         };
         let device = match verdict {
             Err(err) => return Ok(json_response(StatusCode::INTERNAL_SERVER_ERROR, true, &json!({ "error": err.to_string() }), false)),
