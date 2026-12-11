@@ -327,3 +327,51 @@ mod walkthroughs_ts {
         assert!(empty.message.contains("needs Mermaid source"), "{}", empty.message);
     }
 }
+
+// ---- tests/mentionMachines.test.ts (ACH-541) ---------------------------------------------------------
+
+/// mentionMachines.test.ts:40-67: a message here can mention a paired Mac's agent, picked by id; typed
+/// without a pick, the name is this Mac's. manager.send's preparation is prompts::send::prepare_send,
+/// with the paired agents and projects the manager got from pairedMentions().
+#[test]
+fn a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_pick_the_name_is_this_macs() {
+    use podcode_core::dreams::{attachments::Attachments, Runtime};
+    use podcode_core::prompts::mentions::{MentionAgent, MentionProject};
+    use podcode_core::prompts::send::{prepare_send, RawSend, SendInputs};
+    struct Clock;
+    impl Runtime for Clock {
+        fn now(&self) -> i64 { 0 }
+        fn uuid(&self) -> String { "00000000-0000-4000-8000-000000000000".into() }
+    }
+    const MINI: &str = "mach_1a2b3c4d";
+    let machine = json!({ "id": MINI, "name": "Mac-mini.local" });
+    let dir = tempfile::tempdir().unwrap();
+    let app = dir.path().join("app").to_string_lossy().into_owned();
+    let agents = [
+        MentionAgent::from_record(&json!({ "id": "rhea", "name": "Rhea", "role": "dev", "projectIds": ["p1"] })),
+        MentionAgent::from_record(&json!({ "id": "ada", "name": "Ada", "role": "dev", "projectIds": ["p1"] })),
+    ];
+    let projects = [MentionProject::from_record(&json!({ "id": "p1", "name": "app", "path": app }))];
+    let mini_ada = format!("{MINI}--a1");
+    let paired_agents = [MentionAgent::from_record(&json!({ "id": mini_ada, "name": "Ada", "role": "reviewer", "projectIds": [format!("{MINI}--p9")], "machine": machine }))];
+    let paired_projects = [MentionProject::from_record(&json!({ "id": format!("{MINI}--p9"), "name": "site", "path": "/Users/mini/site", "machine": machine }))];
+    let attachments = Attachments { root: dir.path().join("attachments"), runtime: std::sync::Arc::new(Clock) };
+    let none = || None;
+    let inputs = SendInputs { agent_id: "rhea", engine: "claude", agents: &agents, projects: &projects, issues: &[], paired: Some((&paired_agents, &paired_projects)), attachments: &attachments, skills: &none };
+    let said = |pattern: &str, text: &str| regex::Regex::new(pattern).unwrap().is_match(text);
+
+    let text = "@Ada and @Ada, compare your branches";
+    let second = text[1..].find('@').unwrap() + 1;
+    let hints = json!([{ "kind": "agent", "id": mini_ada, "name": "Ada", "start": 0 }, { "kind": "agent", "id": "ada", "name": "Ada", "start": second }]);
+    let sent = prepare_send(&inputs, &RawSend { text: Some(json!(text)), images: None, hints: Some(hints), origin: "local".into() }).unwrap();
+    assert!(said(&format!(r"(?m)^- @Ada · Mac mini: the agent Ada on Mac mini \(agent id {MINI}--a1, Reviewer, project site at /Users/mini/site\)\.$"), &sent.prompt), "{}", sent.prompt);
+    assert!(said(r"(?m)^- @Ada: the agent Ada \(agent id ada, Developer, project app at ", &sent.prompt), "{}", sent.prompt);
+    // The transcript keeps who was picked, by id, for the page's chips.
+    let ids: Vec<Value> = sent.mentions_json().iter().map(|m| m["id"].clone()).collect();
+    assert_eq!(ids, [json!(mini_ada), json!("ada")]);
+
+    // Typed, with no pick: this Mac's Ada, as before.
+    let typed = prepare_send(&inputs, &RawSend { text: Some(json!("ask @Ada")), images: None, hints: None, origin: "local".into() }).unwrap();
+    assert!(said(r"(?m)^- @Ada: the agent Ada \(agent id ada,", &typed.prompt), "{}", typed.prompt);
+    assert!(!typed.prompt.contains("Mac mini"), "{}", typed.prompt);
+}
