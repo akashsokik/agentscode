@@ -590,6 +590,11 @@ async function startInproc(options: StartOptions): Promise<Target> {
       localNetwork: async () => 'unknown',
     });
     linkMachines(m, machines);
+    // ACH-456: update preflights use the same disposable build stamp as the served page.
+    m.buildInfo = () => {
+      try { return options.assets ? JSON.parse(fs.readFileSync(path.join(options.assets.dist, 'build.json'), 'utf8')) : null; }
+      catch { return null; }
+    };
     // As server/index.ts does without a desktop app: a bridge token in the data folder for main (ACH-445).
     const bridgeToken = writeBridgeToken(store.dataDir);
     server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, bridgeToken, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
@@ -651,7 +656,8 @@ export function childEnv(run: Run, port: number, key: string, assets?: StartOpti
     // The usage readers' stand-ins (ACH-304): macOS's security tool, and Claude's usage endpoint on the hub.
     PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
     PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
-    ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
+    // ACH-456: the spawner supplies explicit roots even when the TS server is absent.
+    PODCODE_ASSET_ROOTS: JSON.stringify(assets ?? { dist: path.join(ROOT, 'dist'), public: path.join(ROOT, 'public'), demos: path.join(ROOT, 'docs/demos') }),
     ...extra,
   };
 }
