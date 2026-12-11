@@ -26,7 +26,7 @@ test('ACH-522: retained references, UI behavior and native shell checks run with
     fs.symlinkSync(path.join(ROOT, 'rust/target/release'), path.join(copy, 'rust/target/release'), 'dir');
     assert.equal(fs.existsSync(path.join(copy, 'server')), false);
     const tests = [...manifest.entries.map(entry => entry.test), ...mixed.map(name => `tests/${name}.test.ts`)];
-    const env: NodeJS.ProcessEnv = { ...process.env, PODCODE_RUST_BIN: path.join(ROOT, 'rust/target/release/podcode-core'), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+    const env: NodeJS.ProcessEnv = { ...process.env, PODCODE_RUST_BIN: path.join(ROOT, 'rust/target/release', process.platform === 'win32' ? 'podcode-core.exe' : 'podcode-core'), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
     delete env.NODE_TEST_CONTEXT; // This child owns an independent test runner.
     const result = execFileSync(process.execPath, ['--import', './tests/isolate.ts', '--test', '--test-reporter=tap', ...tests], {
       cwd: copy, encoding: 'utf8', timeout: 100_000, maxBuffer: 8 * 1024 * 1024,
