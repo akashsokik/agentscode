@@ -4,7 +4,7 @@
 use super::{
     issues::IssuesService,
     router::{CoreRequest, CoreRouter, Handler},
-    restart_arming::{restart_line, restart_link, RestartDesk},
+    restart_arming::{is_source_repo, restart_line, restart_link, RestartDesk},
     runtime::{Runtime, Service},
 };
 use crate::proxy::{full, Body};
@@ -111,10 +111,7 @@ impl LocalUpdateService {
             .projects()
             .filter_map(|p| p["path"].as_str())
             .map(std::path::PathBuf::from)
-            .filter(|p| {
-                p.join("scripts/restart-desktop.sh").exists()
-                    && p.join("server/restartSlot.ts").exists()
-            })
+            .filter(|p| is_source_repo(p))
             .collect();
         if projects.len() != 1 {
             return fail("PodCode's own source is not one of the projects here, so it cannot build the update.".into());
@@ -502,9 +499,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path().join("source");
         fs::create_dir_all(repo.join("scripts")).unwrap();
-        fs::create_dir_all(repo.join("server")).unwrap();
+        fs::create_dir_all(repo.join("rust/podcode-core")).unwrap();
         fs::write(repo.join("scripts/restart-desktop.sh"), "fixture").unwrap();
-        fs::write(repo.join("server/restartSlot.ts"), "fixture").unwrap();
+        fs::write(repo.join("rust/podcode-core/Cargo.toml"), "[package]\nname = \"podcode-core\"\n").unwrap();
         let golden: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/local-update/golden.json")).unwrap();
         let home = json!({
             "projects": [{ "id": "p", "name": "PodCode", "path": repo }],
