@@ -34,8 +34,6 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
     ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
-    ("/api/push-guard/", "R9b (ACH-310): the push guard"),
-    ("/api/front/check", "R9b (ACH-310): the front-door check"),
     ("/api/update/local", "R9b (ACH-310): the restart slot"),
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
     // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
@@ -113,8 +111,13 @@ pub fn lane(req: &Request<Incoming>) -> Lane {
 /// hours read is. Outside a contract run they are not the core's, and TypeScript's 404 stands.
 pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick", "/__contract/idle"];
 
+/// Pages outside /api the core answers (ACH-454): the browser sign-in, whose sessions are the core's.
+/// Exact paths, as Express routes them (case-sensitive, one trailing slash).
+pub const CORE_PAGES: &[&str] = &["/login", "/login/"];
+
 pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
+    if CORE_PAGES.contains(&path) { return Lane::Core; }
     if CONTRACT_CORE.contains(&path) && super::wakeups::contract_run() { return Lane::Core; }
     if is_typescript(path) { return Lane::Typescript; }
     let lower = path.to_ascii_lowercase();

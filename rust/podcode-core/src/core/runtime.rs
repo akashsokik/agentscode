@@ -109,6 +109,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // ACH-454: the browser sign-in (GET /login, the core's sessions) and POST /api/front/check.
+        Arc::new(super::user_routes::UserRoutesService::default()),
         // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
         Arc::new(super::issue_links::IssueLinksService::new(issues.clone())),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
@@ -136,6 +138,9 @@ pub struct Runtime {
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
     /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
     window: std::sync::atomic::AtomicBool,
+    /// Browser sign-in sessions and the one-time sign-in code (ACH-454): the core's under core=rust,
+    /// where it serves /login, as server/userAuth.ts's UserKey keeps them.
+    pub sessions: crate::user_sessions::UserSessions,
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
     github_merges: RwLock<Option<OnPrsRead>>,
@@ -182,7 +187,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), sessions: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -333,14 +338,15 @@ impl Runtime {
         response
     }
 
-    /// Whether the request is the user's: the desktop key, or a browser's sign-in session. Sessions
-    /// are TypeScript's (the auth lane until R13), so the core asks it: /api/front/check passes
-    /// TypeScript's own guards only for a caller UserKey.allows (ACH-266). Either way the window
-    /// counts as signed in, as UserKey.allows records it.
+    /// Whether the request is the user's: the desktop key, or a browser's sign-in session, which the
+    /// core holds under core=rust (ACH-454; userAuth.ts allows). The front door has usually put the
+    /// key in a live session's place already (Context::take_session); a session is checked here too
+    /// for a request that reached the core another way. Either way the window counts as signed in,
+    /// as UserKey.allows records it.
     async fn user(&self, req: &Request<Incoming>, ctx: &Context) -> bool {
         let user = ctx.authorized(req) || match req.headers().get("x-podcode-user").and_then(|v| v.to_str().ok()).filter(|t| !t.is_empty() && t.len() <= 256) {
-            // Only on this machine's loopback, where the guards would let it on (caller_gate).
-            Some(token) if ctx.caller_gate(req) => session_ok(ctx.upstream, token).await,
+            // Only on this machine's loopback, as the key itself.
+            Some(token) if ctx.caller_gate(req) => self.sessions.allows(token),
             _ => false,
         };
         if user { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
@@ -383,19 +389,6 @@ impl Runtime {
         parts.headers.remove(SEC_WEBSOCKET_EXTENSIONS);
         Response::from_parts(parts, http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
     }
-}
-
-/// Whether TypeScript takes `token` as the user's (a browser session): its guards answer
-/// /api/front/check with 200 only for a caller UserKey.allows.
-async fn session_ok(upstream: u16, token: &str) -> bool {
-    let Ok(mut sender) = proxy::connect::<http_body_util::Full<bytes::Bytes>>(upstream).await else { return false };
-    let Ok(request) = Request::post("/api/front/check")
-        .header(hyper::header::HOST, format!("127.0.0.1:{upstream}"))
-        .header(hyper::header::CONTENT_TYPE, "application/json")
-        .header("x-podcode-user", token)
-        .body(http_body_util::Full::new(bytes::Bytes::from_static(b"{}")))
-    else { return false };
-    matches!(sender.send_request(request).await, Ok(response) if response.status() == StatusCode::OK)
 }
 
 #[cfg(test)]

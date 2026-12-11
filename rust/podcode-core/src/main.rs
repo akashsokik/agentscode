@@ -42,6 +42,8 @@ mod restart_state;
 mod switches;
 mod storage;
 mod terminals;
+/// server/config.ts DEV_WEB_PORT: the dev web server, where a sign-in link points when the app is not built.
+const DEV_WEB_PORT: u16 = 5174;
 mod transcripts;
 // ACH-454: browser sign-in sessions and the sign-in code, as userAuth.ts's UserKey keeps them.
 mod user_sessions;
@@ -298,6 +300,13 @@ async fn main() {
     if let Some(front) = &front {
         front.context.set_public_port(bound);
         if let Some(core) = front.context.core() { core.set_public_port(bound); }
+        // Under core=rust the core holds the browser sign-in (ACH-454): with no desktop app to hold
+        // the key, it prints the one-time link, as server/index.ts did; each use prints the next. The
+        // page is this port when the app is built here, else the dev web server's (config.ts).
+        if let (Some(core), false) = (front.context.core(), args.desktop_channel) {
+            let built = front.context.assets.as_ref().is_some_and(|a| a.dist.join("index.html").is_file());
+            core.sessions.print_first(if built { bound } else { DEV_WEB_PORT });
+        }
         for family in &front.families {
             family.boot(front);
         }

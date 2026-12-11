@@ -38,6 +38,9 @@ struct State {
 pub struct UserSessions {
     state: Mutex<State>,
     clock: Clock,
+    /// Where the sign-in link points (server/index.ts `page`): set when the core prints the first
+    /// one, outside the desktop app; unset, no link is printed.
+    page: std::sync::OnceLock<u16>,
 }
 
 impl Default for UserSessions {
@@ -45,7 +48,24 @@ impl Default for UserSessions {
 }
 
 impl UserSessions {
-    pub fn with_clock(clock: Clock) -> Self { UserSessions { state: Mutex::new(State::default()), clock } }
+    pub fn with_clock(clock: Clock) -> Self { UserSessions { state: Mutex::new(State::default()), clock, page: std::sync::OnceLock::new() } }
+
+    /// The sign-in link's line, as server/index.ts prints it, with a fresh code (newLoginCode).
+    pub fn link_line(&self, page: u16) -> String {
+        format!("Sign in a browser (one use, lasts 12 h; the desktop app needs none): http://127.0.0.1:{page}/login?code={}", self.new_login_code())
+    }
+
+    /// No desktop app holds the key (server/index.ts): print the first sign-in link, pointing at
+    /// `page`; each use of it prints the next (print_next).
+    pub fn print_first(&self, page: u16) {
+        if self.page.set(page).is_ok() { println!("{}", self.link_line(page)); }
+    }
+
+    /// After a sign-in code was used (onLoginUsed): the next link, for another browser. Nothing in the
+    /// desktop app, which printed none.
+    pub fn print_next(&self) {
+        if let Some(page) = self.page.get() { println!("{}", self.link_line(*page)); }
+    }
 
     fn prune(&self, state: &mut State) {
         let now = (self.clock)();

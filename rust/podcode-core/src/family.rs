@@ -86,12 +86,61 @@ impl Context {
         let given = req.headers().get("x-podcode-user").map(|v| v.as_bytes()).unwrap_or(b"");
         local_host(req) && same(given, key.as_bytes())
     }
+    /// Under core=rust the core holds browser sessions (ACH-454): a live one in x-podcode-user, from a
+    /// local Host, stands for the user, as server/userAuth.ts allows takes the run key or a session.
+    /// The front door puts the run key in its place before anything answers, so families, core
+    /// routes and the TypeScript server behind all see the user. Never on a key-only path (the core
+    /// bridges under /api/internal/, the front door's own /__core/): there a session stays a session,
+    /// and is refused as allowsCore refuses it. True when it swapped.
+    pub fn take_session<B>(&self, req: &mut Request<B>) -> bool {
+        let Some(core) = self.core() else { return false };
+        let local = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).map(is_local_host).unwrap_or(false);
+        if !local || key_only_path(req.uri().path()) { return false; }
+        let Some(key) = self.user_key.read().unwrap().clone() else { return false };
+        let Some(given) = req.headers().get(USER_HEADER).and_then(|v| v.to_str().ok()) else { return false };
+        if same(given.as_bytes(), key.as_bytes()) || !core.sessions.allows(given) { return false; }
+        let Ok(value) = hyper::header::HeaderValue::from_str(&key) else { return false };
+        req.headers_mut().insert(USER_HEADER, value);
+        true
+    }
     /// The front door's part for a family that proves its caller itself (`Family::checks_caller`,
     /// R6's Bearer calls to /api/comms, ACH-265): a local Host, and a core that has the user's key,
     /// which the family needs to ask TypeScript who the caller is (ACH-N198). Everything else is the family's.
     pub fn caller_gate(&self, req: &Request<Incoming>) -> bool {
         self.has_user_key() && local_host(req)
     }
+}
+
+/// The header the user's key (or a browser session) comes in.
+const USER_HEADER: &str = "x-podcode-user";
+
+/// Whether a path takes the run key only, never a browser session (ACH-454): TypeScript's core
+/// bridges (/api/internal/*, `allowsCore`) and the front door's own routes (/__core/*). Read
+/// generously, so no spelling of one passes as a user route: percent-decoded, lower-cased, with
+/// repeated slashes as one.
+pub fn key_only_path(path: &str) -> bool {
+    let mut decoded = Vec::with_capacity(path.len());
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                decoded.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        decoded.push(bytes[i]);
+        i += 1;
+    }
+    let lower = String::from_utf8_lossy(&decoded).to_ascii_lowercase().replace('\\', "/");
+    let mut squeezed = String::with_capacity(lower.len());
+    for c in lower.chars() {
+        if c == '/' && squeezed.ends_with('/') { continue; }
+        squeezed.push(c);
+    }
+    squeezed.starts_with("/__core") || squeezed.starts_with("/api/internal")
 }
 
 /// Whether the request's Host is this machine's loopback (the shared half of both gates).

@@ -37,6 +37,7 @@ pub mod super_commands;
 // ACH-429: ref_get and ref_search on the core's /api/comms.
 pub mod ref_reads;
 pub mod super_undo;
+pub mod user_routes;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
 // ACH-361: a dream's model run on the agent's own engine.
