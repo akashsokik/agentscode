@@ -365,3 +365,60 @@ fn a_rival_never_reads_the_lock_half_written() {
     let left: Vec<_> = std::fs::read_dir(&lock_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert!(left.is_empty(), "nothing left behind: {left:?}");
 }
+
+/// ACH-493: two rivals that both judge the same lock stale. The first judges it, then the second
+/// judges it too, breaks it and takes the lock; then the first goes on to break. Unlinking whatever
+/// is there removed the second's new lock and let both merge. Now the first finds that the lock it
+/// judged is gone and is refused, and the second holds it.
+#[test]
+fn two_rivals_breaking_one_stale_lock_never_both_hold_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock_dir = dir.path().to_path_buf();
+    let file = lock_dir.join(LOCK_FILE);
+    std::fs::write(&file, "0e5f4b6a-dead-4000-8000-000000000000\n0\n").unwrap();
+    let held = std::sync::Arc::new(std::sync::Mutex::new(None));
+    {
+        let (held, lock_dir) = (held.clone(), lock_dir.clone());
+        *AFTER_STALE.lock().unwrap() = Some((lock_dir.clone(), Box::new(move || {
+            *held.lock().unwrap() = Some(acquire(&lock_dir));
+        })));
+    }
+    let first = acquire(&lock_dir);
+    let second = held.lock().unwrap().take().expect("the rival ran between the stale check and the break");
+    let second = second.expect("the rival broke the stale lock and holds it");
+    assert_eq!(first.err().as_deref(), Some(LOCKED), "the first finds the lock it judged gone and does not take the rival's");
+    assert!(std::fs::read_to_string(&file).unwrap().starts_with(&format!("{}\n", second.token)), "the rival's lock stands");
+    second.release();
+    let left: Vec<_> = std::fs::read_dir(&lock_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "no break marker or temporary lock left: {left:?}");
+    // A stale lock with no rival is still broken, as before.
+    std::fs::write(&file, "garbage/with/slashes").unwrap();
+    let lock = acquire(&lock_dir).expect("a lost owner's lock is broken");
+    lock.release();
+}
+
+/// ACH-493 (Low 2): a crashed acquire's leftovers (its temporary lock, a break it never finished)
+/// are swept once older than LEFTOVER_MS; a live one's are left alone.
+#[test]
+fn a_crashed_acquires_leftovers_are_swept() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join(format!(".{LOCK_FILE}.0e5f4b6a-dead"));
+    let old_marker = dir.path().join(format!(".{LOCK_FILE}.breaking.0123"));
+    let fresh = dir.path().join(format!(".{LOCK_FILE}.live"));
+    let other = dir.path().join("HEAD");
+    for f in [&old, &old_marker, &fresh, &other] { std::fs::write(f, "x").unwrap(); }
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_millis(LEFTOVER_MS + 60_000);
+    for f in [&old, &old_marker, &other] { std::fs::File::options().write(true).open(f).unwrap().set_modified(long_ago).unwrap(); }
+    let lock = acquire(dir.path()).unwrap();
+    lock.release();
+    assert!(!old.exists() && !old_marker.exists(), "old leftovers swept");
+    assert!(fresh.exists(), "a live acquire's file is left alone");
+    assert!(other.exists(), "only the lock's own files");
+}
+
+/// ACH-493: TypeScript names the same break marker for the same stale lock (mergeIssue.ts
+/// markerName), so a break one core is making holds the other's off.
+#[test]
+fn the_break_marker_is_named_as_typescript_names_it() {
+    assert_eq!(marker_name("0e5f4b6a-dead-4000-8000-000000000000\n0\n"), ".podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6");
+}

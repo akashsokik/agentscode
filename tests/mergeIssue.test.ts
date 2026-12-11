@@ -415,3 +415,44 @@ test('a rival process never reads the merge lock half written', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ACH-493: two rivals that both judge the same lock stale. The first judges it; the second judges
+// it too, breaks it and takes the lock (run inside the first's afterStale); then the first goes on
+// to break. Unlinking whatever is there removed the second's new lock and let both merge. Now the
+// first finds that the lock it judged is gone and is refused, and the second holds it.
+test('two rivals breaking one stale merge lock never both hold it (ACH-493)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach493-lock-'));
+  try {
+    const file = path.join(dir, 'podcode-merge.lock');
+    fs.writeFileSync(file, '0e5f4b6a-dead-4000-8000-000000000000\n0\n');
+    let second: Promise<{ token: string; release(): void }> | undefined;
+    const first = acquire(dir, { afterStale: () => { second = acquire(dir); } });
+    await assert.rejects(first, /Another PodCode merge is holding the repository lock\./, 'the first does not take the rival\'s lock');
+    assert.ok(second, 'the rival ran between the stale check and the break');
+    const held = await second;
+    assert.ok(fs.readFileSync(file, 'utf8').startsWith(`${held.token}\n`), 'the rival\'s lock stands');
+    held.release();
+    assert.deepEqual(fs.readdirSync(dir), [], 'no break marker or temporary lock left');
+    // podcode-core names the same marker for the same stale lock (merge_issue/mod.rs marker_name):
+    // one being made there holds this one's break off.
+    fs.writeFileSync(file, '0e5f4b6a-dead-4000-8000-000000000000\n0\n');
+    fs.writeFileSync(path.join(dir, '.podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6'), 'x');
+    await assert.rejects(acquire(dir), /holding the repository lock/, 'another breaker is at it');
+    fs.unlinkSync(path.join(dir, '.podcode-merge.lock.breaking.8cfecbba8cc270b0795593cbd24b93e6'));
+    (await acquire(dir)).release();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ACH-493 (Low 2): a crashed acquire's leftovers (its temporary lock, a break it never finished)
+// are swept once older than five minutes; a live one's are left alone.
+test('a crashed acquire\'s leftover merge-lock files are swept (ACH-493)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach493-sweep-'));
+  try {
+    const at = (name: string) => path.join(dir, name);
+    for (const name of ['.podcode-merge.lock.dead', '.podcode-merge.lock.breaking.0123', '.podcode-merge.lock.live', 'HEAD']) fs.writeFileSync(at(name), 'x');
+    const longAgo = new Date(Date.now() - 6 * 60 * 1000);
+    for (const name of ['.podcode-merge.lock.dead', '.podcode-merge.lock.breaking.0123', 'HEAD']) fs.utimesSync(at(name), longAgo, longAgo);
+    (await acquire(dir)).release();
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['.podcode-merge.lock.live', 'HEAD']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -186,9 +186,9 @@ fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
     open.open(file)?.write_all(text.as_bytes())
 }
 
-/// Whether the lock's owner is gone: no pid, a pid below 1, or no such process (ESRCH).
-fn stale(file: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(file) else { return true };
+/// Whether the lock whose text is `text` has lost its owner: no pid, a pid below 1, or no such
+/// process (ESRCH). An unreadable lock reads as empty: stale, as before.
+fn stale_text(text: &str) -> bool {
     // Number(line): whitespace trimmed, empty is 0, anything else not a number is NaN.
     let line = text.split('\n').nth(1).map(js::trim);
     let pid = match line {
@@ -214,16 +214,66 @@ fn stale(file: &Path) -> bool {
     }
 }
 
+/// Leftovers older than this are a crashed acquire's: its temporary lock, or a break it never
+/// finished (ACH-493). A live acquire holds either for well under a second.
+const LEFTOVER_MS: u64 = 5 * 60 * 1000;
+
+/// The temporary lock files and break markers (`.podcode-merge.lock.*`) older than [`LEFTOVER_MS`].
+fn sweep_leftovers(lock_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(lock_dir) else { return };
+    let prefix = format!(".{LOCK_FILE}.");
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(&prefix) { continue; }
+        let old = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_millis() as u64 > LEFTOVER_MS);
+        if old { let _ = std::fs::remove_file(entry.path()); }
+    }
+}
+
+/// The break marker's name for a stale lock: its text's SHA-256, the first 16 bytes in hex, so a
+/// lock of any content names one plain file, and TypeScript names the same (mergeIssue.ts).
+fn marker_name(seen: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(seen.as_bytes());
+    format!(".{LOCK_FILE}.breaking.{}", digest[..16].iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+/// Removes the stale lock judged from `seen` (its text), and only that one (ACH-493). Unlinking
+/// whatever is at the lock's name let two rivals that both judged it stale both break it: the
+/// second removed the first's new lock, and both merged. Here a breaker first hard-links the lock
+/// to `.podcode-merge.lock.breaking.<hash of its text>`, which only one rival can create (a link
+/// never replaces), and reads that link back: still the stale text, it is the one that may unlink the
+/// lock, which nobody else can replace while it is there. Anything else (a rival's new lock, or
+/// none) leaves the lock alone. True when the stale lock is gone.
+fn break_stale(file: &Path, seen: &str) -> bool {
+    let marker = file.with_file_name(marker_name(seen));
+    if std::fs::hard_link(file, &marker).is_err() { return false; }
+    let ours = std::fs::read_to_string(&marker).is_ok_and(|text| text == seen);
+    let removed = ours && std::fs::remove_file(file).is_ok();
+    let _ = std::fs::remove_file(&marker);
+    removed
+}
+
+#[cfg(test)]
+pub(crate) static AFTER_STALE: std::sync::Mutex<Option<(PathBuf, Box<dyn FnOnce() + Send>)>> = std::sync::Mutex::new(None);
+
 /// `acquire(lockDir)`.
 pub fn acquire(lock_dir: &Path) -> Result<Lock, String> {
     std::fs::create_dir_all(lock_dir).map_err(|e| fs_error(&e, "mkdir", lock_dir))?;
+    sweep_leftovers(lock_dir);
     let file = lock_dir.join(LOCK_FILE);
     let token = uuid();
     if create_lock(&file, &token).is_err() {
-        if !stale(&file) {
+        // The text judged stale: what is broken must be that lock, not one a rival made since.
+        let seen = std::fs::read_to_string(&file).unwrap_or_default();
+        if !stale_text(&seen) {
             return Err(LOCKED.into());
         }
-        if std::fs::remove_file(&file).is_err() || create_lock(&file, &token).is_err() {
+        #[cfg(test)]
+        {
+            let hook = AFTER_STALE.lock().unwrap().take_if(|(dir, _)| dir == lock_dir);
+            if let Some((_, rival)) = hook { rival(); }
+        }
+        if !break_stale(&file, &seen) || create_lock(&file, &token).is_err() {
             return Err(LOCKED.into());
         }
     }

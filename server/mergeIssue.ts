@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,22 +78,71 @@ function createLock(file: string, token: string): void {
   }
 }
 
+/** Leftovers older than this are a crashed acquire's: its temporary lock, or a break it never finished (ACH-493). */
+const LEFTOVER_MS = 5 * 60 * 1000;
+
+/** The temporary lock files and break markers (`.podcode-merge.lock.*`) older than LEFTOVER_MS. */
+function sweepLeftovers(lockDir: string): void {
+  let names: string[];
+  try { names = fs.readdirSync(lockDir); } catch { return; }
+  for (const name of names) {
+    if (!name.startsWith('.podcode-merge.lock.')) continue;
+    const file = path.join(lockDir, name);
+    try { if (Date.now() - fs.statSync(file).mtimeMs > LEFTOVER_MS) fs.unlinkSync(file); } catch { /* gone, or not ours to read */ }
+  }
+}
+
+/**
+ * The break marker's name for a stale lock: its text's SHA-256, the first 16 bytes in hex, so a lock
+ * of any content names one plain file, and podcode-core names the same (merge_issue/mod.rs marker_name).
+ */
+function markerName(seen: string): string {
+  return `.podcode-merge.lock.breaking.${createHash('sha256').update(seen, 'utf8').digest().subarray(0, 16).toString('hex')}`;
+}
+
+/**
+ * Removes the stale lock judged from `seen` (its text), and only that one (ACH-493). Unlinking
+ * whatever is at the lock's name let two rivals that both judged it stale both break it: the second
+ * removed the first's new lock, and both merged. Here a breaker first hard-links the lock to its
+ * marker, which only one rival can create (a link never replaces), and reads that link back: still
+ * the stale text, it is the one that may unlink the lock, which nobody else can replace while it is
+ * there. Anything else (a rival's new lock, or none) leaves the lock alone. True when it is gone.
+ */
+function breakStale(file: string, seen: string): boolean {
+  const marker = path.join(path.dirname(file), markerName(seen));
+  try { fs.linkSync(file, marker); } catch { return false; }
+  let removed = false;
+  try {
+    if (fs.readFileSync(marker, 'utf8') === seen) { fs.unlinkSync(file); removed = true; }
+  } catch { /* not ours to break */ }
+  try { fs.unlinkSync(marker); } catch { /* already gone */ }
+  return removed;
+}
+
+/** Whether a lock with this text has lost its owner: no pid, a pid below 1, or no such process. */
+function staleText(text: string): boolean {
+  const pid = Number(text.split('\n')[1]);
+  if (!Number.isSafeInteger(pid) || pid < 1) return true;
+  try { process.kill(pid, 0); return false; } catch (error) { return (error as NodeJS.ErrnoException).code === 'ESRCH'; }
+}
+
 /** The repository's merge lock, shared with podcode-core's merges (merge_issue/mod.rs acquire). */
-export async function acquire(lockDir: string): Promise<{ token: string; release(): void }> {
+export async function acquire(lockDir: string, hooks: { afterStale?: () => void } = {}): Promise<{ token: string; release(): void }> {
   fs.mkdirSync(lockDir, { recursive: true });
+  sweepLeftovers(lockDir);
   const file = path.join(lockDir, 'podcode-merge.lock');
   const token = randomUUID();
   try { createLock(file, token); }
   catch {
-    let stale = false;
+    // The text judged stale: what is broken must be that lock, not one a rival made since.
+    let seen = '';
+    try { seen = fs.readFileSync(file, 'utf8'); } catch { /* unreadable reads as empty: stale */ }
+    if (!staleText(seen)) throw new Error('Another PodCode merge is holding the repository lock.');
+    hooks.afterStale?.();
     try {
-      const pid = Number(fs.readFileSync(file, 'utf8').split('\n')[1]);
-      if (!Number.isSafeInteger(pid) || pid < 1) stale = true;
-      else { try { process.kill(pid, 0); } catch (error) { stale = (error as NodeJS.ErrnoException).code === 'ESRCH'; } }
-    } catch { stale = true; }
-    if (!stale) throw new Error('Another PodCode merge is holding the repository lock.');
-    try { fs.unlinkSync(file); createLock(file, token); }
-    catch { throw new Error('Another PodCode merge is holding the repository lock.'); }
+      if (!breakStale(file, seen)) throw new Error('not broken');
+      createLock(file, token);
+    } catch { throw new Error('Another PodCode merge is holding the repository lock.'); }
   }
   return { token, release: () => { try { if (fs.readFileSync(file, 'utf8').startsWith(`${token}\n`)) fs.unlinkSync(file); } catch { /* already released */ } } };
 }
