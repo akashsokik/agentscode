@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,7 +7,7 @@ import test from 'node:test';
 import { drive, pick, type OpRecord } from '../scripts/rust-soak/driver.ts';
 import { assertScratch, buildTemplate, hashDir, prose, rng, seedSoakHome } from '../scripts/rust-soak/home.ts';
 import { hourly, ownStalls, renderComparison, stalls, steadyByName, type Loaded } from '../scripts/rust-soak/compare.ts';
-import { parseArgs } from '../scripts/rust-soak/run.ts';
+import { parseArgs, provenance } from '../scripts/rust-soak/run.ts';
 import { cpuSeconds, quantile, renderSummary, sample, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
 import { tempDir } from './helpers.ts';
 
@@ -139,4 +140,19 @@ test('soak comparison: steady by process, hours, stalls with their load, both ru
   // A pause both runs saw within 5 s is the machine's: it is marked shared, and not counted as the run's own.
   const mine = [{ at: 10_000, ms: 300, load: 1, minute: 0 }, { at: 100_000, ms: 300, load: 1, minute: 1 }];
   assert.deepEqual(ownStalls(mine, [{ at: 14_000, ms: 250, load: 1, minute: 0 }]).map(s => s.at), [100_000]);
+});
+
+test('run.json says what was measured: the source HEAD and the podcode-core binary\'s sha256 (ACH-499)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soak-provenance-'));
+  try {
+    const binary = path.join(dir, 'podcode-core');
+    fs.writeFileSync(binary, 'not really a binary');
+    const root = path.resolve(import.meta.dirname, '..');
+    const source = provenance(root, binary);
+    assert.match(source.head ?? '', /^[0-9a-f]{40}$/);
+    assert.deepEqual(source.coreBinary, { path: binary, sha256: createHash('sha256').update('not really a binary').digest('hex') });
+    assert.deepEqual(provenance(dir, path.join(dir, 'missing')), { head: null, coreBinary: null }, 'no checkout, no binary: it says so');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
