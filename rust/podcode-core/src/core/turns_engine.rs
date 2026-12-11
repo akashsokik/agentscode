@@ -183,6 +183,12 @@ pub struct Provider {
     restart_when_idle: bool,
     /// `commands` asked of the host, by request id, until `commands.result` answers.
     pending: std::collections::HashMap<String, tokio::sync::oneshot::Sender<Option<Value>>>,
+    /// Antigravity: ready only once the host says agy's process closed (ACH-434). antigravity.ts ends
+    /// the turn, then waits for the process before it is ready, and its runner is busy until then, so
+    /// no claim prompt (the turn end's, the tick's, an issue change's) starts in that window.
+    agy: bool,
+    /// The turn ended and its `ready` is still to come from the host.
+    awaiting_ready: bool,
 }
 
 fn next_process() -> u64 {
@@ -206,7 +212,7 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
-        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default() }
+        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default(), agy: engine == "antigravity", awaiting_ready: false }
     }
 
     pub fn busy(&self) -> bool { self.running }
@@ -561,6 +567,8 @@ impl Provider {
                 self.finish(result, out);
             }
             "closed" => { self.session_open = false; out.push(Event::Closed(m.get("error").and_then(Value::as_str).map(str::to_string))); }
+            // agy's process closed after its turn (antigravity.ts: ready on the child's close).
+            "ready" => { if std::mem::take(&mut self.awaiting_ready) { out.push(Event::Ready); } }
             "log" => {
                 if matches!(s(m, "level"), "warn" | "error") { eprintln!("[engine-host] {}", s(m, "text")); }
             }
@@ -572,10 +580,13 @@ impl Provider {
     pub fn exited(&mut self, process: u64, code: Option<i32>, stderr: &str, out: &mut Vec<Event>) {
         if self.retired_process == Some(process) {
             self.retired_process = None;
+            if std::mem::take(&mut self.awaiting_ready) { out.push(Event::Ready); }
             out.push(Event::Disposed);
             return;
         }
         if self.host.as_ref().map(|h| h.id) != Some(process) { return; }
+        // The host went before its `ready`: nothing of the turn is left running.
+        if std::mem::take(&mut self.awaiting_ready) { out.push(Event::Ready); }
         let host = self.host.take();
         let tail: Vec<&str> = stderr.trim().split('\n').collect();
         let tail = tail[tail.len().saturating_sub(4)..].join("\n");
@@ -612,7 +623,8 @@ impl Provider {
             self.restart_when_idle = false;
             self.retire_session();
         }
-        out.push(Event::Ready);
+        // Antigravity: ready once its process closed, which the host says (`ready`).
+        if self.agy && self.host.is_some() { self.awaiting_ready = true; } else { out.push(Event::Ready); }
     }
 
     /// The input waiting in this provider's own queue, if any (see [`Provider::finish`]).
@@ -709,6 +721,39 @@ mod tests {
         codex.session_open = true;
         codex.set_autonomy("full", "dev");
         assert!(codex.session_open, "Codex reads it from the next turn");
+    }
+
+    /// antigravity.ts (ACH-434): the turn ends, then its runner is busy until agy's process closed,
+    /// which the host's `ready` says (or its exit); every other engine is ready with its turn's end.
+    #[test]
+    fn an_antigravity_turn_is_ready_only_once_its_process_closed() {
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let host = || HostProc { id: 7, stdin: tx.clone(), stderr: Default::default() };
+        let end = json!({ "t": "turnEnd", "result": { "ok": true, "summary": "Done." } });
+        let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
+        agy.host = Some(host());
+        agy.running = true;
+        let mut out = Vec::new();
+        agy.dispatch(7, &end, &mut out);
+        assert!(matches!(out.as_slice(), [Event::TurnEnd(_)]), "not ready while agy closes: {out:?}");
+        out.clear();
+        agy.dispatch(7, &json!({ "t": "ready" }), &mut out);
+        assert_eq!(out, [Event::Ready]);
+        out.clear();
+        agy.dispatch(7, &json!({ "t": "ready" }), &mut out);
+        assert!(out.is_empty(), "only the turn's own ready counts");
+        // The host gone before its ready: ready with its exit.
+        agy.running = true;
+        agy.dispatch(7, &end, &mut out);
+        out.clear();
+        agy.exited(7, Some(0), "", &mut out);
+        assert_eq!(out.first(), Some(&Event::Ready));
+        let mut codex = Provider::new("a1", 1, "/tmp", None, "codex");
+        codex.host = Some(host());
+        codex.running = true;
+        let mut out = Vec::new();
+        codex.dispatch(7, &end, &mut out);
+        assert_eq!(out.last(), Some(&Event::Ready), "Codex is ready with its turn's end");
     }
 
     /// ExternalRunner.commands: none without a live Claude session; a `commands.result` answers the

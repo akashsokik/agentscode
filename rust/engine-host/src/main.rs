@@ -114,7 +114,15 @@ async fn main() {
                         let task = if turn.engine == "orcacode" {
                             tokio::spawn(after(Box::pin(orcacode::run_turn(runner.clone(), *turn, out.clone(), rx))))
                         } else {
-                            tokio::spawn(after(Box::pin(agy::run_turn(runner.clone(), *turn, out.clone(), rx))))
+                            // antigravity.ts ends the turn, then waits for agy's process to close before it is
+                            // ready: its runner is busy until then. `ready` says the process is gone, so the
+                            // core can hold the agent busy as long (ACH-434). Other hosts ignore it.
+                            let turn = after(Box::pin(agy::run_turn(runner.clone(), *turn, out.clone(), rx)));
+                            let (out, runner) = (out.clone(), runner.clone());
+                            tokio::spawn(async move {
+                                turn.await;
+                                out.hook("ready", &runner, json!({}));
+                            })
                         };
                         running.insert(runner, Running { control: Control::Turn(tx), task });
                     }
