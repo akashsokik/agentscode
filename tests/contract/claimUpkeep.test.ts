@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { atLocalNoon } from './clock.ts';
-import { coreKind, start as startAnyTime, type StartOptions, type Target } from './target.ts';
+import { coreKind, rustBinary, start as startAnyTime, type StartOptions, type Target } from './target.ts';
 
 // The default quiet hours (22:00 to 08:00) hold every prompt these cases wait for: each server starts at
 // local noon (ACH-441), so they pass at any hour.
@@ -284,7 +284,7 @@ test('an agy turn on a host that never says ready is ready 5 s on, and the claim
   const launchers = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-old-host-'));
   const launcher = path.join(launchers, 'podcode-engines');
   fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, 'engine', 'old-host.mjs')}" "$@"\n`, { mode: 0o755 });
-  const real = path.join(path.dirname(process.env.PODCODE_RUST_BIN ?? ''), 'podcode-engines');
+  const real = path.join(path.dirname(rustBinary()), 'podcode-engines');
   const t = await start({ env: { PODCODE_CONTRACT_ENGINES: launcher, PODCODE_CONTRACT_REAL_ENGINES: real } });
   try {
     await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00' });

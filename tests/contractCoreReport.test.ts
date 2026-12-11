@@ -11,11 +11,11 @@ import { tempDir } from './helpers.ts';
 // the switch-over (ACH-276). merge_issue runs only tests/*.test.ts (ALL-N45), so the harness's own
 // pieces are pinned here; the contract files themselves run in CI's contract job.
 
-test('core kind: ts by default; rust only with the rust target; anything else refused', () => {
-  assert.equal(coreKind({}), 'ts');
-  assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust' }), 'ts');
+test('core kind: rust by default; explicit ts rollback; anything else refused', () => {
+  assert.equal(coreKind({}), 'rust');
+  assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust' }), 'rust');
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
-  assert.throws(() => coreKind({ PODCODE_CONTRACT_CORE: 'rust' }), /needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
+  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'inproc', PODCODE_CONTRACT_CORE: 'rust' }), /needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), /got ts/);
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'go' }), /ts or rust; got go/);
 });
@@ -23,12 +23,15 @@ test('core kind: ts by default; rust only with the rust target; anything else re
 test('core=rust seeding: front and core on Rust, merged into what a test seeded, its families kept', () => {
   const fresh = tempDir('core-seed-fresh');
   seedRustCore(fresh);
-  assert.equal(fs.readFileSync(path.join(fresh, 'rust.json'), 'utf8'), '{"server":"behind","front":"rust","core":"rust"}\n');
+  assert.equal(fs.readFileSync(path.join(fresh, 'rust.json'), 'utf8'), '{"server":"none","front":"rust","core":"rust"}\n');
 
   const seeded = tempDir('core-seed-merge');
   fs.writeFileSync(path.join(seeded, 'rust.json'), JSON.stringify({ front: 'ts', families: { prs: 'rust' }, engines: { codex: 'rust' } }));
   seedRustCore(seeded);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')), { server: 'behind', front: 'rust', families: { prs: 'rust' }, engines: { codex: 'rust' }, core: 'rust' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')), { server: 'none', front: 'rust', families: { prs: 'rust' }, engines: { codex: 'rust' }, core: 'rust' });
+  fs.rmSync(path.join(seeded, 'rust.json'));
+  seedRustCore(seeded, 'behind');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')).server, 'behind', 'the explicit rollback control starts TS');
   fs.writeFileSync(path.join(seeded, 'rust.json'), JSON.stringify({ server: 'none' }));
   seedRustCore(seeded);
   assert.equal(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')).server, 'none', 'an explicit no-TS startup case stays alone');
@@ -222,7 +225,7 @@ test('ci runs the contract suite on Linux and macOS, both legs required: core ru
 test('start() refuses core=rust with any target but rust, before it starts anything (ACH-340 review L1)', async () => {
   const saved = { target: process.env.PODCODE_CONTRACT_TARGET, core: process.env.PODCODE_CONTRACT_CORE };
   try {
-    delete process.env.PODCODE_CONTRACT_TARGET;
+    process.env.PODCODE_CONTRACT_TARGET = 'inproc';
     process.env.PODCODE_CONTRACT_CORE = 'rust';
     await assert.rejects(start(), /PODCODE_CONTRACT_CORE=rust needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
     process.env.PODCODE_CONTRACT_TARGET = 'url';
@@ -236,10 +239,10 @@ test('start() refuses core=rust with any target but rust, before it starts anyth
 
 // ACH-446, the R13 gate: a run with no TypeScript server behind podcode-core.
 test('no TypeScript server: only with the rust target and core; anything else refused', () => {
-  assert.equal(tsServerKind({}), 'behind');
+  assert.equal(tsServerKind({}), 'none');
   assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none');
-  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust/);
-  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust/);
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust/);
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust/);
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be behind or none/);
 });
 

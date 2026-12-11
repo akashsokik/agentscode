@@ -1,12 +1,6 @@
-// ACH-373 (R12d): remote access with rust.json's "remote" family on Rust. podcode-core is then the
-// LAN listener's edge and remote.json's only writer; the TypeScript server behind it answers what a
-// paired device may reach, at /__remote on its own port. Off by default, TypeScript does it all.
-//
-// The two-server contract: the target (target=rust, the family switched on) is the PodCode a device
-// pairs with; the device is this test, and then a whole TypeScript PodCode built in this process,
-// whose Machines pair with the target's listener exactly as with TypeScript's own. The listener binds
-// loopback in place of a Tailscale address (PODCODE_CONTRACT_REMOTE_LOOPBACK, a contract run's only),
-// so nothing touches a real network or shows a dialog (ALL-D20).
+// ACH-373/ACH-517: remote device contracts against Rust, including a second Rust PodCode
+// pairing as a machine. The listener binds loopback for a contract-only stand-in address;
+// nothing touches a real network or shows a window (ALL-D20).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,7 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
-import { coreKind, freePort, start, targetKind, type Target } from './target.ts';
+import { buildId } from '../../shared/buildInfo.ts';
+const REMOTE_ROUTES: string[] = JSON.parse(fs.readFileSync(new URL('./reference/remote-routes.json', import.meta.url), 'utf8'));
+import { coreKind, freePort, start, startRust, targetKind, type Target } from './target.ts';
 import { seedHome } from './homes/homes.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -43,34 +39,14 @@ function startRemote(assets?: { dist: string; public: string; demos: string }): 
   });
 }
 
-// ACH-464: use the real TS internal endpoint as the identity oracle. The Rust front door must
-// still refuse /__remote/identity; compare the exact hello bytes that consume its replacement.
-test('on Rust: identity bytes match the TS /__remote/identity endpoint across build stamp changes', rustOnly, async () => {
-  const { createServer } = await import('../../server/app.ts');
-  const { Hub } = await import('../../server/hub.ts');
-  const { AgentManager } = await import('../../server/manager.ts');
-  const { RemoteAccess } = await import('../../server/remoteAccess.ts');
-  const { createInternalRemote } = await import('../../server/remoteServer.ts');
-  const { Store } = await import('../../server/store.ts');
-  const { Terminals } = await import('../../server/terminals.ts');
-  const { UserKey } = await import('../../server/userAuth.ts');
+// ACH-464: retain the identity contract (host, platform, shared build stamp) without a TS peer.
+// The Rust front door must still refuse /__remote/identity; hello keeps its exact serialization.
+test('on Rust: identity bytes match the recorded TS identity contract across build stamp changes', rustOnly, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-identity-oracle-'));
   const assets = { dist: path.join(root, 'dist'), public: path.join(root, 'public'), demos: path.join(root, 'demos') };
   for (const dir of Object.values(assets)) fs.mkdirSync(dir, { recursive: true });
-  const data = path.join(root, 'oracle');
-  const store = new Store(data); store.load();
-  const hub = new Hub();
-  const unavailable = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: unavailable, codex: unavailable, orcacode: unavailable, antigravity: unavailable });
-  const terminals = new Terminals(id => manager.project(id));
-  const access = new RemoteAccess(data); access.load();
-  const auth = new UserKey();
-  const internalRemote = createInternalRemote({ manager, hub, terminals, access, distDir: assets.dist }, { auth, dataDir: data });
-  const oracle = createServer(manager, hub, { terminals, auth, internalRemote });
   let t: Target | undefined;
   try {
-    await new Promise<void>(resolve => oracle.listen(0, '127.0.0.1', resolve));
-    const address = oracle.address(); assert.ok(address && typeof address === 'object');
     t = await startRemote(assets);
     const lan = await turnOn(t);
     const code = (await pairingLink(t)).split('#')[1];
@@ -85,9 +61,11 @@ test('on Rust: identity bytes match the TS /__remote/identity endpoint across bu
     ];
     for (const stamp of stamps) {
       if (stamp !== undefined) fs.writeFileSync(path.join(assets.dist, 'build.json'), stamp);
-      const expected = await fetch(`http://127.0.0.1:${address.port}/__remote/identity`, { headers: { 'x-podcode-user': auth.token } });
-      assert.equal(expected.status, 200);
-      const identity = JSON.parse(await expected.text());
+      let info: any = null;
+      try { info = stamp ? JSON.parse(stamp) : null; } catch { /* the recorded invalid-stamp case */ }
+      const identity = { machine: os.hostname(), platform: process.platform, server: {
+        version: info?.version || VERSION, commit: info?.commit || null, build: buildId(info),
+      } };
       const hello = await device(lan, 'GET', '/api/remote/hello', { token: paired.json.token });
       assert.equal(hello.status, 200, hello.text);
       assert.equal(hello.text, JSON.stringify({
@@ -99,9 +77,6 @@ test('on Rust: identity bytes match the TS /__remote/identity endpoint across bu
     }
   } finally {
     await t?.stop();
-    await internalRemote.close(); terminals.closeAll();
-    await new Promise<void>(resolve => { oracle.close(() => resolve()); oracle.closeAllConnections(); });
-    await manager.shutdown();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -257,49 +232,14 @@ test('on Rust: a device pairs with podcode-core\'s listener and reaches this Pod
   }
 });
 
-test('on Rust: a TypeScript PodCode pairs with podcode-core\'s listener as with TypeScript\'s own, and sees its agents', rustOnly, async () => {
+test('on Rust: a Rust PodCode pairs with podcode-core\'s listener as with TypeScript\'s own, and sees its agents', rustOnly, async () => {
   const t = await startRemote();
-  // The other PodCode, in this process: its Machines dial the listener's address on loopback.
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UserKey, USER_HEADER }, { MachineStore, plainSealer }, { Machines }] = await Promise.all([
-    import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
-    import('../../server/terminals.ts'), import('../../server/userAuth.ts'), import('../../server/machineStore.ts'), import('../../server/machines.ts'),
-  ]);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-remote-laptop-'));
-  const store = new Store(path.join(dir, 'data'));
-  store.load();
-  const hub = new Hub();
-  const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
-  manager.init();
-  const terminals = new Terminals(id => manager.project(id));
-  const machineStore = new MachineStore(path.join(dir, 'data'), plainSealer);
-  machineStore.load();
-  let lan = 0;
-  const machines = new Machines({
-    store: machineStore,
-    hub,
-    local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
-    localNetwork: async () => 'granted',
-    dial: () => ({ host: '127.0.0.1', port: lan }),
-    timings: { connectTimeoutMs: 2000, requestTimeoutMs: 5000, feedSilenceMs: 60_000, backoff: () => 100 },
-    deviceName: () => 'M3 laptop',
-  });
-  const key = new UserKey();
-  const laptop = createServer(manager, hub, { auth: key, terminals, machines });
-  laptop.listen(0, '127.0.0.1');
-  await new Promise(resolve => laptop.once('listening', resolve));
-  const laptopPort = (laptop.address() as net.AddressInfo).port;
-  const call = async (method: string, route: string, body?: unknown) => {
-    const res = await fetch(`http://127.0.0.1:${laptopPort}${route}`, { method, headers: { [USER_HEADER]: key.token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const text = await res.text();
-    let json: any;
-    try { json = JSON.parse(text); } catch { json = undefined; }
-    return { status: res.status, text, json };
-  };
+  const lan = await turnOn(t);
+  const laptop = await startRust({ env: { PODCODE_CONTRACT_MACHINES_DIAL: `${STANDS_FOR}=${lan}` } });
+  const call = laptop.http;
   try {
     const project = await t.api.addProject({ path: t.dir('shared-project') });
     const agent = await t.api.createAgent({ name: 'Mo', projectId: project.id, engine: 'claude', worktree: false });
-    lan = await turnOn(t);
     const added = await call('POST', '/api/machines', { link: await pairingLink(t) });
     assert.equal(added.status, 201, added.text);
     const machine = added.json;
@@ -309,7 +249,7 @@ test('on Rust: a TypeScript PodCode pairs with podcode-core\'s listener as with 
     await waitFor('the machine to connect', async () => ((await call('GET', '/api/machines')).json as { state: string }[])[0]?.state === 'connected');
     const remoteId = `${machine.id}--${agent.id}`;
     await waitFor('the agent to show on the laptop', async () => ((await call('GET', '/api/state')).json.agents as { id: string }[]).some(a => a.id === remoteId));
-    assert.deepEqual((await t.http('GET', '/api/remote/devices')).json.map((d: { name: string }) => d.name), ['M3 laptop'], 'listed here under the laptop\'s name');
+    assert.deepEqual((await t.http('GET', '/api/remote/devices')).json.map((d: { name: string }) => d.name), [os.hostname().replace(/\.local$/i, '').trim()], 'listed here under the laptop\'s name');
     // An action on it reaches this PodCode's engine.
     const sent = await call('POST', `/api/agents/${remoteId}/messages`, { text: 'Via the laptop' });
     assert.equal(sent.status, 202, sent.text);
@@ -320,10 +260,7 @@ test('on Rust: a TypeScript PodCode pairs with podcode-core\'s listener as with 
     assert.equal((await t.http('DELETE', `/api/remote/devices/${id}`)).status, 204);
     await waitFor('the laptop to lose the machine', async () => ((await call('GET', '/api/machines')).json as { state: string }[])[0]?.state !== 'connected');
   } finally {
-    machines.close();
-    terminals.closeAll();
-    await new Promise<void>(resolve => { laptop.close(() => resolve()); laptop.closeAllConnections(); });
-    fs.rmSync(dir, { recursive: true, force: true });
+    await laptop.stop();
     await t.stop();
   }
 });
@@ -392,7 +329,6 @@ test('on Rust: a device\'s writes land in this PodCode, and its refusals are the
     // Under core=rust nothing a device reaches is TypeScript's boot copy: every remote route is
     // answered by the core (its x-podcode-core mark), even one it has not ported (a 503).
     if (coreKind() === 'rust') {
-      const { REMOTE_ROUTES } = await import('../../server/remoteRoutes.ts');
       for (const key of REMOTE_ROUTES) {
         // Its folder checks come first; the project above reached the core.
         if (key === 'POST /api/projects') continue;

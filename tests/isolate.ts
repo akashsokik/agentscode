@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GIT_REPO_ENV, gitEnv, withoutGitRepoEnv } from '../server/envHygiene.ts';
+import { GIT_REPO_ENV, gitEnv, withoutGitRepoEnv } from '../shared/envHygiene.ts';
 
 export { GIT_REPO_ENV, gitEnv, withoutGitRepoEnv };
 

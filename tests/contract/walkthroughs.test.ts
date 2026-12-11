@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { createWalkthrough } from '../../server/walkthroughs.ts';
+import { seeds, seedAgent } from './reference/seeds.ts';
 import { seedHome } from './homes/homes.ts';
 import { start } from './target.ts';
 
@@ -19,17 +19,9 @@ interface Summary { id: string; title: string; stepCount: number }
 test('the app reads and deletes walkthroughs, stores and serves composer images, and reads what an agent produced', async () => {
   const t = await start({ seed: seedHome('2026-12-05') });
   try {
-    // A walkthrough Ada made, written by TypeScript itself.
-    const shot = path.join(t.dir('shots'), 'screen.png');
-    fs.writeFileSync(shot, PNG);
+    seedAgent(t.home, ADA, 'walkthroughs/');
     const dir = path.join(t.home, 'agents', ADA, 'walkthroughs');
-    const made = await createWalkthrough({
-      agentId: ADA, agentName: 'Ada', dir, cwd: t.dir('shots'),
-      rootOf: () => null, fallback: { projectId: null, root: null, branch: null },
-    }, { title: 'The new header', summary: 'What changed in the header.', steps: [
-      { kind: 'note', title: 'Why', body: 'The old header wrapped on phones.' },
-      { kind: 'image', title: 'After', body: 'One line now.', path: shot },
-    ] } as Parameters<typeof createWalkthrough>[1]);
+    const made = seeds.walkthrough;
 
     const list = await t.http('GET', `/api/agents/${ADA}/walkthroughs`);
     assert.equal(list.status, 200);
@@ -40,7 +32,7 @@ test('the app reads and deletes walkthroughs, stores and serves composer images,
     assert.equal(markdown.status, 200);
     assert.match(markdown.headers.get('content-type') ?? '', /^text\/markdown/);
     assert.match(markdown.text, /The new header/);
-    const image = made.steps.find(s => s.kind === 'image') as { image: { file: string } };
+    const image = made.steps.find((s: {kind:string}) => s.kind === 'image') as { image: { file: string } };
     const served = await t.http('GET', `/api/agents/${ADA}/walkthroughs/${made.id}/images/${image.image.file}`);
     assert.equal(served.status, 200);
     assert.equal(served.headers.get('content-type'), 'image/png');

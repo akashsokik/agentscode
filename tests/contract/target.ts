@@ -5,10 +5,8 @@
  * A contract test talks to a server only through what any client sees: HTTP, the app's WebSocket, and
  * files in its data folder. Which server is chosen by one variable:
  *
- *   PODCODE_CONTRACT_TARGET = inproc   (default) the TS server built in this process: the same
- *                                       createServer the app runs, without Electron or remote access, no machine paired
+ *   PODCODE_CONTRACT_TARGET = rust     (default) the compiled Rust server, no TS backend
  *                           = ts       `node server/index.ts` as a child process: the TS server, black-box
- *                           = rust     PODCODE_RUST_BIN as a child process, started like `ts`
  *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
  *                                       and PODCODE_CONTRACT_HOME for its data folder; no restart or stop
  *
@@ -58,14 +56,14 @@ const START_BUDGET_MS = 60_000;
 const START_ATTEMPTS = 5;
 
 export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
-  const kind = (env.PODCODE_CONTRACT_TARGET || 'inproc') as TargetKind;
+  const kind = (env.PODCODE_CONTRACT_TARGET || 'rust') as TargetKind;
   if (!KINDS.includes(kind)) throw new Error(`PODCODE_CONTRACT_TARGET must be one of ${KINDS.join(', ')}; got ${kind}.`);
   return kind;
 }
 
 /**
- * target=rust only: who serves the core (ACH-340, R11-2). `ts` (the default) is how a build ships:
- * podcode-core is the front door with the TypeScript server behind it. `rust` switches the core to
+ * target=rust only: who serves the core (ACH-340, R11-2). `ts` is the explicit rollback mode:
+ * podcode-core is the front door with the TypeScript server behind it. `rust` (the default) switches the core to
  * Rust in the run's rust.json (ACH-276); a server that does not take it up fails the start, never a
  * pass measured against TypeScript.
  */
@@ -77,7 +75,7 @@ export const CORE_MARKER = 'x-podcode-core';
 export const UNPORTED_ERROR = 'core route not ported';
 
 export function coreKind(env: NodeJS.ProcessEnv = process.env): CoreKind {
-  const core = (env.PODCODE_CONTRACT_CORE || 'ts') as CoreKind;
+  const core = (env.PODCODE_CONTRACT_CORE || (targetKind(env) === 'rust' ? 'rust' : 'ts')) as CoreKind;
   if (core !== 'ts' && core !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE must be ts or rust; got ${core}.`);
   if (core === 'rust' && targetKind(env) !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE=rust needs PODCODE_CONTRACT_TARGET=rust; got ${targetKind(env)}.`);
   return core;
@@ -88,7 +86,7 @@ export function coreKind(env: NodeJS.ProcessEnv = process.env): CoreKind {
  * families (and anything else in it) stay as the test wrote them. The harness explicitly keeps its
  * TS-behind control after ACH-506 changed the app default; no-TS mode supplies the stand-in instead.
  */
-export function seedRustCore(data: string): void {
+export function seedRustCore(data: string, server: TsServerKind = 'none'): void {
   const file = path.join(data, 'rust.json');
   let seeded: Record<string, unknown> = {};
   if (fs.existsSync(file)) {
@@ -96,7 +94,7 @@ export function seedRustCore(data: string): void {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
   }
   fs.mkdirSync(data, { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ server: 'behind', ...seeded, front: 'rust', core: 'rust' })}\n`);
+  fs.writeFileSync(file, `${JSON.stringify({ server, ...seeded, front: 'rust', core: 'rust' })}\n`);
 }
 
 /**
@@ -116,14 +114,14 @@ export function seedTsCore(data: string): void {
   fs.writeFileSync(file, `${JSON.stringify({ ...seeded, core: 'ts' })}\n`);
 }
 
-/** PODCODE_CONTRACT_TS_SERVER: `behind` (the default) or `none`, podcode-core alone (ACH-446). */
+/** PODCODE_CONTRACT_TS_SERVER: `none` (the Rust default) or explicit `behind`, podcode-core alone (ACH-446). */
 export type TsServerKind = 'behind' | 'none';
 
 /** The stand-in's answer where the TypeScript server would be (ACH-446). */
 export const NO_TS_ERROR = 'no TypeScript server behind podcode-core';
 
 export function tsServerKind(env: NodeJS.ProcessEnv = process.env): TsServerKind {
-  const kind = (env.PODCODE_CONTRACT_TS_SERVER || 'behind') as TsServerKind;
+  const kind = (env.PODCODE_CONTRACT_TS_SERVER || (coreKind(env) === 'rust' ? 'none' : 'behind')) as TsServerKind;
   if (kind !== 'behind' && kind !== 'none') throw new Error(`PODCODE_CONTRACT_TS_SERVER must be behind or none; got ${kind}.`);
   if (kind === 'none' && coreKind(env) !== 'rust') throw new Error('PODCODE_CONTRACT_TS_SERVER=none needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust.');
   return kind;
@@ -535,130 +533,7 @@ async function waitForCode(read: () => string, after?: string): Promise<string> 
   }
 }
 
-// ---- inproc --------------------------------------------------------------------------------------
-
-/**
- * This process's HOME and data folder, set once before the first server module loads: several of them
- * read the data folder at import (config.ts DATA_DIR). Each inproc server still keeps its own data
- * folder (its Store's); this one only takes what those modules write.
- */
-let inprocShared: Run | null = null;
-async function pinInprocProcess(): Promise<Run> {
-  if (inprocShared) return inprocShared;
-  // Its stand-ins are only on PATH, for a lookup that misses the engines map: a turn there ends at once.
-  inprocShared = await makeRun({ policy: 'auto' });
-  process.env.HOME = inprocShared.home;
-  process.env.PODCODE_HOME = inprocShared.data;
-  delete process.env.AGENTSCODE_HOME;
-  process.env.PATH = `${inprocShared.bin}${path.delimiter}${process.env.PATH ?? ''}`;
-  const shared = inprocShared;
-  // Its hub's socket must not keep the test process alive; the folder goes when the process does.
-  process.once('exit', () => { if (process.env.PODCODE_CONTRACT_KEEP !== '1') fs.rmSync(shared.root, { recursive: true, force: true }); });
-  return shared;
-}
-
-async function startInproc(options: StartOptions): Promise<Target> {
-  const shared = await pinInprocProcess();
-  const run = await makeRun();
-  await seeded(run, options.seed);
-  const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock, contractClockStart }, { MachineStore, plainSealer }, { Machines }, { linkMachines }, { writeBridgeToken }] = await Promise.all([
-    import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
-    import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
-    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'), import('../../server/browserBridge.ts'),
-  ]);
-  // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
-  // and each server's turns reach its own hub (t.engines).
-  const hubEngines = run.engines.engines();
-  const engines = Object.fromEntries(Object.entries(hubEngines).map(([kind, info]) => [kind, { ...info, path: path.join(run.bin, path.basename(info.path!)) }])) as typeof hubEngines;
-  let base = '';
-  let server: import('node:http').Server | null = null;
-  let manager: InstanceType<typeof AgentManager> | null = null;
-  // Every connection, upgraded sockets included (closeAllConnections misses those), so stop() ends them all.
-  const sockets = new Set<import('node:net').Socket>();
-  let terminals: InstanceType<typeof Terminals> | null = null;
-  let machines: InstanceType<typeof Machines> | null = null;
-  // PODCODE_CONTRACT_CLOCK_MS: where this run's clock starts, as the child servers take it (ACH-441).
-  const clock = new ContractClock(contractClockStart(options.env ?? {}));
-  let latestCode = '';
-  const boot = async () => {
-    const store = new Store(run.data);
-    store.load();
-    const hub = new Hub();
-    // PODCODE_CONTRACT_IDLE_MS: a shorter idle close, as the child servers take it (ACH-416).
-    const idleMs = Number(options.env?.PODCODE_CONTRACT_IDLE_MS);
-    manager = new AgentManager(store, hub, engines, { claimClock: clock.now, clock: clock.now, ...(idleMs > 0 ? { idleProcessMs: idleMs } : {}) });
-    manager.init();
-    // No model discovery here: the Claude probe's 45 s timeout (models.ts) would hold this test
-    // process open long after its tests. The ts target, a whole server, still runs it at start.
-    const m = manager;
-    const t = new Terminals(id => m.project(id));
-    terminals = t;
-    const usage = new UsageTracker(() => m.engineInfo(), {});
-    // As server/index.ts does without a desktop app: a sign-in code now, and the next after each use.
-    const auth = new UserKey(key);
-    latestCode = auth.newLoginCode();
-    auth.onLoginUsed = () => { latestCode = auth.newLoginCode(); };
-    // Paired machines as server/index.ts has them without the desktop app: none paired, so nothing
-    // connects, but the routes and the state's `machines` list are the same as a child server's.
-    const machineStore = new MachineStore(store.dataDir, plainSealer);
-    machineStore.load();
-    machines = new Machines({
-      store: machineStore,
-      hub,
-      local: { snapshot: () => m.snapshot(), terminals: () => t.list(), busy: ids => t.busy(ids) },
-      localNetwork: async () => 'unknown',
-    });
-    linkMachines(m, machines);
-    // ACH-456: update preflights use the same disposable build stamp as the served page.
-    m.buildInfo = () => {
-      try { return options.assets ? JSON.parse(fs.readFileSync(path.join(options.assets.dist, 'build.json'), 'utf8')) : null; }
-      catch { return null; }
-    };
-    // As server/index.ts does without a desktop app: a bridge token in the data folder for main (ACH-445).
-    const bridgeToken = writeBridgeToken(store.dataDir);
-    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, bridgeToken, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
-    machines.start();
-    const s = server;
-    s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
-    await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
-    base = `http://127.0.0.1:${(s.address() as net.AddressInfo).port}`;
-    // The push guard's pre-push asks its server about an approved push's token. The manager wrote it
-    // for the configured port (config.ts PUBLIC_PORT: 4320 in a test process, where the user's own
-    // PodCode may be listening), before this server had a port; point it at this one (ACH-294).
-    const { installPushGuard } = await import('../../server/pushGuard.ts');
-    installPushGuard(path.join(run.data, 'git-hooks'), { url: base });
-  };
-  const halt = async () => {
-    // The shells it started end with it, as a child server's do with its process group.
-    terminals?.closeAll();
-    terminals = null;
-    machines?.close();
-    machines = null;
-    const s = server;
-    server = null;
-    if (s) {
-      const closed = new Promise<void>(resolve => s.close(() => resolve()));
-      for (const socket of sockets) socket.destroy();
-      sockets.clear();
-      await closed;
-    }
-    await manager?.shutdown?.();
-    manager = null;
-  };
-  await boot();
-  return {
-    kind: 'inproc', get base() { return base; }, home: run.data, run: run.root, key,
-    ...common('inproc', run, key, () => base),
-    // HOME is this process's, pinned once for every inproc server (pinInprocProcess).
-    placeholders: () => [...runPlaceholders({ root: run.root, home: shared.home, data: run.data }, ROOT), ...runPlaceholders({ root: shared.root, home: shared.home, data: shared.data }, ROOT)],
-    loginCode: (after?: string) => waitForCode(() => latestCode, after),
-    restart: async () => { await halt(); await boot(); },
-    stop: async () => { await halt(); await removeRun(run); },
-  };
-}
-
-// ---- ts and rust: a child server -----------------------------------------------------------------
+// ---- child servers -------------------------------------------------------------------------------
 
 /** This process's environment without anything that would change the child server's paths or mode. */
 export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets'], extra: StartOptions['env'] = {}): NodeJS.ProcessEnv {
@@ -682,15 +557,17 @@ export function childEnv(run: Run, port: number, key: string, assets?: StartOpti
   };
 }
 
+/** Shared binary selection for the harness and its engine-host compatibility wrapper. */
+export const rustBinary = () => process.env.PODCODE_RUST_BIN || path.join(ROOT, 'rust', 'target', 'release', 'podcode-core');
+
 function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
   if (kind === 'ts') return { file: process.execPath, args: [path.join(ROOT, 'server', 'index.ts')] };
-  const bin = process.env.PODCODE_RUST_BIN;
-  if (!bin) throw new Error('PODCODE_CONTRACT_TARGET=rust needs PODCODE_RUST_BIN: the Rust server binary to start.');
+  const bin = rustBinary();
   // A missing or stale path fails the run with what to do, never a skip or a spawn error mid-suite (ACH-300).
   try {
     fs.accessSync(bin, fs.constants.X_OK);
   } catch {
-    throw new Error(`PODCODE_RUST_BIN=${bin} is not an executable file. Build it first: (cd rust && cargo build --release -p podcode-core), then PODCODE_RUST_BIN=${path.join(ROOT, 'rust', 'target', 'release', 'podcode-core')}.`);
+    throw new Error(`PODCODE_RUST_BIN=${bin} is not an executable file. Build it first: (cd rust && cargo build --release --workspace --bins), then PODCODE_RUST_BIN=${path.join(ROOT, 'rust', 'target', 'release', 'podcode-core')}.`);
   }
   return { file: bin, args: [] };
 }
@@ -743,19 +620,20 @@ export function seedRustFamilies(data: string, families = process.env.PODCODE_CO
   fs.writeFileSync(file, `${JSON.stringify({ front: 'rust', families: Object.fromEntries(names.map(name => [name, 'rust'])) })}\n`);
 }
 
-async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
+async function startChild(kind: 'ts' | 'rust', options: StartOptions, forced?: { core: CoreKind; server: TsServerKind }): Promise<Target> {
+  command(kind); // fail before allocating a run if its binary is missing
   const run = await makeRun();
   await seeded(run, options.seed);
-  const core = coreKind();
+  const core = forced?.core ?? coreKind();
   if (kind === 'rust') seedRustFamilies(run.data);
-  if (core === 'rust') seedRustCore(run.data);
+  if (core === 'rust') seedRustCore(run.data, forced?.server ?? tsServerKind());
   else seedTsCore(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
   let base = '';
   // ACH-446: podcode-core alone, a stand-in where the TypeScript server would listen.
-  const alone = kind === 'rust' && tsServerKind() === 'none';
+  const alone = kind === 'rust' && (forced?.server ?? tsServerKind()) === 'none';
   const standIn = alone ? await noTypescript([path.join(run.root, 'typescript-needed.jsonl'), ...(process.env.PODCODE_CONTRACT_CORE_LOG ? [process.env.PODCODE_CONTRACT_CORE_LOG] : [])]) : null;
 
   const launch = async () => {
@@ -771,6 +649,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       if (kind === 'rust') env.PODCODE_CONTRACT_PARENT_FD = '3';
       const started = spawn(file, args, { cwd: ROOT, env, detached: true, stdio: kind === 'rust' ? ['ignore', out, out, 'pipe'] : ['ignore', out, out] });
       (started.stdio[3] as net.Socket | null | undefined)?.unref();
+      child = started; // failure cleanup also waits for this child before removing its home
       track(started);
       fs.closeSync(out);
       let exited: number | null = null;
@@ -810,7 +689,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
     if (running) await stopProcess(running);
   };
 
-  await launch();
+  try { await launch(); } catch (error) { await halt(); await standIn?.close(); await removeRun(run); throw error; }
   return {
     kind, get base() { return base; }, get pid() { return child?.pid; }, home: run.data, run: run.root, key,
     ...common(kind, run, key, () => base),
@@ -881,9 +760,12 @@ export async function start(options: StartOptions = {}): Promise<Target> {
     if (options.seed) throw new Error('A url target cannot be seeded by the harness: seed it before it starts.');
     return attach();
   }
-  if (kind === 'inproc') return startInproc(options);
+  if (kind === 'inproc') throw new Error('The inproc TS target is retired (ACH-517). Use target=rust; target=ts remains only for the explicit rollback check until R14-J.');
   return startChild(kind, options);
 }
 
 /** Whether the target in use runs in this process (some checks only make sense against a child). */
 export const inProcess = () => targetKind() === 'inproc';
+
+/** A Rust-only peer, independent of the target selected for the compatibility leg. */
+export const startRust = (options: StartOptions = {}): Promise<Target> => startChild('rust', options, { core: 'rust', server: 'none' });

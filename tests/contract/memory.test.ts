@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { AgentHomes, parseMemory, renderMemory } from '../../server/agentHome.ts';
-import type { Agent } from '../../shared/types.ts';
+import { renderMemory } from './reference/formats.ts';
+import { seeds } from './reference/seeds.ts';
 import { seedHome } from './homes/homes.ts';
 import { start } from './target.ts';
 
@@ -16,24 +16,17 @@ const ADA = '9087807c-252d-42af-8f5a-c7d8bc9acb93';
 
 interface Entry { id: string; text: string; why?: string; createdAt: number; dreamId?: string }
 
-function ada(home: string): Agent {
-  const state = JSON.parse(fs.readFileSync(path.join(home, 'state.json'), 'utf8')) as { agents: Agent[] };
-  return state.agents.find(a => a.id === ADA) as Agent;
-}
-
 test('the app reads, edits and deletes an agent\'s memory over HTTP, and memory.md stays in TypeScript\'s form', async () => {
   const t = await start({
     seed: (home, run) => {
       seedHome('2026-12-05')(home, run);
-      const homes = new AgentHomes(path.join(home, 'agents'));
-      homes.remember(ada(home), 'The web app builds with npm run build.', 'Found it in the README.');
-      homes.remember(ada(home), 'Run the e2e suite before a release.');
+      fs.writeFileSync(path.join(home, 'agents', ADA, 'memory.md'), seeds.memory);
     },
   });
   const file = path.join(t.home, 'agents', ADA, 'memory.md');
-  const canonical = () => {
+  const canonical = async () => {
     const text = fs.readFileSync(file, 'utf8');
-    assert.equal(renderMemory('Ada', parseMemory(text)), text, 'memory.md is as TypeScript writes it');
+    assert.equal(renderMemory('Ada', await t.api.memory(ADA)), text, 'memory.md is as TypeScript writes it');
   };
   const socket = await t.ws();
   try {
@@ -43,7 +36,7 @@ test('the app reads, edits and deletes an agent\'s memory over HTTP, and memory.
     const entries = read.json as Entry[];
     assert.deepEqual(entries.map(e => [e.text, e.why ?? null]), [['The web app builds with npm run build.', 'Found it in the README.'], ['Run the e2e suite before a release.', null]]);
     for (const e of entries) assert.ok(/^[0-9a-f]{8}$/.test(e.id) && e.createdAt % 1000 === 0);
-    canonical();
+    await canonical();
 
     // An edit keeps the reason when none is given, and the socket hears the new list.
     const heard = socket.next(m => m.type === 'memory' && m.agentId === ADA, 'the memory event');
@@ -51,7 +44,7 @@ test('the app reads, edits and deletes an agent\'s memory over HTTP, and memory.
     assert.equal(edited.status, 200);
     assert.deepEqual(edited.json, { ...entries[0], text: 'The web app builds with npm run build:web.' });
     assert.deepEqual((await heard).entries, [edited.json, entries[1]]);
-    canonical();
+    await canonical();
 
     // An empty reason clears it; the text another entry has, a secret, or an empty text is refused.
     const cleared = await t.http('PATCH', `${base}/${entries[0].id}`, { text: 'The web app builds with npm run build:web.', why: '' });
@@ -70,7 +63,7 @@ test('the app reads, edits and deletes an agent\'s memory over HTTP, and memory.
     const again = await t.http('DELETE', `${base}/${entries[1].id}`);
     assert.deepEqual([again.status, again.json], [404, { error: 'No memory entry with that id.' }]);
     assert.deepEqual(((await t.http('GET', base)).json as Entry[]).map(e => e.id), [entries[0].id]);
-    canonical();
+    await canonical();
 
     // An agent that is not there.
     const none = await t.http('GET', '/api/agents/no-such-agent/memory');

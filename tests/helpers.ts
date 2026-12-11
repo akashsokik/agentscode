@@ -1,14 +1,15 @@
 // First, before anything that could start git: drop GIT_DIR and the like (tests/isolate.ts).
 import './isolate.ts';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentTask, Autonomy, EngineInfo, EngineKind, ServerEvent, SuperState } from '../shared/types.ts';
 import { applySuperPatch } from '../shared/superPatch.ts';
 import type { Runner, RunnerContext, RunnerImage } from '../server/agents/runner.ts';
 import type { DreamEngine, DreamEngineRequest } from '../server/dream.ts';
-import { AgentManager } from '../server/manager.ts';
-import { Store } from '../server/store.ts';
+import type { AgentManager } from '../server/manager.ts';
+import type { Store } from '../server/store.ts';
 
 export { gitEnv, withoutGitRepoEnv, GIT_REPO_ENV } from './isolate.ts';
 
@@ -149,6 +150,10 @@ export interface Harness {
 }
 
 export function harness(engines: Partial<Record<EngineKind, EngineInfo>> = {}, options: { idleProcessMs?: number; claimClock?: () => number } = {}): Harness {
+  // Legacy TS unit tests only (slice E/J). Merely importing helpers never loads the backend.
+  const require = createRequire(import.meta.url);
+  const { Store } = require('../server/store.ts') as typeof import('../server/store.ts');
+  const { AgentManager } = require('../server/manager.ts') as typeof import('../server/manager.ts');
   const dir = tempDir('state');
   // Named like the real ~/.podcode: a dot folder, which Express refuses to serve files from unless told.
   const store = new Store(path.join(dir, '.podcode'));
