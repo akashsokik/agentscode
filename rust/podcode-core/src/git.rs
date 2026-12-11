@@ -343,3 +343,17 @@ fn count_lines(file: &Path) -> u64 {
     }
     text.iter().filter(|b| **b == b'\n').count() as u64 + u64::from(text.last() != Some(&b'\n'))
 }
+
+// ACH-536: the original changesStatus.test.ts private-parser vector.
+#[cfg(test)]
+#[test]
+fn r14_e3c_porcelain_vector() {
+    assert_eq!(
+        status_z("R  new.ts\0old.ts\0 M a b.ts\0?? c.ts\0"),
+        vec![
+            ("R".into(), "new.ts".into(), Some("old.ts".into())),
+            ("M".into(), "a b.ts".into(), None),
+            ("??".into(), "c.ts".into(), None),
+        ]
+    );
+}
