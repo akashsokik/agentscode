@@ -299,7 +299,10 @@ mod tests {
         assert_eq!(lane_for("/API/State", false), Lane::Core, "Express and the guards match /api case-insensitively");
         assert_eq!(lane_for("/API/Machines", false), Lane::Typescript);
         assert_eq!(lane_for("/", false), Lane::Typescript);
-        assert_eq!(lane_for("/login", false), Lane::Typescript);
+        assert_eq!(lane_for("/login", false), Lane::Core, "the browser sign-in is the core's (ACH-454)");
+        assert_eq!(lane_for("/LOGIN", false), Lane::Typescript, "only /login itself, as Express routes it");
+        assert_eq!(lane_for("/api/front/check", false), Lane::Core);
+        assert_eq!(lane_for("/api/push-guard/check", false), Lane::Core);
         assert_eq!(lane_for("/ws/terminal/t1", true), Lane::Typescript);
     }
 
@@ -345,8 +348,9 @@ mod tests {
         assert!(router.register(Method::GET, "/api/state", handler.clone()).is_err());
         assert!(router.register(Method::POST, "/api/state", handler.clone()).is_ok());
         assert!(router.register(Method::GET, "/api/machines", handler.clone()).is_err());
-        assert!(router.register(Method::GET, "/login", handler).is_err());
-        assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state"]);
+        assert!(router.register(Method::GET, "/issues", handler.clone()).is_err(), "a page stays TypeScript's");
+        assert!(router.register(Method::GET, "/login", handler).is_ok(), "the sign-in page is the core's (ACH-454)");
+        assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state", "GET /login"]);
     }
 
     #[test]
