@@ -115,6 +115,8 @@ pub enum Cmd {
     Exited { agent: String, generation: u64, process: u64, code: Option<i32>, stderr: String },
     /// A provider's disposal waited long enough for its turn.
     DisposeTimeout { agent: String, generation: u64 },
+    /// An agy provider's `ready` did not come within READY_FALLBACK (ACH-459).
+    ReadyTimeout { agent: String, generation: u64, wait: u64 },
     /// Start: the prompts that waited behind a turn when PodCode stopped (ACH-106).
     Boot,
     /// Once a second: idle deadlines.
@@ -1250,7 +1252,25 @@ impl Loop {
             }
             Cmd::Line { agent, generation, process, msg } => {
                 let mut out = Vec::new();
-                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) { p.dispatch(process, &msg, &mut out); }
+                let mut armed = None;
+                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) {
+                    let before = p.ready_wait();
+                    p.dispatch(process, &msg, &mut out);
+                    armed = p.ready_wait().filter(|wait| before != Some(*wait));
+                }
+                // A turn's end that waits for agy's `ready`: ready anyway after READY_FALLBACK (ACH-459).
+                if let (Some(wait), Ok(rt)) = (armed, tokio::runtime::Handle::try_current()) {
+                    let (back, agent) = (self.back.clone(), agent.clone());
+                    rt.spawn(async move {
+                        tokio::time::sleep(engine::READY_FALLBACK).await;
+                        let _ = back.send(Cmd::ReadyTimeout { agent, generation, wait });
+                    });
+                }
+                self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
+            }
+            Cmd::ReadyTimeout { agent, generation, wait } => {
+                let mut out = Vec::new();
+                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) { p.ready_timeout(wait, &mut out); }
                 self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
             }
             Cmd::Exited { agent, generation, process, code, stderr } => {

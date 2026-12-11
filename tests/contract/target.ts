@@ -688,15 +688,16 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
 
 /**
  * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
- * be listening yet. Whatever stays in its lane (the remote listener, the machines) waits for its
- * answer. The probe asks for the front-door check without the key: only TypeScript serves
- * /api/front/check (the core router's TYPESCRIPT lane), it refuses with 401 and changes nothing, and
- * until it listens the front door says 502 (ACH-347). Not the socket tickets: the core issues those
- * since ACH-452, so their 401 comes before TypeScript listens.
+ * be listening yet. Whatever stays in its lane (the remote listener, the machines, a terminal's or a
+ * tab's socket ticket) waits for its answer. The probe reads the machines without the key: only
+ * TypeScript serves /api/machines (the core router's TYPESCRIPT lane; a family answers only with the
+ * key), it refuses with 401 and changes nothing, and until it listens the front door says 502
+ * (ACH-347). Not the socket tickets (the core's since ACH-452) nor the front-door check (the core's
+ * since ACH-454): their 401 comes before TypeScript listens.
  */
 async function typescriptAnswers(base: string): Promise<boolean> {
   try {
-    const response = await fetch(`${base}/api/front/check`, { method: 'POST', signal: AbortSignal.timeout(2_000) });
+    const response = await fetch(`${base}/api/machines`, { signal: AbortSignal.timeout(2_000) });
     await response.arrayBuffer();
     return response.status !== 502;
   } catch {

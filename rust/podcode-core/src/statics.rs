@@ -6,12 +6,36 @@ use axum::{
     response::Response,
 };
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
+use tokio::{fs::File, io::AsyncReadExt};
 
 const CSP_SPA: &str = "frame-ancestors 'self'";
 const CSP_DEMO: &str = "sandbox allow-scripts allow-popups; frame-ancestors 'self'";
+pub(crate) const CHUNK_BYTES: usize = 64 * 1024;
+
+/// Both static lanes read the opened handle only as the client polls, at most one bounded frame.
+pub(crate) fn file_body(file: File, length: u64) -> Body {
+    Body::from_stream(futures_util::stream::try_unfold(
+        (file, length),
+        |(mut file, remaining)| async move {
+            if remaining == 0 {
+                return Ok::<_, io::Error>(None);
+            }
+            let mut chunk = vec![0; remaining.min(CHUNK_BYTES as u64) as usize];
+            let count = file.read(&mut chunk).await?;
+            if count == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "Static file ended before its advertised length.",
+                ));
+            }
+            chunk.truncate(count);
+            Ok(Some((chunk, (file, remaining - count as u64))))
+        },
+    ))
+}
 
 fn response(status: StatusCode, content_type: &str, body: impl Into<Body>) -> Response {
     let mut res = Response::new(body.into());
@@ -190,17 +214,25 @@ pub(crate) fn serve_file(
     csp_header: Option<&str>,
     extra: &[(&'static str, &'static str)],
 ) -> Response {
-    let Ok(meta) = fs::metadata(file) else {
+    let Ok(opened) = fs::File::open(file) else {
         return error(ApiError::new(404, "Not found."));
     };
+    let Ok(meta) = opened.metadata() else {
+        return error(ApiError::new(404, "Not found."));
+    };
+    if !meta.is_file() {
+        return error(ApiError::new(404, "Not found."));
+    }
     let headers = match file_headers(file, &meta, csp_header, extra) {
         Ok(headers) => headers,
         Err(e) => return error(e),
     };
-    let Ok(bytes) = fs::read(file) else {
-        return error(ApiError::new(404, "Not found."));
+    let body = if head {
+        Body::empty()
+    } else {
+        file_body(File::from_std(opened), meta.len())
     };
-    let mut res = Response::new(Body::from(if head { Vec::new() } else { bytes }));
+    let mut res = Response::new(body);
     *res.headers_mut() = headers;
     res
 }
@@ -352,6 +384,8 @@ impl AssetRoots {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::to_bytes;
+    use http_body_util::BodyExt;
     use std::fs;
     use tempfile::tempdir;
     #[test]
@@ -412,5 +446,49 @@ mod tests {
         assert!(browser_auth_sw(p.path(), d.path(), &Method::POST)
             .status()
             .is_client_error());
+    }
+
+    #[tokio::test]
+    async fn asset_roots_stream_every_file_lazily_in_bounded_frames() {
+        let root = tempdir().unwrap();
+        let assets = AssetRoots {
+            dist: root.path().join("dist"),
+            public: root.path().join("public"),
+            demos: root.path().join("demos"),
+        };
+        for folder in [&assets.dist, &assets.public, &assets.demos] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        fs::write(assets.dist.join("index.html"), "shell").unwrap();
+        let length = 2 * 1024 * 1024 + 19;
+        let expected: Vec<u8> = (0..length).map(|i| (i % 251) as u8).collect();
+        for (route, file) in [
+            ("/large.bin", assets.dist.join("large.bin")),
+            ("/client/route", assets.dist.join("index.html")),
+            ("/demos/large.bin", assets.demos.join("large.bin")),
+            ("/browser-auth-sw.js", assets.public.join("browser-auth-sw.js")),
+        ] {
+            fs::write(&file, vec![b'a'; length]).unwrap();
+            let uri = route.parse().unwrap();
+            let response = assets.serve(&uri, &Method::GET).unwrap();
+            assert_eq!(response.headers()[header::CONTENT_LENGTH], length.to_string());
+            // A response built by buffering the file would retain the old bytes.
+            fs::write(&file, &expected).unwrap();
+            let mut body = response.into_body();
+            let mut actual = Vec::new();
+            while let Some(frame) = body.frame().await {
+                let data = frame.unwrap().into_data().unwrap();
+                assert!(data.len() <= CHUNK_BYTES, "{route}: unbounded frame");
+                actual.extend_from_slice(&data);
+            }
+            assert_eq!(actual, expected, "{route}: file read before polling");
+        }
+        let uri = "/large.bin".parse().unwrap();
+        let get = assets.serve(&uri, &Method::GET).unwrap();
+        let head = assets.serve(&uri, &Method::HEAD).unwrap();
+        fs::write(assets.dist.join("large.bin"), "").unwrap();
+        assert!(to_bytes(get.into_body(), length).await.is_err());
+        assert_eq!(head.headers()[header::CONTENT_LENGTH], length.to_string());
+        assert!(to_bytes(head.into_body(), length).await.unwrap().is_empty());
     }
 }
