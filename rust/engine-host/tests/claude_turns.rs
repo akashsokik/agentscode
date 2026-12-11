@@ -12,39 +12,111 @@ use tokio::{
 const HOST: &str = env!("CARGO_BIN_EXE_podcode-engines");
 const FAKE: &str = env!("CARGO_BIN_EXE_fake-engine");
 
-/// One Claude turn through the host on a fake CLI replaying `fixture`: the host's lines up to the
-/// turn's end, and what the fake recorded of its stdin.
-async fn one_turn(fixture: &str) -> (Vec<Value>, String) {
-    let dir = std::env::temp_dir().join(format!("engine-host-claude-{fixture}-{}", std::process::id()));
+/// A Claude turn under way through the host, on a fake CLI replaying `fixture`. Its stdin is kept
+/// open: the host lives (and keeps its CLI) until the test ends it.
+struct Turn {
+    _host: tokio::process::Child,
+    _stdin: tokio::process::ChildStdin,
+    lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+    dir: std::path::PathBuf,
+    record: std::path::PathBuf,
+}
+
+async fn start_turn(fixture: &str, name: &str) -> Turn {
+    let dir = std::env::temp_dir().join(format!("engine-host-claude-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let script = format!("{}/../../tests/fixtures/engines/claude/{fixture}.ndjson", env!("CARGO_MANIFEST_DIR"));
     let record = dir.join("record.json");
     // The host checks `claude --version` in its own environment before the turn.
-    let mut child = Command::new(HOST).env("FAKE_ENGINE_VERSION", "2.1.321 (Claude Code)").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let mut send = async |message: Value| {
+    let mut host = Command::new(HOST).env("FAKE_ENGINE_VERSION", "2.1.321 (Claude Code)").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+    let mut stdin = host.stdin.take().unwrap();
+    let lines = BufReader::new(host.stdout.take().unwrap()).lines();
+    for message in [
+        json!({ "t": "hello", "protocol": 1 }),
+        json!({ "t": "turn", "runner": "a1", "turn": {
+            "engine": "claude", "bin": FAKE, "cwd": dir, "prompt": "Please check the migration.", "autonomy": "edits", "model": "sonnet",
+            "env": { "FAKE_ENGINE_SCRIPT": script, "FAKE_ENGINE_RECORD": record, "NO_COLOR": "1", "PATH": std::env::var("PATH").unwrap_or_default() },
+            "claude": {},
+        } }),
+    ] {
         stdin.write_all(format!("{message}\n").as_bytes()).await.unwrap();
         stdin.flush().await.unwrap();
-    };
-    send(json!({ "t": "hello", "protocol": 1 })).await;
-    send(json!({ "t": "turn", "runner": "a1", "turn": {
-        "engine": "claude", "bin": FAKE, "cwd": dir, "prompt": "Please check the migration.", "autonomy": "edits", "model": "sonnet",
-        "env": { "FAKE_ENGINE_SCRIPT": script, "FAKE_ENGINE_RECORD": record, "NO_COLOR": "1", "PATH": std::env::var("PATH").unwrap_or_default() },
-        "claude": {},
-    } })).await;
-    let mut seen = Vec::new();
-    loop {
-        let line = timeout(Duration::from_secs(20), lines.next_line()).await.expect("the host answers").unwrap().expect("a line");
-        let m: Value = serde_json::from_str(&line).unwrap();
-        let end = m["t"] == "turnEnd";
-        seen.push(m);
-        if end { break; }
     }
-    let stdin_seen = std::fs::read_to_string(&record).ok().and_then(|r| serde_json::from_str::<Value>(&r).ok()).and_then(|r| r["stdin"].as_str().map(String::from)).unwrap_or_default();
+    Turn { _host: host, _stdin: stdin, lines, dir, record }
+}
+
+impl Turn {
+    /// The host's lines up to the turn's end.
+    async fn until_end(&mut self) -> Vec<Value> {
+        let mut seen = Vec::new();
+        loop {
+            let line = timeout(Duration::from_secs(20), self.lines.next_line()).await.expect("the host answers").unwrap().expect("a line");
+            let m: Value = serde_json::from_str(&line).unwrap();
+            let end = m["t"] == "turnEnd";
+            seen.push(m);
+            if end { return seen; }
+        }
+    }
+
+    /// What the fake CLI recorded: its stdin, and its pid.
+    fn recorded(&self) -> (String, Option<u32>) {
+        let record = std::fs::read_to_string(&self.record).ok().and_then(|r| serde_json::from_str::<Value>(&r).ok()).unwrap_or(Value::Null);
+        (record["stdin"].as_str().unwrap_or_default().to_string(), record["pid"].as_u64().map(|p| p as u32))
+    }
+}
+
+/// Whether process `pid` is gone within a few seconds (ESRCH).
+#[cfg(unix)]
+async fn gone(pid: u32) -> bool {
+    for _ in 0..100 {
+        // SAFETY: signal 0 only checks that the process exists.
+        if unsafe { libc::kill(pid as i32, 0) } != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+/// One Claude turn through the host on a fake CLI replaying `fixture`: the host's lines up to the
+/// turn's end, and what the fake recorded of its stdin. The host then goes as a test's end takes it
+/// (killed on drop), and its fake CLI, still in its session, must go with it (ACH-491).
+async fn one_turn(fixture: &str) -> (Vec<Value>, String) {
+    let mut turn = start_turn(fixture, fixture).await;
+    let seen = turn.until_end().await;
+    let (stdin_seen, pid) = turn.recorded();
+    let dir = turn.dir.clone();
+    drop(turn);
+    #[cfg(unix)]
+    {
+        let pid = pid.expect("the fake CLI recorded its pid");
+        assert!(gone(pid).await, "the fake CLI {pid} outlived its host");
+    }
+    let _ = pid;
     let _ = std::fs::remove_dir_all(&dir);
     (seen, stdin_seen)
+}
+
+/// ACH-491: a test that fails while the Claude session is open leaves no fake CLI behind. The panic's
+/// unwinding kills the host (kill_on_drop), which can stop nothing of its own, and the fake, waiting
+/// in its session, used to live on under init after `cargo test` ended.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_test_that_fails_mid_session_leaves_no_fake_cli_behind() {
+    let failed = tokio::spawn(async {
+        let mut turn = start_turn("notification-first", "forced-failure").await;
+        turn.until_end().await;
+        let pid = turn.recorded().1.expect("the fake CLI recorded its pid");
+        std::fs::write(std::env::temp_dir().join(format!("engine-host-claude-forced-failure-{}.pid", std::process::id())), pid.to_string()).unwrap();
+        let _ = std::fs::remove_dir_all(&turn.dir);
+        panic!("a forced failure with the session open");
+    }).await;
+    assert!(failed.expect_err("the task failed").is_panic());
+    let note = std::env::temp_dir().join(format!("engine-host-claude-forced-failure-{}.pid", std::process::id()));
+    let pid: u32 = std::fs::read_to_string(&note).unwrap().parse().unwrap();
+    let _ = std::fs::remove_file(&note);
+    assert!(gone(pid).await, "the fake CLI {pid} outlived its failed test's host");
 }
 
 fn the_reply_ends_it(seen: &[Value]) {
