@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import express from 'express';
@@ -31,6 +32,20 @@ const post = async (url: string, key: string | null, operation: string, body: un
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null, cache: res.headers.get('cache-control') };
 };
+
+test('ACH-466: mirror validation corpus matches the live TypeScript bridge', async () => {
+  const auth = new UserKey();
+  const machines = new RustMachines({ base: 'http://127.0.0.1:1', key: () => auth.token });
+  const app = await serve(bridgeApp(auth, { machines, sealer: plainSealer, lan: null }));
+  const cases = JSON.parse(fs.readFileSync(new URL('./fixtures/machines-bridge-mirror.json', import.meta.url), 'utf8'));
+  try {
+    for (const row of cases) {
+      const {status, body} = await post(app.url, auth.token, 'mirror', row.input);
+      assert.deepEqual({status, body}, row.answer, JSON.stringify(row.input));
+      if (status === 204) assert.deepEqual(machines.mirror, row.input.mirror);
+    }
+  } finally { await app.close(); }
+});
 
 test('the bridge answers podcode-core only, and only while podcode-core holds the machines', async () => {
   const auth = new UserKey();

@@ -1,0 +1,14 @@
+[
+  {"input":{},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":null},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":[]},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":"bad"},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{}},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{"paired":null,"messageable":[],"usage":[]}},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{"paired":[],"messageable":[],"usage":[]}},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{"paired":{},"usage":[]}},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{"paired":{},"messageable":{},"usage":[]}},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{"paired":{},"messageable":[],"usage":null}},"answer":{"status":400,"body":{"error":"Give the mirror."}}},
+  {"input":{"mirror":{"paired":{},"messageable":[],"usage":[]}},"answer":{"status":204,"body":null}},
+  {"input":{"mirror":{"paired":{"agents":[],"projects":[]},"messageable":["m"],"usage":[{"id":"m"}]}},"answer":{"status":204,"body":null}}
+]

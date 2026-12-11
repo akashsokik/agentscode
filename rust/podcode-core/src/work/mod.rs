@@ -17,6 +17,7 @@
 //! localeCompare, the machine's ICU locale, and this slice forwarded two or more).
 
 pub mod git;
+pub mod inspection;
 pub mod graph;
 pub mod merges;
 pub mod text;

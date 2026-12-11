@@ -125,7 +125,25 @@ async fn fake_typescript(answers: Vec<(u16, Value)>) -> (u16, Arc<Mutex<Vec<Aske
 }
 
 fn bridge(port: u16) -> Bridge {
-    Bridge { key: Arc::new(|| Some("k".repeat(64))), door: Arc::new(|| None), upstream: port }
+    Bridge { key: Arc::new(|| Some("k".repeat(64))), door: Arc::new(|| None), upstream: port, in_core: false }
+}
+
+#[tokio::test]
+async fn booted_core_machines_resolve_routes_without_calling_typescript() {
+    // Exercise the Bridge constructed by boot(), rather than a hand-built in_core helper.
+    let dir = tempfile::tempdir().unwrap();
+    let (upstream, asked) = fake_typescript(vec![]).await;
+    let core = crate::core_runtime::Runtime::boot(dir.path(), vec![]).unwrap();
+    let context = Context::new(dir.path().to_path_buf(), upstream, Some("k".repeat(64)));
+    context.set_core(core.clone());
+    let family = Arc::new(MachinesFamily::new());
+    let front = Arc::new(Front { upstream, hooks: Arc::new(crate::events::NoHooks), families: vec![family.clone()], context });
+    family.boot(&front);
+    let answer = family.shared.machines.get().unwrap().target(None, "127.0.0.1", 4321).await;
+    family.stop();
+    core.shutdown();
+    assert_eq!(answer.unwrap(), MachineTarget { host: "127.0.0.1".into(), port: 4321, prefix: None });
+    assert!(asked.lock().unwrap().iter().all(|r| !r.path.starts_with("/api/internal/machines/")), "core=rust must not forward its bridge operations to TypeScript");
 }
 
 #[tokio::test]
@@ -141,7 +159,7 @@ async fn tokens_are_sealed_and_opened_by_typescript_and_nothing_without_an_answe
     assert_eq!(asked[0].key.as_deref(), Some("k".repeat(64).as_str()), "the run key");
     assert_eq!(asked[0].body, json!({ "data": "token" }));
     assert_eq!(asked[1].path, "/api/internal/machines/open");
-    let keyless = BridgeSealer(Bridge { key: Arc::new(|| None), door: Arc::new(|| None), upstream: port });
+    let keyless = BridgeSealer(Bridge { key: Arc::new(|| None), door: Arc::new(|| None), upstream: port, in_core: false });
     assert_eq!(keyless.seal("token").await, None, "no run key yet: nothing is asked");
 }
 
@@ -272,4 +290,151 @@ async fn the_mirror_goes_to_typescript_and_again_until_it_takes_it() {
     let asked = asked.lock().unwrap().clone();
     assert_eq!(asked.len(), 2, "refused once (TypeScript not ready), then taken");
     assert_eq!(asked[1].body, json!({ "mirror": { "paired": { "agents": [], "projects": [] }, "messageable": [], "usage": [] } }));
+}
+
+// ---- ACH-453: the machines bridge answered in the core ----------------------------------------------
+
+mod in_core_bridge {
+    use super::*;
+    use podcode_core::desktop_channel::{encode, read_frame, Client, Connection, Frame, Kind};
+    use tokio::io::{duplex, split, AsyncWriteExt, BufReader};
+
+    /// A client whose desktop app answers each request with `answer(payload)` (None: no reply), and
+    /// records every frame it got.
+    fn app(answer: impl Fn(&Value) -> Option<Value> + Send + 'static) -> (Client, Connection, Arc<std::sync::Mutex<Vec<Value>>>) {
+        let (core, peer) = duplex(1 << 16);
+        let (read, write) = split(core);
+        let (client, _inbox, connection) = Client::connect(read, write);
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        tokio::spawn(async move {
+            let _inbox = _inbox;
+            let (read, mut write) = split(peer);
+            let mut read = BufReader::new(read);
+            while let Ok(Some(frame)) = read_frame(&mut read).await {
+                let payload = frame.payload_value().unwrap();
+                log.lock().unwrap().push(payload.clone());
+                if frame.kind == Kind::Request {
+                    if let Some(reply) = answer(&payload) {
+                        let _ = write.write_all(&encode(&Frame::new(Kind::Reply, frame.id.clone(), reply)).unwrap()).await;
+                    }
+                }
+            }
+        });
+        (client, connection, seen)
+    }
+
+    #[tokio::test]
+    async fn without_the_app_it_answers_as_typescript_did_without_one() {
+        let ask = |op: &'static str, body: Value| async move { in_core(None, op, &body).await };
+        assert_eq!(ask("seal", json!({ "data": "t" })).await, Some((StatusCode::OK, json!({ "data": null }))), "plainSealer");
+        assert_eq!(ask("open", json!({ "data": "t" })).await, Some((StatusCode::OK, json!({ "data": null }))));
+        assert_eq!(ask("seal", json!({})).await, Some((StatusCode::BAD_REQUEST, json!({ "error": "Give the text." }))));
+        assert_eq!(ask("relay", json!({ "machineId": "m", "host": "10.0.0.2", "port": 4000 })).await, Some((StatusCode::OK, json!({ "direct": true }))));
+        assert_eq!(ask("relay", json!({ "machineId": 1, "host": "h", "port": 1 })).await.unwrap().0, StatusCode::BAD_REQUEST);
+        assert_eq!(ask("relay", json!({ "machineId": null, "host": "h", "port": "1" })).await.unwrap().0, StatusCode::BAD_REQUEST);
+        assert_eq!(ask("probe", json!({ "fresh": true })).await, Some((StatusCode::OK, json!({ "direct": true }))));
+        assert_eq!(ask("machines", json!({ "machines": [] })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
+        assert_eq!(ask("done", json!({ "host": "h", "port": 1 })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
+        assert_eq!(ask("mirror", json!({ "mirror": { "paired": {}, "messageable": [], "usage": [] } })).await, Some((StatusCode::NO_CONTENT, Value::Null)), "no reader under core=rust");
+        assert_eq!(ask("mail", json!({})).await, None, "the core's own mail never comes here");
+        assert_eq!(ask("other", json!({})).await, None);
+    }
+
+    #[tokio::test]
+    async fn sealing_goes_to_the_app_over_the_core_channel() {
+        let (client, _c, seen) = app(|p| Some(match p["data"].as_str() { Some("empty") => json!({ "type": SECRET_MESSAGE_TYPE, "ok": true, "data": "" }), Some("no") => json!({ "type": SECRET_MESSAGE_TYPE, "ok": false }), _ => json!({ "type": SECRET_MESSAGE_TYPE, "ok": true, "data": format!("{}!", p["op"].as_str().unwrap()) }) }));
+        assert_eq!(in_core(Some(client.clone()), "seal", &json!({ "data": "t" })).await, Some((StatusCode::OK, json!({ "data": "seal!" }))));
+        assert_eq!(in_core(Some(client.clone()), "open", &json!({ "data": "t" })).await, Some((StatusCode::OK, json!({ "data": "open!" }))));
+        assert_eq!(in_core(Some(client.clone()), "seal", &json!({ "data": "empty" })).await, Some((StatusCode::OK, json!({ "data": null }))));
+        assert_eq!(in_core(Some(client), "open", &json!({ "data": "no" })).await, Some((StatusCode::OK, json!({ "data": null }))));
+        assert_eq!(seen.lock().unwrap()[0], json!({ "type": SECRET_MESSAGE_TYPE, "op": "seal", "data": "t" }));
+    }
+
+    const SECRET_MESSAGE_TYPE: &str = podcode_core::desktop_channel::SECRET_MESSAGE;
+    const LAN: &str = podcode_core::desktop_channel::LAN_MESSAGE;
+
+    #[tokio::test]
+    async fn relays_and_the_local_network_check_go_to_the_app() {
+        let secret = data_encoding::BASE64URL_NOPAD.encode(&[7u8; 32]);
+        let given = secret.clone();
+        let (client, _c, seen) = app(move |p| match (p["op"].as_str(), p["host"].as_str()) {
+            (Some("relay"), Some("ok")) => Some(json!({ "type": LAN, "ok": true, "port": 5000, "secret": given })),
+            (Some("relay"), Some("short")) => Some(json!({ "type": LAN, "ok": true, "port": 5000, "secret": "AAAA" })),
+            (Some("relay"), Some("refused")) => Some(json!({ "type": LAN, "ok": false, "error": "nope" })),
+            (Some("relay"), Some("coded")) => Some(json!({ "type": LAN, "ok": false, "error": "denied", "code": "EPERM" })),
+            (Some("probe"), _) if p["fresh"] == true => Some(json!({ "type": LAN, "ok": true, "status": { "state": "granted" } })),
+            (Some("probe"), _) => Some(json!({ "type": LAN, "ok": false })),
+            _ => None,
+        });
+        let relay = |host: &'static str| { let client = client.clone(); async move { in_core(Some(client), "relay", &json!({ "machineId": "m", "host": host, "port": 4000 })).await.unwrap() } };
+        assert_eq!(relay("ok").await, (StatusCode::OK, json!({ "host": "127.0.0.1", "port": 5000, "secret": secret })));
+        assert_eq!(relay("short").await, (StatusCode::OK, json!({ "error": "No relay port.", "code": "ERELAYREFUSED" })));
+        assert_eq!(relay("refused").await, (StatusCode::OK, json!({ "error": "nope", "code": "ERELAYREFUSED" })));
+        assert_eq!(relay("coded").await, (StatusCode::OK, json!({ "error": "denied", "code": "EPERM" })));
+        assert_eq!(seen.lock().unwrap()[0], json!({ "type": LAN, "op": "relay", "machineId": "m", "host": "ok", "port": 4000 }));
+        assert_eq!(in_core(Some(client.clone()), "probe", &json!({ "fresh": true })).await, Some((StatusCode::OK, json!({ "status": { "state": "granted" } }))));
+        let (_, unknown) = in_core(Some(client.clone()), "probe", &json!({})).await.unwrap();
+        assert_eq!(unknown["status"]["state"], "unknown");
+        assert_eq!(unknown["status"]["reason"], "ambiguous");
+        assert!(unknown["status"]["checkedAt"].as_u64().unwrap() > 1_700_000_000_000);
+        assert_eq!(seen.lock().unwrap().last().unwrap()["fresh"], false);
+    }
+
+    #[tokio::test]
+    async fn an_app_that_does_not_answer_a_relay_is_a_timeout() {
+        // A closed channel fails the request at once, as its deadline would: TypeScript's no reply.
+        let (core, peer) = duplex(1 << 10);
+        drop(peer);
+        let (read, write) = split(core);
+        let (client, _inbox, _connection) = Client::connect(read, write);
+        assert_eq!(in_core(Some(client), "relay", &json!({ "machineId": null, "host": "h", "port": 1 })).await, Some((StatusCode::OK, json!({ "error": "The PodCode app did not answer in time.", "code": "ETIMEDOUT" }))));
+    }
+
+    #[tokio::test]
+    async fn the_apps_notices_go_as_events() {
+        let (client, _c, seen) = app(|_| None);
+        let notice = tokio::time::timeout(Duration::from_secs(2), in_core(Some(client.clone()), "machines", &json!({ "machines": [{ "id": "m" }] }))).await.expect("notices never wait for a desktop reply");
+        assert_eq!(notice, Some((StatusCode::NO_CONTENT, Value::Null)));
+        assert_eq!(in_core(Some(client.clone()), "machines", &json!({ "machines": "x" })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
+        assert_eq!(in_core(Some(client.clone()), "done", &json!({ "host": "h", "port": 9 })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
+        assert_eq!(in_core(Some(client), "done", &json!({ "host": "h" })).await, Some((StatusCode::NO_CONTENT, Value::Null)));
+        for _ in 0..50 {
+            if seen.lock().unwrap().len() >= 2 { break }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(*seen.lock().unwrap(), vec![json!({ "type": LAN, "op": "machines", "machines": [{ "id": "m" }] }), json!({ "type": LAN, "op": "done", "host": "h", "port": 9 })]);
+    }
+
+    #[tokio::test]
+    async fn mirror_validation_matches_the_live_typescript_oracle_cases() {
+        let cases: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/machines-bridge-mirror.json")).unwrap();
+        for case in cases.as_array().unwrap() {
+            let (status, body) = in_core(None, "mirror", &case["input"]).await.unwrap();
+            assert_eq!(json!({"status":status.as_u16(), "body":body}), case["answer"], "input: {}", case["input"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_closed_desktop_channel_drops_notices_without_changing_the_response() {
+        let (core, peer) = duplex(1 << 10);
+        drop(peer);
+        let (read, write) = split(core);
+        let (client, _inbox, _connection) = Client::connect(read, write);
+        for (op, body) in [("machines", json!({"machines":[]})), ("done", json!({"host":"h", "port":9}))] {
+            let answer = tokio::time::timeout(Duration::from_secs(2), in_core(Some(client.clone()), op, &body)).await.unwrap();
+            assert_eq!(answer, Some((StatusCode::NO_CONTENT, Value::Null)));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stalled_notice_uses_the_typescript_desktop_relays_event_deadline() {
+        // One byte of capacity, and a peer that never reads: the event cannot finish flushing.
+        let (core, _peer) = duplex(1);
+        let (read, write) = split(core);
+        let (client, _inbox, _connection) = Client::connect(read, write);
+        let answer = tokio::time::timeout(Duration::from_secs(5), in_core(Some(client), "machines", &json!({"machines":[]})))
+            .await.expect("events use the relay's 3 s write deadline, not the 8 s request deadline");
+        assert_eq!(answer, Some((StatusCode::NO_CONTENT, Value::Null)));
+    }
 }

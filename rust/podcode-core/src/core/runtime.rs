@@ -45,7 +45,10 @@ pub trait TurnsControl: Send + Sync {
 /// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().
 /// Work's noteBranch (ACH-D34, ACH-457), which the core's Work service answers: an agent has this
 /// branch checked out in this folder; it is the agent's when the folder is its own.
+pub type WorkCheckout = std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, (u16, String)>> + Send>>;
+
 pub trait WorkNotes: Send + Sync {
+    fn checkout(&self, project_id: &str, folder: &str) -> WorkCheckout;
     fn note_branch(&self, project_id: &str, folder: &str, branch: Option<&str>, agent_id: &str, agent_name: &str);
 }
 
@@ -88,6 +91,10 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let wakeups_turns = wakeups.clone();
     // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
     let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
+    // R11-7e (ACH-430): take_action restart arms the slot through the SuperAgent's commands.
+    let restart = Arc::new(super::restart_arming::RestartArmingService::new(issues.clone(), wakeups.clone()));
+    let super_commands = Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone()));
+    super_commands.set_restart(restart.desk());
     let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
@@ -99,7 +106,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        super_commands,
         // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
         Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor; R9b-6
@@ -111,6 +118,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
         issue_merge,
+        // R11-7e (ACH-430): the restart slot's desk; an entry a restart left open is followed again.
+        restart,
         // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
         Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
@@ -119,6 +128,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // ACH-454: the browser sign-in (GET /login, the core's sessions) and POST /api/front/check.
+        Arc::new(super::user_routes::UserRoutesService::default()),
         // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
         links.clone(),
         // ACH-457: GET /api/work built by the core, the only writer of the Work files; its merges close
@@ -150,6 +161,9 @@ pub struct Runtime {
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
     /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
     window: std::sync::atomic::AtomicBool,
+    /// Browser sign-in sessions and the one-time sign-in code (ACH-454): the core's under core=rust,
+    /// where it serves /login, as server/userAuth.ts's UserKey keeps them.
+    pub sessions: crate::user_sessions::UserSessions,
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
     github_merges: RwLock<Option<OnPrsRead>>,
@@ -222,7 +236,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -384,14 +398,15 @@ impl Runtime {
         response
     }
 
-    /// Whether the request is the user's: the desktop key, or a browser's sign-in session. Sessions
-    /// are TypeScript's (the auth lane until R13), so the core asks it: /api/front/check passes
-    /// TypeScript's own guards only for a caller UserKey.allows (ACH-266). Either way the window
-    /// counts as signed in, as UserKey.allows records it.
+    /// Whether the request is the user's: the desktop key, or a browser's sign-in session, which the
+    /// core holds under core=rust (ACH-454; userAuth.ts allows). The front door has usually put the
+    /// key in a live session's place already (Context::take_session); a session is checked here too
+    /// for a request that reached the core another way. Either way the window counts as signed in,
+    /// as UserKey.allows records it.
     async fn user(&self, req: &Request<Incoming>, ctx: &Context) -> bool {
         let user = ctx.authorized(req) || match req.headers().get("x-podcode-user").and_then(|v| v.to_str().ok()).filter(|t| !t.is_empty() && t.len() <= 256) {
-            // Only on this machine's loopback, where the guards would let it on (caller_gate).
-            Some(token) if ctx.caller_gate(req) => session_ok(ctx.upstream, token).await,
+            // Only on this machine's loopback, as the key itself.
+            Some(token) if ctx.caller_gate(req) => self.sessions.allows(token),
             _ => false,
         };
         if user { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
@@ -437,19 +452,6 @@ impl Runtime {
         });
         answer
     }
-}
-
-/// Whether TypeScript takes `token` as the user's (a browser session): its guards answer
-/// /api/front/check with 200 only for a caller UserKey.allows.
-async fn session_ok(upstream: u16, token: &str) -> bool {
-    let Ok(mut sender) = proxy::connect::<http_body_util::Full<bytes::Bytes>>(upstream).await else { return false };
-    let Ok(request) = Request::post("/api/front/check")
-        .header(hyper::header::HOST, format!("127.0.0.1:{upstream}"))
-        .header(hyper::header::CONTENT_TYPE, "application/json")
-        .header("x-podcode-user", token)
-        .body(http_body_util::Full::new(bytes::Bytes::from_static(b"{}")))
-    else { return false };
-    matches!(sender.send_request(request).await, Ok(response) if response.status() == StatusCode::OK)
 }
 
 #[cfg(test)]

@@ -13,12 +13,8 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
-use tokio::{
-    fs::File,
-    io::{AsyncReadExt, AsyncSeekExt},
-};
+use tokio::{fs::File, io::AsyncSeekExt};
 
-const CHUNK_BYTES: usize = 64 * 1024;
 const CSP_SPA: &str = "frame-ancestors 'self'";
 const CSP_DEMO: &str = "sandbox allow-scripts allow-popups; frame-ancestors 'self'";
 const DEMO_HEADERS: &[(&str, &str)] = &[
@@ -309,24 +305,7 @@ async fn attach_body(
             return internal_error(method);
         }
         // One bounded read per requested frame. The handle and remaining range are dropped on disconnect.
-        *res.body_mut() = Body::from_stream(futures_util::stream::try_unfold(
-            (file, length),
-            |(mut file, remaining)| async move {
-                if remaining == 0 {
-                    return Ok::<_, io::Error>(None);
-                }
-                let mut chunk = vec![0; remaining.min(CHUNK_BYTES as u64) as usize];
-                let count = file.read(&mut chunk).await?;
-                if count == 0 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::UnexpectedEof,
-                        "Static file ended before its advertised length.",
-                    ));
-                }
-                chunk.truncate(count);
-                Ok(Some((chunk, (file, remaining - count as u64))))
-            },
-        ));
+        *res.body_mut() = statics::file_body(file, length);
     }
     head(res, method)
 }
@@ -350,7 +329,14 @@ async fn serve_selected(
         Selected::Inline(res) => (res, None, 0),
         Selected::File { path, csp, extra } => match open_file(&path, csp, extra).await {
             Ok((res, file, length)) => (res, Some(file), length),
-            Err(e) => return head(api_error(e), method),
+            Err(e) => {
+                let mut res = api_error(e);
+                // The selected static route's CSP survives a select/open race (ACH-468).
+                if let Some(Ok(value)) = csp.map(HeaderValue::from_str) {
+                    res.headers_mut().insert(header::CONTENT_SECURITY_POLICY, value);
+                }
+                return head(res, method);
+            }
         },
     };
     if method != Method::GET && method != Method::HEAD {
@@ -554,7 +540,7 @@ mod tests {
         while let Some(frame) = body.frame().await {
             let data = frame.unwrap().into_data().unwrap();
             assert!(
-                data.len() <= CHUNK_BYTES,
+                data.len() <= statics::CHUNK_BYTES,
                 "file bodies must not arrive as one allocation"
             );
             actual.extend_from_slice(&data);
@@ -571,6 +557,7 @@ mod tests {
         fs::remove_file(assets.dist.join("index.html")).unwrap();
         let response = serve_selected(selected, &uri, &Method::GET, &HeaderMap::new()).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], CSP_SPA);
         assert_eq!(
             to_bytes(response.into_body(), 1024).await.unwrap(),
             "Not found."
