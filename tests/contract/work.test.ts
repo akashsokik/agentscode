@@ -104,6 +104,16 @@ async function fromTypeScript(t: Target, route: string): Promise<{ text: string;
   return { text: await response.text(), etag: response.headers.get('etag') };
 }
 
+/**
+ * Under core=rust the core builds every row and is the only writer of the Work files (ACH-457): an
+ * answer TypeScript gave first under core=ts (Express's ETag: it had a merge or an owner to record)
+ * is the core's own there (no ETag).
+ */
+function typescriptFirst(res: { headers: Headers }, why: string): void {
+  if (coreKind() === 'rust') assert.equal(res.headers.get('etag'), null, `the core builds it and records what it found itself (ACH-457), where under core=ts: ${why}`);
+  else assert.notEqual(res.headers.get('etag'), null, why);
+}
+
 /** The view without its build time, the one thing two answers moments apart may differ in. */
 const timeless = (text: string) => text.replace(/,"at":\d+\}$/, ',"at":0}');
 
@@ -155,7 +165,8 @@ test('GET /api/work: Rust answers a project its slice proves with TypeScript\'s 
     // The front door: Rust answered the simple project itself and handed the rich one to TypeScript,
     // which recorded its merges. By the all-projects request nothing was left to write, so Rust
     // answered that too (ACH-354: Rust serves projects with merges once TypeScript has recorded them).
-    assert.deepEqual(Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, a.served])), { simple: true, rich: false, all: true });
+    // Under core=rust the core built and recorded the rich one too (ACH-457).
+    assert.deepEqual(Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, a.served])), { simple: true, rich: coreKind() === 'rust', all: true });
     // Byte for byte what TypeScript sends for the same request, on the same data.
     for (const [name, route] of Object.entries(routes)) {
       const ts = await fromTypeScript(t, route);
@@ -212,7 +223,7 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     const first = await t.http('GET', route);
     noFilter();
     assert.equal(first.status, 200);
-    if (t.kind === 'rust') assert.ok(first.headers.get('etag'), 'unknown commit owner must be written by TS');
+    if (t.kind === 'rust') typescriptFirst(first, 'unknown commit owner must be written by TS');
     const ownersFile = path.join(t.home, 'work', 'owners.json');
     const owners = fs.readFileSync(ownersFile);
     const answer = await t.http('GET', route);
@@ -237,7 +248,7 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     git(repo, 'config', '--remove-section', 'filter.tripwire');
     commit(folder, 'next.txt', 'next owned work');
     const next = await t.http('GET', route);
-    if (t.kind === 'rust') assert.ok(next.headers.get('etag'), 'new owner association is TS-owned');
+    if (t.kind === 'rust') typescriptFirst(next, 'new owner association is TS-owned');
     // Live status is not read from the debounced state file.
     await t.api.send(agent.id, 'Work fixture active turn');
     await t.engines.nextTurn({ engine: 'agy', text: 'Work fixture active turn' });
@@ -248,7 +259,9 @@ test('open worktrees: Rust builds live rows, forwards owner writes, and matches 
     fs.writeFileSync(path.join(folder, 'new-untracked.txt'), 'new');
     const cached = await t.http('GET', `/api/work?project=${project.id}`);
     assert.deepEqual(cached.json.projects, working.json.projects);
-    if (t.kind === 'rust') assert.equal(timeless(cached.text), timeless((await fromTypeScript(t, `/api/work?project=${project.id}`)).text));
+    // The shared cache is core=ts's (the family publishes its rows into TypeScript's). Under core=rust
+    // the core keeps its own and TypeScript's is no one's answer (ACH-457): the poll above is the core's.
+    if (t.kind === 'rust' && coreKind() !== 'rust') assert.equal(timeless(cached.text), timeless((await fromTypeScript(t, `/api/work?project=${project.id}`)).text));
     const lead = await t.api.createAgent({ name: 'Lead', projectId: project.id, engine: 'antigravity', role: 'lead', autonomy: 'full', worktree: false });
     const reviewer = await t.api.createAgent({ name: 'Reviewer', projectId: project.id, engine: 'antigravity', role: 'reviewer', autonomy: 'full', worktree: false });
     await t.api.setProjectLead(project.id, { leadId: lead.id });
@@ -284,6 +297,13 @@ test('Work bridge requires the desktop key and a local Host', async () => {
   try {
     const body = { fresh: true, project: null };
     const url = `${t.base}/api/internal/work/context`;
+    if (coreKind() === 'rust') {
+      // Under core=rust the core builds Work itself (ACH-457): the bridge is no route of the front door's.
+      const keyed = await t.http('POST', '/api/internal/work/context', body);
+      assert.equal(keyed.status, 503, keyed.text);
+      assert.match(keyed.text, /core route not ported/);
+      return;
+    }
     for (const extra of [{}, { authorization: 'Bearer fake-agent' }, { cookie: `podcode_user=${t.key}` }]) {
       const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(body) });
       assert.notEqual(response.status, 200); await response.body?.cancel();

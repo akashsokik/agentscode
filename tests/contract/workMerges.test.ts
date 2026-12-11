@@ -157,6 +157,16 @@ function rewrittenRepo(run: string): string {
 }
 
 /**
+ * Under core=rust the core builds every row and is the only writer of the Work files (ACH-457): an
+ * answer TypeScript gave first under core=ts (Express's ETag: it had a merge or an owner to record)
+ * is the core's own there (no ETag).
+ */
+function typescriptFirst(res: { headers: Headers }, why: string): void {
+  if (coreKind() === 'rust') assert.equal(res.headers.get('etag'), null, `the core builds it and records what it found itself (ACH-457), where under core=ts: ${why}`);
+  else assert.notEqual(res.headers.get('etag'), null, why);
+}
+
+/**
  * Through the front door twice. The first time TypeScript must answer: it records the merges (Rust
  * never writes merges.json or fast-forwards.json, so it declines). The second time nothing is left
  * to write, and Rust answers.
@@ -165,7 +175,7 @@ async function servedByRust(t: Target, route: string): Promise<{ status: number;
   if (t.kind === 'rust') {
     const first = await t.http('GET', route);
     assert.equal(first.status, 200);
-    assert.notEqual(first.headers.get('etag'), null, 'TypeScript answered first: it had merges to record');
+    typescriptFirst(first, 'TypeScript answered first: it had merges to record');
   }
   return t.http('GET', route);
 }
@@ -258,7 +268,7 @@ test('an issue closes on a merge the core verified: TypeScript\'s onMerges runs 
     // TypeScript records the merge while there is no issue yet (Rust hands it over: there is a record
     // to write), and its own onMerges closes nothing.
     const first = await t.http('GET', route);
-    assert.notEqual(first.headers.get('etag'), null, 'TypeScript answered first');
+    typescriptFirst(first, 'TypeScript answered first');
     const view = await t.api.addIssue({ projectId: project.id, text: 'Fix the thing' });
     const issue = view.issues.find((i: any) => i.text === 'Fix the thing');
     assert.equal(issue.key, key);
@@ -321,7 +331,7 @@ test('a later message that fills in a known merge record goes to TypeScript, whi
     await t.idle();
     const next = await t.http('GET', route);
     assert.equal(next.status, 200);
-    if (t.kind === 'rust') assert.notEqual(next.headers.get('etag'), null, 'TypeScript answered: the record had something to fill in');
+    if (t.kind === 'rust') typescriptFirst(next, 'TypeScript answered: the record had something to fill in');
     const filled = recorded();
     assert.equal(typeof filled.conversationId, 'string', 'TypeScript filled in the conversation');
     if (t.kind !== 'rust') return;
