@@ -382,3 +382,15 @@ async fn what_this_slice_does_not_own_fails_closed_and_registered_tools_are_call
     assert_eq!(call(&comms, &core, None, "b2", "claim_issue", json!({ "issue_id": "PRJ-1" })).await.unwrap(), json!({ "caller": "b2", "args": { "issue_id": "PRJ-1" } }));
     refused(call(&comms, &core, None, "b2", "list_issues", json!({})).await, 403, "Only the SuperAgent", );
 }
+
+/// ACH-529: openui_guide answers in the core, as manager.ts commsTool does (`{ guide: openuiGuide() }`),
+/// with the generated guide (core_routes::OPENUI_GUIDE, the same bytes as the TypeScript library's);
+/// it was a 503 "not live in the Rust core yet".
+#[tokio::test]
+async fn openui_guide_answers_with_the_guide_as_typescript_does() {
+    let (_dir, core, comms) = home(json!({}), json!([]), json!([]));
+    let answer = call(&comms, &core, None, "a1", "openui_guide", json!({})).await.expect("answered in the core");
+    assert_eq!(answer, json!({ "guide": podcode_core::core_routes::OPENUI_GUIDE }));
+    assert!(answer["guide"].as_str().unwrap().contains("```openui-lang"));
+    assert_eq!(call(&comms, &core, None, "s9", "openui_guide", json!({ "ignored": 1 })).await.unwrap(), answer, "the SuperAgent too, whatever the arguments");
+}
