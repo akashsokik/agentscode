@@ -1,0 +1,766 @@
+{
+  "version": 1,
+  "issue": "ACH-515",
+  "referenceCommit": "4843c102cdd98770b03c882347d0b5c16af7c0aa",
+  "referenceKind": "Existing reviewed recordings, frozen without regeneration. The reference commit retains every original generator and its TS dependencies.",
+  "records": {
+    "fixtures/browser/bridge.json": {
+      "sha256": "01cfbc4a633891039ec77e599066897f30b19ec0b946690a3ccb84d027c8cfd9",
+      "lastChangedCommit": "fd4a4012fe689cb323c2f140ace14ed2d5d75519"
+    },
+    "fixtures/browser/streams.json": {
+      "sha256": "fbc57a0178a4dc31268d229334a865bb9a55d97aa9e27809bb0f736ba6890bb8",
+      "lastChangedCommit": "afbbb9e1dbdf616f140c52fd766a1a4571843591"
+    },
+    "fixtures/browser/tabs.json": {
+      "sha256": "71046c09e8d6fc26d2d92536652dd2a9e06c93d56a10ca6539ba592d72419614",
+      "lastChangedCommit": "91d0aeef420e3dde235de4db18bcd85d9a1461b0"
+    },
+    "fixtures/core-homes/saved.json": {
+      "sha256": "6e543e25ece93682f1d7ccd0d0989ceece039fb3d2f782bc6ec94c9dd0b15bb6",
+      "lastChangedCommit": "b0951a525c5962ef4865a4046da6e65bb4a8823a"
+    },
+    "fixtures/core-issues/diff.json": {
+      "sha256": "d3098bf223ca8bd07f4ef4a3a6cbb9a64637a10bb2f8b47f0d4c1e31d3a0a83d",
+      "lastChangedCommit": "ba3800ecb07d4566614d94ae6eadadd8da2262e7"
+    },
+    "fixtures/core-lifecycle/agent-rules.json": {
+      "sha256": "7d9b67fa49fa2fe86b247161ffc872259098c8be25f375e0e1dcee3f392cbf9b",
+      "lastChangedCommit": "65981af9fe5c51a5133d5dd074b0f64f02747e44"
+    },
+    "fixtures/core-lifecycle/derive-code.json": {
+      "sha256": "eb58118ed98017a1b235de7d8b93671588b6dd7c47bf313d5fe0e0c7e2cd4bb4",
+      "lastChangedCommit": "49ac3a3b1b6e5ac8d5431704c361ef5f3c23509c"
+    },
+    "fixtures/prompt-prep/oracle.json": {
+      "sha256": "e82235e179de004f9c71d8294e66905f873b361cfdb2be3e32e025a57c4768af",
+      "lastChangedCommit": "c46fb241f9ea2ae47645c5fd3893869b45a0fd75"
+    },
+    "fixtures/ref-mentions/oracle.json": {
+      "sha256": "f508eda44733555b57f79891be69a3852306a054b5794d4271d0c219d2001284",
+      "lastChangedCommit": "5c086e26576b00c117e0dd3fffdf82076973b7e3"
+    },
+    "fixtures/refs-writer/oracle.json": {
+      "sha256": "a6ae63dbcdede977261289ce5ae3dd4d908d812a8fbcdf94b481fe30a3a63c8c",
+      "lastChangedCommit": "c68fc40005ca4d9e186cb4cda5648a079c9e5477"
+    },
+    "fixtures/remote-routes/addresses.json": {
+      "sha256": "ca674afa7d17d7351c545707804f4f84aab269c5efaac496372a226b07ad03a8",
+      "lastChangedCommit": "c2d124d83e9918e9b6edd3e33fc8b76d0a491d30"
+    },
+    "fixtures/remote-routes/classify.json": {
+      "sha256": "e96b8fee9fde0413e49f153bc66b5c0676ea1b85959881e26921b3a4ca471372",
+      "lastChangedCommit": "238bdd3e6b2d07b8003ee30c2815d34f8189812f"
+    },
+    "fixtures/remote-routes/collation.json": {
+      "sha256": "5be3267becb6dbba5a4899eb865e6ad5145cc8c84421c30bcf5ee61a1a5b90c0",
+      "lastChangedCommit": "c2d124d83e9918e9b6edd3e33fc8b76d0a491d30"
+    },
+    "fixtures/remote-routes/events.json": {
+      "sha256": "73feff7f6e6af860009ed978e68f2d74ce2622eac6d6bbbe8785dcfa911e94bd",
+      "lastChangedCommit": "c2d124d83e9918e9b6edd3e33fc8b76d0a491d30"
+    },
+    "fixtures/remote-routes/folders.json": {
+      "sha256": "b17a811a5dad6aaca13f9ab3ec788e774bb0dd49397da6e9bed28e6b19a4e751",
+      "lastChangedCommit": "c2d124d83e9918e9b6edd3e33fc8b76d0a491d30"
+    },
+    "fixtures/remote-routes/lists.json": {
+      "sha256": "b5b3105ea6954d2ef56c06802d00463c2bffdb601a4ba15917e3bd3e01b3ded8",
+      "lastChangedCommit": "238bdd3e6b2d07b8003ee30c2815d34f8189812f"
+    },
+    "fixtures/remote-routes/match.json": {
+      "sha256": "80f5f5b075cfd0932408d7b37228d79205d6513c7b2ff329fcce599f6c6cbef0",
+      "lastChangedCommit": "238bdd3e6b2d07b8003ee30c2815d34f8189812f"
+    },
+    "fixtures/remote-routes/sockets.json": {
+      "sha256": "dc81c803dfd8163ed23c3a7c99f6f69fd1b38f3e4f99d1dc5b8116f27eab6ae0",
+      "lastChangedCommit": "c2d124d83e9918e9b6edd3e33fc8b76d0a491d30"
+    },
+    "fixtures/remote-store/oracle.json": {
+      "sha256": "c8dab00decc2f5fa21b2e63f5901cc3bbe726b1675d3f60c287c49434962908c",
+      "lastChangedCommit": "7b12600ef42e604a9442c743684b0d759c2b1f38"
+    },
+    "testdata/claude-policy/cases.json": {
+      "sha256": "b4564721557f50c48b747c01f3bca821372db629412ca910fe7d3af44d087aa7",
+      "lastChangedCommit": "2b79a73810ba90f9d105d79fdcb61baa7717eed3"
+    },
+    "testdata/core_routes/cases.json": {
+      "sha256": "c6457d090d35ea2c953f9af20e3179d123012d421abe0d793233b47f2c41b6b0",
+      "lastChangedCommit": "1d91822fa8884b4c3b22f8bfa90a47695df2cd93"
+    },
+    "testdata/core_routes/openui-guide.txt": {
+      "sha256": "6d5543860179bec1d4baafe9d7fb3dc5539299f6ca6addfb664546d690f94f90",
+      "lastChangedCommit": "d1f84ed732921a8656f63f7b99e002c70ae0affa"
+    },
+    "testdata/desktop-channel/cases.json": {
+      "sha256": "be3234fa53cf7e716b2da671cd36dc9103b7f72fe88d90dc12e54978ba0a7487",
+      "lastChangedCommit": "b9bc1df35cc9a14641782bd79a57ca41ee620888"
+    },
+    "testdata/dreams/cases.json": {
+      "sha256": "eeb109194b17dbca689a409466e2964e7e1482e329145b1210e39cc21e1cf8c9",
+      "lastChangedCommit": "151e6401584f9f0c57ee3679adb6dddfffe6fb2e"
+    },
+    "testdata/dreams/services.json": {
+      "sha256": "3bb583f2361c88ee4ce47bf0d0602896d2ce0ee3ee39f58719378b7c70884a28",
+      "lastChangedCommit": "151e6401584f9f0c57ee3679adb6dddfffe6fb2e"
+    },
+    "testdata/instructions/cases.json": {
+      "sha256": "d29b9c5f06773e55ff0484a27532896b1d9d99594a28a21f0e5dd5219a69db87",
+      "lastChangedCommit": "b2684d6fd10f071c69c26c33c738a66895558957"
+    },
+    "testdata/issue-links/cases.json": {
+      "sha256": "8cca739d0e247f8aaccadd44d7755d1f6641a0daeb2545b34f8b5878d81bde2c",
+      "lastChangedCommit": "9f0bc2060fa2e35a57da85504df332b85d305db6"
+    },
+    "testdata/issue_merge/cases.json": {
+      "sha256": "5e3e1737a9285962c1623b25800d635e336f62e01b133e75d2499311b2988905",
+      "lastChangedCommit": "491c8ca4610c8f692f5b235018da31871f10bb19"
+    },
+    "testdata/leads/cases.json": {
+      "sha256": "c1f27d9eb6a69a299f4d8b92f2a6324559c38d4d8060166a1a7662c75a7b8305",
+      "lastChangedCommit": "3a43bb3f16e1d259b1e0a9d6c453033c89ec8c43"
+    },
+    "testdata/localtime/cases.json": {
+      "sha256": "3e210098de780ff8a455a16a6aa2c22b17ffc18274bd692bdfdfc7358d7b1075",
+      "lastChangedCommit": "65d86609b2eb1b1417c3ec7da27dc541e27d692f"
+    },
+    "testdata/machines/cases.json": {
+      "sha256": "36bff6bf41c287a48a4a1c842cafc5fbae4086827643c7fb5e95b0a4857dc28a",
+      "lastChangedCommit": "2c658bfed305b67ff785fc01d7c6f022da5cf5bb"
+    },
+    "testdata/merge-closes/cases.json": {
+      "sha256": "27d512bfc89f7983e34675d9e8806605f87c890ccec1539e0685468a4c471396",
+      "lastChangedCommit": "7a08279cd79682569db0fa768d47839ade2a97ad"
+    },
+    "testdata/merge_issue/cases.json": {
+      "sha256": "4e4f861c1143d92cbdaec5f45a38192a2fef31e7f4f50acaa6631122536f772a",
+      "lastChangedCommit": "2c7af5b6ba89a42e834f8e0fe1e2e9b696674cd4"
+    },
+    "testdata/remote-view/cases.json": {
+      "sha256": "b6b0ed096dbf0d38fadbf5ca59d04436a379c6389e7dac1b7749a54a9d7a9df2",
+      "lastChangedCommit": "c46fb241f9ea2ae47645c5fd3893869b45a0fd75"
+    },
+    "testdata/remote_admin/cases.json": {
+      "sha256": "6300e6ba6c9b5bb16b5186b08ea90acd115dba33a037d16da3f4a460538a595b",
+      "lastChangedCommit": "709586e8c70a4536a784d350bd74fc7a6f391bba"
+    },
+    "testdata/remote_edge/cases.json": {
+      "sha256": "c997befbc533bd5d307c17e22ce138ab64eb0a8b3d73705c040ac378c321dbce",
+      "lastChangedCommit": "48955a153a1357f3191301a8119dbcd2ac6977fd"
+    },
+    "testdata/restart_arming/cases.json": {
+      "sha256": "b429441e226e2561c04e5059f2a8c4361b07c7ae4414e08d842f693a62450e4c",
+      "lastChangedCommit": "a36e047bde9f8c507edcfcfab66047bb6d91fd72"
+    },
+    "testdata/restart_slot/cases.json": {
+      "sha256": "097a3e5cab3aa322df1719d6f195894f2a9de0d8a00c01d5a92cb57b735be189",
+      "lastChangedCommit": "d6e4e3633ce7c47eb3f25654cb8530a512937ad2"
+    },
+    "testdata/review_sandbox/cases.json": {
+      "sha256": "789d8d08791129875ef91f137d8339086956381365dae6c4251fb83471d83425",
+      "lastChangedCommit": "bc853458f4501d29c9ea2313e7a6faa33090041e"
+    },
+    "testdata/run_check/cases.json": {
+      "sha256": "25f42ea06693b90da73fa1da737235c8a1d97a17aaa20ad381fb46fcf205800b",
+      "lastChangedCommit": "53810df7e022c4d33dec35a9db067c96fbae27b2"
+    },
+    "testdata/run_check_tool/cases.json": {
+      "sha256": "704488e095ed986de9d96656e886efa3e4ec4acd0d04bef3bbc255741805b637",
+      "lastChangedCommit": "f27d59b129f4322a9d9df6a6d19aef49f38b5d1b"
+    },
+    "testdata/sandbox_tool/cases.json": {
+      "sha256": "e75e4e07feea936aaed87a9ac4ba8876e12bbf3777a384da574314d4eea36728",
+      "lastChangedCommit": "47cc67b1ff949044c78b2c54b7a2e4ada67efe0b"
+    },
+    "testdata/storage_cleanup/cases.json": {
+      "sha256": "fca2f7693c2366180b38a5d6d4e9d681e9e73b4d5f697da4978eb1624a5d6b6b",
+      "lastChangedCommit": "1b59a3c92e382989675d48f54206cac93ab49804"
+    },
+    "testdata/storage_cleanup/identities.json": {
+      "sha256": "266fd26e7f0695c197375cd97c26efef6d25de2c96a39905f762c624c19dba81",
+      "lastChangedCommit": "1b59a3c92e382989675d48f54206cac93ab49804"
+    },
+    "testdata/storage_protection/cases.json": {
+      "sha256": "ec24f74153b89fca79977a72e8b9b718474f5e83517345e1709f8516dcc5d83a",
+      "lastChangedCommit": "1118e310dbd8c222bc906684de51bd1e09914f83"
+    },
+    "testdata/superstore/cases.json": {
+      "sha256": "4089e14c4dde1a713b45fe281a62b2b4fce75238dcef55f33fc33226df0739fe",
+      "lastChangedCommit": "8c65c7beb462b3396e1b61f83c2211151c7323f8"
+    },
+    "testdata/superwatch/cases.json": {
+      "sha256": "145c2c64f79ec61b68b5828e68893693bb4c148177382d6d12b585abdfe44d08",
+      "lastChangedCommit": "0446ef5f498f5a90667d281038ef4ff06aa3422f"
+    },
+    "testdata/switches/cases.json": {
+      "sha256": "02ae02dd35d65d0f584116deaa883004d67ba2742c0e9f8e196ddce6634a150d",
+      "lastChangedCommit": "96d315efd05f00a9dde3b7aafccfedfc01c661d5"
+    },
+    "testdata/transcripts/cases.json": {
+      "sha256": "433d0dbd3375b2fa9c0cff850b2e8184a25f7a346961a53366105129f71c9ab6",
+      "lastChangedCommit": "6965ff3c01343ede0f9cc5afe0f96c2d61170b4a"
+    },
+    "testdata/turns/b_cases.json": {
+      "sha256": "3505c7a832f1beda351df15ea1a44d06500e47081a556f90ef28bda8f327a4ff",
+      "lastChangedCommit": "8e8dd8044879cc3c14bfe6b9969a110f4a9d46ee"
+    },
+    "testdata/turns/glue_cases.json": {
+      "sha256": "99985462eb8f8a91c49ada459e23e4499599eda2d60f9680ceb0f2be9f0a5e24",
+      "lastChangedCommit": "c9fa2ab2621cb81a00496b5900bb26f563dcbec5"
+    },
+    "testdata/turns/queues_cases.json": {
+      "sha256": "c7aa5dd248d63d8731af2388668b26a3e4cee321d34f1a103bdfe6cd8b50828f",
+      "lastChangedCommit": "bfbdad84c31631094b9def98ccc279fa5d693e0d"
+    },
+    "testdata/turns/scoped_cases.json": {
+      "sha256": "2b810424fd21e549ce32f1169d6886c57b57867317c915c7964d0dcc7f10492a",
+      "lastChangedCommit": "1e328ae5028ed2b772fb6e66560efcd6bc1ff121"
+    },
+    "testdata/turns/sends_cases.json": {
+      "sha256": "edad93f7b3523252454927eac3543383e2f4e148b28e16b36905ab436d13d802",
+      "lastChangedCommit": "6029ca725b313194bc5d3cf968745325f68b9af8"
+    },
+    "testdata/usage/cases.json": {
+      "sha256": "4cc754f68aa5bcbc8200e6f2ce28bf2ecfee38399c99db0b3d05fc97c372d7b7",
+      "lastChangedCommit": "71e150846aaa7ec026a3685a6a36f95ff95f1091"
+    },
+    "testdata/user-work/cases.json": {
+      "sha256": "8aadae550ed36bca5cf8d96fc10047a4c7176eeedd842f32b9917a9d53e3ec5c",
+      "lastChangedCommit": "da842d65a75bdd9fdc87295cdc2dbc730a636b4f"
+    },
+    "testdata/work-writer/cases.json": {
+      "sha256": "f32c3a31d07527daf5b9643a2317307b09fbbe9fb5ce7b21e7f218cfb2e3d485",
+      "lastChangedCommit": "572f585e004b096cfbe67c797e9a7d49e055a1fc"
+    },
+    "src/prompts/instructions/comms.txt": {
+      "sha256": "bdda224e759edb77cd4df0b7a2dcf83b08c54c27b2e12862f7799d4e500a00bc",
+      "lastChangedCommit": "9137c37239261c39a718ea4cc23ba0795422acc0"
+    },
+    "src/prompts/instructions/roles.json": {
+      "sha256": "668d3915821d36b8d30235359a64d2584096dda08ba6e5e765a6b1bc6e61c00e",
+      "lastChangedCommit": "9137c37239261c39a718ea4cc23ba0795422acc0"
+    },
+    "src/dreams/secret-patterns.json": {
+      "sha256": "4560b6291e216b1965da1fb687d9b84606a2990c80dc82ea1e6f1958cf3d5af6",
+      "lastChangedCommit": "151e6401584f9f0c57ee3679adb6dddfffe6fb2e"
+    },
+    "src/dreams/dream-patterns.json": {
+      "sha256": "179b00488977987e490f8cf10ae3060ef16a010d1796d5fc951031f4f50b84db",
+      "lastChangedCommit": "151e6401584f9f0c57ee3679adb6dddfffe6fb2e"
+    },
+    "src/dreams/common-words.txt": {
+      "sha256": "77f7c326b44355abc32b0e27292b2b6a4ac3f8830a25c755ef3430afc51331cc",
+      "lastChangedCommit": "151e6401584f9f0c57ee3679adb6dddfffe6fb2e"
+    },
+    "src/dreams/prompt-rules.txt": {
+      "sha256": "36fe0beddd79c50e0061ec24e52a875ca68946b5dc45662287ccfea6cf7a97d0",
+      "lastChangedCommit": "151e6401584f9f0c57ee3679adb6dddfffe6fb2e"
+    }
+  },
+  "groups": {
+    "fixtures/browser": {
+      "files": [
+        "fixtures/browser/bridge.json",
+        "fixtures/browser/streams.json",
+        "fixtures/browser/tabs.json"
+      ],
+      "generators": []
+    },
+    "fixtures/core-homes": {
+      "files": [
+        "fixtures/core-homes/saved.json"
+      ],
+      "generators": []
+    },
+    "fixtures/core-issues": {
+      "files": [
+        "fixtures/core-issues/diff.json"
+      ],
+      "generators": []
+    },
+    "fixtures/core-lifecycle": {
+      "files": [
+        "fixtures/core-lifecycle/agent-rules.json",
+        "fixtures/core-lifecycle/derive-code.json"
+      ],
+      "generators": []
+    },
+    "fixtures/prompt-prep": {
+      "files": [
+        "fixtures/prompt-prep/oracle.json"
+      ],
+      "generators": []
+    },
+    "fixtures/ref-mentions": {
+      "files": [
+        "fixtures/ref-mentions/oracle.json"
+      ],
+      "generators": []
+    },
+    "fixtures/refs-writer": {
+      "files": [
+        "fixtures/refs-writer/oracle.json"
+      ],
+      "generators": []
+    },
+    "fixtures/remote-routes": {
+      "files": [
+        "fixtures/remote-routes/addresses.json",
+        "fixtures/remote-routes/classify.json",
+        "fixtures/remote-routes/collation.json",
+        "fixtures/remote-routes/events.json",
+        "fixtures/remote-routes/folders.json",
+        "fixtures/remote-routes/lists.json",
+        "fixtures/remote-routes/match.json",
+        "fixtures/remote-routes/sockets.json"
+      ],
+      "generators": [
+        {
+          "path": "fixtures/remote-routes/oracle.mjs",
+          "sha256": "a4a60edaffe238085e8b0dadb01f1eed4de5acfd951a2a048e2931154ba2dfb7",
+          "gitBlob": "7fc366ce490fee6568960d32b03197ce14281516"
+        }
+      ]
+    },
+    "fixtures/remote-store": {
+      "files": [
+        "fixtures/remote-store/oracle.json"
+      ],
+      "generators": [
+        {
+          "path": "fixtures/remote-store/oracle.ts",
+          "sha256": "6c89076914e4bf1353f3f7e93675919b02c2fd77380b35380ccbabe8131f0fcd",
+          "gitBlob": "89b9d567263e70101813350b44cd921b684a873c"
+        }
+      ]
+    },
+    "testdata/claude-policy": {
+      "files": [
+        "testdata/claude-policy/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/claude-policy/oracle.mjs",
+          "sha256": "411531951674ee576f998d594ab1e1f4f873daf5adbae05ad89fc1302260b7cb",
+          "gitBlob": "1310657c8b88f6a199b4390476749a005536d4ea"
+        }
+      ]
+    },
+    "testdata/core_routes": {
+      "files": [
+        "testdata/core_routes/cases.json",
+        "testdata/core_routes/openui-guide.txt"
+      ],
+      "generators": [
+        {
+          "path": "testdata/core_routes/oracle.mjs",
+          "sha256": "a398e7219e7c4cb9eb2a728ed5276a6349e9532dafef16295d6a3c8a300c98ca",
+          "gitBlob": "240f01bd7ae8e120eec99466b6017386f96a342e"
+        },
+        {
+          "path": "testdata/core_routes/routes-oracle.mjs",
+          "sha256": "68e8136d727c1ff7fc8bb0d473a12bc52df8960ca88aff4b17d32b534f8abb55",
+          "gitBlob": "eaea766700e6db96a96885f8762b450f544ce4e3"
+        },
+        {
+          "path": "testdata/core_routes/skills-oracle.mjs",
+          "sha256": "6863d17d4d7c89dd07e941b21c073d491eb522e41307ca96e8b23ad93a465b27",
+          "gitBlob": "5f53e8d1523b13959d1edc8e9ab2dbbeb7174934"
+        }
+      ]
+    },
+    "testdata/desktop-channel": {
+      "files": [
+        "testdata/desktop-channel/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/desktop-channel/oracle.mjs",
+          "sha256": "d34f113349e669d5173b7760a654f370b057366c42730b13cecb70e9a474ec34",
+          "gitBlob": "6ee99b312bef2e2f252a6e3d3ba91ab551793a09"
+        }
+      ]
+    },
+    "testdata/dreams": {
+      "files": [
+        "testdata/dreams/cases.json",
+        "testdata/dreams/services.json",
+        "src/dreams/secret-patterns.json",
+        "src/dreams/dream-patterns.json",
+        "src/dreams/common-words.txt",
+        "src/dreams/prompt-rules.txt"
+      ],
+      "generators": [
+        {
+          "path": "testdata/dreams/dream-patterns.mjs",
+          "sha256": "70e914ffe11af125b557b5b79cd390b9310bda4645d9acd90847a825d0353c74",
+          "gitBlob": "ba0bbaaac6c93ff845e8bf567164cd4094a1a2cf"
+        },
+        {
+          "path": "testdata/dreams/oracle.mjs",
+          "sha256": "5b8d696f09313f1272335306c9a80916371dc2719d27f4354cccc19b67215291",
+          "gitBlob": "9ff979139aefcaee9ce44e21340bb917d2ef78e2"
+        },
+        {
+          "path": "testdata/dreams/prompt-oracle.mjs",
+          "sha256": "480532585a098decc4ac50ca718076be5b683af824bad7d5d0f5cbc41f07b082",
+          "gitBlob": "e71681551216f63c281ff6b4cecdfa2a30ce4517"
+        },
+        {
+          "path": "testdata/dreams/secrets-oracle.mjs",
+          "sha256": "32cc3e2e6e4da2fa00c971aca2290924bb15c715c1e0f54fad90b979973ef9c8",
+          "gitBlob": "1c205627eaa045f076cd30313285fbc9a80eb4d0"
+        },
+        {
+          "path": "testdata/dreams/services-oracle.mjs",
+          "sha256": "c21920ac905fd0d196a9218c7087df7ef0dd2f0b930e62e592ed50cb9c672f37",
+          "gitBlob": "d7ec076d292adc101df5bbacafcc9fdffe5dd1eb"
+        }
+      ]
+    },
+    "testdata/instructions": {
+      "files": [
+        "testdata/instructions/cases.json",
+        "src/prompts/instructions/comms.txt",
+        "src/prompts/instructions/roles.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/instructions/oracle.mjs",
+          "sha256": "3c2c9ee48fe5606761905dc96ae5dbb24bfa55684678a260dca0a97df06d7063",
+          "gitBlob": "9918dd318b926f5f34b7f912d6fb45a14aa0fa76"
+        }
+      ]
+    },
+    "testdata/issue-links": {
+      "files": [
+        "testdata/issue-links/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/issue-links/oracle.mjs",
+          "sha256": "a89adec59e7504f801ca630add9bca7988248ee3c50846acf4c862fabd1e5180",
+          "gitBlob": "81aec7de4421564f791edcb98f632981bc06c3bf"
+        }
+      ]
+    },
+    "testdata/issue_merge": {
+      "files": [
+        "testdata/issue_merge/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/issue_merge/oracle.mjs",
+          "sha256": "614515011f340850d4b3dc4e225811e9e50124fedcbb1f1a4d1bc57a8d732961",
+          "gitBlob": "edea7af03479df1ca65be8edbaa54e2bdfd1ba45"
+        }
+      ]
+    },
+    "testdata/leads": {
+      "files": [
+        "testdata/leads/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/leads/oracle.mjs",
+          "sha256": "aa6df7e276546a5ff0443993ffb9518661f166899f4f86d0321c3a1e7f99ce57",
+          "gitBlob": "62e7b455024bed15d3cae22c69660626aa2f57ab"
+        }
+      ]
+    },
+    "testdata/localtime": {
+      "files": [
+        "testdata/localtime/cases.json"
+      ],
+      "generators": []
+    },
+    "testdata/machines": {
+      "files": [
+        "testdata/machines/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/machines/oracle.mjs",
+          "sha256": "13f024478953d19f7ee9032930d0b5eb195e9f7d5fd2124b4e9ebcac3090b762",
+          "gitBlob": "91229b8c22f5e0b25745a1abe1a33b96788dfed4"
+        }
+      ]
+    },
+    "testdata/merge-closes": {
+      "files": [
+        "testdata/merge-closes/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/merge-closes/oracle.mjs",
+          "sha256": "b0c494f57f2f50b7188f4442213c6364cccb0e714011fcb9559cebf61a77c98c",
+          "gitBlob": "c389bb36bbd67fe38555b9b49c3b193ad41ae8bc"
+        }
+      ]
+    },
+    "testdata/merge_issue": {
+      "files": [
+        "testdata/merge_issue/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/merge_issue/oracle.mjs",
+          "sha256": "f0e8725c7be526a316be0e3c1c5229a81fd1ff685f7d10ba1cca2965757d1e95",
+          "gitBlob": "adba1d35f4f38985bfeef265425ba2d4210ddcce"
+        }
+      ]
+    },
+    "testdata/remote-view": {
+      "files": [
+        "testdata/remote-view/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/remote-view/oracle.mjs",
+          "sha256": "45f732bbf922063c191fabfbe970d04713c8ab8f43e64c60d1549d7bebf2af15",
+          "gitBlob": "d1e05c42dbdad3b8e3da27677dfdad6921f3d31c"
+        }
+      ]
+    },
+    "testdata/remote_admin": {
+      "files": [
+        "testdata/remote_admin/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/remote_admin/oracle.mjs",
+          "sha256": "0a6d73af7ffc404ee7892bd40c0a66934087980b8aa5c8eaa0abff1777ac776a",
+          "gitBlob": "6107a85b6334cad9e257eae112ff2bd5c9971504"
+        }
+      ]
+    },
+    "testdata/remote_edge": {
+      "files": [
+        "testdata/remote_edge/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/remote_edge/oracle.mjs",
+          "sha256": "719b95fd54877116e337a201fb3471dd6a8dba7fdb13525c9d489eb3bdf54e1d",
+          "gitBlob": "45d14125a9cc807aa13e15c8473a6b1ac8fb289d"
+        }
+      ]
+    },
+    "testdata/restart_arming": {
+      "files": [
+        "testdata/restart_arming/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/restart_arming/oracle.mjs",
+          "sha256": "de518dd0dfc7e9c9a9e70dca5c70114f7fd9d5cbd3734a59ab8a7fd3482ffa76",
+          "gitBlob": "d2e9647c6639485e7f45db338aaa956304be7424"
+        }
+      ]
+    },
+    "testdata/restart_slot": {
+      "files": [
+        "testdata/restart_slot/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/restart_slot/oracle.mjs",
+          "sha256": "5aaa07260c860ee518721299603bdef8298dced5082cb32908d264196aec7b8e",
+          "gitBlob": "e3bbe213a6e077740c925a7e5f1e21f10855c905"
+        }
+      ]
+    },
+    "testdata/review_sandbox": {
+      "files": [
+        "testdata/review_sandbox/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/review_sandbox/oracle.mjs",
+          "sha256": "33ba2a6e90dfed22cc48bf5dcef8bf1ecf577024050d2277fdcdaa88a59593ea",
+          "gitBlob": "3993fbe6118142e4d39bbef85f9671ebb0df69b9"
+        }
+      ]
+    },
+    "testdata/run_check": {
+      "files": [
+        "testdata/run_check/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/run_check/oracle.mjs",
+          "sha256": "eab63970ffd1e8e3246694dd93c71e150f1da4a605947f9d65cd756e48612e2a",
+          "gitBlob": "df14ebd1be06fffce88f2f4ad5a3d231e8186319"
+        }
+      ]
+    },
+    "testdata/run_check_tool": {
+      "files": [
+        "testdata/run_check_tool/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/run_check_tool/oracle.mjs",
+          "sha256": "d7313eb21b9967f1f5f97f1cceaafc87ed0c619e1e70745b57ecc23ad2ee9fbb",
+          "gitBlob": "5452bf306244e8de7fae55e380d32d6b8cbdf209"
+        }
+      ]
+    },
+    "testdata/sandbox_tool": {
+      "files": [
+        "testdata/sandbox_tool/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/sandbox_tool/oracle.mjs",
+          "sha256": "ca1ace0dbf7af090a8bd0db74c18f1470b2a34887abecf715a601f417628f9c6",
+          "gitBlob": "4f723038090ac868da2bfd6a860c7970e74281b4"
+        }
+      ]
+    },
+    "testdata/storage_cleanup": {
+      "files": [
+        "testdata/storage_cleanup/cases.json",
+        "testdata/storage_cleanup/identities.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/storage_cleanup/oracle.mjs",
+          "sha256": "b353e3c6ee69ca110869af3ef64070e78da2a7d3010849700b141a182126617a",
+          "gitBlob": "157830f17118cf9145ec2ee62d6b2b9521a6bddf"
+        }
+      ]
+    },
+    "testdata/storage_protection": {
+      "files": [
+        "testdata/storage_protection/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/storage_protection/oracle.mjs",
+          "sha256": "3eea0455202d86112a087327b031f2d65dff2fad7f1f56fd5e44098e328679a6",
+          "gitBlob": "797d46a9a2b18dcd976753f519e9ad360622137e"
+        }
+      ]
+    },
+    "testdata/superstore": {
+      "files": [
+        "testdata/superstore/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/superstore/oracle.mjs",
+          "sha256": "9b6e15e9f5310f7662535a6e2ebe91d03370a77e7fccaaf1c6266464a54432a4",
+          "gitBlob": "472363834bded1dcdbbcc9cbeef9951d53bf7093"
+        }
+      ]
+    },
+    "testdata/superwatch": {
+      "files": [
+        "testdata/superwatch/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/superwatch/oracle.mjs",
+          "sha256": "8237e7483a9b638eed92696164764aee4a80a260acdc470d92fc52758d4708e3",
+          "gitBlob": "59a9169417836c7878b48c1042f9cffaaf53ccd3"
+        }
+      ]
+    },
+    "testdata/switches": {
+      "files": [
+        "testdata/switches/cases.json"
+      ],
+      "generators": []
+    },
+    "testdata/transcripts": {
+      "files": [
+        "testdata/transcripts/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/transcripts/oracle.mjs",
+          "sha256": "f2bd9c41336fd2958471144cf43b7bf5c28c406a4ca370fde062d679ae16bc9f",
+          "gitBlob": "50e48823cf5e6a79c13151a8c41930e4b51353b6"
+        }
+      ]
+    },
+    "testdata/turns": {
+      "files": [
+        "testdata/turns/b_cases.json",
+        "testdata/turns/glue_cases.json",
+        "testdata/turns/queues_cases.json",
+        "testdata/turns/scoped_cases.json",
+        "testdata/turns/sends_cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/turns/b_oracle.mjs",
+          "sha256": "f6412d9331a2c2c181bbfadc45e865f68d138afacbf06ebe775d423bd7164280",
+          "gitBlob": "d7a8c3c5bedf21d3ce24d1694c8e36e01be93d3b"
+        },
+        {
+          "path": "testdata/turns/glue_oracle.mjs",
+          "sha256": "3478e4000078b7d6ff96f3ea5aed7b9a6a1eea994a88c2cd5fc21a5c99d42be4",
+          "gitBlob": "382ca6ff4ed92748341005aeb8420229581053d7"
+        },
+        {
+          "path": "testdata/turns/queues_oracle.mjs",
+          "sha256": "167f9af8ae0c9d74e2921350459f82093c198831b3f06137cab7700e2dc8ccaa",
+          "gitBlob": "76f2fbd3e7555297b210e656b2bff6ed0266a2c4"
+        },
+        {
+          "path": "testdata/turns/scoped_oracle.mjs",
+          "sha256": "bd878d7b64c9c7c773e314f6aa2767b407a6712c3b9754417d866e9e5055902f",
+          "gitBlob": "87e17ed7de38e0fe53c59bf542bef9d7a6a61138"
+        },
+        {
+          "path": "testdata/turns/sends_oracle.mjs",
+          "sha256": "b19865d0bcdb56d87e885d2a8791c3c38b1a7924026ef247017df1e9d09db7f2",
+          "gitBlob": "f22de404760cbcbe9add862670f456bed0f42096"
+        }
+      ]
+    },
+    "testdata/usage": {
+      "files": [
+        "testdata/usage/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/usage/oracle.mjs",
+          "sha256": "81de5ccbd8b5d9439959de324adb654eb1051b19f468c6c62b9dfa11ef1a91c9",
+          "gitBlob": "c98fa656d5c6560b8e9e2191c7a1394a425c5e99"
+        }
+      ]
+    },
+    "testdata/user-work": {
+      "files": [
+        "testdata/user-work/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/user-work/oracle.mjs",
+          "sha256": "9b6034ce3231b79f71106b013df92fd609bd53e05cffd65b7982e500355b109c",
+          "gitBlob": "2d48e286aa959fb27e0f74d7c1ea13813f39d95e"
+        }
+      ]
+    },
+    "testdata/work-writer": {
+      "files": [
+        "testdata/work-writer/cases.json"
+      ],
+      "generators": [
+        {
+          "path": "testdata/work-writer/oracle.mjs",
+          "sha256": "989fdeaa05a2167c108e35de60cc57e6b2e61110e1bd0d1a7bacf6ed2b08478e",
+          "gitBlob": "915b7b8b77745c3ee3bec1127c2043eca48b243c"
+        }
+      ]
+    }
+  },
+  "independentHelpers": [
+    "testdata/localtime/oracle.mjs",
+    "testdata/machines/scenarios.mjs",
+    "testdata/merge_issue/cargo-fixture.mjs"
+  ]
+}
