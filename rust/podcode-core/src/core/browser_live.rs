@@ -95,6 +95,14 @@ impl LiveStreams {
                 Effect::Port { call, tab, args, op } => {
                     let core = core.clone();
                     tokio::spawn(async move {
+                        // server/browserStreams.ts bridgeStreamPort adapts the state machine's
+                        // arguments to Electron's wire envelope (ACH-470).
+                        let args = match call {
+                            "control" => serde_json::json!({ "takenBy": args }),
+                            "input" => serde_json::json!({ "input": args }),
+                            "ack" | "stop" => serde_json::json!({}),
+                            _ => args,
+                        };
                         let answer = core.browser.stream(call, &tab, args).await;
                         let Some(op) = op else { return };
                         // bridgeStreamPort: a screenshot is its base64 data, or null; other answers are not read.
@@ -112,6 +120,8 @@ impl LiveStreams {
                     let timer = tokio::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_millis(ms.max(0.0) as u64)).await;
                         let streams = core_for_timer.streams.clone();
+                        // Streams allocates monotonically increasing TimerIds for its whole life;
+                        // this callback cannot remove a newer timer. Pinned by ACH-470's lifecycle test.
                         streams.inner.lock().unwrap().timers.remove(&id);
                         streams.run(&core_for_timer, |s, h| s.fire(h, id));
                     });

@@ -10,11 +10,25 @@ fn golden() -> Value {
     serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
 }
 
-/// The text of a message the core sent main.
+/// The text of the next message the core sent main, as the socket takes it (control first).
 async fn next_text(rx: &mut Inbox) -> String {
-    match tokio::time::timeout(WAIT, rx.recv()).await.expect("a message in time").expect("the outbox is open") {
+    match tokio::time::timeout(WAIT, next_queued(rx, "test")).await.expect("a message in time").expect("the outbox is open") {
         Message::Text(text) => text.as_str().to_string(),
         other => panic!("not text: {other:?}"),
+    }
+}
+
+/// What is queued for main right now, control first; a bulk lane that dropped some reads on.
+fn queued_now(rx: &mut Inbox) -> Option<Message> {
+    if let Ok(message) = rx.control.try_recv() {
+        return Some(message);
+    }
+    loop {
+        match rx.bulk.try_recv() {
+            Ok(message) => return Some(message),
+            Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
+            Err(_) => return None,
+        }
     }
 }
 
@@ -191,7 +205,7 @@ async fn main_hears_an_agent_is_gone_only_while_it_is_there() {
     let (tx, mut rx) = outbox();
     let id = bridge.connect(tx);
     bridge.agent_removed("a1");
-    assert!(rx.try_recv().is_err(), "not before main's hello");
+    assert!(queued_now(&mut rx).is_none(), "not before main's hello");
     bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id);
     bridge.agent_removed("a1");
     assert_eq!(next_text(&mut rx).await, r#"{"type":"browser:agent-removed","agentId":"a1"}"#);
@@ -334,16 +348,46 @@ async fn a_stalled_token_read_refuses_new_guesses_and_cancellation_allows_a_retr
 }
 
 
+/// ACH-462: the bulk lane keeps only the newest QUEUE_CAPACITY messages while main stalls.
 #[tokio::test]
-async fn a_stalled_main_keeps_only_the_newest_bounded_messages() {
-    let (bridge, _, mut inbox) = ready(WAIT);
-    for n in 0..19 { bridge.agent_removed(&format!("a{n}")); }
-    let first = next_queued(&mut inbox, "main-test").await.unwrap();
-    assert_eq!(first, Message::text(r#"{"type":"browser:agent-removed","agentId":"a3"}"#));
-    for n in 4..19 {
-        assert_eq!(next_queued(&mut inbox, "main-test").await.unwrap(), Message::text(format!(r#"{{"type":"browser:agent-removed","agentId":"a{n}"}}"#)));
+async fn a_stalled_main_keeps_only_the_newest_bulk_messages() {
+    let (outbox, mut inbox) = outbox();
+    for n in 0..19 { assert!(outbox.send(Queue::Bulk, Message::text(format!("bulk {n}")))); }
+    for n in 3..19 {
+        assert_eq!(next_queued(&mut inbox, "main-test").await.unwrap(), Message::text(format!("bulk {n}")));
     }
-    assert!(inbox.try_recv().is_err());
+    assert!(queued_now(&mut inbox).is_none());
+}
+
+/// ACH-478: a stalled main still gets every tool request and agent-removed notice, first, however
+/// many of a paired device's stream ops overflow the bulk lane meanwhile.
+#[tokio::test]
+async fn a_stalled_main_still_gets_every_tool_request_and_agent_removed() {
+    let (bridge, id, mut inbox) = ready(WAIT);
+    bridge.agent_removed("gone");
+    let asking = ask(&bridge, "list", json!({}));
+    while bridge.state.lock().unwrap().asks.is_empty() { tokio::task::yield_now().await; }
+    let flood = QUEUE_CAPACITY * 2;
+    let streams: Vec<_> = (0..flood).map(|n| {
+        let bridge = bridge.clone();
+        tokio::spawn(async move { bridge.stream("input", "t1", json!({ "n": n })).await })
+    }).collect();
+    while bridge.state.lock().unwrap().asks.len() < 1 + flood { tokio::task::yield_now().await; }
+    assert_eq!(next_text(&mut inbox).await, r#"{"type":"browser:agent-removed","agentId":"gone"}"#, "the removal, though the bulk lane overflowed after it");
+    let request: Value = serde_json::from_str(&next_text(&mut inbox).await).unwrap();
+    assert_eq!((request["type"].as_str(), request["agentId"].as_str(), request["op"].as_str()), (Some("browser:request"), Some("a1"), Some("list")));
+    // Then the newest 16 stream ops; the oldest fell out of the bulk lane (and were logged).
+    let mut kept = Vec::new();
+    while let Some(Message::Text(text)) = queued_now(&mut inbox) {
+        let op: Value = serde_json::from_str(text.as_str()).unwrap();
+        assert_eq!(op["type"], "browser:stream");
+        kept.push(op["args"]["n"].as_u64().unwrap() as usize);
+    }
+    assert_eq!(kept, (flood - QUEUE_CAPACITY..flood).collect::<Vec<_>>());
+    // The request is still the agent's to be answered.
+    assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": request["id"], "ok": true, "result": [] }), id), Received::Answer);
+    assert_eq!(asking.await.unwrap(), Ok(json!([])));
+    for stream in streams { stream.abort(); }
 }
 
 /// ACH-476: main's token, handed over the desktop channel (or the core's own): the only one accepted,

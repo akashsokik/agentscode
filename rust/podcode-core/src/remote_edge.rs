@@ -185,8 +185,17 @@ fn pair(access: &mut RemoteAccess, identity: &Identity, req: &EdgeRequest) -> io
     }
 }
 
-/// What the edge does with one request.
-pub fn request_verdict(access: &mut RemoteAccess, binding: &Binding, identity: &Identity, req: &EdgeRequest) -> io::Result<Verdict> {
+/// Whether the edge's answer to this request names who answers (the pairing exchange and hello):
+/// the only requests a listener needs the identity for (ACH-481). Matched as [`request_verdict`]
+/// routes them; the oracle replay passes the identity to nothing else.
+pub fn needs_identity(method: &str, target: &str) -> bool {
+    let path = target.split('?').next().unwrap_or("");
+    (method == "POST" && path == PAIR_PATH) || (method == "GET" && is_path(path, HELLO_PATH))
+}
+
+/// What the edge does with one request. `identity` is needed only where [`needs_identity`] says
+/// so; without it there, the answer is a 500.
+pub fn request_verdict(access: &mut RemoteAccess, binding: &Binding, identity: Option<&Identity>, req: &EdgeRequest) -> io::Result<Verdict> {
     if !host_ok(binding, req.host) {
         return Ok(error(403, "This PodCode answers only on its own address."));
     }
@@ -195,6 +204,7 @@ pub fn request_verdict(access: &mut RemoteAccess, binding: &Binding, identity: &
     }
     let path = req.target.split('?').next().unwrap_or("");
     if req.method == "POST" && path == PAIR_PATH {
+        let Some(identity) = identity else { return Ok(error(500, "Server error.")) };
         return pair(access, identity, req);
     }
     let Some(device) = access.verify(bearer_token(req.authorization).map(Value::from).as_ref(), req.peer)? else {
@@ -203,6 +213,7 @@ pub fn request_verdict(access: &mut RemoteAccess, binding: &Binding, identity: &
         return Ok(Verdict::Answer(answer));
     };
     if req.method == "GET" && is_path(path, HELLO_PATH) {
+        let Some(identity) = identity else { return Ok(error(500, "Server error.")) };
         return Ok(json_answer(200, hello(access, identity, &device)?));
     }
     if req.method == "POST" && is_path(path, PROVE_PATH) {

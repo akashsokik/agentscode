@@ -288,6 +288,35 @@ async fn a_paired_device_reaches_typescript_only_as_itself_with_the_users_key() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_pairing_and_hello_ask_typescript_who_answers() {
+    // ACH-481: TypeScript's /identity rereads build.json, so it is asked only for the answers that
+    // name who answers, each time (ACH-471: a rebuild shows at once), and for nothing else.
+    let d = door(Some(KEY)).await;
+    let (lan, host) = d.turn_on().await;
+    let asked = || d.reached("/__remote/identity").len();
+    let (token, _) = d.pair(lan, &host).await;
+    assert_eq!(asked(), 1, "the pairing exchange names who answers");
+    let bearer = format!("Bearer {token}");
+    for (method, target, headers) in [
+        ("GET", "/api/state", vec![("Host", host.as_str()), ("Authorization", bearer.as_str())]),
+        ("GET", "/api/settings", vec![("Host", host.as_str()), ("Authorization", bearer.as_str())]),
+        ("POST", "/api/remote/prove", vec![("Host", host.as_str()), ("Authorization", bearer.as_str()), ("Content-Type", "application/json")]),
+        ("POST", "/api/remote/hello", vec![("Host", host.as_str()), ("Authorization", bearer.as_str())]),
+        ("GET", "/api/state", vec![("Host", host.as_str())]),
+        ("GET", "/api/state", vec![("Host", "example.com"), ("Authorization", bearer.as_str())]),
+    ] {
+        send(lan, method, target, &headers, if method == "POST" { "{}" } else { "" }).await;
+        assert_eq!(asked(), 1, "{method} {target}: not asked");
+    }
+    for target in ["/api/remote/hello", "/api/remote/hello/", "/api/remote/hello?x=1"] {
+        let (status, _, body) = send(lan, "GET", target, &[("Host", &host), ("Authorization", &bearer)], "").await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["machine"], "stand-in", "{target}");
+    }
+    assert_eq!(asked(), 4, "asked for each hello, never kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn without_the_users_key_nothing_is_forwarded() {
     let d = door(Some(KEY)).await;
     let (lan, host) = d.turn_on().await;
@@ -337,6 +366,34 @@ async fn a_socket_goes_through_as_the_device_without_its_token_and_revoking_ends
     // And the token no longer opens anything.
     let (status, _, _) = send(lan, "GET", "/api/state", &[("Host", &host), ("Authorization", &format!("Bearer {token}"))], "").await;
     assert_eq!(status, 401);
+}
+
+/// ACH-484: under core=rust the core holds everything a paired device had (its requests, sockets,
+/// terminals, tabs and mail), so revoking it ends that in the core and never asks TypeScript
+/// (POST /__remote/revoked/:id), which a core-only PodCode does not have.
+#[tokio::test(flavor = "multi_thread")]
+async fn under_core_rust_a_revoke_never_asks_typescript() {
+    let d = door(Some(KEY)).await;
+    let core = crate::core_runtime::Runtime::boot(d._dir.path(), crate::core_runtime::runtime::services()).unwrap();
+    d.front.context.set_core(core.clone());
+    let (lan, host) = d.turn_on().await;
+    // Paired as `pair` does it; who answers is the core's own here (core_identity), not TypeScript's.
+    let (status, pairing) = d.local("POST", "/api/remote/pairing", None).await;
+    assert_eq!(status, 201, "{pairing}");
+    let code = pairing["link"].as_str().unwrap().split('#').nth(1).unwrap().to_string();
+    let (status, _, text) = send(lan, "POST", "/api/remote/pair", &[("Host", &host), ("Content-Type", "application/json")], &json!({ "code": code, "name": "M3 laptop" }).to_string()).await;
+    assert_eq!(status, 201, "{text}");
+    let paired: Value = serde_json::from_str(&text).unwrap();
+    assert!(d.reached("/__remote/identity").is_empty(), "under core=rust who answers is the core's");
+    let (token, device) = (paired["token"].as_str().unwrap().to_string(), paired["device"]["id"].as_str().unwrap().to_string());
+    let (status, _) = d.local("DELETE", &format!("/api/remote/devices/{device}"), None).await;
+    assert_eq!(status, 204);
+    // Long enough for the revoke's background step, which under core=ts tells TypeScript (the test above).
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(d.reached(&format!("/__remote/revoked/{device}")).is_empty(), "TypeScript is never asked under core=rust");
+    let (status, _, _) = send(lan, "GET", "/api/state", &[("Host", &host), ("Authorization", &format!("Bearer {token}"))], "").await;
+    assert_eq!(status, 401, "revoked: the token opens nothing");
+    core.shutdown();
 }
 
 #[tokio::test(flavor = "multi_thread")]

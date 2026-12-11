@@ -21,6 +21,10 @@
 //! - **Paired devices' live views** (screencast frames, notices and the stream ops) are the core's
 //!   own since ACH-451: main's frames and notices go to core/browser_live.rs, and its stream ops
 //!   are asks over this bridge (BrowserBridge::stream). Nothing is relayed to TypeScript.
+//! - **What the core sends main** ([`Outbox`], ACH-478) goes in one of two lanes. Control, the
+//!   agents' tool requests and agent-removed notices, is never dropped. Bulk, a paired device's
+//!   stream ops and the hello ping, keeps the newest 16 when main stalls, and each drop is logged
+//!   (ACH-462). Control goes first.
 //! - **The tools.** browserTool's checks, in its order: the arguments as zod reads them (400), a
 //!   plan-only agent's writes (403), scripts while Settings has them off (403), an address the
 //!   browser may open (400: never PodCode itself, on the front door's port or TypeScript's), a
@@ -46,7 +50,7 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{
     protocol::{Role, WebSocketConfig},
     Message,
@@ -77,27 +81,70 @@ const PING: &str = r#"{"type":"browser:ping"}"#;
 /// About 12k characters of console per call (CONSOLE_BUDGET).
 pub const CONSOLE_BUDGET: usize = 12_000;
 
-/// What the core sends main on one connection.
-pub type Outbox = broadcast::Sender<Message>;
-type Inbox = broadcast::Receiver<Message>;
-/// A stalled main retains the newest 16 queued messages.
+/// What the core sends main on one connection, in two lanes (ACH-478). Control is the agents' tool
+/// requests and agent-removed notices: never dropped, and its own volume is bounded by the agents'
+/// asks (each waits for its answer) and removals. Bulk is a paired device's stream ops and the
+/// hello ping: a stalled main keeps the newest [`QUEUE_CAPACITY`] of those, each drop logged.
+#[derive(Clone)]
+pub struct Outbox {
+    control: mpsc::UnboundedSender<Message>,
+    bulk: broadcast::Sender<Message>,
+}
+
+/// Which lane a message to main goes in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Queue {
+    Control,
+    Bulk,
+}
+
+impl Outbox {
+    /// Queues a message for main; false when the connection is gone.
+    fn send(&self, queue: Queue, message: Message) -> bool {
+        match queue {
+            Queue::Control => self.control.send(message).is_ok(),
+            Queue::Bulk => self.bulk.send(message).is_ok(),
+        }
+    }
+}
+
+/// The receiving end of an [`Outbox`]: what the socket writes to main.
+pub struct Inbox {
+    control: mpsc::UnboundedReceiver<Message>,
+    bulk: broadcast::Receiver<Message>,
+}
+
+/// A stalled main retains the newest 16 queued bulk messages.
 /// Use a power of two because broadcast rounds its ring capacity up (ACH-462).
 const QUEUE_CAPACITY: usize = 16;
 
-fn outbox() -> (Outbox, Inbox) { broadcast::channel(QUEUE_CAPACITY) }
+pub(crate) fn outbox() -> (Outbox, Inbox) {
+    let (control, control_rx) = mpsc::unbounded_channel();
+    let (bulk, bulk_rx) = broadcast::channel(QUEUE_CAPACITY);
+    (Outbox { control, bulk }, Inbox { control: control_rx, bulk: bulk_rx })
+}
 
-async fn next_queued(inbox: &mut Inbox, peer: &str) -> Option<Message> {
+/// The next message for main: control first, so a tool request or a removal never waits behind
+/// (or falls out with) the bulk lane. None once the connection's outbox is gone.
+pub(crate) async fn next_queued(inbox: &mut Inbox, peer: &str) -> Option<Message> {
     loop {
-        match inbox.recv().await {
-            Ok(message) => return Some(message),
-            Err(broadcast::error::RecvError::Closed) => return None,
-            Err(broadcast::error::RecvError::Lagged(count)) => dropped_messages(peer, count),
+        if let Ok(message) = inbox.control.try_recv() {
+            return Some(message);
+        }
+        tokio::select! {
+            biased;
+            control = inbox.control.recv() => return control,
+            bulk = inbox.bulk.recv() => match bulk {
+                Ok(message) => return Some(message),
+                Err(broadcast::error::RecvError::Closed) => return None,
+                Err(broadcast::error::RecvError::Lagged(count)) => dropped_messages(peer, count),
+            },
         }
     }
 }
 
 fn dropped_messages(peer: &str, count: u64) {
-    eprintln!("[browser-bridge] dropped {count} oldest queued messages for {peer}");
+    eprintln!("[browser-bridge] dropped {count} oldest queued bulk messages for {peer}");
 }
 
 /// What changed in main's tabs: `opened` is a tab an agent (or a page's new window) just opened.
@@ -245,7 +292,7 @@ impl BrowserBridge {
     /// Asks main to do one op on a tab's stream for a paired device (BrowserBridge.stream, ACH-96);
     /// never an agent's op.
     pub async fn stream(&self, op: &str, tab_id: &str, args: Value) -> Result<Value, String> {
-        self.ask(json!({ "type": "browser:stream", "op": op, "tabId": tab_id, "args": args })).await
+        self.ask(Queue::Bulk, json!({ "type": "browser:stream", "op": op, "tabId": tab_id, "args": args })).await
     }
 
     /// One message from main, parsed (BrowserBridge.receive).
@@ -302,10 +349,10 @@ impl BrowserBridge {
 
     /// Asks main to do one browser op for an agent; main's error text is written for the agent.
     pub async fn request(&self, agent_id: &str, op: &str, args: Value) -> Result<Value, String> {
-        self.ask(json!({ "type": "browser:request", "agentId": agent_id, "op": op, "args": args })).await
+        self.ask(Queue::Control, json!({ "type": "browser:request", "agentId": agent_id, "op": op, "args": args })).await
     }
 
-    async fn ask(&self, envelope: Value) -> Result<Value, String> {
+    async fn ask(&self, queue: Queue, envelope: Value) -> Result<Value, String> {
         let (id, answer) = {
             let mut state = self.state.lock().unwrap();
             let Some((connection, outbox)) = state.connection.clone().filter(|_| state.ready) else { return Err(BROWSER_UNAVAILABLE.to_string()) };
@@ -316,7 +363,7 @@ impl BrowserBridge {
             }
             let (tx, rx) = oneshot::channel();
             state.asks.insert(id.clone(), Ask { answer: tx, connection });
-            if outbox.send(Message::text(js::stringify(&envelope))).is_err() {
+            if !outbox.send(queue, Message::text(js::stringify(&envelope))) {
                 state.asks.remove(&id);
                 return Err("Could not reach the browser: the connection is closed.".to_string());
             }
@@ -336,7 +383,7 @@ impl BrowserBridge {
     pub fn agent_removed(&self, agent_id: &str) {
         let state = self.state.lock().unwrap();
         if let Some((_, outbox)) = state.connection.as_ref().filter(|_| state.ready) {
-            let _ = outbox.send(Message::text(js::stringify(&json!({ "type": "browser:agent-removed", "agentId": agent_id }))));
+            outbox.send(Queue::Control, Message::text(js::stringify(&json!({ "type": "browser:agent-removed", "agentId": agent_id }))));
         }
     }
 
@@ -470,7 +517,7 @@ where
     let (outbox, mut out) = outbox();
     let connection = core.browser.connect(outbox.clone());
     // Main says hello on open too; this covers a race.
-    let _ = outbox.send(Message::text(PING));
+    outbox.send(Queue::Bulk, Message::text(PING));
     loop {
         tokio::select! {
             next = next_queued(&mut out, "main") => match next {

@@ -18,8 +18,11 @@
 //! goes to TypeScript's internal app rewritten by remote_forward.rs (the device's own caller headers
 //! and token stripped, the user's key and the device's id set), with no event hooks: the front door's
 //! /ws merging never touches a device's feed. With no user key yet nothing is forwarded (503).
-//! Revoking a device writes remote.json, ends the device's connections and sockets here, then tells
-//! TypeScript (POST /__remote/revoked/:id), which ends what it holds for the device.
+//! Revoking a device writes remote.json and ends the device's connections and sockets here. Under
+//! "core": "ts" it then tells TypeScript (POST /__remote/revoked/:id), which ends what it holds for the
+//! device. Under "core": "rust" TypeScript holds nothing of a device's (the core serves its requests,
+//! sockets, terminals, tabs and mail), so the core's own revoke is the whole of it and TypeScript is
+//! never asked (ACH-484): a core-only PodCode revokes with no TypeScript server at all.
 //!
 //! Contract runs only (PODCODE_CONTRACT=1 with an accepted contract key, the server mode): with
 //! PODCODE_CONTRACT_REMOTE_LOOPBACK=<a Tailscale or LAN address>, that address is the machine's only
@@ -275,9 +278,10 @@ impl Remote {
         Ok(admin_response(&answer, head))
     }
 
-    /// A device was revoked (remote.json written): end its connections and sockets here, then tell
-    /// TypeScript, which ends its terminals and what else it holds for the device. A failure to tell
-    /// it is logged; the revoke stands (TypeScript's gate reads remote.json on every request).
+    /// A device was revoked (remote.json written): end its connections and sockets here. Under core=rust
+    /// the core ends its terminals, tabs and waiting mail, and that is all (ACH-484). Under core=ts
+    /// TypeScript is told, and it ends its terminals and what else it holds for the device. A failure to
+    /// tell it is logged; the revoke stands (TypeScript's gate reads remote.json on every request).
     fn revoked(&self, id: &str) {
         self.conns.lock().unwrap().close_device(id);
         let terminals = self.devices.revoked(id);
@@ -302,6 +306,9 @@ impl Remote {
                 if cancelled.status() != StatusCode::NO_CONTENT {
                     eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
                 }
+                // remoteServer.ts revokeDevice's other steps are the core's here: the device's sockets and
+                // HTTP connections closed above, its tabs (streams) and its conversation cap (devices).
+                return;
             }
             if let Err(why) = typescript(upstream, &key, hyper::Method::POST, &format!("{INTERNAL_PREFIX}/revoked/{id}")).await.and_then(|(status, _)| if status == StatusCode::NO_CONTENT { Ok(()) } else { Err(format!("answered {status}")) }) {
                 eprintln!("[remote] TypeScript did not take the revoke of a device: {why}");
@@ -312,8 +319,9 @@ impl Remote {
     // ---- the LAN listener's requests --------------------------------------------------------------
 
     /// Who answers a device. Under core=rust the core's own (core_identity); else TypeScript's
-    /// /identity, asked on every request and never kept: TypeScript reads build.json on each hello
-    /// (remoteServer.ts serverBuild), so a rebuild while the server runs shows at once (ACH-471).
+    /// /identity, asked for each pairing or hello (remote_edge::needs_identity, ACH-481) and never
+    /// kept: TypeScript reads build.json on each hello (remoteServer.ts serverBuild), so a rebuild
+    /// while the server runs shows at once (ACH-471).
     async fn identity(&self, key: &str) -> Result<Identity, String> {
         if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
             return Ok(core_identity(front.context.assets.as_ref()));
@@ -331,12 +339,17 @@ impl Remote {
             return Ok(self.lan_upgrade(lan, req).await);
         }
         let Some(key) = self.key() else { return Ok(starting()) };
-        let identity = match self.identity(&key).await {
-            Ok(identity) => identity,
-            Err(_) => return Ok(starting()),
-        };
         let method = req.method().as_str().to_string();
         let target = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".into());
+        // Who answers, only for the answers that name it (pairing and hello; ACH-481).
+        let identity = if remote_edge::needs_identity(&method, &target) {
+            match self.identity(&key).await {
+                Ok(identity) => Some(identity),
+                Err(_) => return Ok(starting()),
+            }
+        } else {
+            None
+        };
         let path = target.split('?').next().unwrap_or("").to_string();
         // Only the pairing exchange and the proof read a body at the edge; every other body streams on.
         let limit = match (method.as_str(), path.as_str()) {
@@ -356,7 +369,7 @@ impl Remote {
         let edge = EdgeRequest { method: &method, target: &target, host: host.as_deref(), origin: origin.as_deref(), authorization: authorization.as_deref(), content_type: content_type.as_deref(), peer: Some(&lan.peer), body: &body };
         let verdict = {
             let mut inner = self.inner.lock().unwrap();
-            remote_edge::request_verdict(&mut inner.access, &lan.binding, &identity, &edge)
+            remote_edge::request_verdict(&mut inner.access, &lan.binding, identity.as_ref(), &edge)
         };
         let device = match verdict {
             Err(err) => return Ok(json_response(StatusCode::INTERNAL_SERVER_ERROR, true, &json!({ "error": err.to_string() }), false)),
