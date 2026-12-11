@@ -5,7 +5,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { CoreChannel } from '../electron/core-protocol.ts';
+import { CoreChannel, type Payload } from '../electron/core-protocol.ts';
 import { CORE_BINARY, NO_TYPESCRIPT, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { DEFAULT_SWITCHES, readRustSwitches, RUST_LOCK_FILE, RUST_SWITCHES_FILE, typescriptServer } from '../server/rustSwitches.ts';
 import { tempDir } from './helpers.ts';
@@ -65,22 +65,23 @@ function home(switches: unknown): { dir: string; env: Record<string, string> } {
 }
 
 /** startFrontDoor as electron/main.ts calls it, over the desktop channel; resolves with the key main took. */
-async function startAlone(dir: string, env: Record<string, string>, upstreamPort = NO_TYPESCRIPT): Promise<{ core: CoreSidecar; key: string; port: number; log: string[] }> {
+async function startAlone(dir: string, env: Record<string, string>, upstreamPort = NO_TYPESCRIPT): Promise<{ core: CoreSidecar; key: string; port: number; log: string[]; channel: () => CoreChannel }> {
   const port = await freePort();
   const log: string[] = [];
   let key = '';
+  let channel: CoreChannel | null = null;
   const saved = { ...process.env };
   Object.assign(process.env, env);
   try {
     const core = await startFrontDoor({
       binary: BINARY, publicPort: port, upstreamPort, dataDir: dir, timeoutMs: 20_000, log: line => log.push(line),
-      channel: (from, to) => void new CoreChannel(from, to, {
+      channel: (from, to) => void (channel = new CoreChannel(from, to, {
         request(payload, reply) {
           if (payload.type === 'podcode:user-token' && typeof payload.token === 'string') { key = payload.token; reply({ type: 'podcode:user-token', ok: true }); }
         },
-      }),
+      })),
     });
-    return { core, key, port, log };
+    return { core, key, port, log, channel: () => channel! };
   } finally {
     for (const name of Object.keys(env)) delete process.env[name];
     Object.assign(process.env, saved);
@@ -101,12 +102,12 @@ function gateRoutes(): { method: string; path: string; upgrade: boolean }[] {
 }
 
 /** One raw HTTP/1.1 exchange with the user's key (an upgrade asked for when `upgrade`): its status and body. */
-function exchange(port: number, key: string, route: { method: string; path: string; upgrade: boolean }): Promise<{ status: number; body: string }> {
+function exchange(port: number, key: string, route: { method: string; path: string; upgrade: boolean }, extra = ''): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const socket = net.connect(port, '127.0.0.1', () => {
       const upgrade = route.upgrade ? 'Connection: Upgrade, close\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' : 'Connection: close\r\n';
       const body = route.method === 'POST' ? '{}' : '';
-      socket.end(`${route.method} ${route.path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nx-podcode-user: ${key}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n${upgrade}\r\n${body}`);
+      socket.end(`${route.method} ${route.path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nx-podcode-user: ${key}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n${extra}${upgrade}\r\n${body}`);
     });
     let out = '';
     socket.on('data', chunk => { out += String(chunk); });
@@ -151,15 +152,20 @@ test('alone: the core answers /api/health and /api/state with no TypeScript serv
   assert.equal(fs.existsSync(path.join(dir, RUST_LOCK_FILE)), false);
 });
 
-test('alone: an --upstream port given anyway is never used, so nothing the core would pass on reaches it', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
+test('alone: an --upstream port given anyway is never used: no route, renderer error or bridge token lookup reaches it', { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
   const { dir, env } = home({ core: 'rust', server: 'none' });
   const reached: string[] = [];
   const squatter = http.createServer((req, res) => { reached.push(`${req.method} ${req.url}`); res.end('{}'); });
   squatter.on('upgrade', (req, socket: net.Socket) => { reached.push(`UPGRADE ${req.url}`); socket.destroy(); });
   await new Promise<void>(resolve => squatter.listen(0, '127.0.0.1', resolve));
-  const { core, key, port } = await startAlone(dir, env, (squatter.address() as net.AddressInfo).port);
+  const { core, key, port, channel } = await startAlone(dir, env, (squatter.address() as net.AddressInfo).port);
   try {
     for (const route of gateRoutes()) await exchange(port, key, route);
+    // The core's own calls to TypeScript: the renderer error main sends (posted with the user's key),
+    // and the bridge token lookup a /browser-bridge socket starts (with the run key).
+    channel().notify({ type: 'podcode:renderer-error', error: { kind: 'uncaught', message: 'boom', at: '2026-12-11T00:00:00Z' } } as Payload);
+    await exchange(port, key, { method: 'GET', path: '/browser-bridge', upgrade: true }, `x-podcode-bridge: ${'b'.repeat(64)}\r\n`);
+    await new Promise(resolve => setTimeout(resolve, 1000));
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/health`)).status, 200);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-podcode-user': key } })).status, 200);
     assert.deepEqual(reached, [], 'not a request, key or token');
