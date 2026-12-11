@@ -159,7 +159,7 @@ fn call(store: &SuperStore, step: &Value, a: &[Value]) -> Result<Value, StoreErr
         "refreshLeases" => store.refresh_leases(&listed(at(0)), now).map(Value::from),
         "expireClaims" => {
             let pairs: Vec<(String, String)> = at(0).and_then(Value::as_array).map(|l| l.iter().map(|p| (as_str(p.get(0)), as_str(p.get(1)))).collect()).unwrap_or_default();
-            list(store.expire_claims(&|agent: &str, issue_id: &str| pairs.iter().any(|(x, y)| x == agent && y == issue_id), now))
+            list(store.expire_claims(&|agent: &str, issue_id: &str, _: &[Issue]| pairs.iter().any(|(x, y)| x == agent && y == issue_id), now))
         }
         "reviewIssue" => issue(store.review_issue(&as_str(at(0)), &as_str(at(1)), opt_str(at(2)) == Some("passed"), &as_str(at(3)), now)),
         "renewClaims" => {

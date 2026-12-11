@@ -65,6 +65,10 @@ pub trait TurnHost: Send + Sync {
     /// `runners.get(id)?.busy`: the agent is in a turn. Outside one, /api/comms only takes answers to
     /// open requests (manager.ts commsTool's gate), and a stop has no turn to end.
     fn busy(&self, _agent: &str) -> bool { false }
+    /// manager.ts claimWorking's last rule: the turn has shown a sign of life within the quiet limit
+    /// (STUCK_QUIET_MS; STUCK_WORKING_MS while a tool call runs), or none was ever seen. Without a turn
+    /// loop, alive, as TypeScript's `last === undefined` (ACH-465).
+    fn turn_alive(&self, _agent: &str, _now: f64) -> bool { true }
     /// manager.ts `inUserTurn`: the running turn is the user's own task, which a teammate's stop never cuts.
     fn in_user_turn(&self, _agent: &str) -> bool { false }
     /// manager.ts `stopForRedirect(target, sender)`: a stop from the SuperAgent or a lead ends the
