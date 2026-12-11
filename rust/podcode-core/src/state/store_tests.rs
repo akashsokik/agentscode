@@ -213,3 +213,31 @@ fn an_older_state_write_never_lands_over_a_newer_one_and_its_buffer_is_reused() 
     next.write().unwrap();
     assert!(!dir.join("state.json.tmp").exists(), "the temporary file was renamed over state.json");
 }
+
+/// ACH-477 (Ivy's N1): the bytes go to a temporary file renamed over state.json, so a crash mid-write
+/// leaves the old file whole: at the rename, state.json is still the old state.
+#[test]
+fn a_state_write_lands_whole_through_a_temporary_file() {
+    let dir = temp_dir("state-tmp");
+    let mut store = Store::open(&dir).unwrap();
+    let mut settings = store.settings().clone();
+    settings.insert("order".into(), json!("old"));
+    store.replace_settings(settings.clone());
+    store.flush().unwrap();
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let saw = seen.clone();
+    *store.writer().before_rename.lock().unwrap() = Some(Box::new(move |tmp: &Path, file: &Path| {
+        let on_disk: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        let next: Value = serde_json::from_str(&fs::read_to_string(tmp).unwrap()).unwrap();
+        *saw.lock().unwrap() = Some((on_disk["settings"]["order"].clone(), next["settings"]["order"].clone()));
+    }));
+    settings.insert("order".into(), json!("new"));
+    store.replace_settings(settings);
+    store.flush().unwrap();
+    assert_eq!(seen.lock().unwrap().take(), Some((json!("old"), json!("new"))), "the new state waits in the temporary file while state.json is whole");
+    let on_disk: Value = serde_json::from_str(&fs::read_to_string(dir.join("state.json")).unwrap()).unwrap();
+    assert_eq!(on_disk["settings"]["order"], "new");
+    assert!(!dir.join("state.json.tmp").exists());
+    assert_eq!(store.writer().in_flight(), 0);
+}
+

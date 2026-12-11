@@ -246,7 +246,14 @@ impl Runtime {
     pub async fn flush(&self) -> std::io::Result<bool> {
         let write = {
             let mut store = self.store.lock().await;
-            if !store.dirty() { return Ok(false); }
+            if !store.dirty() {
+                let writer = store.state_writer();
+                drop(store);
+                // Clean, but a write another flush began may still be on its way to disk: a quit
+                // (main.rs flush_core, then exit) or an idle check must not go on before it lands (ACH-477).
+                writer.settled().await;
+                return Ok(false);
+            }
             store.begin_flush()
         };
         let written = match tokio::task::spawn_blocking(move || write.write()).await {

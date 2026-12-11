@@ -730,9 +730,19 @@ async fn the_state_json_write_runs_with_the_store_free() {
     let flushing = tokio::spawn({ let core = core.clone(); async move { core.flush().await } });
     tokio::task::spawn_blocking(move || entered_rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the write began")).await.unwrap();
     let free = core.store.try_lock().is_ok();
+    // The Store is clean now, but its write has not landed: a flush (the exit's, an idle check's)
+    // waits for it rather than report nothing to write while it is still on its way (Ivy's B1).
+    let exit_flush = tokio::spawn({ let core = core.clone(); async move { core.flush().await } });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let waited = !exit_flush.is_finished();
+    let none_on_disk = !dir.join("state.json").exists();
     release_tx.send(()).unwrap();
     assert!(free, "the Store's lock is free while state.json is written");
+    assert!(none_on_disk, "the write is held");
+    assert!(waited, "a flush finding the Store clean waits for the write in flight");
     assert!(flushing.await.unwrap().unwrap(), "written");
+    assert!(!exit_flush.await.unwrap().unwrap(), "nothing more to write, once the other landed");
     assert!(dir.join("state.json").is_file());
     assert!(!core.store.lock().await.dirty());
+    assert_eq!(core.store.lock().await.state_writer().in_flight(), 0);
 }
