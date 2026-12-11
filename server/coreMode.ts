@@ -178,7 +178,7 @@ export function refuseCoreWrite(file: string): void {
  * prefix itself or anything under it), its own /api/health, and the loopback bridges Rust families
  * call on its port (/api/internal/). Every other /api route is the core's.
  */
-export const TYPESCRIPT_LANE: readonly string[] = ['/api/remote/', '/api/push-guard/', '/api/front/check', '/api/update/local', '/api/auth/'];
+export const TYPESCRIPT_LANE: readonly string[] = ['/api/remote/', '/api/machines', '/api/push-guard/', '/api/front/check', '/api/update/local', '/api/auth/'];
 const ALSO_HERE: readonly string[] = ['/api/health', '/api/internal/'];
 
 /** Whether a path is one this server answers under "core": "rust" (anything outside /api is). */
