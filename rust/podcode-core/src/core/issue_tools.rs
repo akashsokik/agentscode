@@ -285,13 +285,13 @@ impl IssueTools {
     /// heldIssues over issues already read: what runs under the issue store's own lock reads none
     /// itself (ACH-465).
     fn held_in(issues: &[Issue], agent_id: &str) -> Vec<Issue> {
-        issues.iter().cloned().filter(|g| {
+        issues.iter().filter(|g| {
             let status = issue_field(g, "status");
             let claim = g.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str);
             let review = g.get("review");
             (claim == Some(agent_id) && status == Some("in_progress"))
                 || (review.and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(agent_id) && !js::truthy(review.and_then(|r| r.get("verdict"))) && status == Some("in_review"))
-        }).collect()
+        }).cloned().collect()
     }
 
     /// manager.ts claimWorking: mid-turn and not stuck, by the turn loop's own signs of life. A runner
