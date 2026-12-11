@@ -265,10 +265,12 @@ async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
             Err(e)=>error(e),
         };
     }
+    // A paired device's request (remoteServer.ts DEVICE_HEADER): a new agent's first task goes out as its (ACH-530).
+    let origin=if request.req.headers().contains_key(podcode_core::remote_forward::DEVICE_HEADER) { "device" } else { "local" };
     let body=match read_json(request.req).await { Ok(body)=>body,Err(response)=>return response };
     let input=core_routes::routes::Request {method,path,body,..Default::default()};
     let plan=match core_routes::routes::route(&input) { Ok(Some(plan))=>plan,Ok(None)=>return super::router::not_ported(),Err(e)=>return error(e) };
-    match core_routes::routes::execute(&mut RouteHost(core),plan).await {
+    match core_routes::routes::execute(&mut RouteHost(core,origin),plan).await {
         Ok(result)=>json(StatusCode::from_u16(result.status).unwrap(),result.body), Err(e)=>error(e),
     }
 }
@@ -307,7 +309,7 @@ pub(crate) fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-struct RouteHost(Arc<Runtime>);
+struct RouteHost(Arc<Runtime>, &'static str);
 impl Host for RouteHost {
     fn call(&mut self, call: Call) -> HostResult<'_> { Box::pin(async move {
         let arg=|i:usize|match call.args.get(i) { Some(Argument::Value(value))=>value.clone(),_=>Value::Null };
@@ -317,7 +319,7 @@ impl Host for RouteHost {
             ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
             ("manager","seen")=>super::lifecycle::seen(&self.0,arg(0).as_str().unwrap_or("")).await,
             ("manager","update")=>super::lifecycle::update_agent(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
-            ("manager","create")=>super::lifecycle::create_agent(&self.0,&arg(0)).await,
+            ("manager","create")=>super::lifecycle::create_agent_from(&self.0,&arg(0),self.1).await,
             ("manager","addProject")=>super::lifecycle::add_project(&self.0,&arg(0)).await,
             ("manager","renameProject")=>super::lifecycle::rename_project(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
             ("manager","commands")=>{

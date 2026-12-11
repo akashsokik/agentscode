@@ -499,6 +499,18 @@ impl super::runtime::TurnsControl for Seams {
             }).collect())
         })
     }
+    fn send(&self, agent: &str, body: Value, origin: &'static str) -> super::runtime::Switching {
+        let (tx, rx) = oneshot::channel();
+        let sent = self.0.tx.send(Cmd::Send { agent: agent.into(), body, origin, reply: tx }).is_ok();
+        Box::pin(async move {
+            if !sent { return Err((503, "The turn loop stopped.".to_string())); }
+            match rx.await {
+                Ok(Ok(_)) => Ok(()),
+                Ok(Err(e)) => Err((e.status, e.message)),
+                Err(_) => Err((503, "The turn loop stopped.".to_string())),
+            }
+        })
+    }
     fn switch_engine(&self, agent: &str, change: Value) -> super::runtime::Switching {
         let (tx, rx) = oneshot::channel();
         let sent = self.0.tx.send(Cmd::SwitchEngine { agent: agent.into(), change, reply: tx }).is_ok();
