@@ -82,6 +82,9 @@ impl GlueHost for Fake {
     fn now(&self) -> i64 {
         self.now
     }
+    fn claim_now(&self) -> i64 {
+        self.now()
+    }
     fn uuid(&mut self) -> String {
         self.uuids += 1;
         format!("u{}", self.uuids)

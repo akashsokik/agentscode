@@ -29,10 +29,9 @@
 //! The device's sockets (ACH-427): its handshake is answered here ([`handshake`]), the edge having
 //! proved the device; the feed (/ws) is the core hub's, greeted by Runtime::join_device and seen
 //! through [`device_view`]; a terminal (/ws/terminal/<id>) is the terminals family's, held to a
-//! device's limits. Both ping every 30 s and end when the device is revoked. The agents' browser
-//! tabs (/ws/browser/<tab>) stay TypeScript's until the core runs browser_streams.rs (the core relays
-//! Electron's bridge to TypeScript for them, ACH-445), so remote.rs still forwards those; the tabs
-//! list a device is sent is the core's own (core/browser_bridge.rs).
+//! device's limits. Both ping every 30 s and end when the device is revoked. A live view of an
+//! agent's browser tab (/ws/browser/<tab>) is the core's too since ACH-451 (core/browser_live.rs),
+//! and the tabs list a device is sent is the core's own (core/browser_bridge.rs).
 //!
 //! Not here yet: a device origin for sends and creates (ACH-105's mention scoping, ACH-428). The
 //! identity a device is told stays TypeScript's (GET /__remote/identity) until R13.

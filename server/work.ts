@@ -96,15 +96,30 @@ function execGit(args: string[], cwd: string): Promise<GitResult & { code?: stri
   }));
 }
 
+/**
+ * Every configured filter driver switched off (`-c <driver>.clean= ...`), read from config names
+ * only; null when the config cannot be read, so the caller never falls back to an unsafe run.
+ */
+async function filterOverrides(cwd: string): Promise<string[] | null> {
+  const filters = await execGit(['config', '--includes', '--null', '--name-only', '--get-regexp', '^filter\\.'], cwd);
+  if (!filters.ok && filters.code !== 1) return null;
+  const drivers = new Set(filters.out.split('\0').filter(Boolean).map(key => key.slice(0, key.lastIndexOf('.'))));
+  return [...drivers].flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`]);
+}
+
 function runGit(args: string[], cwd: string): Promise<GitResult> {
   return slot(async () => {
+    // `worktree remove` checks the folder is clean with a status of its own, which reads files
+    // through any clean/process filter (ACH-N258, ACH-467): the same switch-off as status and diff.
+    if (args[0] === 'worktree' && args[1] === 'remove') {
+      const overrides = await filterOverrides(cwd);
+      return overrides ? execGit([...overrides, ...args], cwd) : { ok: false, out: '' };
+    }
     if (args[0] !== 'diff' && args[0] !== 'status') return execGit(args, cwd);
     // Even status and --no-textconv diff can execute clean/process filters. Read only
     // their config names, disable each driver, and never fall back to an unsafe read.
-    const filters = await execGit(['config', '--includes', '--null', '--name-only', '--get-regexp', '^filter\\.'], cwd);
-    if (!filters.ok && filters.code !== 1) return { ok: false, out: '' };
-    const drivers = new Set(filters.out.split('\0').filter(Boolean).map(key => key.slice(0, key.lastIndexOf('.'))));
-    const overrides = [...drivers].flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`]);
+    const overrides = await filterOverrides(cwd);
+    if (!overrides) return { ok: false, out: '' };
     // Do not recurse into dirty submodule worktrees with their own filter config.
     return execGit([...overrides, '-c', 'status.submoduleSummary=false', '-c', 'diff.submodule=short', args[0], '--ignore-submodules=dirty', ...args.slice(1)], cwd);
   });
