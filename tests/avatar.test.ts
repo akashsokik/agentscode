@@ -5,8 +5,13 @@ import {
   AVATAR_INK, AVATAR_LEAD_INK, avatarEyeTurn, avatarGallery, avatarMarkup, avatarMood, avatarParts, CHOOSABLE_SHAPES, cleanLook, freshLook, ID_COLORS, isLook, isSmallAvatar, isSuperPair, LEGACY_SHAPES, LEAD_INK_DARK, LEAD_INK_LIGHT, lookFromId, migrateLooks, SUPER_LOOK,
   type AvatarLook, type AvatarShape,
 } from '../shared/avatar.ts';
-import { HttpError } from '../server/errors.ts';
-import { harness, projectDir } from './helpers.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ContractHttpError, startRust } from './contract/target.ts';
+import { seedHome } from './contract/homes/homes.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 test('the set: thirteen shapes drawing twelve heads, eighteen colours; looks from ids keep to the first eleven shapes and twelve colours', () => {
   assert.equal(AVATAR_SHAPES.length, 13);
@@ -135,49 +140,59 @@ test('status maps to the face: calm, lively, attentive or tired; a finished agen
 });
 
 test('agents get a look when made; a change is validated, and the SuperAgent keeps its own', async () => {
-  const h = harness();
-  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
-  const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: project.id });
-  assert.ok(isLook(ada.avatar) && isLook(bo.avatar));
-  assert.notEqual(`${ada.avatar!.shape}:${ada.avatar!.color}`, `${bo.avatar!.shape}:${bo.avatar!.color}`);
-  const updated = await h.manager.update(ada.id, { avatar: { shape: 'almond', color: 'coral', eyes: 'wide' } });
-  assert.deepEqual(updated.avatar, { shape: 'almond', color: 'coral', eyes: 'wide' });
-  // A client from before this set still sends the old names: stored under the new one.
-  const legacy = await h.manager.update(ada.id, { avatar: { shape: 'diamond', color: 'plum', eyes: 'wide' } as never });
-  assert.deepEqual(legacy.avatar, { shape: 'almond', color: 'plum', eyes: 'wide' });
-  await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'star', color: 'coral', eyes: 'wide' } as never }), (e: unknown) => e instanceof HttpError && e.status === 400);
-  await assert.rejects(h.manager.update(ada.id, { avatar: { ...SUPER_LOOK, eyes: 'round' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'no one else looks like the SuperAgent');
-  await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'block', color: 'teal', eyes: 'wide' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'the Block is the SuperAgent\'s in any colour');
-  await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'bucket', color: 'violet', eyes: 'wide' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'the Bucket draws its head: not in its violet');
-  assert.deepEqual((await h.manager.update(ada.id, { avatar: { shape: 'bucket', color: 'mint', eyes: 'wide' } })).avatar, { shape: 'bucket', color: 'mint', eyes: 'wide' }, 'a colour added with the bot heads is a look');
-  // The violet Cloud was the SuperAgent's before ACH-43; it is an ordinary (if unoffered) look now.
-  const cloud = await h.manager.update(ada.id, { avatar: { shape: 'blob', color: 'violet', eyes: 'round' } as never });
-  assert.deepEqual(cloud.avatar, { shape: 'cloud', color: 'violet', eyes: 'round' });
-  const copycat = await h.manager.create({ name: 'Cy', engine: 'claude', projectId: project.id, avatar: SUPER_LOOK });
-  assert.ok(isLook(copycat.avatar) && !isSuperPair(copycat.avatar!), 'a create asking for it gets a free look');
-  const sup = await h.manager.createSuper();
-  assert.equal(sup.avatar, undefined);
-  await assert.rejects(h.manager.update(sup.id, { avatar: { shape: 'disc', color: 'teal', eyes: 'round' } }), (e: unknown) => e instanceof HttpError && e.status === 400);
+  const t = await startRust();
+  try {
+    const project = await t.api.addProject({ path: t.dir('app') });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'claude', projectId: project.id });
+    const bo = await t.api.createAgent({ name: 'Bo', engine: 'claude', projectId: project.id });
+    assert.ok(isLook(ada.avatar) && isLook(bo.avatar));
+    assert.notEqual(`${ada.avatar!.shape}:${ada.avatar!.color}`, `${bo.avatar!.shape}:${bo.avatar!.color}`);
+    const updated = await t.api.updateAgent(ada.id, { avatar: { shape: 'almond', color: 'coral', eyes: 'wide' } });
+    assert.deepEqual(updated.avatar, { shape: 'almond', color: 'coral', eyes: 'wide' });
+    // A client from before this set still sends the old names: stored under the new one.
+    const legacy = await t.api.updateAgent(ada.id, { avatar: { shape: 'diamond', color: 'plum', eyes: 'wide' } as never });
+    assert.deepEqual(legacy.avatar, { shape: 'almond', color: 'plum', eyes: 'wide' });
+    await assert.rejects(t.api.updateAgent(ada.id, { avatar: { shape: 'star', color: 'coral', eyes: 'wide' } as never }), (e: unknown) => e instanceof ContractHttpError && e.status === 400);
+    await assert.rejects(t.api.updateAgent(ada.id, { avatar: { ...SUPER_LOOK, eyes: 'round' } }), (e: unknown) => e instanceof ContractHttpError && e.status === 400, 'no one else looks like the SuperAgent');
+    await assert.rejects(t.api.updateAgent(ada.id, { avatar: { shape: 'block', color: 'teal', eyes: 'wide' } }), (e: unknown) => e instanceof ContractHttpError && e.status === 400, 'the Block is the SuperAgent\'s in any colour');
+    await assert.rejects(t.api.updateAgent(ada.id, { avatar: { shape: 'bucket', color: 'violet', eyes: 'wide' } }), (e: unknown) => e instanceof ContractHttpError && e.status === 400, 'the Bucket draws its head: not in its violet');
+    assert.deepEqual((await t.api.updateAgent(ada.id, { avatar: { shape: 'bucket', color: 'mint', eyes: 'wide' } })).avatar, { shape: 'bucket', color: 'mint', eyes: 'wide' }, 'a colour added with the bot heads is a look');
+    // The violet Cloud was the SuperAgent's before ACH-43; it is an ordinary (if unoffered) look now.
+    const cloud = await t.api.updateAgent(ada.id, { avatar: { shape: 'blob', color: 'violet', eyes: 'round' } as never });
+    assert.deepEqual(cloud.avatar, { shape: 'cloud', color: 'violet', eyes: 'round' });
+    const copycat = await t.api.createAgent({ name: 'Cy', engine: 'claude', projectId: project.id, avatar: SUPER_LOOK });
+    assert.ok(isLook(copycat.avatar) && !isSuperPair(copycat.avatar!), 'a create asking for it gets a free look');
+    const sup = await t.api.createSuper();
+    assert.equal(sup.avatar, undefined);
+    await assert.rejects(t.api.updateAgent(sup.id, { avatar: { shape: 'disc', color: 'teal', eyes: 'round' } }), (e: unknown) => e instanceof ContractHttpError && e.status === 400);
+  } finally { await t.stop(); }
 });
 
 test('data saved by an older version loads: old shape names move over, colours stay, nothing is reassigned', async () => {
-  const h = harness();
-  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
-  const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: project.id });
-  const cy = await h.manager.create({ name: 'Cy', engine: 'claude', projectId: project.id });
-  // What the first set left on disk, plus an agent from before avatars and one with a look that cannot be read.
-  (h.manager as unknown as { store: { agents: Map<string, { avatar?: unknown }> } }).store.agents.get(ada.id)!.avatar = { shape: 'pebble', color: 'green', eyes: 'tall' };
-  (h.manager as unknown as { store: { agents: Map<string, { avatar?: unknown }> } }).store.agents.get(bo.id)!.avatar = { shape: 'blob', color: 'teal', eyes: 'round' };
-  delete (h.manager as unknown as { store: { agents: Map<string, { avatar?: unknown }> } }).store.agents.get(cy.id)!.avatar;
-  assert.doesNotThrow(() => h.manager.init());
-  const after = (id: string) => h.manager.snapshot().agents.find(a => a.id === id)!.avatar;
-  assert.deepEqual(after(ada.id), { shape: 'bean', color: 'green', eyes: 'tall' });
-  assert.deepEqual(after(bo.id), { shape: 'cloud', color: 'teal', eyes: 'round' }, 'an old Cloud stays a Cloud in its own colour');
-  assert.ok(isLook(after(cy.id)), 'an agent from before avatars gets a look');
-  assert.ok(!isSuperPair(after(cy.id)!));
-  assert.notEqual(`${after(cy.id)!.shape}:${after(cy.id)!.color}`, 'bean:green', 'and not one a migrated agent has');
+  let ids: string[] = [];
+  // Seed the same old/absent looks before boot; native boot reads the actual on-disk state.
+  const t = await startRust({ seed: (home, run) => {
+    seedHome('2026-12-05')(home, run);
+    const file = path.join(home, 'state.json');
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+    state.agents = state.agents.slice(0, 3);
+    ids = state.agents.map((a: { id: string }) => a.id);
+    state.agents[0].avatar = { shape: 'pebble', color: 'green', eyes: 'tall' };
+    state.agents[1].avatar = { shape: 'blob', color: 'teal', eyes: 'round' };
+    delete state.agents[2].avatar;
+    fs.writeFileSync(file, JSON.stringify(state));
+  } });
+  try {
+    await assert.doesNotReject(t.api.state(), 'native boot accepts the older state');
+    const [ada, bo, cy] = ids.map(id => ({ id }));
+    const agents = (await t.api.state()).agents as { id: string; avatar?: AvatarLook }[];
+    const after = (id: string) => agents.find(a => a.id === id)!.avatar;
+    assert.deepEqual(after(ada.id), { shape: 'bean', color: 'green', eyes: 'tall' });
+    assert.deepEqual(after(bo.id), { shape: 'cloud', color: 'teal', eyes: 'round' }, 'an old Cloud stays a Cloud in its own colour');
+    assert.ok(isLook(after(cy.id)), 'an agent from before avatars gets a look');
+    assert.ok(!isSuperPair(after(cy.id)!));
+    assert.notEqual(`${after(cy.id)!.shape}:${after(cy.id)!.color}`, 'bean:green', 'and not one a migrated agent has');
+  } finally { await t.stop(); }
 });
 
 test('agents from before avatars get distinct looks once, colours spread out; migrated looks count as taken', () => {
