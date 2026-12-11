@@ -200,19 +200,27 @@ It ran to the end with no failed probe: 14,241 health probes and 22,505 operatio
 
 ## core=rust against core=ts, 4 hours (ACH-349)
 
-The two runs went side by side on one machine. Each ran 240 minutes with seed 367 and pace 1 s, on the full-scale home: sha256 16d8f511…, 150 MB, 51 files, rebuilt from the same generator as ACH-367's 627777bd… home. Its agent ids are random, so a rebuilt home hashes differently, and the core=ts baseline was run again on this one rather than reused. The harness was branch feat/ACH-349-rust-soak at 09d3be28 (main 165eb23f merged), built once with `cargo build --release --workspace --bins` and run from a frozen copy.
+Each comparison is a pair: a core=rust soak and a core=ts soak started together on one machine. Each ran 240 minutes with seed 367 and pace 1 s, on the same full-scale home: sha256 16d8f511…, 150 MB, 51 files.
+- **A fresh baseline.** The home was rebuilt from the same generator as ACH-367's 627777bd… home. Its agent ids are random, so a rebuilt home hashes differently, and every pair runs its own core=ts beside its core=rust rather than reusing ACH-367's.
+- **One build per pair.** Each pair was built once with `cargo build --release --workspace --bins` and run from a frozen copy.
+
+| Pair | Build | What it shows |
+| --- | --- | --- |
+| 3 (the result) | branch 099340be, main 583e2c86, with ACH-437 | core=rust as it would flip, from 23:03 to 03:03 UTC |
+| 2 | branch 09d3be28, main 165eb23f | before ACH-437: the flush memory, from 21:38 to 01:38 UTC |
+| 1, stopped at 87 min | branch 355a4bd8, main c3a31f9f | before ACH-416: OrcaCode turns hung under core=rust |
 - **Locks in place.**
   - core=rust: podcode-core held `rust-core.lock` with `owns` ending in `"core"`, and the TypeScript server logged `"core": "rust" … the Rust core owns state.json, super.json, issues.json and the agents; this server only reads them`.
   - core=ts: the lock's `owns` was empty (the front door only).
 - **Scratch only.** Temp run folders, stand-in engines and contract mode, and no window (ALL-D20). The live `~/.podcode` was never read or written.
 
-RESULTS-PENDING
+PAIR3-PENDING
 
-### Why core=rust uses more memory
+### Why core=rust used more memory, and what is left
 
-Three things add up, and only the first is a defect.
+Three things added up. Only the first was a defect, and ACH-437 fixed it.
 
-1. **Each state.json write keeps a large freed buffer resident (ACH-437).**
+1. **Each state.json write kept a large freed buffer resident (ACH-437, fixed).**
    - `Store::flush` (rust/podcode-core/src/state/store.rs, `snapshot` and `flush`) runs up to every 150 ms while the Store is dirty.
    - It deep-copies the agents, projects, channels and 2,000 messages into a `json!` value, then serialises that into a new ~5.7 MB String, writes it and drops it.
    - macOS's allocator keeps those freed large blocks resident. vmmap reports them as `MALLOC_LARGE (empty)`.
@@ -227,9 +235,33 @@ Three things add up, and only the first is a defect.
 
    - Inside a soak at about 10 minutes, podcode-core's footprint was 391 MB. Of that, 337 MB was `MALLOC_LARGE (empty)` and 24.5 MB was live allocations.
    - Reads cost almost nothing. Five each of GET /api/state, a socket snapshot, and the 65 MB transcript's entries moved podcode-core by 2 MB at most, from 76 MB settled. The transcript reads took 5 to 10 ms once warm (the R4 cache).
-   - So this is not a leak, but RSS counts it. Linux's glibc allocator handles large blocks differently, and that was not measured here.
-2. **The TypeScript server is still there.** Under core=rust it keeps the auth and remote lanes (R12 and R13), with none of the core state, at about 135 to 210 MB. It goes when the TypeScript server is retired (R14, ACH-279).
-3. **One engine host per agent runner.** podcode-engines runs one process per agent that has had a turn, about 4 MB each: 55 to 80 MB for this home's 18 agents. Under core=ts the same adapters live inside the TypeScript server.
+   - So this was not a leak, but RSS counts it. The allocator does hand the blocks back in the end: in pair 2, podcode-core's median went from 202-271 MB in hours 1-2 to 96-100 MB in hours 3-4. Linux's glibc allocator handles large blocks differently, and that was not measured here.
+   - ACH-437 made the flush reuse one kept buffer. Pair 3 shows the result.
+2. **The TypeScript server is still there (by design until R14).** Under core=rust it keeps the auth and remote lanes (R12 and R13), with none of the core state, at about 135 to 210 MB. It goes when the TypeScript server is retired (R14, ACH-279).
+3. **One engine host per agent runner (by design).** podcode-engines runs one process per agent that has had a turn, about 4 MB each: 55 to 80 MB for this home's 18 agents. Under core=ts the same adapters live inside the TypeScript server.
+
+### Pair 2, before ACH-437
+
+Branch 09d3be28, 21:38 to 01:38 UTC. Load (1 min) had a median of 25 and a maximum of 110. About 22,400 operations each, every one answered with its expected status, and every mail and claim prompt led to its tool call.
+
+| Measure | core=rust | core=ts | core=rust / core=ts |
+| --- | --- | --- | --- |
+| Server RSS steady | 314.6 MB | 269.4 MB | 117% |
+| Server RSS peak | 680.3 MB | 408.6 MB | 166% |
+| podcode-core: steady / peak | 100.2 / 435.4 MB | 9.6 / 12.6 MB | |
+| podcode-engines: steady / peak | 72.8 / 88.3 MB | - | |
+| ts-server: steady / peak | 145.4 / 213.4 MB | 259.8 / 396.5 MB | |
+| Server CPU, mean | 3.8% (by hour 4.2, 3.8, 3.3, 3.8) | 3.8% (4.2, 3.9, 3.3, 3.7) | 100% |
+| /api/health p50 / p95 / p99 / max | 2.1 / 10.7 / 36.9 / 1777.9 ms | 2.9 / 15.8 / 52.9 / 1923.7 ms | |
+| Stalls over 200 ms: all / with no stall in the other run within 5 s | 23 / 10 | 20 / 5 | |
+| Socket events: count / total | 146,300 / 205.4 MB | 141,779 / 199.7 MB | |
+
+| Hour | core=rust: server RSS median (podcode-core) | core=ts: server RSS median | Load median |
+| --- | --- | --- | --- |
+| 1 | 493.8 MB (271.3) | 286.9 MB | 28.6 |
+| 2 | 421.4 MB (202.4) | 276.6 MB | 26.0 |
+| 3 | 317.9 MB (96.0) | 275.3 MB | 12.6 |
+| 4 | 314.6 MB (100.2) | 269.4 MB | 31.3 |
 
 ### Run 1, stopped: OrcaCode turns hung under core=rust (fixed by ACH-416)
 
