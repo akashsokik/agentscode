@@ -1,11 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import net from 'node:net';
 import type { LocalNetworkStatus } from '../shared/remote.ts';
-import { LAN_MESSAGE, type LanMachine, type LanReply, type LanRequest } from '../server/lanProtocol.ts';
-import { checkBindAddress } from '../server/remoteAddress.ts';
+import { LAN_MESSAGE, type LanMachine, type LanReply, type LanRequest } from '../shared/desktopMessages.ts';
+import { checkBindAddress } from './remoteAddress.ts';
 
 /**
- * LAN relays in the desktop app's main process (ACH-89, server/lanProtocol.ts). The server runs as
+ * LAN relays in the desktop app's main process (ACH-89, shared/desktopMessages.ts). The server runs as
  * PodCode Helper, a code identity of its own that the user's "PodCode" Local Network switch does
  * not cover, so it never opens a LAN socket itself: it asks main for a relay, and main (the app,
  * com.agentscode.app) makes the connection.
@@ -55,7 +55,7 @@ export interface LanRelayOptions {
   secretTimeoutMs?: number;
   /** Opens the connection to the machine (tests send it to a local server). */
   connect?: (host: string, port: number) => net.Socket;
-  /** The Local Network check, run here so it measures this app (server/localNetwork.ts). */
+  /** The Local Network check, run here so it measures this app (electron/localNetwork.ts). */
   probe?: (fresh: boolean) => Promise<LocalNetworkStatus>;
 }
 

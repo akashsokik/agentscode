@@ -11,14 +11,11 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { isLocalUrl } from '../shared/browser.ts';
-import { withoutScriptOverrides } from '../server/envHygiene.ts';
-import { USER_HEADER, USER_TOKEN_MESSAGE } from '../server/userAuth.ts';
-import { DESKTOP_STDIN_ENV } from '../server/desktopChannel.ts';
+import { withoutScriptOverrides } from '../shared/envHygiene.ts';
+import { DESKTOP_STDIN_ENV, LAN_MESSAGE, SECRET_MESSAGE, USER_HEADER, USER_TOKEN_MESSAGE, type SecretReply, type SecretRequest } from '../shared/desktopMessages.ts';
 import { CoreChannel, type Payload } from './core-protocol.ts';
-import { SECRET_MESSAGE, type SecretReply, type SecretRequest } from '../server/machineSecrets.ts';
 import { LOCAL_NETWORK_SETTINGS_URL } from '../shared/machines.ts';
-import { LAN_MESSAGE } from '../server/lanProtocol.ts';
-import { LocalNetworkCheck } from '../server/localNetwork.ts';
+import { LocalNetworkCheck } from './localNetwork.ts';
 import { LanRelays } from './lanRelay.ts';
 import { PairingLinks, pairingLinkFromArgv } from './pairingLinks.ts';
 import { BrowserError, BrowserHost, type Rect } from './browser.ts';
@@ -31,8 +28,8 @@ import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
 import { coreAssetRoots, coreBinaryPath, freePort, NO_TYPESCRIPT, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
-import { resolveDataDir } from '../server/dataDir.ts';
-import { readRustSwitches, typescriptServer } from '../server/rustSwitches.ts';
+import { resolveDataDir } from './dataDir.ts';
+import { readRustSwitches, typescriptServer } from './coreSettings.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
