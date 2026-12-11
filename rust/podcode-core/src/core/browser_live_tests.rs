@@ -74,3 +74,73 @@ async fn a_device_views_an_agents_tab_through_the_cores_bridge() {
     assert_eq!((stop["op"].as_str(), stop["tabId"].as_str()), (Some("stop"), Some("t1")));
     assert!(!open.load(Ordering::SeqCst));
 }
+
+
+// ACH-470: LiveStreams' timer callback removes its own id after waking. Reusing a cleared/fired
+// id would let an old callback remove the handle of a newer timer, so pin the allocator's contract.
+#[test]
+fn timer_ids_increase_after_firing_clearing_and_reopening_streams() {
+    struct TimerHost;
+    impl Host for TimerHost {
+        fn now(&self) -> f64 { 0.0 }
+        fn tab(&self, id: &str) -> Option<Value> { Some(json!({"id":id, "agentId":"a1"})) }
+        fn agents(&self) -> Vec<Value> { vec![json!({"id":"a1", "role":"dev"})] }
+        fn available(&self) -> bool { true }
+        fn socket_open(&self, _: SocketId) -> bool { true }
+        fn buffered(&self, _: SocketId) -> u64 { 0 }
+    }
+    fn newly_set(streams: &mut Streams, last: &mut TimerId) -> Vec<TimerId> {
+        streams.take_effects().into_iter().filter_map(|e| match e {
+            Effect::SetTimer { id, .. } => {
+                assert!(id > *last, "timer {id} reused or preceded the last allocated id {last}");
+                *last = id;
+                Some(id)
+            }
+            _ => None,
+        }).collect()
+    }
+    let host = TimerHost;
+    let mut streams = Streams::new();
+    let mut last = 0;
+    for socket in 1..=32 {
+        streams.attach(&host, "t1", Device { id:"dev_1".into(), name:"Laptop".into() }, socket);
+        let start = newly_set(&mut streams, &mut last);
+        assert_eq!(start.len(), 1);
+        streams.fire(&host, start[0]);
+        assert!(!newly_set(&mut streams, &mut last).is_empty(), "starting arms a fresh fallback timer");
+        streams.message(&host, socket, Some(r#"{"t":"size","w":800,"h":600,"dpr":1}"#));
+        assert!(!newly_set(&mut streams, &mut last).is_empty(), "resizing arms a fresh timer");
+        streams.close_all(&host);
+        assert!(streams.take_effects().iter().any(|e| matches!(e, Effect::ClearTimer { .. })));
+        streams.fire(&host, start[0]);
+        assert!(streams.take_effects().is_empty(), "an old callback never affects a later stream");
+    }
+}
+
+
+#[tokio::test]
+async fn stream_port_effects_use_typescripts_electron_argument_envelopes() {
+    let (core, _dir) = core_with_agents();
+    let (to_main, mut main) = mpsc::unbounded_channel();
+    let connection = core.browser.connect(to_main);
+    core.browser.receive(&json!({"type":"browser:hello", "version":2}), connection);
+    // server/browserStreams.ts bridgeStreamPort: the stream model's arguments are not always
+    // Electron's args object. Exercise the real adapter, including both directions of control.
+    for (call, args, expected) in [
+        ("control", json!("Laptop"), json!({"takenBy":"Laptop"})),
+        ("control", Value::Null, json!({"takenBy":null})),
+        ("input", json!({"t":"text", "text":"hello"}), json!({"input":{"t":"text", "text":"hello"}})),
+        ("ack", Value::Null, json!({})),
+        ("stop", Value::Null, json!({})),
+        ("start", json!({"maxWidth":800, "maxHeight":600}), json!({"maxWidth":800, "maxHeight":600})),
+        ("shot", json!({"maxWidth":800, "maxHeight":600}), json!({"maxWidth":800, "maxHeight":600})),
+        ("viewport", json!({"w":800, "h":600}), json!({"w":800, "h":600})),
+    ] {
+        core.streams.apply(&core, vec![Effect::Port { call, tab:"t1".into(), args, op:None }]);
+        let message = next_to_main(&mut main).await;
+        assert_eq!(message["op"], call);
+        assert_eq!(message["args"], expected, "{call}");
+        core.browser.receive(&json!({"type":"browser:response", "id":message["id"], "ok":true, "result":{}}), connection);
+    }
+    core.shutdown();
+}
