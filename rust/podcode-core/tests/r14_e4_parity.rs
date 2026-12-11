@@ -2,6 +2,9 @@
 //! code they now describe. Each test names the TypeScript test it came from
 //! (tests/fixtures/r14-reference/e4-ledger.json); the expected values are that test's own.
 
+use podcode_core::agent_rules::engine_problem;
+use podcode_core::core_routes::models::{codex_tiers, listing_problem, orca_catalog, orca_providers, parse_orca_lines};
+use podcode_core::core_routes::skills;
 use podcode_core::dreams::digest::build_digest;
 use podcode_core::dreams::dream::{dream, Model, ModelRequest, ModelResult, Options};
 use podcode_core::dreams::dreamer::{Dreamer, Host, Snapshot};
@@ -383,3 +386,81 @@ fn user_profile_what_two_agents_both_remember_is_proposed_once() {
     assert!(find_promotions(&memories, &profile).is_empty(), "a rejected promotion is not offered again");
 }
 
+
+// ---- tests/orcacode.test.ts ----------------------------------------------------------------------
+
+/// "orcacode --list-models lines become model ids with context windows".
+#[test]
+fn orcacode_list_models_lines_become_model_ids_with_context_windows() {
+    assert_eq!(json!(parse_orca_lines("gpt-6.1-sol  500k ctx\ngpt-6-luna  272k ctx\nlocal-model\n\n")), json!([{ "id": "gpt-6.1-sol", "window": 500_000 }, { "id": "gpt-6-luna", "window": 272_000 }, { "id": "local-model" }]));
+}
+
+/// "orcacode skills come from its own roots".
+#[test]
+fn orcacode_skills_come_from_its_own_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cwd, home) = (dir.path().join("repo"), dir.path().join("home"));
+    for (root, name) in [(cwd.join(".orca/skills"), "release"), (home.join(".config/orcacode/skills"), "review")] {
+        std::fs::create_dir_all(root.join(name)).unwrap();
+        std::fs::write(root.join(name).join("SKILL.md"), format!("---\nname: {name}\ndescription: {name} things\n---\nDo {name}.\n")).unwrap();
+    }
+    let mut found: Vec<_> = skills::discover("orcacode", &cwd, &home).into_iter().map(|c| (c.name, c.scope)).collect();
+    found.sort();
+    assert_eq!(found, [("release".to_string(), "project".to_string()), ("review".to_string(), "user".to_string())]);
+}
+
+/// "the manager creates OrcaCode agents and names the engine in errors": the refusals themselves
+/// (the test's native half creates the agents over HTTP).
+#[test]
+fn orcacode_the_engine_is_named_in_errors() {
+    let missing = json!({ "available": false, "path": null, "version": null });
+    assert!(engine_problem("orcacode", Some(&missing), false).unwrap().contains("OrcaCode is not installed"));
+    let old = json!({ "available": true, "path": "/bin/orcacode", "version": "0.9.0" });
+    assert!(engine_problem("orcacode", Some(&old), false).unwrap().contains("0.10.0 or newer is needed (found 0.9.0)"));
+    let ok = json!({ "available": true, "path": "/bin/orcacode", "version": "0.10.0" });
+    assert_eq!(engine_problem("orcacode", Some(&ok), false), None);
+    let roam = engine_problem("orcacode", Some(&ok), true).unwrap();
+    assert!(roam.contains("cannot work in more than one project") && roam.contains("orcacode update"), "{roam}");
+}
+
+/// "OrcaCode provider and model JSON become grouped picker options".
+#[test]
+fn orcacode_provider_and_model_json_become_grouped_picker_options() {
+    let listed = orca_providers(Some(&json!({ "active": "openai-codex", "providers": [
+        { "label": "openai-codex", "name": "OpenAI Codex", "auth": "oauth", "configured": true, "model": "gpt-6-sol" },
+        { "label": "vercel", "name": "Vercel AI Gateway", "auth": "api_key", "configured": false, "model": null },
+        { "name": "no label" },
+    ] }).to_string()));
+    assert_eq!(listed, Some(json!({ "active": "openai-codex", "providers": [
+        { "id": "openai-codex", "name": "OpenAI Codex", "configured": true, "model": "gpt-6-sol" },
+        { "id": "vercel", "name": "Vercel AI Gateway", "configured": false, "model": null },
+    ] })));
+    assert_eq!(orca_providers(Some("not json")), None);
+    assert_eq!(orca_providers(None), None);
+    let catalog = orca_catalog(Some(&json!({ "provider": "openrouter", "models": [
+        { "id": "anthropic/claude-opus-5.5", "name": "Claude Opus 5.5", "contextWindow": 1_000_000, "efforts": ["low", "high"] },
+        { "id": "x/y", "name": null, "contextWindow": null, "efforts": null },
+    ] }).to_string()), &json!({ "id": "openrouter", "name": "OpenRouter", "configured": true })).unwrap();
+    let options: Vec<_> = catalog["options"].as_array().unwrap().iter().map(|o| json!([o["value"], o["label"], o["group"], o["efforts"]])).collect();
+    assert_eq!(json!(options), json!([
+        ["openrouter::anthropic/claude-opus-5.5", "Claude Opus 5.5", "OpenRouter", ["low", "high"]],
+        ["openrouter::x/y", "x/y", "OpenRouter", ["low", "medium", "high"]],
+    ]));
+    assert_eq!(catalog["windows"], json!([["openrouter::anthropic/claude-opus-5.5", 1_000_000]]));
+}
+
+/// "discovery lists every set-up provider's models, skips one that fails, and names the rest": how a
+/// failed listing is named.
+#[test]
+fn orcacode_a_failed_listing_is_named() {
+    assert_eq!(listing_problem("error: authentication failed: HTTP 401: invalid x-api-key"), "key rejected");
+    assert_eq!(listing_problem("weird"), "could not list models");
+}
+
+/// "Codex tiers come from its catalog and go to codex exec as service_tier": the catalog half.
+#[test]
+fn orcacode_codex_tiers_come_from_its_catalog() {
+    assert_eq!(codex_tiers(&json!({ "slug": "gpt-6-sol", "service_tiers": [{ "id": "priority", "name": "Fast", "description": "1.5x speed" }] })), json!({ "serviceTiers": [{ "id": "priority", "name": "Fast", "description": "1.5x speed" }] }));
+    assert_eq!(codex_tiers(&json!({ "slug": "m", "service_tiers": [{ "id": "default", "name": "Standard" }] })), json!({}));
+    assert_eq!(codex_tiers(&json!({ "slug": "m" })), json!({}));
+}

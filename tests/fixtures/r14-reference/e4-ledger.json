@@ -556,6 +556,146 @@
      "where": "same test, on startRust (tests/userProfile.test.ts); user.proposals.json is seeded as ProfileStore writes it"
     }
    ]
+  },
+  "tests/orcacode.test.ts": {
+   "serverImportsLeft": [],
+   "tests": [
+    {
+     "title": "orcacode args read the prompt and MCP config from files and map autonomy to modes",
+     "disposition": "native + covered",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the arguments the stand-in was started with, one agent per autonomy; no --mcp-config without a file is rust/engine-host/src/orcacode.rs args_as_orcacode_ts_builds_them"
+    },
+    {
+     "title": "orcacode resume, model, effort and images are passed as separate arguments",
+     "disposition": "native + covered",
+     "where": "'orcacode resume, model and effort are passed as separate arguments' on startRust; --image is rust/engine-host/src/orcacode.rs args_as_orcacode_ts_builds_them"
+    },
+    {
+     "title": "the comms server goes to orcacode as one --mcp-config entry with the token in env",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the mcp.json the stand-in was given; the command is the native podcode-mcp, with no script argument"
+    },
+    {
+     "title": "orcacode usage maps cacheCreateTokens to cache writes and ignores junk",
+     "disposition": "covered",
+     "where": "the mapping of a real turn's usage is in 'the OrcaCode runner runs a turn ...' (native); junk values are rust/engine-host/src/orcacode.rs tools_usage_and_errors"
+    },
+    {
+     "title": "orcacode tools are shown under the names the transcript describes",
+     "disposition": "native + covered",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the transcript's tool names and summaries for read_file, edit_file, edits, grep, an MCP tool and shell; rust/engine-host/src/orcacode.rs tools_usage_and_errors has shell, multi_edit and the MCP pass-through as values"
+    },
+    {
+     "title": "orcacode --list-models lines become model ids with context windows",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_list_models_lines_become_model_ids_with_context_windows"
+    },
+    {
+     "title": "orcacode skills come from its own roots",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_skills_come_from_its_own_roots"
+    },
+    {
+     "title": "the OrcaCode runner runs a turn: session, tools, approval over stdin, usage, then resumes",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the SuperAgent on OrcaCode never runs a shell command: it is refused without asking the user",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "a denied approval is written as deny, and a turn that runs out of steps says so",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "full autonomy runs with --yolo and keeps stdin closed",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the manager creates OrcaCode agents and names the engine in errors",
+     "disposition": "native + rust",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts) (unknown engine, too old, made, All projects refused without --add-dir); 'not installed' is rust/podcode-core/tests/r14_e4_parity.rs orcacode_the_engine_is_named_in_errors, as a core here always finds an orcacode"
+    },
+    {
+     "title": "engine versions compare numerically and only OrcaCode has a minimum",
+     "disposition": "ui",
+     "where": "same test (shared/engines.ts)"
+    },
+    {
+     "title": "an orcacode too old for the headless flags fails with an update hint, not its help text",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "an OrcaCode model value carries its provider; ids keep their slashes and colons",
+     "disposition": "ui + native",
+     "where": "same test for shared/engines.ts; --provider and --model as arguments in 'orcacode resume, model and effort ...' (native) and rust/engine-host/src/orcacode.rs tools_usage_and_errors (split_model)"
+    },
+    {
+     "title": "OrcaCode provider and model JSON become grouped picker options",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_provider_and_model_json_become_grouped_picker_options"
+    },
+    {
+     "title": "discovery lists every set-up provider's models, skips one that fails, and names the rest",
+     "disposition": "native + rust",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the model list the core serves, and the listed context window on an agent that ran on the model; listingProblem is rust/podcode-core/tests/r14_e4_parity.rs orcacode_a_failed_listing_is_named"
+    },
+    {
+     "title": "discovery falls back to the 0.10 text list when OrcaCode cannot list providers",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the model search matches every word against name, id and provider",
+     "disposition": "ui",
+     "where": "same test (web/mono/filter.ts)"
+    },
+    {
+     "title": "Codex tiers come from its catalog and go to codex exec as service_tier",
+     "disposition": "rust + native",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_codex_tiers_come_from_its_catalog; the argument in 'a Codex service tier goes to codex exec as service_tier, and none without one' (the codex the core started)"
+    },
+    {
+     "title": "the manager keeps a service tier only while the model offers it",
+     "disposition": "native",
+     "where": "same test on startRust, with a codex that lists a tiered catalog for `codex debug models`"
+    },
+    {
+     "title": "a new agent takes a service tier its model offers, checked before it is made (ACH-92)",
+     "disposition": "native",
+     "where": "same test on startRust; 'before the model list is known' is a core whose codex lists nothing"
+    },
+    {
+     "title": "--add-dir support comes from what orcacode --help lists, asked once per binary",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): engines.orcacode.addDir for each help text. The native core asks once per start (core/routes.rs engines OnceCell), so 'asked again after an update' is asserted across a restart; 'no binary' is the Rust not-installed case"
+    },
+    {
+     "title": "an All-projects OrcaCode agent is blocked without --add-dir and allowed with it",
+     "disposition": "ui + native",
+     "where": "engineProblem stays (shared/engines.ts); the folders are the --add-dir arguments of two native turns"
+    },
+    {
+     "title": "orcacode args carry one --add-dir per folder, on a resumed turn too",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the runner passes every project folder that exists, read again each turn",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "an orcacode that rejects --add-dir ends the turn with the All-projects message, not a crash",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    }
+   ]
   }
  },
  "followUps": [
@@ -570,6 +710,10 @@
   {
    "file": "tests/prPage.test.ts",
    "needs": "in-crate Rust tests in rust/podcode-core/src/prs.rs: 'The GitHub CLI (gh) is not installed' as the page's one error, a failing repo skipped with its reason, and the fresh-read hook (github_merges) called once per fresh read, never for a cached or failed one. Then the two kept TypeScript tests can go."
+  },
+  {
+   "file": "tests/orcacode.test.ts",
+   "needs": "in-crate Rust tests in rust/engine-host/src/orcacode.rs (the crate has no lib, so r14_e4_parity.rs cannot reach it): normalize_tool's input fields for read_file, edit_file and grep (file_path, old_string, new_string, pattern) as values, and orcacode_usage(None) == None. The native tests assert the names and the transcript summaries only."
   }
  ],
  "runtimeGaps": [
