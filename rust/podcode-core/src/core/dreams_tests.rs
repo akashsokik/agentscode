@@ -140,7 +140,7 @@ fn dream_files(dir: &std::path::Path) -> Vec<String> {
 }
 
 /// Waits up to two seconds for `done`, else fails with `what`.
-async fn wait_for(what: &str, done: impl Fn() -> bool) {
+async fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
     for _ in 0..200 {
         if done() {
             return;
@@ -195,5 +195,92 @@ async fn a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is
     assert_eq!(dream_files(&dir), Vec::<String>::new(), "nothing written for a removed agent");
     assert_eq!(model.release.available_permits(), 1, "no dream asked for the answer");
     assert_eq!(inner.dream_now_route("a1").await.unwrap_err().status, 404, "forgotten here too");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A model that answers every dream with one reply.
+struct Answers(String);
+
+impl Model for Answers {
+    fn run<'a>(&'a self, _request: dreams::dream::ModelRequest<'a>) -> std::pin::Pin<Box<dyn std::future::Future<Output = dreams::Result<dreams::dream::ModelResult>> + Send + 'a>> {
+        Box::pin(async move { Ok(dreams::dream::ModelResult { text: self.0.clone(), tokens: None, cost_usd: None }) })
+    }
+}
+
+/// The events of one type a hub client has been sent so far.
+fn events_of(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, kind: &str) -> Vec<Value> {
+    let mut found = Vec::new();
+    while let Ok(text) = rx.try_recv() {
+        let event: Value = serde_json::from_str(&text).unwrap();
+        if event["type"] == kind {
+            found.push(event);
+        }
+    }
+    found
+}
+
+/// ACH-544: after a dream that changed memory, what two agents with dreaming on both remember is
+/// offered for the profile, once, and the app is told (manager.ts dreamed -> promote). An agent with
+/// dreaming off takes no part.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dream_that_changed_memory_offers_what_two_agents_both_remember() {
+    let dir = std::env::temp_dir().join(format!("podcode-dreams-promote-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("transcripts")).unwrap();
+    std::fs::write(dir.join("state.json"), r#"{"agents":[{"id":"a1","name":"Ada","instructions":"","dreaming":true,"createdAt":1},{"id":"n1","name":"Nova","instructions":"","dreaming":true,"createdAt":2},{"id":"c1","name":"Cy","instructions":"","dreaming":false,"createdAt":3}],"projects":[]}"#).unwrap();
+    std::fs::write(dir.join("transcripts/a1.jsonl"), "{\"id\":\"u1\",\"kind\":\"user\",\"text\":\"Never use emojis in any reply.\",\"ts\":1}\n").unwrap();
+    let reply = json!({ "memory": [{ "op": "add", "text": "Never use emojis in any reply.", "evidence": ["d1"] }], "user": [], "diary": "No emojis." });
+    let service = Arc::new(DreamsService::with_model(Arc::new(Answers(reply.to_string()))));
+    let core = Runtime::boot(&dir, vec![service.clone()]).unwrap();
+    let inner = service.inner().expect("started");
+    let agent = |id: &str, name: &str| Agent { id: id.into(), name: name.into(), instructions: String::new() };
+    inner.remember(&agent("n1", "Nova"), &json!("The user wants no emojis in replies."), &Value::Null).unwrap();
+    inner.remember(&agent("n1", "Nova"), &json!("Releases go out on Fridays."), &Value::Null).unwrap();
+    inner.remember(&agent("c1", "Cy"), &json!("No emojis in replies, the user said."), &Value::Null).unwrap();
+    let (_client, mut rx) = core.hub.join(None);
+
+    inner.dream_now_route("a1").await.unwrap();
+    wait_for("the dream offered no promotion", || !inner.host.profile.proposals().is_empty()).await;
+    let proposals = inner.host.profile.proposals();
+    assert_eq!(proposals.len(), 1, "only the shared fact");
+    assert_eq!(proposals[0]["kind"], "promotion");
+    assert_eq!(proposals[0]["text"], "Never use emojis in any reply.", "worded as the shortest source");
+    assert_eq!(proposals[0]["from"], "Ada, Nova");
+    assert_eq!(proposals[0]["sources"].as_array().unwrap().iter().map(|s| s["agentName"].clone()).collect::<Vec<_>>(), [json!("Ada"), json!("Nova")], "Cy has dreaming off");
+    wait_for("the app was not told of the proposal", || events_of(&mut rx, "profile").iter().any(|e| e["profile"]["proposals"].as_array().is_some_and(|p| p.len() == 1))).await;
+
+    // Offered once: asked again, nothing is added.
+    inner.promote().await;
+    assert_eq!(inner.host.profile.proposals().len(), 1);
+    // A rejected promotion is not offered again.
+    inner.host.profile.decide(proposals[0]["id"].as_str().unwrap(), false).unwrap();
+    inner.promote().await;
+    assert!(inner.host.profile.proposals().is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// ACH-544: a hand edit of user.md, found when the profile is read for a prompt, is sent to the app
+/// (manager.readProfile). The first read, and a read that finds nothing changed, send nothing.
+#[tokio::test]
+async fn a_hand_edit_of_user_md_found_at_a_prompt_is_sent_to_the_app() {
+    let (dir, core, inner) = booted("hand-edit");
+    let (_client, mut rx) = core.hub.join(None);
+    let control = core.dreams().expect("the dreams control");
+    let read = || control.profile_read(&inner.host.profile.entries());
+    read();
+    assert!(events_of(&mut rx, "profile").is_empty(), "the first read has nothing to compare with");
+    let entry = Entry { id: "abcd1234".into(), text: "Prefers British spelling.".into(), why: None, created_at: 1_794_218_400_000, agent_id: None, from: None, dream_id: None };
+    std::fs::write(dir.join("user.md"), dreams::profile::render_profile(&[entry])).unwrap();
+    read();
+    let sent = events_of(&mut rx, "profile");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["profile"]["entries"][0]["id"], "abcd1234");
+    read();
+    assert!(events_of(&mut rx, "profile").is_empty(), "sent once");
+    // A change made in the app is not a hand edit: its own event is the only one.
+    inner.learn(&ada(), &json!("Keep replies short."), &Value::Null).unwrap();
+    assert_eq!(events_of(&mut rx, "profile").len(), 1);
+    read();
+    assert!(events_of(&mut rx, "profile").is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -69,6 +69,8 @@ enum Effect {
     /// manager.addEntry: a system line in the agent's transcript, written by the core Store
     /// (Store::append_entry, ACH-342) with the time it was noted, and the entry event.
     Note { agent_id: String, draft: Value, at: i64 },
+    /// manager.promote, after a dream that changed memory: it reads every agent, so it waits for the Store.
+    Promote,
 }
 
 /// What the dreamer asks of the core: the homes, the profile, events, the agents and their model.
@@ -83,9 +85,33 @@ struct DreamHost {
     core: Weak<Runtime>,
     data_dir: PathBuf,
     effects: Mutex<Vec<Effect>>,
+    /// user.md's entries as last read or published (manager.profileVersion): a read that finds them
+    /// changed was a hand edit, and tells the app.
+    profile_version: Mutex<Option<String>>,
+}
+
+fn profile_version(entries: &[Entry]) -> String {
+    serde_json::to_string(entries).unwrap_or_default()
 }
 
 impl DreamHost {
+    /// manager.profileView: the profile as it is now, which becomes what the app has.
+    fn profile_view(&self) -> Value {
+        let view = self.profile.view();
+        *self.profile_version.lock().unwrap() = Some(profile_version(&self.profile.entries()));
+        view
+    }
+
+    /// manager.readProfile: user.md was read (for a prompt); a change made outside the app since the
+    /// last read or event (a hand edit) is sent to the app.
+    fn profile_read(&self, entries: &[Entry]) {
+        let version = profile_version(entries);
+        let known = self.profile_version.lock().unwrap().replace(version.clone());
+        if known.is_some_and(|known| known != version) {
+            self.broadcast_value(json!({ "type": "profile", "profile": self.profile.view() }));
+        }
+    }
+
     fn broadcast_value(&self, event: Value) {
         let Some(core) = self.core.upgrade() else { return };
         match ServerEvent::parse(event) {
@@ -148,7 +174,14 @@ impl Host for DreamHost {
     }
 
     fn profile_changed(&self) {
-        self.broadcast_value(json!({ "type": "profile", "profile": self.profile.view() }));
+        self.broadcast_value(json!({ "type": "profile", "profile": self.profile_view() }));
+    }
+
+    /// New memory may now say what another agent's memory says: offer it for the profile.
+    fn dreamed(&self, _agent: &Agent, record: &Value) {
+        if record["status"] == "applied" && record["ops"].as_array().is_some_and(|ops| ops.iter().any(|op| op["result"] == "applied")) {
+            self.effects.lock().unwrap().push(Effect::Promote);
+        }
     }
 }
 
@@ -207,6 +240,7 @@ impl Inner {
             core: Arc::downgrade(core),
             data_dir: core.data_dir.clone(),
             effects: Mutex::new(Vec::new()),
+            profile_version: Mutex::new(None),
         });
         let clock: Arc<dyn dreams::Runtime> = Arc::new(SystemClock);
         Inner {
@@ -288,7 +322,38 @@ impl Inner {
                         eprintln!("[dreams] cannot write {agent_id}'s transcript: {err}");
                     }
                 }
+                Effect::Promote => self.promote().await,
             }
+        }
+    }
+
+    /// manager.promote: what two or more agents both remember is offered as a profile proposal
+    /// (profile::find_promotions). Plain code, no model call; only agents with dreaming on take part,
+    /// as they agreed to learn.
+    async fn promote(&self) {
+        let Some(core) = self.host.core.upgrade() else { return };
+        let dreaming: Vec<Value> = core.store.lock().await.agents().filter(|a| a["dreaming"] == true).cloned().collect();
+        let memories: Vec<dreams::profile::AgentMemory> = dreaming
+            .into_iter()
+            .filter_map(|record| serde_json::from_value::<Agent>(record).ok())
+            .filter_map(|agent| {
+                let entries = match self.host.homes.memory(&agent) {
+                    Ok(entries) => entries,
+                    Err(err) => {
+                        eprintln!("[profile] promotion could not read {}'s memory: {}", agent.name, err.message);
+                        return None;
+                    }
+                };
+                (!entries.is_empty()).then_some(dreams::profile::AgentMemory { agent_id: agent.id, agent_name: agent.name, entries })
+            })
+            .collect();
+        if memories.len() < 2 {
+            return;
+        }
+        // Full, or a secret: that one is skipped.
+        let added = dreams::profile::find_promotions(&memories, &self.host.profile).iter().filter(|draft| self.host.profile.propose(draft).is_ok()).count();
+        if added > 0 {
+            self.publish_profile();
         }
     }
 
@@ -404,7 +469,7 @@ impl Inner {
 
     /// manager.publishProfile. The SuperWatcher's note of new proposals comes with its own slice.
     fn publish_profile(&self) -> Value {
-        let view = self.host.profile.view();
+        let view = self.host.profile_view();
         self.host.broadcast_value(json!({ "type": "profile", "profile": view }));
         view
     }
@@ -655,7 +720,7 @@ impl Service for DreamsService {
             let (path, media_type, _) = inner.channel_attachments.file(&channel, param(&req.params, "file"))?;
             stored_image(path, media_type).await
         }))?;
-        add(router, c, Method::GET, "/api/profile", |inner, _req| Box::pin(async move { ok(inner.host.profile.view()) }))?;
+        add(router, c, Method::GET, "/api/profile", |inner, _req| Box::pin(async move { ok(inner.host.profile_view()) }))?;
         add(router, c, Method::POST, "/api/profile", |inner, req| Box::pin(async move {
             let (body, _) = json_body(req).await?;
             let change = inner.host.profile.add(body.get("text").unwrap_or(&Value::Null), body.get("why").unwrap_or(&Value::Null), Meta::default())?;
@@ -747,6 +812,10 @@ impl super::runtime::DreamsControl for Control {
         if let Err(err) = self.0.dreamer.turn_ended(&agent) {
             eprintln!("[dream] could not count {}'s turn: {}", agent.name, err.message);
         }
+    }
+
+    fn profile_read(&self, entries: &[Entry]) {
+        self.0.host.profile_read(entries);
     }
 
     fn maybe(&self, record: &Value, reason: &str) {
