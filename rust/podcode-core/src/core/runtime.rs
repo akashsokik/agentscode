@@ -13,9 +13,9 @@ use super::hub::CoreHub;
 use super::router::{CoreRequest, CoreRouter, Handler, Lane, MARKER};
 use crate::family::{Context, Family};
 use crate::proxy::{self, full, Body, BoxError};
-use crate::state::store::Store;
 use http_body_util::BodyExt;
-use hyper::{body::Incoming, header::{HeaderValue, SEC_WEBSOCKET_EXTENSIONS}, Method, Request, Response, StatusCode};
+use crate::state::store::Store;
+use hyper::{body::Incoming, header::HeaderValue, Method, Request, Response, StatusCode};
 use serde_json::Value;
 use hyper_util::rt::TokioIo;
 use std::{
@@ -174,6 +174,9 @@ pub struct Runtime {
     shutting_down: std::sync::atomic::AtomicBool,
     /// What the services do when PodCode closes, in the order they asked (the prompt queues freeze).
     on_shutdown: std::sync::Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
+    /// The /ws socket tickets the core issued (ACH-452): POST /api/auth/socket-ticket, redeemed by
+    /// the /ws handshake.
+    tickets: Arc<super::socket_auth::SocketTickets>,
     /// Main's browser bridge, served at /browser-bridge (R13b, ACH-445).
     pub browser: super::browser_bridge::BrowserBridge,
 }
@@ -199,10 +202,29 @@ impl Runtime {
             })
         });
         router.register(Method::GET, "/api/health", health)?;
+        // The socket tickets (ACH-452): /ws's the core issues; a terminal's or a browser tab's goes to
+        // TypeScript with its body, since TypeScript still checks those sockets' handshakes.
+        let tickets = Arc::new(super::socket_auth::SocketTickets::default());
+        let issuing = tickets.clone();
+        let socket_ticket: Handler = Arc::new(move |r: CoreRequest| {
+            let tickets = issuing.clone();
+            Box::pin(async move {
+                let upstream = r.upstream;
+                match super::socket_auth::ticket_route(&tickets, r).await {
+                    super::socket_auth::TicketAnswer::Answer(answer) => answer,
+                    super::socket_auth::TicketAnswer::Typescript(parts, body) => {
+                        let mut answer = proxy::forward_buffered(upstream, parts, body).await;
+                        answer.extensions_mut().insert(super::socket_auth::Typescripts);
+                        answer
+                    }
+                }
+            })
+        });
+        router.register(Method::POST, super::router::SOCKET_TICKET, socket_ticket)?;
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), browser: Default::default(), work: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -320,12 +342,14 @@ impl Runtime {
             return Ok(response.map(|body| body.map_err(|e| -> BoxError { e.into() }).boxed_unsync()));
         }
         let mut response = match super::router::lane(&req) {
-            Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
+            Lane::Hub => self.socket(req, ctx, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
             Lane::Bridge => super::browser_bridge::upgrade(self, req, ctx).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
-        response.headers_mut().insert(MARKER.0, HeaderValue::from_static(MARKER.1));
+        if response.extensions().get::<super::socket_auth::Typescripts>().is_none() {
+            response.headers_mut().insert(MARKER.0, HeaderValue::from_static(MARKER.1));
+        }
         Ok(response)
     }
 
@@ -376,41 +400,44 @@ impl Runtime {
         user
     }
 
-    /// The event stream. TypeScript's guard sees the handshake first and decides (the user's key, a
-    /// socket ticket it issued, the origin), as for /ws/terminal (R7); on its 101 the page's socket
-    /// is served by the core hub and TypeScript's side is dropped, so its stale snapshot never reaches
-    /// the page.
-    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16, dist: Option<PathBuf>) -> Response<Body> {
-        let client_side = hyper::upgrade::on(&mut req);
-        let mut sender = match proxy::connect::<Incoming>(upstream).await {
-            Ok(sender) => sender,
-            Err(response) => return response,
+    /// The event stream (ACH-452): the core checks the handshake as server/app.ts's upgrade guard
+    /// does, then `ws`'s own checks; on its 101 the core hub serves the socket. A local Host, an
+    /// Origin of PodCode's own (or none), then the user's key, a browser session, or a /ws ticket the
+    /// core issued; refused, the connection closes with nothing sent, as TypeScript destroys it.
+    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, ctx: &Context, dist: Option<PathBuf>) -> Response<Body> {
+        use super::socket_auth::{destroyed, handshake, offered_ticket};
+        let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
+        let origin = match req.headers().get(hyper::header::ORIGIN).map(|o| o.to_str()) {
+            None => None,
+            Some(Ok(origin)) => Some(origin.to_string()),
+            Some(Err(_)) => return destroyed(),
         };
-        let mut response = match sender.send_request(req).await {
-            Ok(response) => response,
-            Err(err) => return full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", format!("front door: {err}")),
-        };
-        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
+        if !crate::family::is_local_host(&host) || !super::router::local_origin(origin.as_deref(), &host, ctx.upstream) {
+            return destroyed();
         }
-        // TypeScript's guard let the window in: it is signed in (UserKey.allows, redeemSocketTicket).
-        self.window.store(true, std::sync::atomic::Ordering::Relaxed);
-        let upstream_side = hyper::upgrade::on(&mut response);
+        // The key first: a ticket is used up only when it is what lets the window in (app.ts).
+        let allowed = self.user(&req, ctx).await || {
+            let redeemed = self.tickets.redeem(&offered_ticket(req.headers()), "/ws", origin.as_deref());
+            if redeemed { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
+            redeemed
+        };
+        if !allowed {
+            return destroyed();
+        }
+        let answer = match handshake(req.method(), req.headers()) {
+            Ok(answer) => answer,
+            Err(refused) => return refused,
+        };
+        let client_side = hyper::upgrade::on(&mut req);
         let core = self.clone();
         tokio::spawn(async move {
-            let (client, upstream) = tokio::join!(client_side, upstream_side);
-            drop(upstream);
-            if let Ok(client) = client {
+            if let Ok(client) = client_side.await {
                 // The first frames, as server/app.ts sends them on connect (ACH-345).
                 let (id, rx) = core.join_events(dist).await;
                 core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
             }
         });
-        // TypeScript's 101 (its accept value fits the page's key), without an extension: the core
-        // writes uncompressed frames.
-        let (mut parts, _) = response.into_parts();
-        parts.headers.remove(SEC_WEBSOCKET_EXTENSIONS);
-        Response::from_parts(parts, http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
+        answer
     }
 }
 

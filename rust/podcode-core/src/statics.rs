@@ -91,7 +91,11 @@ fn hex(b: u8) -> Option<u8> {
         _ => None,
     }
 }
-fn contained(root: &Path, parts: &[String], directory_index: bool) -> Result<PathBuf, ApiError> {
+pub(crate) fn contained(
+    root: &Path,
+    parts: &[String],
+    directory_index: bool,
+) -> Result<PathBuf, ApiError> {
     let base = fs::canonicalize(root).map_err(|_| ApiError {
         status: 404,
         message: "No demos here.".into(),
@@ -131,43 +135,33 @@ fn mime(path: &Path) -> Option<&'static str> {
         .get(&path.extension()?.to_str()?.to_ascii_lowercase())
         .map(String::as_str)
 }
-pub(crate) fn serve_file(
+/// Shared metadata headers; the core opens the file first and streams that same handle.
+pub(crate) fn file_headers(
     file: &Path,
-    head: bool,
+    meta: &fs::Metadata,
     csp_header: Option<&str>,
     extra: &[(&'static str, &'static str)],
-) -> Response {
-    let content_type = mime(file).unwrap_or("application/octet-stream");
-    let Ok(meta) = fs::metadata(file) else {
-        return error(ApiError::new(404, "Not found."));
-    };
-    // fs.Stats constructs mtime with MathRound(mtimeMs), including a carry to the next second.
-    // Match both Express's stat ETag and its Last-Modified value; uncertain dates stay with TS.
-    let Some(modified) = meta
+) -> Result<axum::http::HeaderMap, ApiError> {
+    let modified = meta
         .modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-    else {
-        return error(ApiError::new(404, "Unknown modification time."));
-    };
+        .ok_or_else(|| ApiError::new(404, "Unknown modification time."))?;
+    // Node rounds fs.Stats.mtime to milliseconds, including a carry across a second.
     let millis = (modified.as_secs() as f64 * 1000.0 + modified.subsec_nanos() as f64 / 1_000_000.0)
         .round() as u64;
     if millis >= 253_402_300_800_000 {
-        return error(ApiError::new(404, "Unknown modification time."));
+        return Err(ApiError::new(404, "Unknown modification time."));
     }
-    let Ok(bytes) = fs::read(file) else {
-        return error(ApiError::new(404, "Not found."));
+    let header = |s: &str| {
+        HeaderValue::from_str(s).map_err(|_| ApiError::new(500, "Invalid file response header."))
     };
-    let mut res = response(
-        StatusCode::OK,
-        content_type,
-        if head { Vec::new() } else { bytes },
-    );
-    let h = res.headers_mut();
+    let mut h = axum::http::HeaderMap::new();
     h.insert(
-        header::CONTENT_LENGTH,
-        HeaderValue::from_str(&meta.len().to_string()).unwrap(),
+        header::CONTENT_TYPE,
+        header(mime(file).unwrap_or("application/octet-stream"))?,
     );
+    h.insert(header::CONTENT_LENGTH, meta.len().into());
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     h.insert(
         header::CACHE_CONTROL,
@@ -176,21 +170,41 @@ pub(crate) fn serve_file(
     let rounded = std::time::UNIX_EPOCH + std::time::Duration::from_millis(millis);
     h.insert(
         header::LAST_MODIFIED,
-        HeaderValue::from_str(&httpdate::fmt_http_date(rounded)).unwrap(),
+        header(&httpdate::fmt_http_date(rounded))?,
     );
-    let tag = format!("W/\"{:x}-{millis:x}\"", meta.len());
-    h.insert(header::ETAG, HeaderValue::from_str(&tag).unwrap());
+    h.insert(
+        header::ETAG,
+        header(&format!("W/\"{:x}-{millis:x}\"", meta.len()))?,
+    );
     if let Some(value) = csp_header {
-        h.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_str(value).unwrap(),
-        );
+        h.insert(header::CONTENT_SECURITY_POLICY, header(value)?);
     }
     for (k, v) in extra {
         h.insert(*k, HeaderValue::from_static(v));
     }
+    Ok(h)
+}
+pub(crate) fn serve_file(
+    file: &Path,
+    head: bool,
+    csp_header: Option<&str>,
+    extra: &[(&'static str, &'static str)],
+) -> Response {
+    let Ok(meta) = fs::metadata(file) else {
+        return error(ApiError::new(404, "Not found."));
+    };
+    let headers = match file_headers(file, &meta, csp_header, extra) {
+        Ok(headers) => headers,
+        Err(e) => return error(e),
+    };
+    let Ok(bytes) = fs::read(file) else {
+        return error(ApiError::new(404, "Not found."));
+    };
+    let mut res = Response::new(Body::from(if head { Vec::new() } else { bytes }));
+    *res.headers_mut() = headers;
     res
 }
+
 fn error(err: ApiError) -> Response {
     let status = StatusCode::from_u16(err.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     response(status, "text/plain; charset=utf-8", err.message)
