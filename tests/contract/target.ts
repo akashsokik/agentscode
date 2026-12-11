@@ -85,7 +85,8 @@ export function coreKind(env: NodeJS.ProcessEnv = process.env): CoreKind {
 
 /**
  * Core=rust: the run's rust.json gets front and core on Rust, merged into what the test seeded, so its
- * families (and anything else in it) stay as the test wrote them.
+ * families (and anything else in it) stay as the test wrote them. The harness explicitly keeps its
+ * TS-behind control after ACH-506 changed the app default; no-TS mode supplies the stand-in instead.
  */
 export function seedRustCore(data: string): void {
   const file = path.join(data, 'rust.json');
@@ -95,7 +96,7 @@ export function seedRustCore(data: string): void {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
   }
   fs.mkdirSync(data, { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ ...seeded, front: 'rust', core: 'rust' })}\n`);
+  fs.writeFileSync(file, `${JSON.stringify({ server: 'behind', ...seeded, front: 'rust', core: 'rust' })}\n`);
 }
 
 /**

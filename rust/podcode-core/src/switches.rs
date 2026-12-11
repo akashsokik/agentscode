@@ -1,9 +1,8 @@
 //! `~/.podcode/rust.json`, the rollback switches (docs/rust-migration/PLAN.md section 4.6), and the
 //! lock file that marks the data dir as having a running core (section 4.5, rule 1).
 //!
-//! A missing rust.json means the build's defaults. In this build every switch defaults to TypeScript,
-//! the front door included: a slice ships off, and is turned on only once its contract files pass
-//! against Rust. A malformed file is reported and treated as missing, so a typo never stops PodCode.
+//! A missing rust.json means the build's defaults: the Rust core, with no TypeScript server (ACH-506).
+//! A malformed file is reported and treated as missing, so a typo never stops PodCode.
 
 use serde::Deserialize;
 use std::{
@@ -30,14 +29,19 @@ pub struct Switches {
     #[serde(default = "rust")]
     pub core: String,
     /// R13c (ACH-447): "none" with "core": "rust" runs podcode-core alone, with no TypeScript server
-    /// behind it (Electron starts none, and neither does the server mode). Any other value, or "none"
+    /// behind it (Electron starts none, and neither does the server mode). This is the default under
+    /// core=rust (ACH-506). An explicit "behind" or any other value, or "none"
     /// under "core": "ts", keeps the TypeScript server: without the Rust core nothing else serves the app.
-    #[serde(default = "ts")]
+    #[serde(default = "none")]
     pub server: String,
 }
 
 fn ts() -> String {
     "ts".to_string()
+}
+
+fn none() -> String {
+    "none".to_string()
 }
 
 fn rust() -> String {
@@ -46,7 +50,7 @@ fn rust() -> String {
 
 impl Default for Switches {
     fn default() -> Self {
-        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: rust(), server: ts() }
+        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: rust(), server: none() }
     }
 }
 
@@ -57,7 +61,7 @@ impl Switches {
     }
 
     /// Whether a TypeScript server runs behind the front door: always, unless "server": "none" under
-    /// "core": "rust" (R13c, ACH-447). server/rustSwitches.ts typescriptServer is the same rule.
+    /// "core": "rust" (the default since ACH-506). server/rustSwitches.ts uses the same rule.
     pub fn typescript_server(&self) -> bool {
         !(self.core == "rust" && self.server == "none")
     }
@@ -109,17 +113,25 @@ pub fn read(dir: &Path) -> (Switches, Option<String>) {
 /// - An owner ("front", a family's, "core") is "rust" when it says "rust", and "ts" otherwise.
 /// - "core" absent: "rust" (ACH-350); present but not "rust" (null, "ts", anything else): "ts".
 /// - "families" and "engines": an object's entries; anything else none. An engine's value only as a string.
-/// - "server": "none" when it says "none", otherwise "ts".
+/// - "server" absent: "none" under core=rust, else "ts" (ACH-506); present: "none" only when it says so.
 fn from_fields(map: &serde_json::Map<String, serde_json::Value>) -> Switches {
     use serde_json::Value;
     let owner = |value: Option<&Value>| if value.and_then(Value::as_str) == Some("rust") { rust() } else { ts() };
     let object = |key: &str| map.get(key).and_then(Value::as_object);
+    let core = if map.contains_key("core") { owner(map.get("core")) } else { rust() };
+    let server = if map.contains_key("server") {
+        if map.get("server").and_then(Value::as_str) == Some("none") { none() } else { ts() }
+    } else if core == "rust" {
+        none()
+    } else {
+        ts()
+    };
     Switches {
         front: owner(map.get("front")),
         families: object("families").map(|o| o.iter().map(|(k, v)| (k.clone(), owner(Some(v)))).collect()).unwrap_or_default(),
         engines: object("engines").map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default(),
-        core: if map.contains_key("core") { owner(map.get("core")) } else { rust() },
-        server: if map.get("server").and_then(Value::as_str) == Some("none") { "none".into() } else { ts() },
+        core,
+        server,
     }
 }
 
@@ -215,10 +227,10 @@ mod tests {
             std::fs::write(dir.join(SWITCHES_FILE), text).unwrap();
             read(&dir)
         };
-        assert!(Switches::default().typescript_server(), "the default keeps it");
-        assert_eq!(Switches::default().server, "ts");
+        assert!(!Switches::default().typescript_server(), "ACH-506: the default runs alone");
+        assert_eq!(Switches::default().server, "none");
         let (s, warning) = with(r#"{ "core": "rust" }"#);
-        assert!(warning.is_none() && s.typescript_server(), "no server key: as before");
+        assert!(warning.is_none() && !s.typescript_server(), "ACH-506: no server key under Rust runs alone");
         let (s, _) = with(r#"{ "core": "rust", "server": "none" }"#);
         assert_eq!(s.server, "none");
         assert!(!s.typescript_server(), "none under the Rust core: podcode-core alone");
@@ -229,7 +241,7 @@ mod tests {
         let (s, _) = with(r#"{ "families": { "files": "rust" } }"#);
         assert_eq!(s.core, "rust", "a rust.json without \"core\": the Rust core, as with none (ACH-350)");
         assert_eq!(with(r#"{ "core": "ts" }"#).0.core, "ts", "the rollback: \"core\": \"ts\"");
-        for other in ["ts", "off", "None", ""] {
+        for other in ["behind", "ts", "off", "None", ""] {
             assert!(with(&format!(r#"{{ "core": "rust", "server": "{other}" }}"#)).0.typescript_server(), "{other:?} is not none");
         }
     }
