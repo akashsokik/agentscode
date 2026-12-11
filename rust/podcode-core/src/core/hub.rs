@@ -49,8 +49,12 @@ impl CoreHub {
     pub fn broadcast(&self, event: &ServerEvent, for_local: Option<&ServerEvent>, audience: Audience) {
         // A family's patch (a `snapshot` or `terminals` with the paired machines' merged in) is what
         // this Mac's own windows get; a device sees the event as it was.
-        let patched = self.hooks().and_then(|hooks| {
-            let mut frame: serde_json::Value = serde_json::from_str(&for_local.unwrap_or(event).json()).ok()?;
+        // Only an event the family may patch is copied for it, and as a value: writing every event out
+        // and reading it back for the family was a cost on each one the core sent (ACH-499).
+        let source = for_local.unwrap_or(event);
+        let kind = source.value().get("type").and_then(serde_json::Value::as_str).unwrap_or("");
+        let patched = self.hooks().filter(|hooks| hooks.patches_event(kind)).and_then(|hooks| {
+            let mut frame = source.value().clone();
             hooks.patch_event(&mut frame).then(|| ServerEvent::parse(frame).ok()).flatten()
         });
         let for_local = patched.as_ref().or(for_local);
@@ -96,12 +100,13 @@ impl CoreHub {
     /// for after the first snapshot.
     pub fn greet_local(&self, mut events: Vec<ServerEvent>) -> Vec<ServerEvent> {
         let Some(hooks) = self.hooks() else { return events };
-        let is_snapshot = |e: &ServerEvent| serde_json::from_str::<serde_json::Value>(&e.json()).ok().is_some_and(|v| v["type"] == "snapshot");
+        // Read as values (ACH-499): each frame was written out and read back to find the snapshot, and the
+        // snapshot (1.7 MB on the soak's home) again to patch it, on every window's connect.
+        let is_snapshot = |e: &ServerEvent| e.value().get("type").and_then(serde_json::Value::as_str) == Some("snapshot");
         if let Some(at) = events.iter().position(is_snapshot) {
-            if let Ok(mut frame) = serde_json::from_str::<serde_json::Value>(&events[at].json()) {
-                if hooks.patch_snapshot(&mut frame) {
-                    if let Ok(patched) = ServerEvent::parse(frame) { events[at] = patched; }
-                }
+            let mut frame = events[at].value().clone();
+            if hooks.patch_snapshot(&mut frame) {
+                if let Ok(patched) = ServerEvent::parse(frame) { events[at] = patched; }
             }
             let after: Vec<ServerEvent> = hooks.after_snapshot().iter().filter_map(|t| serde_json::from_str(t).ok().and_then(|v| ServerEvent::parse(v).ok())).collect();
             events.splice(at + 1..at + 1, after);
@@ -208,6 +213,32 @@ mod tests {
         assert_eq!(second.into_text().unwrap().as_str(), r#"{"id":"a1","type":"agentRemoved"}"#);
         client.close(None).await.unwrap();
         while hub.clients() != 0 { tokio::task::yield_now().await; }
+    }
+
+    /// ACH-499: an event the family does not patch is never copied for it; patch_event is asked only of
+    /// the types the family names, and every event still reaches the windows.
+    #[tokio::test]
+    async fn only_an_event_the_family_patches_is_copied_for_it() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        struct Counting(AtomicUsize);
+        impl crate::events::EventHooks for Counting {
+            fn active(&self) -> bool { true }
+            fn patch_snapshot(&self, _frame: &mut serde_json::Value) -> bool { false }
+            fn subscribe(&self) -> Option<tokio::sync::broadcast::Receiver<String>> { None }
+            fn patches_event(&self, kind: &str) -> bool { kind == "terminals" }
+            fn patch_event(&self, _frame: &mut serde_json::Value) -> bool { self.0.fetch_add(1, SeqCst); false }
+        }
+        let hub = Arc::new(CoreHub::default());
+        let hooks = Arc::new(Counting(AtomicUsize::new(0)));
+        hub.set_hooks(hooks.clone());
+        let (_local, mut rx) = hub.join(None);
+        hub.broadcast(&event("refs", json!({})), None, Audience::All);
+        hub.broadcast(&event("agentRemoved", json!({ "id": "a1" })), None, Audience::All);
+        assert_eq!(hooks.0.load(SeqCst), 0, "not asked of what it does not patch");
+        hub.broadcast(&event("terminals", json!({ "terminals": [] })), None, Audience::All);
+        assert_eq!(hooks.0.load(SeqCst), 1);
+        let got: Vec<String> = (0..3).map(|_| rx.try_recv().unwrap()).collect();
+        assert_eq!(got, [r#"{"type":"refs"}"#, r#"{"id":"a1","type":"agentRemoved"}"#, r#"{"terminals":[],"type":"terminals"}"#]);
     }
 
     /// A family's part of this Mac's windows (ACH-389): what the machines family gives the core hub.

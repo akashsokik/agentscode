@@ -31,6 +31,11 @@ pub trait EventHooks: Send + Sync {
     fn patch_event(&self, _event: &mut Value) -> bool {
         false
     }
+    /// Whether [`EventHooks::patch_event`] may change an event of this type; false lets the caller skip
+    /// copying the event for it (ACH-499: the core hub copied every event it sent). True by default.
+    fn patches_event(&self, _kind: &str) -> bool {
+        true
+    }
     /// Frames of this process's own for one window, sent right after its first snapshot (R12e2,
     /// ACH-376: each paired machine's browser tabs, as app.ts sends them to a window that connects).
     fn after_snapshot(&self) -> Vec<String> {
@@ -45,6 +50,9 @@ pub struct Combined(pub Vec<Arc<dyn EventHooks>>);
 impl EventHooks for Combined {
     fn active(&self) -> bool {
         self.0.iter().any(|h| h.active())
+    }
+    fn patches_event(&self, kind: &str) -> bool {
+        self.0.iter().any(|h| h.patches_event(kind))
     }
     fn patch_snapshot(&self, snapshot: &mut Value) -> bool {
         self.0.iter().fold(false, |changed, h| h.patch_snapshot(snapshot) | changed)

@@ -213,7 +213,8 @@ fn build_id(dist: Option<&Path>) -> Value {
     let Some(stamp)=dist.and_then(|p|std::fs::read(p.join("build.json")).ok()).and_then(|b|serde_json::from_slice::<Value>(&b).ok()) else { return Value::Null; };
     match stamp["date"].as_str().filter(|s|!s.is_empty()) { Some(d)=>json!(format!("{}+{}@{d}",stamp["version"].as_str().unwrap_or(""),stamp["commit"].as_str().unwrap_or(""))), None=>Value::Null }
 }
-pub fn json(status: StatusCode, value: Value) -> Response<Body> { full(status,"application/json; charset=utf-8",value.to_string()) }
+// serde_json::to_string writes what Display does, into a buffer instead of through fmt (ACH-499).
+pub fn json(status: StatusCode, value: Value) -> Response<Body> { full(status,"application/json; charset=utf-8",serde_json::to_string(&value).unwrap_or_default()) }
 pub fn error(error: ApiError) -> Response<Body> { json(StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),json!({"error":error.error})) }
 pub async fn agent(core: &Runtime, id: &str) -> Result<Value,ApiError> {
     core.store.lock().await.agent(id).cloned().ok_or_else(||ApiError {status:404,error:"No agent with that id.".into()})

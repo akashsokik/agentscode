@@ -393,3 +393,23 @@ mod write_string_tests {
         assert_eq!(stringify(&serde_json::json!({ "a\"b": ["\u{1}\\", "日本"] })), r#"{"a\"b":["\u0001\\","日本"]}"#);
     }
 }
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::*;
+
+    /// ACH-499: what JSON.stringify writes of a value is the same whether it was first written by
+    /// serde_json and read back or not: numbers (whole floats, -0, exponents, big integers), key
+    /// order (integer-like keys first) and strings. So the machines family may merge the core's
+    /// snapshot as a value, where it used to read the core's written answer back first.
+    #[test]
+    fn stringify_is_the_same_with_or_without_a_serde_json_round_trip() {
+        let mut object = Map::new();
+        for (key, value) in [("b", serde_json::json!(1.0)), ("2", serde_json::json!(-0.0)), ("a", serde_json::json!(1e21)), ("1", serde_json::json!(0.1)), ("10", serde_json::json!(u64::MAX)), ("x", serde_json::json!(-9007199254740993i64))] {
+            object.insert(key.into(), value);
+        }
+        let value = serde_json::json!({ "map": Value::Object(object), "list": [1.5, "é\n\"", null, true, { "z": [], "0": {} }], "n": 2.5e-8 });
+        let read_back: Value = serde_json::from_str(&serde_json::to_string(&value).unwrap()).unwrap();
+        assert_eq!(stringify(&read_back), stringify(&value));
+    }
+}
