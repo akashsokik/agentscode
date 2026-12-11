@@ -2,7 +2,8 @@
 //! table the wiring slices register their core routes into.
 //!
 //! Lanes, by path alone (docs/rust-migration/R11.md has the same table):
-//! 1. `/ws` (the event stream): the core hub (hub.rs).
+//! 1. `/ws` (the event stream): the core hub (hub.rs). A terminal's socket and a paired machine's
+//!    browser tab (`/ws/terminal/`, `/ws/browser/`): the core checks the handshake, a family serves it.
 //! 2. What TypeScript still serves under core=rust ([`TYPESCRIPT`]): forwarded, as before.
 //! 3. Every other `/api` path is the core's. A Rust family switched on in rust.json that owns the
 //!    request answers first, behind the front door's gate (runtime.rs); what it hands back, and
@@ -37,7 +38,7 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/push-guard/", "R9b (ACH-310): the push guard"),
     ("/api/front/check", "R9b (ACH-310): the front-door check"),
     ("/api/update/local", "R9b (ACH-310): the restart slot"),
-    // But for the socket tickets ([`SOCKET_TICKET`], ACH-452), the core's.
+    // But for the socket tickets ([`SOCKET_TICKET`], ACH-452, ACH-455), the core's.
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
     // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
     // checking the run key and a local Host itself (ACH-403). The other /api/internal/ routes stay
@@ -52,6 +53,9 @@ pub enum Lane {
     Hub,
     /// Electron main's browser bridge (ACH-445): the core checks the token and serves it.
     Bridge,
+    /// A page's terminal socket or a paired machine's browser tab (ACH-455): the core checks the
+    /// handshake, and the terminals or machines family serves it.
+    PageSocket,
     /// The front door's usual path: a switched-on family's, or TypeScript's.
     Typescript,
     /// The core's: a switched-on family first, then its handler, or 503; never TypeScript.
@@ -59,7 +63,7 @@ pub enum Lane {
 }
 
 /// The socket tickets' route (ACH-452): in the core's lane, although under /api/auth/. The core
-/// issues /ws's and hands a terminal's or a browser tab's to TypeScript (socket_auth.rs).
+/// issues every socket's ticket (socket_auth.rs), since it checks every page socket (ACH-455).
 pub const SOCKET_TICKET: &str = "/api/auth/socket-ticket";
 
 /// Whether a path is the socket tickets' route, as the lane reads paths (any casing, trailing slashes).
@@ -128,6 +132,7 @@ pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick", "/
 pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
     if path == super::browser_bridge::BRIDGE_PATH && upgrade { return Lane::Bridge; }
+    if upgrade && (path.starts_with("/ws/terminal/") || path.starts_with("/ws/browser/")) { return Lane::PageSocket; }
     if CONTRACT_CORE.contains(&path) && super::wakeups::contract_run() { return Lane::Core; }
     if is_socket_ticket(path) { return Lane::Core; }
     if is_typescript(path) { return Lane::Typescript; }
@@ -317,7 +322,10 @@ mod tests {
         assert_eq!(lane_for("/API/Machines", false), Lane::Typescript);
         assert_eq!(lane_for("/", false), Lane::Typescript);
         assert_eq!(lane_for("/login", false), Lane::Typescript);
-        assert_eq!(lane_for("/ws/terminal/t1", true), Lane::Typescript);
+        assert_eq!(lane_for("/ws/terminal/t1", true), Lane::PageSocket, "the core checks a terminal's socket (ACH-455)");
+        assert_eq!(lane_for("/ws/browser/mach_0123abcd--tab", true), Lane::PageSocket);
+        assert_eq!(lane_for("/ws/terminal/t1", false), Lane::Typescript, "only as an upgrade");
+        assert_eq!(lane_for("/WS/terminal/t1", true), Lane::Typescript, "app.ts's path is case-sensitive");
     }
 
     #[test]

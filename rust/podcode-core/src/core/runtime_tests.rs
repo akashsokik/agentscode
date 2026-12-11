@@ -365,7 +365,7 @@ async fn a_ticket_signs_the_window_in_and_the_key_leaves_it_unused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_ticket_request_is_checked_here_and_a_terminals_goes_to_typescript() {
+async fn a_ticket_request_is_checked_here_and_every_sockets_is_the_cores() {
     let door = door(vec![]).await;
     let origin = format!("http://127.0.0.1:{}", door.port);
     let invalid = r#"{"error":"Invalid socket ticket request."}"#;
@@ -385,11 +385,83 @@ async fn a_ticket_request_is_checked_here_and_a_terminals_goes_to_typescript() {
     assert_eq!(post_json(door.port, "/API/auth/socket-ticket", "application/json", r#"{"path":"/ws"}"#, std::slice::from_ref(&o)).await.0, 401, "another casing: the core's guard");
     assert_eq!(post_json(door.port, "/API/auth/socket-ticket", "application/json", r#"{"path":"/ws"}"#, &with(std::slice::from_ref(&o))).await.0, 404, "and no route");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "none of these reached TypeScript");
-    // A terminal's ticket: TypeScript checks that socket, so it issues it; the body goes as it came.
-    let (status, head, body) = post_json(door.port, "/api/auth/socket-ticket", "application/json", r#"{"path":"/ws/terminal/t1"}"#, &with(std::slice::from_ref(&o))).await;
-    assert_eq!((status, body.as_str()), (200, "ts /api/auth/socket-ticket"));
-    assert!(!head.to_ascii_lowercase().contains("x-podcode-core"), "TypeScript's answer is not marked the core's: {head}");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
+    // A terminal's and a paired machine's tab's: the core checks those sockets too (ACH-455).
+    for path in ["/ws/terminal/t1", "/ws/browser/mach_0123abcd--tab_1"] {
+        let (status, head, body) = post_json(door.port, "/api/auth/socket-ticket", "application/json", &format!(r#"{{"path":"{path}"}}"#), &with(std::slice::from_ref(&o))).await;
+        assert_eq!(status, 200, "{path}: {body}");
+        assert!(head.to_ascii_lowercase().contains("x-podcode-core: rust"), "{head}");
+        assert!(serde_json::from_str::<Value>(&body).unwrap()["ticket"].as_str().is_some_and(|t| t.len() == 64), "{body}");
+    }
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "still none reached TypeScript");
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+// ---- a page's terminal socket under core=rust (ACH-455) -------------------------------------------
+
+fn terminals_family() -> Arc<dyn crate::family::Family> { Arc::new(crate::families::terminals::TerminalsFamily::new()) }
+
+/// Opens a page socket with these headers (and a subprotocol); its 101's subprotocol and the close it
+/// gets first: (code, reason).
+async fn page_close(port: u16, path: &str, headers: &[(&str, String)], protocol: Option<&str>) -> (Option<String>, u16, String) {
+    let mut request = format!("ws://127.0.0.1:{port}{path}").into_client_request().unwrap();
+    for (k, v) in headers { request.headers_mut().insert(hyper::header::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap()); }
+    if let Some(p) = protocol { request.headers_mut().insert("sec-websocket-protocol", p.parse().unwrap()); }
+    let (mut client, response) = tokio::time::timeout(std::time::Duration::from_secs(10), tokio_tungstenite::connect_async(request)).await.expect("the handshake in time").expect("a 101");
+    let echoed = response.headers().get("sec-websocket-protocol").map(|v| v.to_str().unwrap().to_string());
+    loop {
+        match tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a close in time") {
+            Some(Ok(tokio_tungstenite::tungstenite::Message::Close(Some(frame)))) => return (echoed, frame.code.into(), frame.reason.to_string()),
+            Some(Ok(_)) => continue,
+            other => panic!("no close frame: {other:?}"),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pages_terminal_socket_is_checked_here_and_served_by_the_terminals_family() {
+    let door = door_with(vec![], vec![terminals_family()]).await;
+    let host = format!("127.0.0.1:{}", door.port);
+    let origin = format!("http://{host}");
+    let o = ("Origin", origin.clone());
+    // The key, as Electron's window: an unknown terminal opens, then closes with 4404.
+    assert_eq!(page_close(door.port, "/ws/terminal/term_x", &[key(), o.clone()], None).await, (None, 4404, "No such terminal.".into()));
+    // A browser page's ticket for that path: the subprotocol echoed, used once.
+    let ticket = door.core.tickets.issue("/ws/terminal/term_x", &origin);
+    let offered = format!("podcode-ticket.{ticket}");
+    assert_eq!(page_close(door.port, "/ws/terminal/term_x", std::slice::from_ref(&o), Some(&offered)).await, (Some(offered.clone()), 4404, "No such terminal.".into()));
+    let again = ws_upgrade(&host, &[("Origin", &origin), ("Sec-WebSocket-Protocol", &offered)]).replace("GET /ws ", "GET /ws/terminal/term_x ");
+    assert_eq!(answer_head(door.port, again).await, "", "once only");
+    // Refused with nothing sent: /ws's ticket, another terminal's, a foreign page, a foreign Host, no key.
+    let refused = |path: &str, headers: &[(&str, &str)]| ws_upgrade(&host, headers).replace("GET /ws ", &format!("GET {path} "));
+    let ws_ticket = format!("podcode-ticket.{}", door.core.tickets.issue("/ws", &origin));
+    let other_ticket = format!("podcode-ticket.{}", door.core.tickets.issue("/ws/terminal/term_y", &origin));
+    for (what, request) in [
+        ("no key, no ticket", refused("/ws/terminal/term_x", &[("Origin", &origin)])),
+        ("/ws's ticket", refused("/ws/terminal/term_x", &[("Origin", &origin), ("Sec-WebSocket-Protocol", &ws_ticket)])),
+        ("another terminal's ticket", refused("/ws/terminal/term_x", &[("Origin", &origin), ("Sec-WebSocket-Protocol", &other_ticket)])),
+        ("the key from a foreign page", refused("/ws/terminal/term_x", &[("x-podcode-user", KEY), ("Origin", "https://evil.example")])),
+        ("the key under a foreign Host", ws_upgrade(&format!("evil.example:{}", door.port), &[("x-podcode-user", KEY), ("Origin", &origin)]).replace("GET /ws ", "GET /ws/terminal/term_x ")),
+        ("a terminal id app.ts never takes", refused(&format!("/ws/terminal/{}", "a".repeat(65)), &[("x-podcode-user", KEY)])),
+        ("an id with a dot", refused("/ws/terminal/a.b", &[("x-podcode-user", KEY)])),
+        ("this Mac's tab: native views, no socket", refused("/ws/browser/tab_1", &[("x-podcode-user", KEY)])),
+        ("a paired machine's tab with no machines", refused("/ws/browser/mach_0123abcd--tab_1", &[("x-podcode-user", KEY)])),
+    ] {
+        assert_eq!(answer_head(door.port, request).await, "", "{what}");
+    }
+    // The path comes first: a ticket for an id too long for a socket is never used up on it.
+    let long = format!("/ws/terminal/{}", "b".repeat(70));
+    let kept = format!("podcode-ticket.{}", door.core.tickets.issue(&long, &origin));
+    assert_eq!(answer_head(door.port, refused(&long, &[("Origin", &origin), ("Sec-WebSocket-Protocol", &kept)])).await, "");
+    assert!(door.core.tickets.redeem(kept.trim_start_matches("podcode-ticket."), &long, Some(&origin)), "still there");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_terminal_socket_no_family_serves_opens_and_closes_with_4404() {
+    let door = door(vec![]).await;
+    assert_eq!(page_close(door.port, "/ws/terminal/term_x", &[key()], None).await, (None, 4404, "No such terminal.".into()));
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0);
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 

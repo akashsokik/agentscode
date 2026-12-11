@@ -153,6 +153,16 @@ pub trait Family: Send + Sync {
     fn serve_device_terminal(&self, _id: String, _io: hyper::upgrade::Upgraded) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
         None
     }
+    /// Under `"core": "rust"` (ACH-455): whether this family serves a page's socket the core checked
+    /// (`/ws/terminal/<id>`, `/ws/browser/<id>`); asked before the core answers its handshake.
+    /// Default: no.
+    fn takes_page_socket(&self, _req: &Request<Incoming>) -> bool {
+        false
+    }
+    /// Serves that socket once the core answered its handshake (its 101 sent).
+    fn serve_page_socket(&self, _path: String, _io: hyper::upgrade::Upgraded) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        Box::pin(async {})
+    }
 }
 
 /// Every family this build has. A slice adds its own here.
