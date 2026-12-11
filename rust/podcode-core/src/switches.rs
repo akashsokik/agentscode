@@ -24,7 +24,10 @@ pub struct Switches {
     pub families: BTreeMap<String, String>,
     #[serde(default)]
     pub engines: BTreeMap<String, String>,
-    #[serde(default = "ts")]
+    /// Who owns the core (state.json, super.json, issues.json, the agents): "rust" by default since
+    /// R11-11 (ACH-350), when the evidence was in (R11-soak.md, ACH-492). Rollback: "core": "ts" in
+    /// rust.json, then a restart (docs/rust-migration/R11.md).
+    #[serde(default = "rust")]
     pub core: String,
     /// R13c (ACH-447): "none" with "core": "rust" runs podcode-core alone, with no TypeScript server
     /// behind it (Electron starts none, and neither does the server mode). Any other value, or "none"
@@ -37,9 +40,13 @@ fn ts() -> String {
     "ts".to_string()
 }
 
+fn rust() -> String {
+    "rust".to_string()
+}
+
 impl Default for Switches {
     fn default() -> Self {
-        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: ts(), server: ts() }
+        Switches { front: ts(), families: BTreeMap::new(), engines: BTreeMap::new(), core: rust(), server: ts() }
     }
 }
 
@@ -79,13 +86,40 @@ pub fn read(dir: &Path) -> (Switches, Option<String>) {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return (Switches::default(), None),
         Err(err) => return (Switches::default(), Some(format!("cannot read {}: {err}; using the defaults", file.display()))),
     };
-    match serde_json::from_str::<Switches>(&text) {
-        // "server": "none" is read only under the Rust core (R13c, ACH-447): say so rather than ignore it.
-        Ok(switches) if switches.server == "none" && switches.core != "rust" => {
-            (switches, Some(format!("{}: \"server\": \"none\" counts only with \"core\": \"rust\"; the TypeScript server still starts", file.display())))
-        }
-        Ok(switches) => (switches, None),
-        Err(err) => (Switches::default(), Some(format!("{} is not valid: {err}; using the defaults", file.display()))),
+    let value = match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(value) => value,
+        Err(err) => return (Switches::default(), Some(format!("{} is not valid: {err}; using the defaults", file.display()))),
+    };
+    let Some(map) = value.as_object() else {
+        return (Switches::default(), Some(format!("{} is not an object; using the defaults", file.display())));
+    };
+    let switches = from_fields(map);
+    // "server": "none" is read only under the Rust core (R13c, ACH-447): say so rather than ignore it.
+    if switches.server == "none" && switches.core != "rust" {
+        let warning = format!("{}: \"server\": \"none\" counts only with \"core\": \"rust\"; the TypeScript server still starts", file.display());
+        return (switches, Some(warning));
+    }
+    (switches, None)
+}
+
+/// rust.json's switches field by field, as server/rustSwitches.ts readRustSwitches reads them, so the
+/// core and the TypeScript server agree on every file (Rhea on ACH-350): a field of the wrong type
+/// counts as absent or as "ts" there, never as the whole file falling back to the defaults, which since
+/// ACH-350 give the core to Rust and would quietly undo a rollback ("core": "ts").
+/// - An owner ("front", a family's, "core") is "rust" when it says "rust", and "ts" otherwise.
+/// - "core" absent: "rust" (ACH-350); present but not "rust" (null, "ts", anything else): "ts".
+/// - "families" and "engines": an object's entries; anything else none. An engine's value only as a string.
+/// - "server": "none" when it says "none", otherwise "ts".
+fn from_fields(map: &serde_json::Map<String, serde_json::Value>) -> Switches {
+    use serde_json::Value;
+    let owner = |value: Option<&Value>| if value.and_then(Value::as_str) == Some("rust") { rust() } else { ts() };
+    let object = |key: &str| map.get(key).and_then(Value::as_object);
+    Switches {
+        front: owner(map.get("front")),
+        families: object("families").map(|o| o.iter().map(|(k, v)| (k.clone(), owner(Some(v)))).collect()).unwrap_or_default(),
+        engines: object("engines").map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default(),
+        core: if map.contains_key("core") { owner(map.get("core")) } else { rust() },
+        server: if map.get("server").and_then(Value::as_str) == Some("none") { "none".into() } else { ts() },
     }
 }
 
@@ -152,11 +186,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_is_all_typescript() {
+    fn missing_file_is_the_rust_core_and_no_rust_families() {
         let dir = temp("missing");
         let (s, warning) = read(&dir);
         assert_eq!(s, Switches::default());
         assert_eq!(s.front, "ts");
+        assert_eq!(s.core, "rust", "the core is Rust's by default since R11-11 (ACH-350)");
         assert!(warning.is_none());
         assert!(s.rust_families().is_empty());
     }
@@ -190,7 +225,10 @@ mod tests {
         let (s, warning) = with(r#"{ "core": "ts", "server": "none" }"#);
         assert!(s.typescript_server(), "read only when core=rust: the TypeScript core needs its server");
         assert!(warning.unwrap().contains(r#""server": "none" counts only with "core": "rust""#), "and it says so");
-        assert!(with(r#"{ "server": "none" }"#).0.typescript_server(), "core defaults to ts");
+        assert!(!with(r#"{ "server": "none" }"#).0.typescript_server(), "core defaults to rust (ACH-350), so none counts");
+        let (s, _) = with(r#"{ "families": { "files": "rust" } }"#);
+        assert_eq!(s.core, "rust", "a rust.json without \"core\": the Rust core, as with none (ACH-350)");
+        assert_eq!(with(r#"{ "core": "ts" }"#).0.core, "ts", "the rollback: \"core\": \"ts\"");
         for other in ["ts", "off", "None", ""] {
             assert!(with(&format!(r#"{{ "core": "rust", "server": "{other}" }}"#)).0.typescript_server(), "{other:?} is not none");
         }
@@ -229,5 +267,21 @@ mod tests {
     #[test]
     fn data_dir_prefers_the_argument() {
         assert_eq!(data_dir(Some(PathBuf::from("/x"))), PathBuf::from("/x"));
+    }
+
+    /// ACH-350: the same table the TypeScript server's test reads (frontDoor.test.ts): both read every
+    /// case alike, so the core and the server never disagree on who owns the core.
+    #[test]
+    fn rust_json_reads_as_the_typescript_server_reads_it() {
+        let table: serde_json::Value = serde_json::from_str(include_str!("../testdata/switches/cases.json")).unwrap();
+        let dir = temp("table");
+        for case in table["cases"].as_array().unwrap() {
+            let file = dir.join(SWITCHES_FILE);
+            let _ = std::fs::remove_file(&file);
+            if let Some(text) = case["text"].as_str() { std::fs::write(&file, text).unwrap(); }
+            let (s, _) = read(&dir);
+            let got = serde_json::json!({ "front": s.front, "core": s.core, "server": s.server, "families": s.families, "engines": s.engines });
+            assert_eq!(got, case["want"], "rust.json {}", case["text"]);
+        }
     }
 }

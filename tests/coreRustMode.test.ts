@@ -12,7 +12,7 @@ import { PromptQueues } from '../server/promptQueues.ts';
 import { Store } from '../server/store.ts';
 import { SuperStore } from '../server/superAgent.ts';
 import { seedHome } from './contract/homes/homes.ts';
-import { start } from './contract/target.ts';
+import { freePort, start } from './contract/target.ts';
 import type { Agent } from '../shared/types.ts';
 
 // ACH-355 (R11-12): under "core": "rust" the TypeScript server reads the core files and never writes
@@ -183,4 +183,54 @@ test('a server started in core=rust mode on a recorded home reads it, refuses co
     if (previous === undefined) delete process.env.PODCODE_CONTRACT_TARGET;
     else process.env.PODCODE_CONTRACT_TARGET = previous;
   }
+});
+
+/** server/index.ts on a scratch home with no rust.json, behind a front door's port or on its own (ACH-350). */
+async function serveWithoutSwitches(behind: boolean) {
+  const home = tmp(behind ? 'default-behind' : 'default-alone');
+  const port = await freePort();
+  const key = 'a'.repeat(64);
+  const env: NodeJS.ProcessEnv = {
+    // node alone on PATH: no engine of the user's is ever asked (detectEngine finds none).
+    PATH: path.dirname(process.execPath), HOME: home, PODCODE_HOME: path.join(home, 'podcode'), PORT: String(port),
+    PODCODE_CONTRACT: '1', PODCODE_CONTRACT_KEY: key,
+    ...(behind ? { PODCODE_PUBLIC_PORT: String(await freePort()) } : {}),
+  };
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'server', 'index.ts')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  child.stderr.on('data', chunk => { out += chunk; });
+  const until = Date.now() + 30_000;
+  while (!/PodCode is open at/.test(out)) {
+    assert.ok(Date.now() < until && child.exitCode === null, `the server started: ${out}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const write = () => fetch(`http://127.0.0.1:${port}/api/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-podcode-user': key, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ superWake: false }) });
+  return { data: env.PODCODE_HOME!, out: () => out, write, stop: () => { child.kill('SIGKILL'); fs.rmSync(home, { recursive: true, force: true }); } };
+}
+
+// ACH-350 (R11-11): with no rust.json, a server behind podcode-core takes the core to be Rust's, as the
+// core does, and refuses the core's writes; the same server on its own (no core in front to own the
+// files) keeps the TypeScript core and writes them. A server that took the default on its own, or
+// missed it behind the core, fails one half.
+test('with no rust.json, a server behind podcode-core refuses the core\'s writes, and one on its own still makes them (ACH-350)', { timeout: 90_000 }, async () => {
+  const behind = await serveWithoutSwitches(true);
+  try {
+    assert.match(behind.out(), /\[core\] "core": "rust" \(behind podcode-core the core is Rust's by default \(ACH-350\)/);
+    const refused = await behind.write();
+    assert.equal(refused.status, 503, await refused.text());
+    assert.equal(fs.existsSync(path.join(behind.data, 'state.json')), false, 'nothing written: the core files are the core\'s');
+  } finally { behind.stop(); }
+  const alone = await serveWithoutSwitches(false);
+  try {
+    assert.doesNotMatch(alone.out(), /\[core\] "core": "rust"/);
+    const written = await alone.write();
+    assert.equal(written.status, 200, await written.text());
+    const until = Date.now() + 5_000;
+    while (!fs.existsSync(path.join(alone.data, 'state.json'))) {
+      assert.ok(Date.now() < until, 'the TypeScript core saves state.json');
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  } finally { alone.stop(); }
 });

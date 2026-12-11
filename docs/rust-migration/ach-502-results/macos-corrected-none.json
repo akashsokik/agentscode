@@ -1,0 +1,22 @@
+{
+  "core": "rust",
+  "tsServer": "none",
+  "at": "2026-12-11T08:13:50.721Z",
+  "files": [
+    {
+      "file": "tests/contract/reviewSandboxTool.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    }
+  ]
+}

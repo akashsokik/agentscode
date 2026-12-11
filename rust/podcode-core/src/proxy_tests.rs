@@ -216,7 +216,9 @@ async fn a_family_answers_what_it_owns_and_everything_else_still_goes_to_typescr
 
 #[test]
 fn only_families_rust_json_gives_to_rust_are_enabled() {
-    let mut switches = crate::switches::Switches::default();
+    // The core is Rust's by default (ACH-350), and then every family answers: the TypeScript core here.
+    assert_eq!(crate::family::enabled(&crate::switches::Switches::default()).len(), crate::family::all().len());
+    let mut switches = crate::switches::Switches { core: "ts".into(), ..Default::default() };
     assert!(crate::family::enabled(&switches).is_empty());
     switches.families.insert("files".into(), "rust".into());
     assert_eq!(crate::family::enabled(&switches).iter().map(|f| f.name()).collect::<Vec<_>>(), vec!["files"]);

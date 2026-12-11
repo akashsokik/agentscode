@@ -1,0 +1,145 @@
+{
+  "base": "ac63aa804e2e4d51fe1c1f80ba37339a17cb748d",
+  "originalInput": "19a17f28f1fb1cfbdb6f71c485a4df31ad6ab1a3",
+  "originalTree": "66660d8d3c60655efde7bb19c0b37fe9ac343f55",
+  "correctedInput": "fac7ce067b3833705d6d738f97dc2f5e82816419",
+  "correctedTree": "eb95a729149f605274f7e41a2c24228eacf9c2ea",
+  "runs": [
+    {
+      "name": "macos-behind",
+      "scope": "full",
+      "tree": "66660d8d3c60655efde7bb19c0b37fe9ac343f55",
+      "counts": {
+        "tests": 226,
+        "pass": 224,
+        "fail": 0,
+        "skipped": 2,
+        "cancelled": 0
+      },
+      "exit": 0,
+      "started": "2026-12-11T08:01:20Z",
+      "finished": "2026-12-11T08:05:03Z",
+      "artifact": "macos-behind.json",
+      "sha256": "beab76bdfae3956d240169ff8ea2ca9225d0526a670e88c1ce9851038e86c5e1"
+    },
+    {
+      "name": "macos-none",
+      "scope": "full",
+      "tree": "66660d8d3c60655efde7bb19c0b37fe9ac343f55",
+      "counts": {
+        "tests": 218,
+        "pass": 211,
+        "fail": 0,
+        "skipped": 7,
+        "cancelled": 0
+      },
+      "exit": 0,
+      "started": "2026-12-11T08:05:03Z",
+      "finished": "2026-12-11T08:07:17Z",
+      "artifact": "macos-none.json",
+      "sha256": "eeaa88af6c49aa9d9f3ef4c09f8e5d35fea1661f28f99769f1388e530b1bede4"
+    },
+    {
+      "name": "linux-behind",
+      "scope": "full",
+      "tree": "66660d8d3c60655efde7bb19c0b37fe9ac343f55",
+      "counts": {
+        "tests": 226,
+        "pass": 219,
+        "fail": 2,
+        "skipped": 5,
+        "cancelled": 0
+      },
+      "exit": 1,
+      "started": "2026-12-11T08:10:20Z",
+      "finished": "2026-12-11T08:12:58Z",
+      "artifact": "linux-behind.json",
+      "sha256": "4c67b688142c91dff5b2bab9d0df9adcd308b88f1eb9d223e848b3a5ce8a9c6c"
+    },
+    {
+      "name": "linux-none",
+      "scope": "full",
+      "tree": "66660d8d3c60655efde7bb19c0b37fe9ac343f55",
+      "counts": {
+        "tests": 218,
+        "pass": 207,
+        "fail": 2,
+        "skipped": 9,
+        "cancelled": 0
+      },
+      "exit": 1,
+      "started": "2026-12-11T08:12:58Z",
+      "finished": "2026-12-11T08:14:29Z",
+      "artifact": "linux-none.json",
+      "sha256": "8d1e9d28848d400ee66ae3ef0e85dc2c2a3359e94fcb115fe127cc8382545ffd"
+    },
+    {
+      "name": "macos-corrected-behind",
+      "scope": "reviewSandboxTool only",
+      "tree": "eb95a729149f605274f7e41a2c24228eacf9c2ea",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "exit": 0,
+      "started": "2026-12-11T08:13:46Z",
+      "finished": "2026-12-11T08:13:50Z",
+      "artifact": "macos-corrected-behind.json",
+      "sha256": "35ecb326f3f88b44c7c0f3090447c505cb35848956f23358114d34d647e40353"
+    },
+    {
+      "name": "macos-corrected-none",
+      "scope": "reviewSandboxTool only",
+      "tree": "eb95a729149f605274f7e41a2c24228eacf9c2ea",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "exit": 0,
+      "started": "2026-12-11T08:13:50Z",
+      "finished": "2026-12-11T08:13:53Z",
+      "artifact": "macos-corrected-none.json",
+      "sha256": "4a944df19368ecfd19a1a0124e449f4ce6c9e662f41ee276900df7f60bed558c"
+    },
+    {
+      "name": "linux-corrected-behind",
+      "scope": "reviewSandboxTool only",
+      "tree": "eb95a729149f605274f7e41a2c24228eacf9c2ea",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "exit": 0,
+      "started": "2026-12-11T08:16:08Z",
+      "finished": "2026-12-11T08:16:10Z",
+      "artifact": "linux-corrected-behind.json",
+      "sha256": "5518eb5e9de102ba8c11034d660439aadf27e8f5f4316a9cb15a2bcc839c3bfd"
+    },
+    {
+      "name": "linux-corrected-none",
+      "scope": "reviewSandboxTool only",
+      "tree": "eb95a729149f605274f7e41a2c24228eacf9c2ea",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "exit": 0,
+      "started": "2026-12-11T08:16:10Z",
+      "finished": "2026-12-11T08:16:11Z",
+      "artifact": "linux-corrected-none.json",
+      "sha256": "d5f37534a615a59071025511bb9a22aa461bc16cabcf694a8095dc3cb04ac6eb"
+    }
+  ]
+}

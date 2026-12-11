@@ -1,0 +1,38 @@
+
+> test
+> node --test tests/
+
+node:internal/modules/cjs/loader:1580
+  throw err;
+  ^
+
+Error: Cannot find module '/evidence/tmp-linux-behind/podcode-merge-64270a47-314c-4466-8199-56744a62606a/tests'
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1576:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at Module._load (node:internal/modules/cjs/loader:1343:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.23.0
+✖ tests (16.167968ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19.88654
+
+✖ failing tests:
+
+test at tests:1:1
+✖ tests (16.167968ms)
+  'test failed'
+[merge gate] test: exit code 1; started 2026-12-11T08:03:30.744Z, ended 2026-12-11T08:03:30.838Z.

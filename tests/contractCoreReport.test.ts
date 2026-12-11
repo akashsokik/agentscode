@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
+import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE, strictFailure } from '../scripts/contract-core-report.mjs';
 import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
@@ -180,6 +180,8 @@ http.createServer((req, res) => {
   res.writeHead(503, { 'content-type': 'application/json', ...headers });
   res.end(JSON.stringify({ error: ${JSON.stringify(UNPORTED_ERROR)} }));
 }).listen(Number(process.env.PORT), '127.0.0.1');
+// As a real core says when it starts no TypeScript server (main.rs): the harness waits for nothing else.
+console.error('podcode-core: no TypeScript server behind the front door (a stand-in)');
 process.on('SIGTERM', () => process.exit(0));
 `);
   fs.chmodSync(file, 0o755);
@@ -200,18 +202,18 @@ test('end to end, core=rust: a binary without the marker is "core not active", n
   assert.equal(report.files[0].status, CORE_NOT_ACTIVE, JSON.stringify(report.files[0]));
 });
 
-test('ci runs the contract suite on Linux and macOS: core ts must pass, core rust reports and never fails the workflow', () => {
+test('ci runs the contract suite on Linux and macOS, both legs required: core rust as a build ships, core ts as the rollback (ACH-350)', () => {
   const ci = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const job = ci.slice(ci.indexOf('\n  contract:\n'));
   assert.ok(job.length > 1, 'a contract job');
   assert.match(job, /os: \[ubuntu-latest, macos-latest\]\n\s+core: \[ts, rust\]/);
-  assert.match(job, /continue-on-error: \$\{\{ matrix\.core == 'rust' \}\}/);
+  assert.doesNotMatch(job, /continue-on-error/, 'neither leg may fail quietly');
   assert.match(job, /PODCODE_CONTRACT_TARGET: rust/);
   // podcode-engines beside the core: the core=rust turns start it (ACH-418).
   assert.match(job, /cargo build --locked --release -p podcode-core -p engine-host/);
   assert.match(job, /if: matrix\.core == 'ts'\n\s+run: npm run -s test:contract:now/);
-  assert.match(job, /node scripts\/contract-core-report\.mjs --core rust/);
-  assert.doesNotMatch(job, /--strict/, 'the rust leg is not required until the flip (ACH-350)');
+  // The report fails the leg when a file does not pass, through tee.
+  assert.match(job, /set -o pipefail\n\s+node scripts\/contract-core-report\.mjs --core rust --strict /);
 });
 
 test('start() refuses core=rust with any target but rust, before it starts anything (ACH-340 review L1)', async () => {
@@ -261,4 +263,12 @@ test('no TypeScript server: what reached the stand-in is kept apart from unporte
   assert.match(md, /Still needs the TypeScript server \(2\):\n\n- GET \/api\/browser\/tabs: tests\/contract\/a\.test\.ts \(owner: ACH-2 \(tabs\)\)\n- POST \/api\/internal\/machines\/mirror: tests\/contract\/a\.test\.ts \(owner: ACH-1 \(machines\)\)/);
   assert.match(renderMarkdown({ ...report, files: [report.files[1]] }, {}, owners), /Still needs the TypeScript server \(0\):\n\n- nothing: every file ran with no TypeScript server behind podcode-core/);
   assert.doesNotMatch(renderMarkdown({ ...report, tsServer: 'behind' }, {}, owners), /Still needs the TypeScript server/, 'only in that mode');
+});
+
+// ACH-350: the required CI leg runs --strict on Linux too, where restartArming and restartWorker skip by
+// design. A skipped file is not a failure; a failing, crashing or core-less one is.
+test('--strict fails on a failing, crashed or core-less file, never on one that skipped (ACH-350)', () => {
+  const report = (...statuses: string[]) => ({ files: statuses.map((status, i) => ({ file: `f${i}`, status })) });
+  assert.equal(strictFailure(report('pass', 'skip', 'skip')), false);
+  for (const bad of ['fail', 'error', 'timeout', CORE_NOT_ACTIVE]) assert.equal(strictFailure(report('pass', 'skip', bad)), true, bad);
 });

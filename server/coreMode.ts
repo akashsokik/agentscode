@@ -95,8 +95,10 @@ export function lockIsLive(lock: CoreLock, probe: ProcessProbe = probeProcess): 
 }
 
 /** Who owns this data dir's core files, and why: logged at boot (ACH-359). */
-export function coreOwnership(dataDir: string, probe: ProcessProbe = probeProcess): { rust: boolean; why: string } {
+export function coreOwnership(dataDir: string, probe: ProcessProbe = probeProcess, frontDoor = false): { rust: boolean; why: string } {
+  // Read without the front door's default: only what rust.json says.
   if (readRustSwitches(dataDir).core === 'rust') return { rust: true, why: `${RUST_SWITCHES_FILE} says "core": "rust"` };
+  if (readRustSwitches(dataDir, { frontDoor }).core === 'rust') return { rust: true, why: `behind podcode-core the core is Rust's by default (ACH-350); "core": "ts" in ${RUST_SWITCHES_FILE} rolls back` };
   const lock = readCoreLock(dataDir);
   if (!lock) return { rust: false, why: `${RUST_SWITCHES_FILE} does not say "core": "rust", and there is no ${RUST_LOCK_FILE}` };
   if (!lock.owns.includes('core')) return { rust: false, why: `${RUST_LOCK_FILE} does not list "core"` };
@@ -109,8 +111,8 @@ export function coreOwnership(dataDir: string, probe: ProcessProbe = probeProces
  * podcode-core's lock lists "core". rust.json is what decides at boot: podcode-core starts this server
  * before it takes the lock. The lock covers a core that runs while rust.json says otherwise.
  */
-export function rustOwnsCore(dataDir: string, probe: ProcessProbe = probeProcess): boolean {
-  return coreOwnership(dataDir, probe).rust;
+export function rustOwnsCore(dataDir: string, probe: ProcessProbe = probeProcess, frontDoor = false): boolean {
+  return coreOwnership(dataDir, probe, frontDoor).rust;
 }
 
 /** Data dirs (resolved) this process runs in core=rust mode. Empty under core=ts. */

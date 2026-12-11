@@ -1,0 +1,725 @@
+{
+  "core": "rust",
+  "tsServer": "none",
+  "at": "2026-12-11T08:12:58.442Z",
+  "files": [
+    {
+      "file": "tests/contract/approvals.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/browserBridge.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/browserReads.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/browserStreams.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/claimUpkeep.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 9,
+        "pass": 9,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/comms.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/dreamRuns.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/dreams.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/events.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/files.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/github.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/goldenApi.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/harness.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/homes.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/homesCore.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 36,
+        "pass": 32,
+        "fail": 0,
+        "skipped": 4,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/http.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/issueLinks.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/localUpdate.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/machines.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 2,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 1,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/memory.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/mergeLock.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/notes.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/prs.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/pushGuard.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/refs.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/remote.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 7,
+        "pass": 6,
+        "fail": 0,
+        "skipped": 1,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/restartArming.test.ts",
+      "status": "skip",
+      "counts": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 0,
+        "skipped": 2,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/restartWorker.test.ts",
+      "status": "skip",
+      "counts": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 0,
+        "skipped": 1,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/reviewSandboxTool.test.ts",
+      "status": "fail",
+      "counts": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [
+        {
+          "name": "review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn",
+          "message": "The input did not match the regular expression /^review_sandbox for SAN-1, feat\\/SAN-1-fixture at 5e8905d137: merged onto main [0-9a-f]{7} \\(tree [0-9a-f]{7}\\); typecheck exit 0, suite exit 0 \\(1\\/1 passed\\), bundle-guard exit 0\\. All checks passed\\. Logs: \\S+$/. Input:\n\n'review_sandbox for SAN-1, feat/SAN-1-fixture at 5e8905d137: merged onto main 39fbc29 (tree ffe5032); typecheck exit 0, suite exit 1 (0/1 passed, 1 failed), bundle-guard exit 0. Not all checks passed. Logs: /evidence/tmp-linux-none/review-sandbox-ZrwzsS/logs'",
+          "location": "tests/contract/reviewSandboxTool.test.ts:83:1",
+          "failureType": "testCodeFailure"
+        },
+        {
+          "name": "take_action merge named by its issue merges the commit a reviewer the user made passed; the result goes on the issue and main moves",
+          "message": "merge_issue did not merge feat/MER-1-merge at 2578804: test failed in the pinned merge worktree: ✖ tests (26.108171ms); ✖ failing tests: Log: /evidence/tmp-linux-none/podcode-merge-test-91597d74-45b3-463a-888b-c6e66420ed1c.log Main was not changed.",
+          "location": "tests/contract/reviewSandboxTool.test.ts:137:1",
+          "failureType": "testCodeFailure"
+        }
+      ],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/routines.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/settings.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/statics.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/storage.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/stubEngine.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/superIssues.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/terminals.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/transcriptResume.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/turnLoop.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/usage.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/userAuth.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/userProfile.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/wakeups.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/walkthroughs.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/websocket.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/work.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/workChanges.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    },
+    {
+      "file": "tests/contract/workMerges.test.ts",
+      "status": "pass",
+      "counts": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    }
+  ]
+}

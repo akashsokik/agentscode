@@ -1,0 +1,35 @@
+{
+  "core": "rust",
+  "tsServer": "none",
+  "at": "2026-12-11T08:13:22.029Z",
+  "files": [
+    {
+      "file": "tests/contract/reviewSandboxTool.test.ts",
+      "status": "fail",
+      "counts": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "skipped": 0,
+        "cancelled": 0
+      },
+      "failures": [
+        {
+          "name": "review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn",
+          "message": "listen EPERM: operation not permitted /tmp/pce-dSNxxg/ctl.sock",
+          "location": "tests/contract/reviewSandboxTool.test.ts:83:1",
+          "failureType": "testCodeFailure"
+        },
+        {
+          "name": "take_action merge named by its issue merges the commit a reviewer the user made passed; the result goes on the issue and main moves",
+          "message": "listen EPERM: operation not permitted /tmp/pce-V2YkzG/ctl.sock",
+          "location": "tests/contract/reviewSandboxTool.test.ts:137:1",
+          "failureType": "testCodeFailure"
+        }
+      ],
+      "unported": [],
+      "typescript": [],
+      "unportedInOutput": false
+    }
+  ]
+}
