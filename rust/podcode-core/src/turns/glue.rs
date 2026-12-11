@@ -45,6 +45,10 @@ pub trait Agents {
 pub trait GlueHost {
     // ---- reads ----
     fn now(&self) -> i64;
+    /// manager.ts claimClock(): the clock leases and claim upkeep read, which a contract run moves
+    /// (wakeups::now_ms). turnActivityAt is stamped from it, as TypeScript does, so claimWorking
+    /// compares like with like (ACH-469).
+    fn claim_now(&self) -> i64;
     fn uuid(&mut self) -> String;
     fn shutting_down(&self) -> bool;
     /// engineSwitching.has(id).
@@ -455,8 +459,7 @@ impl Glue {
     }
 
     pub fn entry(&mut self, host: &mut dyn GlueHost, agents: &mut dyn Agents, id: &str, draft: &Value) {
-        let now = host.now();
-        host.turn_activity_set(id, now);
+        host.turn_activity_set(id, host.claim_now());
         let kind = str_of(draft.get("kind"));
         let tool = draft.get("tool").filter(|t| truthy(Some(t)));
         if let (Some("tool"), Some(tool)) = (kind, tool) {
@@ -477,8 +480,7 @@ impl Glue {
     }
 
     pub fn activity(&mut self, host: &mut dyn GlueHost, agents: &mut dyn Agents, id: &str, text: &str) {
-        let now = host.now();
-        host.turn_activity_set(id, now);
+        host.turn_activity_set(id, host.claim_now());
         let Some(agent) = agents.get_mut(id) else { return };
         if str_of(agent.get("status")) != Some("working") || str_of(agent.get("activity")) == Some(text) {
             return;
@@ -532,7 +534,7 @@ impl Glue {
             js::set(agent, "activity", json!("Thinking"));
             js::set(agent, "turnStartedAt", json!(now));
         }
-        host.turn_activity_set(id, now);
+        host.turn_activity_set(id, host.claim_now());
         let Some(agent) = agents.get_mut(id) else { return };
         js::set(agent, "lastActiveAt", json!(now));
         js::set(agent, "error", Value::Null);

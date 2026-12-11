@@ -1832,6 +1832,7 @@ impl GHost<'_> {
 
 impl GlueHost for GHost<'_> {
     fn now(&self) -> i64 { now_ms() }
+    fn claim_now(&self) -> i64 { super::wakeups::now_ms() as i64 }
     fn uuid(&mut self) -> String { uuid() }
     fn shutting_down(&self) -> bool { self.core.shutting_down() }
     fn switching(&self, id: &str) -> bool { self.st.switching.contains(id) }
