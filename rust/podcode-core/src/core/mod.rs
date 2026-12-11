@@ -69,3 +69,5 @@ pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
     owns.push("core".into());
     owns
 }
+
+pub mod local_update;
