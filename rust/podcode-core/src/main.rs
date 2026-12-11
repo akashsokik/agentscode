@@ -654,3 +654,7 @@ mod tests {
         assert!(!unflagged.contract && unflagged.security.is_none() && unflagged.claude_usage_url.is_none());
     }
 }
+
+// ACH-532: retained top-level TypeScript assertion ports.
+#[cfg(test)]
+mod r14_e5_tests;

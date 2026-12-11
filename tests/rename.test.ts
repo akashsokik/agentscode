@@ -1,10 +1,11 @@
+// ACH-532: native literal cases moved to rust/podcode-core/src/r14_e5_tests.rs.
+// The per-assertion map in fixtures/r14-reference/e5-ledger.json records ports and retained checks.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { envVar, linkClaudeSessions, migrateDataDir, resolveDataDir, rewriteStatePaths } from '../server/dataDir.ts';
 import { commsTool, commsToolPattern, currentCommsName, isCommsServer } from '../shared/commsTools.ts';
-import { toolSummary } from '../server/agents/describe.ts';
 import { MEMORY_TOOLS, SENDING_TOOLS } from '../web/activity.ts';
 import { migrateStorage } from '../web/storageMigration.ts';
 import { commsMcpConfig } from '../server/comms/tools.ts';
@@ -201,13 +202,6 @@ test('the team tools are served as podcode; calls under either name and either f
   assert.equal(currentCommsName('Bash'), 'Bash');
   assert.ok(isCommsServer('agentscode') && isCommsServer('podcode') && !isCommsServer('github'));
   assert.ok(commsToolPattern('ref_get').test('agentscode.ref_get'));
-});
-
-test('a transcript from before the rename reads the same: old tool names get the same summaries', () => {
-  const input = { text: 'Ship on Fridays', why: 'the user said so' };
-  assert.equal(toolSummary('mcp__agentscode__remember', input), toolSummary('mcp__podcode__remember', input));
-  assert.match(toolSummary('mcp__agentscode__remember', input), /^Remembered: Ship on Fridays/);
-  assert.equal(toolSummary('mcp__agentscode__browser_open', { url: 'http://x' }), toolSummary('mcp__podcode__browser_open', { url: 'http://x' }));
 });
 
 test('an agent process started before the rename (AGENTSCODE_* env) still reaches the team tools', async () => {

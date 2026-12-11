@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { createApp } from '../server/app.ts';
-import { Hub } from '../server/hub.ts';
-import { AgentManager } from '../server/manager.ts';
-import { Store } from '../server/store.ts';
 import { MergeRecords, WorkService } from '../server/work.ts';
-import { USER_HEADER, UserKey } from '../server/userAuth.ts';
-import type { Agent, Entry, Project } from '../shared/types.ts';
+import type { Entry, Project } from '../shared/types.ts';
 import type { WorkProject } from '../shared/work.ts';
 import { mergeResumed, reconnectPlan, RESUME_OVERLAP, resumeAnchor, ShownTranscripts } from '../web/transcriptResume.ts';
 import { tempDir } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-238: a reconnecting window resumes the transcripts on screen from an entry it has and forgets
 // the rest, instead of reloading every transcript it ever opened; Work builds one at a time.
@@ -54,20 +52,14 @@ test('a resume asks from RESUME_OVERLAP entries back and keeps what came before;
 });
 
 test('GET /api/agents/:id/entries?from= sends the anchor and all after it, or everything when the anchor is gone', async () => {
-  const dir = tempDir('entries-from');
-  const store = new Store(path.join(dir, 'data'));
-  store.load();
-  const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, new Hub(), { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
-  manager.init();
-  store.agents.set('a1', { id: 'a1', name: 'Lux' } as Agent);
-  for (let i = 0; i < 30; i++) store.appendEntry(entry(`e${i}`));
-  store.appendEntry({ id: 'e5', agentId: 'a1', text: 'updated' } as Entry);
-  const key = new UserKey();
-  const server = createApp(manager, undefined, undefined, key).listen(0, '127.0.0.1');
-  await new Promise<void>(resolve => server.once('listening', resolve));
-  const get = async (q: string) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/agents/a1/entries${q}`, { headers: { [USER_HEADER]: key.token } })).json();
+  const target = await startRust();
   try {
+    const agent = await target.api.createAgent({ name: 'Lux', engine: 'claude', projectId: null });
+    await target.idle();
+    const file = path.join(target.home, 'transcripts', `${agent.id}.jsonl`);
+    const history = Array.from({ length: 30 }, (_, i) => ({ ...entry(`e${i}`), agentId: agent.id }));
+    fs.writeFileSync(file, [...history, { id: 'e5', agentId: agent.id, text: 'updated' }].map(e => JSON.stringify(e) + '\n').join(''));
+    const get = async (q: string) => target.api.call('GET', `/api/agents/${agent.id}/entries${q}`);
     const all = await get('') as Entry[];
     assert.equal(all.length, 30, 'without ?from, the list as before');
     const from = await get('?from=e3') as { entries: Entry[]; complete: boolean };
@@ -75,12 +67,7 @@ test('GET /api/agents/:id/entries?from= sends the anchor and all after it, or ev
     assert.deepEqual(from.entries.map(e => e.id), all.slice(3).map(e => e.id));
     assert.equal(from.entries[2].text, 'updated');
     assert.deepEqual(await get('?from=nope'), { entries: all, complete: false });
-  } finally {
-    await new Promise(resolve => server.close(resolve));
-    store.agents.delete('a1');
-    await manager.shutdown();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  } finally { await target.stop(); }
 });
 
 test('the window resumes on reconnect and the views that show a transcript say so', () => {
