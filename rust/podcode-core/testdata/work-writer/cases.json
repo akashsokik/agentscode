@@ -1735,6 +1735,136 @@
     "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
     "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
    }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "Fix ACH-D7 and ACH-N9"
+   },
+   "result": "[\"ACH-D7\",\"ACH-N9\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "Do ACH-D1\n\nDecisions in force that may apply: ACH-D2"
+   },
+   "result": "[\"ACH-D1\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "Do ACH-D1\nDecisions in force: ACH-D2"
+   },
+   "result": "[\"ACH-D1\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "a ACH-D1 ACH-D2 ACH-D1 ACH-D3 ACH-D4"
+   },
+   "result": "[\"ACH-D1\",\"ACH-D2\",\"ACH-D3\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "  decisions IN FORCE ACH-D5\n \t\n Body ACH-D6"
+   },
+   "result": "[\"ACH-D6\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "x\n  \n\n  \nACH-D7 \n y ALL-N3"
+   },
+   "result": "[\"ACH-D7\",\"ALL-N3\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "Decisions in force ACH-D8"
+   },
+   "result": "[]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "ACH-D9\r\n\r\nDecisions in force ACH-D10"
+   },
+   "result": "[\"ACH-D9\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "see ACH-D7.md, path/ACH-D8 and `ACH-D9` then ACH-D11."
+   },
+   "result": "[\"ACH-D11\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
+  },
+  {
+   "step": {
+    "op": "taskRefs",
+    "text": "Decisions in forceACH-D12\n\nDECISIONS IN FORCE ACH-D13\n\ndecisions ın force ACH-D14"
+   },
+   "result": "[\"ACH-D14\"]",
+   "threw": false,
+   "files": {
+    "issue-links/fast-forwards.json": "{\n  \"/repo\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000007\",\n      \"tree\": \"000000000000000000000000000000000000006b\",\n      \"tip\": \"00000000000000000000000000000000000000cf\",\n      \"parent\": \"0000000000000000000000000000000000000133\",\n      \"branch\": \"feat/b7\",\n      \"at\": 1796126400000,\n      \"subject\": \"Merge branch 'feat/b7'\",\n      \"names\": [\n        \"feat/b7\"\n      ],\n      \"refs\": [],\n      \"fastForward\": true\n    }\n  ]\n}",
+    "work/merges.json": "{\n  \"/r\": [\n    {\n      \"hash\": \"0000000000000000000000000000000000000001\",\n      \"at\": 1,\n      \"refs\": [\n        \"ACH-3\"\n      ],\n      \"reviewer\": \"Kai\"\n    }\n  ]\n}",
+    "work/owners.json": "{\"p6\": {\"branches\": {\"feat/k\": {\"agentId\": \"a1\", \"name\": \"Ada\", \"at\": \"100\"}}, \"commits\": {}, \"seen\": []}}"
+   }
   }
  ]
 }

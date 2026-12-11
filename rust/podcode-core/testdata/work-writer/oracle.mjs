@@ -22,7 +22,7 @@ import path from 'node:path';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = path.join(here, 'cases.json');
-const { MergeRecords } = await import('../../../../server/work.ts');
+const { MergeRecords, taskRefs } = await import('../../../../server/work.ts');
 const { WorkOwners } = await import('../../../../server/workOwners.ts');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'work-writer-oracle-'));
@@ -167,6 +167,19 @@ const steps = [
   { op: 'write', file: 'work/merges.json', text: `{"/r": [{"hash": "${hex(1)}", "at": 1, "refs": "", "reviewer": 0}]}` },
   { op: 'reload' },
   { op: 'merge', which: 'merges', repo: '/r', found: [record(1, 1, { refs: ['ACH-3'], reviewer: 'Kai' })] },
+  // ---- taskRefs: a task's own ids, not the decisions a lead appends ----
+  ...[
+    'Fix ACH-D7 and ACH-N9',
+    'Do ACH-D1\n\nDecisions in force that may apply: ACH-D2',
+    'Do ACH-D1\nDecisions in force: ACH-D2',
+    'a ACH-D1 ACH-D2 ACH-D1 ACH-D3 ACH-D4',
+    '  decisions IN FORCE ACH-D5\n \t\n Body ACH-D6',
+    'x\n \u2003\n\n  \nACH-D7\u2028\n y ALL-N3',
+    'Decisions in force ACH-D8',
+    'ACH-D9\r\n\r\nDecisions in force ACH-D10',
+    'see ACH-D7.md, path/ACH-D8 and `ACH-D9` then ACH-D11.',
+    'Decisions in forceACH-D12\n\nDECISIONS IN FORCE ACH-D13\n\ndecisions ın force ACH-D14',
+  ].map(text => ({ op: 'taskRefs', text })),
 ];
 
 const run = step => {
@@ -179,6 +192,7 @@ const run = step => {
     case 'markSeen': return owners.markSeen(step.projectId, step.entries);
     case 'seenSet': return [...owners.seenSet(step.projectId)].sort();
     case 'save': return owners.save();
+    case 'taskRefs': return taskRefs(step.text);
     case 'limit': owners.limit = step.n; return undefined;
     case 'snapshot': return stores[step.which].coreSnapshot();
     case 'list': return stores[step.which].list(step.repo);

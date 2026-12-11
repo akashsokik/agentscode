@@ -63,6 +63,7 @@ fn run(stores: &mut Stores, dir: &Path, step: &Value) -> Result<Option<Value>, T
             Some(json!(list))
         }),
         "save" => stores.owners.save().map(|()| None).map_err(|e| e.to_string()),
+        "taskRefs" => Ok(Some(json!(task_refs(&text("text"))))),
         "limit" => {
             stores.owners.limit = step["n"].as_u64().unwrap() as usize;
             Ok(None)

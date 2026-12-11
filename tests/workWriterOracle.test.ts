@@ -16,5 +16,5 @@ test('the Rust Work writer fixture still matches what MergeRecords and WorkOwner
     maxBuffer: 2 * 1024 * 1024,
     env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /111 steps match cases\.json/);
+  assert.match(stdout, /121 steps match cases\.json/);
 });
