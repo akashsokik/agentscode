@@ -335,11 +335,13 @@ async fn a_refused_ws_handshake_is_closed_with_nothing_sent() {
     }
     assert!(!door.core.window.load(std::sync::atomic::Ordering::Relaxed), "no window signed in");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
-    // Another token is a browser session's or nobody's: TypeScript holds the sessions, so the core asks
-    // it (/api/front/check), as for any core route (this stand-in vouches for every one).
-    let session = answer_head(door.port, ws_upgrade(&host, &[("x-podcode-user", &"f".repeat(64))])).await;
+    // Another token is a browser session's or nobody's: the core holds the sessions (ACH-454), so a
+    // made-up one is refused and a live one opens, and TypeScript is asked about neither.
+    assert_eq!(answer_head(door.port, ws_upgrade(&host, &[("x-podcode-user", &"f".repeat(64))])).await, "", "not a session");
+    let token = door.core.sessions.new_browser_session();
+    let session = answer_head(door.port, ws_upgrade(&host, &[("x-podcode-user", &token)])).await;
     assert!(session.starts_with("HTTP/1.1 101"), "{session}");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "the session check");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "the core checked the session itself");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
