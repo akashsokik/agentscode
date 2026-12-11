@@ -165,22 +165,20 @@ async fn the_looking_tools_answer_as_the_typescript_manager_does() {
     assert!(app.dir.path().join("agents").join("agent-Rhea").join("screens").is_dir());
 }
 
-/// The tools are on the dispatch once the eyes service starts: without them every one is a 503.
+/// The core's own eyes service puts every looking tool on the dispatch: one left off answers 503
+/// "not live in the Rust core yet", as these six did (ACH-535).
 #[tokio::test(flavor = "current_thread")]
-async fn every_looking_tool_is_registered() {
+async fn the_eyes_service_puts_every_looking_tool_on_the_dispatch() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("state.json"), json!({ "agents": [], "projects": [], "settings": {}, "messages": [], "conversations": [] }).to_string()).unwrap();
-    let core = Runtime::boot(dir.path(), vec![]).unwrap();
-    let comms = Comms::with_clock(Box::new(|| 1.0), Box::new(|| "n".into()));
-    for tool in podcode_core::tool_names::EYES_TOOLS.iter().filter(|t| !["run_check", "review_sandbox"].contains(t)) {
-        assert!(comms.tool(tool).is_none(), "{tool}: not there before");
+    let issues = Arc::new(crate::core_runtime::issues::IssuesService::default());
+    let comms = Arc::new(crate::core_runtime::comms::CommsService::new(issues.clone()));
+    let eyes = Arc::new(crate::core_runtime::eyes_tools::EyesToolsService::new(issues.clone(), comms.clone()));
+    let _core = Runtime::boot(dir.path(), vec![issues, comms.clone(), eyes]).unwrap();
+    let live = comms.comms().expect("mail is up");
+    for tool in podcode_core::tool_names::EYES_TOOLS {
+        assert!(live.tool(tool).is_some(), "{tool} is on the dispatch");
     }
-    register(&comms, Gh::new(real_exec(), real_repo_of()));
-    comms.register_tool("app_screenshot", Arc::new(crate::core_runtime::app_screenshot::AppScreenshotTool));
-    for tool in podcode_core::tool_names::EYES_TOOLS.iter().filter(|t| !["run_check", "review_sandbox"].contains(t)) {
-        assert!(comms.tool(tool).is_some(), "{tool}");
-    }
-    drop(core);
 }
 
 #[test]
