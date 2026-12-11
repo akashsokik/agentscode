@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn
+not ok 1 - review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn
+  ---
+  duration_ms: 1155.374734
+  type: 'test'
+  location: '/tmp/ach-502-linux-source/tests/contract/reviewSandboxTool.test.ts:83:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^review_sandbox for SAN-1, feat\/SAN-1-fixture at d84587f47e: merged onto main [0-9a-f]{7} \(tree [0-9a-f]{7}\); typecheck exit 0, suite exit 0 \(1\/1 passed\), bundle-guard exit 0\. All checks passed\. Logs: \S+$/. Input:
+
+    'review_sandbox for SAN-1, feat/SAN-1-fixture at d84587f47e: merged onto main 0f58fb6 (tree ffe5032); typecheck exit 0, suite exit 1 (0/1 passed, 1 failed), bundle-guard exit 0. Not all checks passed. Logs: /evidence/tmp-linux-ts-control/review-sandbox-rrVwLc/logs'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'review_sandbox for SAN-1, feat/SAN-1-fixture at d84587f47e: merged onto main 0f58fb6 (tree ffe5032); typecheck exit 0, suite exit 1 (0/1 passed, 1 failed), bundle-guard exit 0. Not all checks passed. Logs: /evidence/tmp-linux-ts-control/review-sandbox-rrVwLc/logs'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/ach-502-linux-source/tests/contract/reviewSandboxTool.test.ts:120:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+  ...
+# Subtest: take_action merge named by its issue merges the commit a reviewer the user made passed; the result goes on the issue and main moves
+not ok 2 - take_action merge named by its issue merges the commit a reviewer the user made passed; the result goes on the issue and main moves
+  ---
+  duration_ms: 950.791265
+  type: 'test'
+  location: '/tmp/ach-502-linux-source/tests/contract/reviewSandboxTool.test.ts:137:1'
+  failureType: 'testCodeFailure'
+  error: 'merge_issue did not merge feat/MER-1-merge at 408cce9: test failed in the pinned merge worktree: ✖ tests (16.544726ms); ✖ failing tests: Log: /evidence/tmp-linux-ts-control/podcode-merge-test-e2e16c1f-4035-49e1-bff1-2543c11b106d.log Main was not changed.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: ~
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/ach-502-linux-source/tests/contract/reviewSandboxTool.test.ts:177:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2189.639321
