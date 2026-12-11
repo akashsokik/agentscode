@@ -187,6 +187,43 @@ test('lapse warnings go out two at a time; an agent whose turn just ended takes 
   } finally { await t.stop(); }
 });
 
+// ACH-469 (Ivy's L1 and L2 on ACH-465): claimWorking says a holder mid-turn works on only while its
+// turn showed a sign of life within the quiet limit (15 minutes) by the claim clock, and manager.ts
+// stamps turnActivityAt from claimClock() too. The holder is mid-turn when the claim clock moves past
+// its 30-minute lease. A turn that then shows life keeps the claim; a stamp from the wall clock would
+// look 31 minutes old and let it lapse mid-work. A turn quiet all along lets it lapse; the issue
+// tools' claimWorking not asking the turn loop (TurnHost::turn_alive) would keep it.
+async function midTurnLease(alive: boolean) {
+  const t = await startAwake();
+  try {
+    const p = await project(t, 'alive');
+    const dev = await developer(t, p.id, 'Holder');
+    const issue = await addIssue(t, p.id, 'Long running work');
+    const prompted: Turn = await t.engines.nextTurn({ engine: 'agy', text: `you are idle, and ${issue.key}` });
+    const claimed = await t.http('POST', '/api/comms', { tool: 'claim_issue', args: { issue_id: issue.key } }, { 'x-podcode-user': '', Authorization: `Bearer ${prompted.token}` });
+    assert.equal(claimed.status, 200, claimed.text);
+    await prompted.complete('Claimed.');
+    await settle(t);
+    await t.api.send(dev.id, 'Keep going on it');
+    const work = await t.engines.nextTurn({ engine: 'agy', text: 'Keep going on it' });
+    await settle(t);
+    await t.advanceClock(31 * MINUTE);
+    if (alive) await work.think('Still working');
+    await settle(t);
+    await t.http('POST', '/__contract/tick');
+    await settle(t);
+    const res = await t.http('GET', '/api/super');
+    const found = (res.json.issues as { id: string; claim?: { agentId: string } | null }[]).find(i => i.id === issue.id);
+    if (alive) assert.equal(found?.claim?.agentId, dev.id, 'a turn alive by the claim clock keeps its claim');
+    else assert.equal(found?.claim ?? null, null, 'a turn quiet past the limit lets its claim lapse');
+    await work.complete('Done.');
+    await settle(t);
+  } finally { await t.stop(); }
+}
+
+test('a holder whose turn shows life after the claim clock moved keeps its claim (ACH-469)', () => midTurnLease(true));
+test('a holder whose turn stayed quiet past the limit loses its claim at the lease end (ACH-469)', () => midTurnLease(false));
+
 /**
  * ACH-459 (ACH-434, ACH-N295): antigravity.ts ends agy's turn, then its runner stays busy until agy's
  * process closed, so a claim pass inside that close window (the minute tick's, an issue change's)

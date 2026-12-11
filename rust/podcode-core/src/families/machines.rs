@@ -14,8 +14,9 @@
 //!   passed on or refused; a request that turns out not to be a machine's goes back through the front
 //!   door marked (MARKER), so the other families and TypeScript answer it exactly as it came;
 //! - GET /api/state and GET /api/terminals: this machine's own answer, merged with the machines';
-//! - /ws/terminal/<machine id> and /ws/browser/<machine id>: TypeScript checks the handshake, then the
-//!   page's socket is relayed here;
+//! - /ws/terminal/<machine id> and /ws/browser/<machine id>: under core=ts TypeScript checks the
+//!   handshake, then the page's socket is relayed here; under core=rust the core checks it and hands
+//!   it over (`serve_page_socket`, ACH-455);
 //! - /ws: the first snapshot and later snapshots and terminals merged, the machines' events added, and
 //!   their browser tabs after a window's first snapshot (events.rs);
 //! - /api/internal/rust-machines/*: what TypeScript's manager asks of the machines (rustMachines.ts).
@@ -287,6 +288,24 @@ impl Family for MachinesFamily {
         self.shared.machines.get().is_some() && !req.headers().contains_key(MARKER) && proxy::is_upgrade(req) && remote_socket(req.uri().path()).is_some()
     }
 
+    /// Under core=rust (ACH-455) the core checks a page's socket to a machine's terminal or tab and
+    /// hands it over here; never one with the machines-local marker (a device's own call, ACH-N275).
+    fn takes_page_socket(&self, req: &Request<Incoming>) -> bool {
+        self.shared.machines.get().is_some() && !req.headers().contains_key(MARKER) && proxy::is_upgrade(req) && remote_socket(req.uri().path()).is_some()
+    }
+
+    fn serve_page_socket(&self, path: String, io: hyper::upgrade::Upgraded) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        let machines = self.shared.machines.get().cloned();
+        Box::pin(async move {
+            let (Some(machines), Some((kind, id))) = (machines, remote_socket(&path)) else { return };
+            let ws = WebSocketStream::from_raw_socket(TokioIo::new(io), Role::Server, None).await;
+            match kind {
+                Socket::Terminal => attach_terminal(machines, id, ws).await,
+                Socket::Browser => attach_browser(machines, id, ws).await,
+            }
+        })
+    }
+
     fn event_hooks(&self) -> Option<Arc<dyn EventHooks>> {
         Some(self.shared.clone())
     }
@@ -556,7 +575,7 @@ impl Bridge {
 /// "core": "rust" (the core serves the machines' mail and usage itself): taken and dropped. Mail goes
 /// to the core in process (CoreSink), so it never comes here; None leaves it to TypeScript.
 async fn in_core(client: Option<podcode_core::desktop_channel::Client>, operation: &str, body: &Value) -> Option<(StatusCode, Value)> {
-    use podcode_core::desktop_channel::{Sealer as _, LAN_MESSAGE, LAN_TIMEOUT};
+    use podcode_core::desktop_channel::{Sealer as _, LAN_MESSAGE, LAN_TIMEOUT, SEAL_TIMEOUT};
     use data_encoding::BASE64URL_NOPAD;
     let refused = |message: &str| Some((StatusCode::BAD_REQUEST, json!({ "error": message })));
     match operation {
@@ -603,18 +622,29 @@ async fn in_core(client: Option<podcode_core::desktop_channel::Client>, operatio
             Some((StatusCode::OK, json!({ "status": status })))
         }
         "machines" => {
+            // Like parentPortLan.postMessage, notices have no reply. The native transport waits
+            // only for its bounded write/flush to preserve order; a closed channel drops the notice.
+            // desktop.rs relay uses SEAL_TIMEOUT for events, including LAN events (ACH-466).
             if let (Some(client), Some(list)) = (client, body.get("machines").filter(|m| m.is_array())) {
-                let _ = client.notify(json!({ "type": LAN_MESSAGE, "op": "machines", "machines": list }), LAN_TIMEOUT).await;
+                let _ = client.notify(json!({ "type": LAN_MESSAGE, "op": "machines", "machines": list }), SEAL_TIMEOUT).await;
             }
             Some((StatusCode::NO_CONTENT, Value::Null))
         }
         "done" => {
             if let (Some(client), Some(host), Some(port)) = (client, body.get("host").and_then(Value::as_str), body.get("port").filter(|p| p.is_number())) {
-                let _ = client.notify(json!({ "type": LAN_MESSAGE, "op": "done", "host": host, "port": port }), LAN_TIMEOUT).await;
+                let _ = client.notify(json!({ "type": LAN_MESSAGE, "op": "done", "host": host, "port": port }), SEAL_TIMEOUT).await;
             }
             Some((StatusCode::NO_CONTENT, Value::Null))
         }
-        "mirror" => Some((StatusCode::NO_CONTENT, Value::Null)),
+        "mirror" => {
+            let mirror = &body["mirror"];
+            if !mirror.is_object() || !mirror["paired"].is_object() || !mirror["messageable"].is_array() || !mirror["usage"].is_array() {
+                return refused("Give the mirror.");
+            }
+            // Validated as mountRustMachines does; native readers use Machines directly, so there
+            // is no second mirror to store under core=rust (ACH-453, ACH-466).
+            Some((StatusCode::NO_CONTENT, Value::Null))
+        }
         _ => None,
     }
 }

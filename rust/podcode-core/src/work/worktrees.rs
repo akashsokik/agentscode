@@ -196,7 +196,7 @@ pub fn has_losses(c: &Value) -> bool {
 const BUILD_OUTPUT: [&str; 11] = ["dist", "out", "build", "release", "coverage", "node_modules", ".vite", ".turbo", ".next", ".cache", ".DS_Store"];
 
 /// canCleanWorktree: never a worktree with submodules (a .gitmodules, a gitlink, or a modules folder).
-async fn can_clean(root: &Path) -> Result<bool, Declined> {
+pub(super) async fn can_clean(root: &Path) -> Result<bool, Declined> {
     if root.join(".gitmodules").exists() {
         return Ok(false);
     }

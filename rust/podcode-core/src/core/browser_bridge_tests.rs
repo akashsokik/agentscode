@@ -23,7 +23,7 @@ fn ready(answer_time: Duration) -> (Arc<BrowserBridge>, u64, mpsc::UnboundedRece
     let bridge = Arc::new(BrowserBridge::new(answer_time));
     let (tx, rx) = mpsc::unbounded_channel();
     let id = bridge.connect(tx);
-    assert_eq!(bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id), Received::Relay(None));
+    assert_eq!(bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id), Received::Seen(None));
     (bridge, id, rx)
 }
 
@@ -84,7 +84,7 @@ async fn an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let id = bridge.connect(tx);
     assert_eq!(bridge.request("a1", "list", json!({})).await, Err(BROWSER_UNAVAILABLE.to_string()), "not before main's hello");
-    assert_eq!(bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id), Received::Relay(None));
+    assert_eq!(bridge.receive(&json!({ "type": "browser:hello", "version": 2 }), id), Received::Seen(None));
 
     let asking = ask(&bridge, "open", json!({ "url": "https://example.com/" }));
     let sent = next_text(&mut rx).await;
@@ -93,7 +93,7 @@ async fn an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer() {
     assert_eq!(ask_id.len(), 36, "a randomUUID-shaped id");
     assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": ask_id, "ok": true, "result": { "tab_id": "t1" } }), id), Received::Answer);
     assert_eq!(asking.await.unwrap(), Ok(json!({ "tab_id": "t1" })));
-    assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": ask_id, "ok": true }), id), Received::Relay(None), "answered once; a second answer is TypeScript's to ignore");
+    assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": ask_id, "ok": true }), id), Received::Seen(None), "answered once; a second answer is ignored");
 
     for (answer, want) in [
         (json!({ "ok": false, "error": "No tab t9. Call browser_list." }), "No tab t9. Call browser_list."),
@@ -148,7 +148,7 @@ async fn an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_
     let asking = ask(&bridge, "snapshot", json!({ "tab_id": "t1" }));
     let sent: Value = serde_json::from_str(&next_text(&mut rx).await).unwrap();
     assert_eq!(asking.await.unwrap(), Err("The browser did not answer within 0s.".to_string()));
-    assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": sent["id"], "ok": true }), id), Received::Relay(None));
+    assert_eq!(bridge.receive(&json!({ "type": "browser:response", "id": sent["id"], "ok": true }), id), Received::Seen(None));
     assert_eq!(BrowserBridge::default().answer_time, Duration::from_secs(45));
 }
 
@@ -166,23 +166,23 @@ fn the_tabs_are_mains_last_word() {
         "t5",
         { "id": "t1", "agentId": "a1", "url": "https://one-again" },
     ] });
-    assert_eq!(bridge.receive(&tabs, id), Received::Relay(Some(TabsChange::default())));
+    assert_eq!(bridge.receive(&tabs, id), Received::Seen(Some(TabsChange::default())));
     assert_eq!(bridge.tab_list(), vec![json!({ "id": "t1", "agentId": "a1", "url": "https://one-again" }), json!({ "id": "t2", "agentId": null, "url": "https://user" })], "a tab per id, in main's order");
-    assert_eq!(bridge.receive(&json!({ "type": "browser:tabs", "tabs": "none" }), id), Received::Relay(None), "not a list: nothing changes");
+    assert_eq!(bridge.receive(&json!({ "type": "browser:tabs", "tabs": "none" }), id), Received::Seen(None), "not a list: nothing changes");
     assert_eq!(bridge.tab_list().len(), 2);
 
     let opened = json!({ "type": "browser:event", "event": { "type": "opened", "tab": { "id": "t6", "agentId": "a2" } } });
-    assert_eq!(bridge.receive(&opened, id), Received::Relay(Some(TabsChange { opened: Some("t6".into()) })));
+    assert_eq!(bridge.receive(&opened, id), Received::Seen(Some(TabsChange { opened: Some("t6".into()) })));
     let state = json!({ "type": "browser:event", "event": { "type": "state", "tab": { "id": "t1", "agentId": "a1", "loading": true } } });
-    assert_eq!(bridge.receive(&state, id), Received::Relay(Some(TabsChange::default())));
+    assert_eq!(bridge.receive(&state, id), Received::Seen(Some(TabsChange::default())));
     assert_eq!(bridge.tab_list()[0]["loading"], json!(true), "a change keeps the tab's place");
     let bad = json!({ "type": "browser:event", "event": { "type": "opened", "tab": { "id": "t7" } } });
-    assert_eq!(bridge.receive(&bad, id), Received::Relay(None));
-    assert_eq!(bridge.receive(&json!({ "type": "browser:event", "event": { "type": "closed", "id": "nope" } }), id), Received::Relay(None));
-    assert_eq!(bridge.receive(&json!({ "type": "browser:event", "event": { "type": "closed", "id": "t1" } }), id), Received::Relay(Some(TabsChange::default())));
+    assert_eq!(bridge.receive(&bad, id), Received::Seen(None));
+    assert_eq!(bridge.receive(&json!({ "type": "browser:event", "event": { "type": "closed", "id": "nope" } }), id), Received::Seen(None));
+    assert_eq!(bridge.receive(&json!({ "type": "browser:event", "event": { "type": "closed", "id": "t1" } }), id), Received::Seen(Some(TabsChange::default())));
     assert_eq!(bridge.tab_list().iter().map(|t| t["id"].as_str().unwrap()).collect::<Vec<_>>(), ["t2", "t6"]);
-    assert_eq!(bridge.receive(&json!({ "type": "browser:notice", "tabId": "t2", "text": "hi" }), id), Received::Relay(None), "a note for the viewers is TypeScript's");
-    assert_eq!(bridge.receive(&json!("text"), id), Received::Relay(None));
+    assert_eq!(bridge.receive(&json!({ "type": "browser:notice", "tabId": "t2", "text": "hi" }), id), Received::Seen(None), "a note for the viewers is TypeScript's");
+    assert_eq!(bridge.receive(&json!("text"), id), Received::Seen(None));
 }
 
 #[tokio::test]
@@ -253,42 +253,19 @@ async fn main_s_token_is_the_one_typescript_holds_in_memory_and_is_read_again_wh
     assert!(!BrowserBridge::default().token_ok(&gone, "b".repeat(64).as_bytes()).await, "without TypeScript it refuses");
 }
 
-#[tokio::test]
-async fn the_relay_carries_main_and_typescript_both_ways_as_main_would_connect() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let typescript = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let seen = Arc::new(Mutex::new(None));
-        let record = seen.clone();
-        let mut socket = tokio_tungstenite::accept_hdr_async(stream, move |req: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
-            let header = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(String::from);
-            *record.lock().unwrap() = Some((req.uri().path().to_string(), header("host"), header(BRIDGE_HEADER), header("origin")));
-            Ok(response)
-        })
-        .await
-        .unwrap();
-        socket.send(Message::text(PING)).await.unwrap();
-        let mut heard = Vec::new();
-        while heard.len() < 2 {
-            match socket.next().await {
-                Some(Ok(message @ (Message::Text(_) | Message::Binary(_)))) => heard.push(message),
-                Some(Ok(_)) => {}
-                _ => break,
-            }
-        }
-        let seen = seen.lock().unwrap().clone();
-        (seen, heard)
-    });
-    let (to_main, mut main_rx) = mpsc::unbounded_channel();
-    let (to_typescript, from_main) = mpsc::unbounded_channel();
-    let relay = tokio::spawn(relay(port, "c".repeat(64), from_main, to_main));
-
-    assert_eq!(next_text(&mut main_rx).await, PING, "TypeScript's ping reaches main");
-    to_typescript.send(Message::text(r#"{"type":"browser:hello","version":2}"#)).unwrap();
-    to_typescript.send(Message::binary(vec![0, 0, 0, 2, b'{', b'}', 0xff])).unwrap();
-    let (seen, heard) = tokio::time::timeout(WAIT, typescript).await.unwrap().unwrap();
-    assert_eq!(seen, Some(("/browser-bridge".to_string(), Some(format!("127.0.0.1:{port}")), Some("c".repeat(64)), None)), "a local Host, main's token, no Origin");
-    assert_eq!(heard, vec![Message::text(r#"{"type":"browser:hello","version":2}"#), Message::binary(vec![0, 0, 0, 2, b'{', b'}', 0xff])]);
-    relay.abort();
+/// unpackFrame: a 4-byte length, a JSON header naming the tab (1024 bytes at most), then the JPEG.
+#[test]
+fn a_frame_unpacks_as_unpack_frame_does() {
+    let header = br#"{"tabId":"t1"}"#;
+    let mut packed = (header.len() as u32).to_be_bytes().to_vec();
+    packed.extend_from_slice(header);
+    packed.extend_from_slice(b"JPEG");
+    assert_eq!(unpack_frame(&packed), Some(("t1".to_string(), &b"JPEG"[..])));
+    assert_eq!(unpack_frame(&packed[..3]), None, "too short");
+    let mut long = 1025u32.to_be_bytes().to_vec();
+    long.extend(std::iter::repeat_n(b' ', 1100));
+    assert_eq!(unpack_frame(&long), None, "a header over 1024 bytes");
+    let mut no_tab = 2u32.to_be_bytes().to_vec();
+    no_tab.extend_from_slice(b"{}");
+    assert_eq!(unpack_frame(&no_tab), None);
 }

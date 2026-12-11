@@ -112,3 +112,17 @@ fn a_malformed_handshake_gets_ws_s_refusals() {
     assert!(handshake(&Method::GET, &h).is_ok(), "version 8 too, as ws takes it");
     assert_eq!(refused(Method::GET, upgrade(Some("a,,b"))), Some(StatusCode::BAD_REQUEST));
 }
+
+#[test]
+fn page_sockets_are_the_paths_app_ts_takes() {
+    assert_eq!(page_socket("/ws/terminal/term_1"), Some(PageSocket::Terminal("term_1".into())));
+    assert_eq!(page_socket("/ws/terminal/mach_0123abcd--term_1"), Some(PageSocket::Terminal("mach_0123abcd--term_1".into())), "a paired machine's terminal");
+    assert_eq!(page_socket(&format!("/ws/terminal/{}", "a".repeat(64))), Some(PageSocket::Terminal("a".repeat(64))));
+    assert_eq!(page_socket("/ws/browser/mach_0123abcd--tab_1"), Some(PageSocket::Browser("mach_0123abcd--tab_1".into())));
+    for none in [
+        "/ws", "/ws/terminal/", "/ws/terminal/a.b", "/ws/terminal/t1/", "/ws/terminal/é", &format!("/ws/terminal/{}", "a".repeat(65)),
+        "/ws/browser/tab_1", "/ws/browser/mach_0123ABCD--tab", "/ws/browser/mach_0123abcd--", &format!("/ws/browser/mach_0123abcd--{}", "a".repeat(80)), "/ws/other/x",
+    ] {
+        assert_eq!(page_socket(none), None, "{none}");
+    }
+}
