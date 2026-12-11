@@ -347,18 +347,25 @@ fn add_entry(core: &Runtime, store: &crate::state::store::Store, agent_id: &str,
     }
 }
 
-/// manager.ts create (POST /api/agents). A first task is the turn loop's to send (ACH-346): until it
-/// runs in the core, a create that carries one answers 503 before anything is made.
-pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> { create_agent_as(core, req, false).await }
+/// manager.ts create (POST /api/agents). A first task goes to the turn loop once the agent exists
+/// (ACH-530), as a message from this Mac.
+pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> { create(core, req, false, "local").await }
+
+/// create for a request of `origin` ("local", or "device" for a paired device's, whose first task's
+/// mentions name this machine's agents and projects only, ACH-428), as manager.ts create passes
+/// `options.origin` to send.
+pub async fn create_agent_from(core: &Arc<Runtime>, req: &Value, origin: &'static str) -> Result<Value, ApiError> { create(core, req, false, origin).await }
 
 /// manager.ts create with `{ super }` (createSuper, ACH-405): the role is the SuperAgent's, never
 /// one picked from ROLES; read-only on every engine; its preset's soul; and its own look, so no
 /// avatar is stored.
-pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -> Result<Value, ApiError> {
+pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -> Result<Value, ApiError> { create(core, req, as_super, "local").await }
+
+async fn create(core: &Arc<Runtime>, req: &Value, as_super: bool, origin: &'static str) -> Result<Value, ApiError> {
     let engine = req.get("engine").and_then(Value::as_str).filter(|e| rules::ENGINES.contains(e)).ok_or_else(|| bad("Pick Claude Code, Codex, OrcaCode or Antigravity."))?.to_owned();
     let engines = core.presentation.engines().await.clone();
     let models = core.presentation.models();
-    let (project_ids, project, name, role, autonomy, model, tier, effort) = {
+    let (project_ids, project, name, role, autonomy, model, tier, effort, task) = {
         let store = core.store.lock().await;
         let project_ids = check_project_ids(&store, req.get("projectIds"), req.get("projectId"))?;
         let beyond = project_ids.as_ref().is_none_or(|ids| ids.len() > 1);
@@ -379,11 +386,6 @@ pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -
         if task.encode_utf16().count() > 100_000 {
             return Err(bad("The first task is too long."));
         }
-        // A first task is not ported yet; when it is, it goes out with the request's origin (a paired
-        // device's mentions name this machine's only, ACH-428), as manager.ts create passes it to send.
-        if !task.is_empty() {
-            return Err(err(503, "core route not ported"));
-        }
         let autonomy = if as_super { "readonly".to_owned() } else { req.get("autonomy").and_then(Value::as_str).filter(|a| rules::AUTONOMIES.contains(a)).unwrap_or(preset.autonomy).to_owned() };
         let model = clip(trim(&text(req.get("model"))), rules::MODEL_MAX);
         let tier = slice_units(trim(&text(req.get("serviceTier"))), 40);
@@ -395,7 +397,7 @@ pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -
             }
         }
         let effort = rules::valid_effort(req.get("effort")).map_err(bad)?;
-        (project_ids, project, name, role, autonomy, model, tier, effort)
+        (project_ids, project, name, role, autonomy, model, tier, effort, task)
     };
     // Last fallible step before the agent exists, so a failure leaves nothing behind.
     let worktree = match (&project, truthy(req.get("worktree"))) {
@@ -475,6 +477,28 @@ pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -
     add_entry(core, &store, &id, entry);
     persist(&mut store);
     emit_agent(core, &agent);
+    // manager.ts create: `if (task) this.send(agent.id, task, undefined, req.mentionHints, origin)`;
+    // a send that is refused leaves the agent, with an error line in its transcript. The turn loop
+    // takes the Store itself, so it is let go first.
+    drop(store);
+    if !task.is_empty() {
+        let mut body = json!({ "text": task });
+        if let Some(hints) = req.get("mentionHints") { body["mentionHints"] = hints.clone(); }
+        let sent = match core.turns() {
+            Some(turns) => turns.send(&id, body, origin).await,
+            None => Err((503, "The turn loop stopped.".to_string())),
+        };
+        if let Err((_, message)) = sent {
+            let mut entry = Map::new();
+            entry.insert("id".into(), json!(new_id()));
+            entry.insert("kind".into(), json!("error"));
+            entry.insert("text".into(), json!(format!("Could not start the first task: {message}")));
+            let store = core.store.lock().await;
+            add_entry(core, &store, &id, entry);
+        }
+        // The agent as the send left it (TypeScript answers with the same object send changed).
+        if let Some(now) = core.store.lock().await.agent(&id).cloned() { return Ok(now); }
+    }
     Ok(agent)
 }
 
