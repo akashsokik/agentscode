@@ -121,7 +121,7 @@ fn timer_ids_increase_after_firing_clearing_and_reopening_streams() {
 #[tokio::test]
 async fn stream_port_effects_use_typescripts_electron_argument_envelopes() {
     let (core, _dir) = core_with_agents();
-    let (to_main, mut main) = mpsc::unbounded_channel();
+    let (to_main, mut main) = tokio::sync::broadcast::channel(16);
     let connection = core.browser.connect(to_main);
     core.browser.receive(&json!({"type":"browser:hello", "version":2}), connection);
     // server/browserStreams.ts bridgeStreamPort: the stream model's arguments are not always
