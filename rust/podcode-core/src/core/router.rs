@@ -34,7 +34,6 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
     ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
-    ("/api/update/local", "R9b (ACH-310): the restart slot"),
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
     // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
     // checking the run key and a local Host itself (ACH-403). The other /api/internal/ routes stay
