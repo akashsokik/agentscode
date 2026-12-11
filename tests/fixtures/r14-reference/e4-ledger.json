@@ -1,0 +1,48 @@
+{
+ "issue": "ACH-531 (R14-E4)",
+ "source": "165b4a70",
+ "about": "Per-assertion audit of nine backend-heavy mixed tests. disposition: ui (kept as it was: UI, shared or shell code only), native (the same assertion, now against the native Rust core over HTTP), rust (ported to a Rust test), covered (already asserted by the named Rust or contract test), kept (still on the TypeScript reference, with the reason). The original bodies: git show <source>:<file>.",
+ "files": {
+  "tests/issuesRename.test.ts": {
+   "serverImportsLeft": [],
+   "tests": [
+    {
+     "title": "the old goal commands map to the issue commands, goal_id read as issue_id; others pass through",
+     "disposition": "native + rust",
+     "where": "same test (alias map and currentToolName stay shared; canonicalTool through a SuperAgent's calls on the native core); rust/podcode-core/tests/r14_e4_parity.rs issues_rename_the_old_goal_commands_map_to_the_issue_commands",
+     "notes": "canonicalTool('send_message', {goal_id}) passing through is asserted as: update_issue with only goal_id is refused (400) and changes nothing."
+    },
+    {
+     "title": "a SuperAgent session from before the rename can still call add_goal and update_goal; they run as issues",
+     "disposition": "native",
+     "where": "same test"
+    },
+    {
+     "title": "super.json written before the rename: goals read as issues, goal undo records as issue ones; the next write keeps only the new names, once",
+     "disposition": "native",
+     "where": "same test (seeded super.json, GET /api/super, the file after an update, a restart; storedIssues' three cases as three seeded homes; migrateAction's untouched action as a seeded log line)"
+    },
+    {
+     "title": "the saved Goals tab opens as Issues; what was seen on it carries over; old transcripts read with the new names",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "GitHub issues are named as such wherever the backlog could be confused with them",
+     "disposition": "native",
+     "where": "same test (reads rust/podcode-mcp/tools.json, the native MCP catalog, where it read server/comms/tools.ts; shared/roles.ts as before)"
+    },
+    {
+     "title": "the SuperAgent's engine allows the old goal names (they are not refused before the IDE maps them)",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs issues_rename_the_superagents_engine_allows_the_old_goal_names"
+    },
+    {
+     "title": "old log lines: only the server's fixed goal wording becomes Issue, only for goal commands, never the text itself",
+     "disposition": "native",
+     "where": "same test (seeded log lines read back through GET /api/super)"
+    }
+   ]
+  }
+ }
+}
