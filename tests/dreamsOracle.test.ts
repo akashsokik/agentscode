@@ -1,4 +1,4 @@
-// ACH-274: npm test guards the Rust dream/file fixtures against changes to real TS services.
+// ACH-515: verify frozen recording integrity; cargo replay checks Rust behavior against it.
 import test from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -8,7 +8,7 @@ const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const oracles = ['secrets-oracle', 'dream-patterns', 'prompt-oracle', 'oracle', 'services-oracle'];
 
-test('Rust dream and file fixtures match the TypeScript services, patterns and common words', { timeout: 90_000 }, async () => {
+test('frozen dreams reference retains reviewed bytes', { timeout: 90_000 }, async () => {
   for (const name of oracles) {
     await exec(process.execPath, [
       '--import', './tests/isolate.ts',
