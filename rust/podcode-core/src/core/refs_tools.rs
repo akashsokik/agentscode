@@ -20,6 +20,10 @@ use podcode_core::refs::writer::{lesson_title, DecisionInput, NoteInput, Prepare
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
+#[path = "decision_hints.rs"]
+mod decision_hints;
+pub use decision_hints::decision_hint;
+
 type Args = Map<String, Value>;
 
 /// server/projectRefs.ts's limits.
@@ -119,18 +123,22 @@ pub struct Reading {
     own: Vec<String>,
 }
 
+fn agent_codes(store: &Store, agent: &Value) -> Vec<String> {
+    // agentCodes: the codes of the projects it chose, the start folder's first.
+    match jsjson::get(agent, "projectIds") {
+        Some(Value::Array(ids)) => ids.iter().filter_map(Value::as_str).filter_map(|id| store.project(id))
+            .filter_map(|p| jsjson::get(p, "code").filter(|c| js::truthy(Some(c))).map(|c| js::string(Some(c)))).collect(),
+        _ => Vec::new(),
+    }
+}
+
 impl Reading {
     pub fn of(store: &Store, agent: &Value) -> Reading {
         let projects: Vec<ProjectLabel> = store.projects()
             .filter(|p| js::truthy(jsjson::get(p, "code")))
             .map(|p| ProjectLabel { code: js::string(jsjson::get(p, "code")), name: p.get("name").cloned() })
             .collect();
-        // agentCodes: the codes of the projects it chose, the start folder's first.
-        let own: Vec<String> = match jsjson::get(agent, "projectIds") {
-            Some(Value::Array(ids)) => ids.iter().filter_map(Value::as_str).filter_map(|id| store.project(id))
-                .filter_map(|p| jsjson::get(p, "code").filter(|c| js::truthy(Some(c))).map(|c| js::string(Some(c)))).collect(),
-            _ => Vec::new(),
-        };
+        let own = agent_codes(store, agent);
         let reader = if js::is(agent, "role", "super") {
             Reader::Super
         } else if matches!(agent.get("projectIds"), Some(Value::Null)) {

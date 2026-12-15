@@ -121,3 +121,46 @@ async fn concurrent_tools_never_give_an_id_twice() {
         assert!(written.iter().any(|e| &e.id == id && &e.title == title), "{id} is written as {title}");
     }
 }
+
+// Former refsGuidance.test.ts coverage through the real native comms and refs services (ACH-N370).
+#[tokio::test]
+async fn local_mail_suggests_only_relevant_decisions_in_force() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = json!({
+        "projects": [{"id":"p1","code":"ACW","name":"App","path":"/nowhere/app","leadId":"ld"}],
+        "agents": [
+            {"id":"ld","name":"Lead","role":"lead","engine":"claude","projectIds":null,"status":"working"},
+            {"id":"ada","name":"Ada","role":"dev","engine":"claude","projectIds":["p1"],"status":"working"},
+            {"id":"nova","name":"Nova","role":"dev","engine":"claude","projectIds":null,"status":"working"}
+        ],
+        "settings": {"messageLimit":0}, "messages":[], "conversations":[]
+    });
+    std::fs::write(dir.path().join("state.json"), state.to_string()).unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let writer = RefsWriter::new(dir.path().join("projects"));
+    core.presentation.set_refs_writer(writer.clone());
+    let comms = Comms::default();
+    comms.set_tokens(Arc::new(ByToken));
+    comms.set_turn_host(Arc::new(AllBusy));
+    for (code, title) in [("ACW", "Sidebar agent rows are one line"), ("ALL", "Every dev task goes through a reviewer"), ("OTHER", "Sidebar rows on another project")] {
+        writer.add_decision(code, &DecisionInput {
+            title: Some(json!(title)), decision: Some(json!("Follow this decision.")), why: Some(json!("Consistency.")),
+            decided_by: Some(json!("You")), added_by: "Lead".into(), ..Default::default()
+        }).await.unwrap();
+    }
+    let call = |tool: &'static str, args: Value| {
+        let (comms, core) = (&comms, &core);
+        async move {
+            let result = comms.comms_call(core, None, "t-ld", &json!(tool), &args).await.unwrap();
+            result["text"].as_str().unwrap().to_owned()
+        }
+    };
+    let task = call("delegate_task", json!({"to_agent_id":"ada","kind":"implementation","task":"Show a status dot in the sidebar agent rows.","acceptance_criteria":"Goes through a reviewer first."})).await;
+    assert!(task.ends_with("\n\nDecisions in force that may apply (check with ref_get): ALL-D1 Every dev task goes through a reviewer; ACW-D1 Sidebar agent rows are one line."), "{task}");
+    let plain = call("delegate_task", json!({"to_agent_id":"ada","kind":"review","task":"Check the build script.","acceptance_criteria":"Findings."})).await;
+    assert!(!plain.contains("Decisions in force"));
+    let sent = call("send_message", json!({"to_agent_id":"nova","text":"Can you look at the sidebar agent rows?"})).await;
+    assert!(sent.contains("ACW-D1 Sidebar agent rows are one line; OTHER-D1 Sidebar rows on another project."), "{sent}");
+    let long = call("send_message", json!({"to_agent_id":"nova","text":format!("sidebar agent rows {}", "x".repeat(9970))})).await;
+    assert!(!long.contains("Decisions in force"));
+}

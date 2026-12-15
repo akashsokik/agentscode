@@ -432,7 +432,9 @@ impl Comms {
             Some(p) => { let codes = refs_tools::known_codes(core, hooks.as_ref()); Some(refs_tools::ref_code(&*core.store.lock().await, &codes, p)?) }
             None => None,
         };
-        let hint = hooks.decision_hint(&input.to, &format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or("")), project.as_deref());
+        let hint = if is_remote_id(&input.to) { String::new() } else {
+            refs_tools::decision_hint(core, &input.to, format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or("")), project.as_deref()).await
+        };
         // The issue the work is for (ACH-D41), checked before sending as the issue tools check it (ACH-363):
         // scope, a claimed issue only its claimant's, one review thread.
         let desk = self.issue_desk();
@@ -530,7 +532,6 @@ impl Comms {
         let Ok(input) = send_input(args) else { return fail(400, "Provide a recipient ID and 1 to 10,000 characters of text.") };
         let super_desk = if is_super { Some(self.super_desk().ok_or(MailError { status: 503, message: "The SuperAgent's messages are not live in the Rust core yet (its handoff gate, ACH-411).".into() })?) } else { None };
         let gate = match &super_desk { Some(d) => Some(d.handoff_gate(core, agent, &input.text, true).await?), None => None };
-        let hooks = self.hooks();
         let turns = self.turns();
         let id = field(agent, "id");
         let remote = is_remote_id(&input.to);
@@ -550,7 +551,7 @@ impl Comms {
         // In a turn the user gave it, the stop arrives as mid-turn mail instead (ACH-149).
         let user_turn = input.stop && target.as_ref().is_some_and(|t| turns.in_user_turn(&field(t, "id")));
         let stop_now = input.stop && !user_turn;
-        let hint = if remote { String::new() } else { hooks.decision_hint(&input.to, &input.text, None) };
+        let hint = if remote { String::new() } else { refs_tools::decision_hint(core, &input.to, input.text.clone(), None).await };
         // The hint is extra: a message near the length limit goes without it.
         let text = if !hint.is_empty() && js::len(&input.text) + js::len(&hint) + 2 <= 10_000 { format!("{}\n\n{hint}", input.text) } else { input.text.clone() };
         let receipt = if remote {

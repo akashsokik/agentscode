@@ -111,8 +111,6 @@ pub trait CommsHooks: Send + Sync {
     fn usage(&self, _engine: &str, _machine: Option<&str>) -> Option<Value> { None }
     /// manager.ts recipientEngineNote (ACH-204): the recipient's engine is at its limit.
     fn engine_note(&self, _to: &str, _from: &str) -> Option<String> { None }
-    /// manager.ts decisionHintFor: the decisions in force the recipient should check, as a last line.
-    fn decision_hint(&self, _to: &str, _text: &str, _project: Option<&str>) -> String { String::new() }
     /// projectRefs codes(): project codes with a notes folder (one may outlive its project).
     fn ref_codes(&self) -> Vec<String> { Vec::new() }
 }
