@@ -7,6 +7,29 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
 #[test]
 fn summaries_distinguish_resets_missing_data_and_stale_windows() {
+    // Preserve the original engineUsage.test.ts case, including the non-winning model window.
+    let now = 1_796_378_400_000_i64; // 2026-12-04 10:00 UTC
+    let hour = 3_600_000;
+    let usage = json!({"windows":[
+        {"usedPercent":40,"minutes":300,"resetsAt":now + 2 * hour},
+        {"usedPercent":100,"minutes":10080,"resetsAt":now + 50 * hour},
+        {"usedPercent":70,"minutes":10080,"resetsAt":now + 50 * hour,"model":"Fable"}],
+        "updatedAt":now - 60_000});
+    let result = summary("claude", Some(&usage), now, true, None);
+    assert_eq!(
+        result["windows"],
+        json!([
+            {"limit":"5-hour limit","minutes":300,"usedPercent":40,"resetsAt":"2026-12-04T12:00:00.000Z"},
+            {"limit":"Weekly limit","minutes":10080,"usedPercent":100,"resetsAt":"2026-12-06T12:00:00.000Z"},
+            {"limit":"Fable weekly limit","minutes":10080,"usedPercent":70,"resetsAt":"2026-12-06T12:00:00.000Z","model":"Fable"}
+        ])
+    );
+    assert_eq!(result["machine"], Value::Null);
+    assert_eq!(result["atLimit"], true);
+    assert_eq!(result["worstPercent"], json!(100.0));
+    assert_eq!(result["resetsAt"], "2026-12-06T12:00:00.000Z");
+    assert_eq!(result["updatedAt"], "2026-12-04T09:59:00.000Z");
+
     let read = |data: Value| summary("claude", Some(&data), 1000, true, None);
     let windows = read(json!({"windows":[
         {"usedPercent":40,"minutes":300,"resetsAt":2000},
