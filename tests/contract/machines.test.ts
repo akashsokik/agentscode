@@ -194,6 +194,10 @@ async function pairAndWork(t: Target, mini: Mini, device = false): Promise<void>
   const opened = await t.http('POST', '/api/terminals', { projectId: `${id}--${mini.project.id}` });
   assert.equal(opened.status, 201, opened.text);
   assert.ok(String(opened.json.id).startsWith(`${id}--`), 'a terminal of the mini, namespaced');
+  // The create response and the mini's terminal feed use separate connections.
+  // Check the merged list once the window has actually seen this terminal.
+  await window.next(m => m?.type === 'terminals' && m.terminals.some((item: any) => item.id === opened.json.id),
+    'the mini’s new terminal in the merged feed');
   const listed = (await t.http('GET', '/api/terminals')).json;
   assert.ok(listed.some((x: any) => x.id === opened.json.id), 'listed with this machine\'s own');
   const terminal = await t.ws(`/ws/terminal/${opened.json.id}`);
