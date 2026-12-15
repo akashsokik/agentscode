@@ -154,7 +154,7 @@
   },
   "tests/multiProject.test.ts": {
    "serverImportsLeft": [
-    "errors.ts, github.ts (type), tests/helpers.ts harness: the one kept test"
+    "errors.ts and tests/helpers.ts harness for the mid-turn directories callback"
    ],
    "tests": [
     {
@@ -202,14 +202,14 @@
     },
     {
      "title": "GitHub and checks: an agent on two projects looks at both, and only those",
-     "disposition": "kept",
-     "where": "same test, unchanged, on the TypeScript reference",
-     "kept": "runtime gap: the native core has no handler for gh_prs or gh_runs (POST /api/comms answers 503 'gh_prs is not live in the Rust core yet.', rust/podcode-core/src/core/comms_tools.rs other_tool). Reported to the SuperAgent."
+     "disposition": "native",
+     "where": "ACH-535 live gh_prs and gh_runs via the turn token. The test asserts ordered project results, both PR calls, only the api run call, and the 403 and message for docs. The PR processes may start concurrently."
     },
     {
      "title": "changing projects: the same start goes on; a new start begins a fresh session there; a worktree keeps its start",
      "disposition": "native + kept",
-     "where": "same test on startRust for the restart rules and the next session's folder; the mid-turn assertion (the running session's folders read again from the live agent, and the 409 for a moved start) stays on the TypeScript reference as 'changing projects, mid-turn: an added project is read again from the live agent'"
+     "where": "same test on startRust for the restart rules and the next session's folder; the mid-turn assertion (the running session's folders read again from the live agent, and the 409 for a moved start) stays on the TypeScript reference as 'changing projects, mid-turn: an added project is read again from the live agent'",
+     "kept": "Only the reference exposes the running session directories callback after an edit, before another turn starts."
     },
     {
      "title": "removing a project: refused while it is someone's start folder, dropped from the others' lists",
@@ -329,7 +329,7 @@
   },
   "tests/prPage.test.ts": {
    "serverImportsLeft": [
-    "github.ts, githubPrs.ts: the two kept service tests and agentForBranch"
+    "github.ts and githubPrs.ts for the exact listener clock, thrown listener and read-only arguments"
    ],
    "tests": [
     {
@@ -359,8 +359,8 @@
     },
     {
      "title": "the agent behind a branch: its worktree branch, or agent/<name>",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference (same test): the native corpus (rust/podcode-core/src/prs/normalize.rs matches_typescript_normalization_corpus, tests/fixtures/prs-normalization.json) has a worktree branch and agents/<NAME>/..., but no singular agent/<name> branch (followUps)"
+     "disposition": "rust",
+     "where": "prs/normalize.rs worktree_and_agent_branch_spellings checks the worktree, agent/ada/fix-it, agents/Ada and an unrelated branch."
     },
     {
      "title": "views: Open, Needs review, Checks failing and Merged, with counts and newest first",
@@ -380,15 +380,14 @@
     },
     {
      "title": "gh missing or logged out is one error for the page; a repo that fails is skipped with its reason",
-     "disposition": "kept",
-     "where": "same test, unchanged, on the TypeScript reference; tests/contract/prs.test.ts 'gh authentication failures keep their public wording and are cached' covers the logged-out error natively",
-     "kept": "'gh is not installed' cannot be staged over HTTP without taking gh off the core's PATH, which on a developer's machine would let the real gh run; the wording is in rust/podcode-core/src/prs/gh.rs with no test, and a failing repo's skip has no native assertion either. Both need an in-crate test."
+     "disposition": "rust",
+     "where": "prs/cache.rs fresh_successes_notify_once_and_failures_keep_their_scope uses an isolated PATH to test missing gh, logged-out gh, and the project and 404 reason for one failed repository."
     },
     {
      "title": "a merged PR carries its merge commit and body; the service tells onRead about fresh reads only",
-     "disposition": "kept",
-     "where": "same test, unchanged, on the TypeScript reference (its first half is shared/prs.ts); tests/contract/prs.test.ts 'merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes' touches the same hook",
-     "kept": "onRead told of fresh reads only, a throwing listener never failing the read, and nothing told when GitHub could not be read have no native assertion (Runtime::github_merges); they need an in-crate test."
+     "disposition": "rust + kept",
+     "where": "prs/cache.rs fresh_successes_notify_once_and_failures_keep_their_scope verifies the hook on fresh successes only, including expiry, cached reads and failed reads. Shared merge commit, body and argument checks remain in prPage.test.ts.",
+     "kept": "The TypeScript listener receives fetchedAt and can throw a JS exception. The Rust callback receives only PRs. Keep the exact timestamp, exception isolation and single logged error assertions."
     },
     {
      "title": "only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)",
@@ -417,8 +416,8 @@
     },
     {
      "title": "ALL is among the codes a PR key may name, so issues with no project link too",
-     "disposition": "ui",
-     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+     "disposition": "native",
+     "where": "Same ALL-12 test through the native PR list route with an isolated gh and a real Git remote configuration."
     },
     {
      "title": "only http and https links from GitHub data become hrefs",
@@ -872,19 +871,11 @@
  },
  "followUps": [
   {
-   "file": "tests/prPage.test.ts",
-   "needs": "in-crate Rust tests in rust/podcode-core/src/prs.rs: 'The GitHub CLI (gh) is not installed' as the page's one error, a failing repo skipped with its reason, and the fresh-read hook (github_merges) called once per fresh read, never for a cached or failed one. Then the two kept TypeScript tests can go. Also a corpus row (or in-crate test in prs/normalize.rs) for a singular agent/<name>/... branch and a bare agents/<Name>, so the kept agentForBranch test can go."
-  },
-  {
    "file": "tests/storageCleanup.test.ts",
    "needs": "(1) a startRust option for the core's desktop runtime argument, so the nine running-app cases can run natively; (2) in-crate Rust tests in storage/cleanup_tests.rs for a folder replaced during the move (rolled back; quarantined when it cannot be restored, and empty-backups leaving it) and for the route invalidating after a cleanup that failed part way. Then the kept TypeScript tests can go."
   }
  ],
  "runtimeGaps": [
-  {
-   "found in": "tests/multiProject.test.ts 'GitHub and checks: ...'",
-   "gap": "POST /api/comms gh_prs answers 503 on the native core: no handler is registered (comms_tools.rs comms_tool sends EYES_TOOLS to other_tool; nothing calls register_tool for gh_prs, gh_pr, gh_runs, gh_run, gh_issues or app_screenshot)."
-  },
   {
    "found in": "tests/userProfile.test.ts 'what two agents both remember is proposed for the profile ...' and 'a rejected promotion is not offered again ...'",
    "gap": "The native core never offers a promotion: nothing calls dreams::profile::find_promotions (manager.ts promote() runs after a dream that applied a memory op, manager.ts:553). Deciding one works natively (core/dreams.rs decide_profile)."

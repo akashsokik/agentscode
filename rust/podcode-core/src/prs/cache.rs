@@ -172,3 +172,96 @@ mod tests {
         assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 }
+
+// ACH-546: run the service with an isolated PATH. No installed gh can answer "missing",
+// and the cache's clock can be advanced without a minute-long sleep.
+#[cfg(all(test, unix))]
+mod service_tests {
+    use crate::{events::NoHooks, family::Context, proxy, prs::Prs};
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+    use hyper::Request;
+    use serde_json::{json, Value};
+    use std::{fs, os::unix::fs::PermissionsExt, sync::{Arc, Mutex}};
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    async fn list(port: u16) -> Value {
+        let mut sender = proxy::connect::<Full<Bytes>>(port).await.unwrap();
+        let request = Request::get("/api/github/prs").header("host", "localhost").header("x-podcode-user", KEY)
+            .body(Full::new(Bytes::new())).unwrap();
+        let response = sender.send_request(request).await.unwrap();
+        assert_eq!(response.status(), 200);
+        serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap()
+    }
+
+    async fn expire(prs: &Prs) {
+        let mut state = prs.list.0.lock().await;
+        let list = state.values.get_mut("list").unwrap();
+        list["fetchedAt"] = json!(list["fetchedAt"].as_u64().unwrap() - 60_001);
+    }
+
+    #[tokio::test]
+    async fn fresh_successes_notify_once_and_failures_keep_their_scope() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        if std::env::var_os("ACH546_PRS_CHILD").is_none() {
+            let name = std::thread::current().name().unwrap().to_string();
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", &name]).env("PATH", root.canonicalize().unwrap()).env("ACH546_PRS_CHILD", "1")
+                .current_dir(root).output().unwrap();
+            let log = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && log.contains("1 passed"), "{log} {}", String::from_utf8_lossy(&out.stderr));
+            return;
+        }
+
+        let bin = std::env::current_dir().unwrap();
+        assert_eq!(std::env::var_os("PATH").unwrap(), bin.as_os_str());
+        assert!(fs::read_dir(&bin).unwrap().next().is_none());
+        let program = |name: &str, body: &str| {
+            let file = bin.join(name);
+            fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        program("git", r#"case "$PWD" in */orca-site) echo git@github.com:o/s.git ;; *) echo git@github.com:o/r.git ;; esac"#);
+        let projects = ["agent-comms-harness", "orca-site"].map(|name| {
+            let path = root.join(name);
+            fs::create_dir(&path).unwrap();
+            json!({"id":name,"name":name,"path":path})
+        });
+        fs::write(root.join("state.json"), json!({"projects":projects,"agents":[]}).to_string()).unwrap();
+        let core = crate::core_runtime::Runtime::boot(root, vec![]).unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        core.set_github_merges(Arc::new(move |prs| log.lock().unwrap().push(prs.clone())));
+        let context = Context::new(root.to_owned(), 0, Some(KEY.into()));
+        context.set_core(core);
+        let prs = Arc::new(Prs::default());
+        let front = proxy::Front { upstream: 0, hooks: Arc::new(NoHooks), families: vec![prs.clone()], context };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(proxy::serve(listener, Some(Arc::new(front))));
+
+        let missing = list(port).await;
+        assert!(missing["error"].as_str().unwrap().contains("not installed"));
+        assert_eq!(missing["pullRequests"], json!([]));
+        assert!(seen.lock().unwrap().is_empty());
+        program("gh", "echo 'not logged in' >&2; exit 1");
+        expire(&prs).await;
+        assert!(list(port).await["error"].as_str().unwrap().contains("not logged in"));
+        assert!(seen.lock().unwrap().is_empty());
+
+        program("gh", r#"if [ "$4" = o/s ]; then echo 'HTTP 404: Not Found' >&2; exit 1; fi
+echo '[]'"#);
+        expire(&prs).await;
+        let partial = list(port).await;
+        assert!(partial.get("error").is_none());
+        assert_eq!(partial["skipped"], json!([{"project":"orca-site","reason":"gh failed: HTTP 404: Not Found"}]));
+        assert_eq!(list(port).await, partial);
+        assert_eq!(*seen.lock().unwrap(), [json!([])]);
+        program("gh", "echo '[]'");
+        expire(&prs).await;
+        assert_eq!(list(port).await["skipped"], json!([]));
+        assert_eq!(*seen.lock().unwrap(), [json!([]), json!([])]);
+    }
+}
