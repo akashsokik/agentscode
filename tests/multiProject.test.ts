@@ -7,6 +7,7 @@ import test from 'node:test';
 import { isAllProjects, normalizeProjectIds, otherProjectIds, sharesProject, startProjectId, worksOn } from '../shared/agentProjects.ts';
 import { beyondOneFolder, choiceFrom, choiceValue, filterProjects, initialChoice, makeStart, removeProject, sameChoice, setMode, toggleProject } from '../web/projectPicker.ts';
 import { startRust, type Target } from './contract/target.ts';
+import { waitFor } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -283,9 +284,12 @@ test('changing projects: the same start goes on; a new start begins a fresh sess
     const moved = await t.http('PATCH', `/api/agents/${cy.id}`, { projectIds: [api.id, web.id] });
     assert.equal(moved.status, 409, moved.text);
     assert.match(moved.json.error, /middle of a turn/);
+    const agent = async () => ((await t.api.state()).agents as { id: string; status: string; sessionId: string | null; projectIds: string[] }[]).find(a => a.id === cy.id)!;
+    // idle() flushes queued writes but the engine may still be delivering the final reply.
+    const finished = () => waitFor(async () => (await agent()).status === 'done', 'Cy to finish the turn before changing projects');
     await first.complete('Done.');
+    await finished();
     await t.idle();
-    const agent = async () => ((await t.api.state()).agents as { id: string; sessionId: string | null; projectIds: string[] }[]).find(a => a.id === cy.id)!;
     assert.ok((await agent()).sessionId, 'the finished turn left its session');
     assert.equal((await t.http('PATCH', `/api/agents/${cy.id}`, { projectIds: [api.id, web.id] })).status, 200);
     assert.equal((await agent()).sessionId, null);
@@ -295,6 +299,7 @@ test('changing projects: the same start goes on; a new start begins a fresh sess
     assert.equal(proc(again).resumed, false, 'a fresh session');
     assert.deepEqual(addedDirs(again), [real(web.path)]);
     await again.complete('Done.');
+    await finished();
     await t.idle();
     assert.equal((await t.http('PATCH', `/api/agents/${cy.id}`, { projectIds: [] })).status, 400);
     // A worktree belongs to its start folder.
