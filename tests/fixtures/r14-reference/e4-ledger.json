@@ -494,7 +494,8 @@
     {
      "title": "a hand edit of user.md reaches the agents and the app",
      "disposition": "kept",
-     "where": "kept on the TypeScript reference for the app's 'profile' event (runtimeGaps); the agents' half also runs natively as 'a hand edit of user.md reaches the agents on the native core'"
+     "where": "kept on the TypeScript reference for the app's 'profile' event (runtimeGaps); the agents' half also runs natively as 'a hand edit of user.md reaches the agents on the native core'",
+     "kept": "ACH-544 is in review, outside this branch. Keep the reference assertion for the app event after a manual edit until the fix and its regression tests land."
     },
     {
      "title": "a dream adds what the user said outright, proposes what it inferred, and refuses what a peer said",
@@ -514,12 +515,14 @@
     {
      "title": "what two agents both remember is proposed for the profile; accepting moves it out of their memory",
      "disposition": "kept",
-     "where": "kept on the TypeScript reference: the native core never offers a promotion (runtimeGaps). The finder is rust/podcode-core/tests/r14_e4_parity.rs user_profile_what_two_agents_both_remember_is_proposed_once; accepting is native in 'accepting a promotion on the native core adds it for both agents and moves it out of their memory'"
+     "where": "kept on the TypeScript reference: the native core never offers a promotion (runtimeGaps). The finder is rust/podcode-core/tests/r14_e4_parity.rs user_profile_what_two_agents_both_remember_is_proposed_once; accepting is native in 'accepting a promotion on the native core adds it for both agents and moves it out of their memory'",
+     "kept": "ACH-544 is in review, outside this branch. Keep the reference assertion for offering shared memories after a dream until the fix and its regression tests land."
     },
     {
      "title": "a rejected promotion is not offered again, and agents with dreaming off take no part",
      "disposition": "kept",
-     "where": "kept on the TypeScript reference for the same gap; the rejected-not-offered-again half is in the Rust finder test, the 400 for an unknown action in the native accept test"
+     "where": "kept on the TypeScript reference for the same gap; the rejected-not-offered-again half is in the Rust finder test, the 400 for an unknown action in the native accept test",
+     "kept": "ACH-544 is in review, outside this branch. Keep the reference assertion for rejection and exclusion of agents with dreaming off until the fix and its regression tests land."
     },
     {
      "title": "the app reads, adds, edits and deletes the profile and decides proposals over HTTP",
@@ -688,7 +691,7 @@
   },
   "tests/storageCleanup.test.ts": {
    "serverImportsLeft": [
-    "storageCleanup.ts, storageAppProtection.ts (and storageCleanupRoutes.ts in the child script): the kept reference tests"
+    "storageCleanup.ts for the symlink beside a real output (ACH-545)"
    ],
    "tests": [
     {
@@ -799,7 +802,8 @@
     {
      "title": "a configured symlink data root works but links below it remain excluded",
      "disposition": "kept",
-     "where": "kept on the TypeScript reference for the link beside the output (runtimeGaps); the alias half is native as 'a configured symlink data root works on the native core'"
+     "where": "kept on the TypeScript reference for the link beside the output (runtimeGaps); the alias half is native as 'a configured symlink data root works on the native core'",
+     "kept": "ACH-545 remains unresolved on this branch. Rust omits the real output as well as its symlink."
     },
     {
      "title": "a refused Git removal records a skipped manifest outcome and keeps the worktree",
@@ -808,13 +812,13 @@
     },
     {
      "title": "a raced directory replacement is rolled back after the move and never reported removed",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: the test changes the folder inside one fs.renameSync call of the cleanup, which cannot be done from outside a native core. The native code has the same two outcomes (storage/cleanup.rs 'the move was rolled back', 'retained in the backup for manual inspection', manifest outcome quarantined) with no test yet (followUps)"
+     "disposition": "rust",
+     "where": "storage/cleanup_tests.rs a_replacement_is_rolled_back_or_quarantined_if_the_original_name_is_occupied checks rollback, skipped manifest and both payloads with a deterministic swap at the real move on Unix."
     },
     {
      "title": "a replacement that cannot be restored stays quarantined and empty-backups leaves it intact",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: the test changes the folder inside one fs.renameSync call of the cleanup, which cannot be done from outside a native core. The native code has the same two outcomes (storage/cleanup.rs 'the move was rolled back', 'retained in the backup for manual inspection', manifest outcome quarantined) with no test yet (followUps)"
+     "disposition": "rust",
+     "where": "storage/cleanup_tests.rs a_replacement_is_rolled_back_or_quarantined_if_the_original_name_is_occupied checks occupied name, quarantined manifest, backup preservation and zero bytes freed with a deterministic swap at the real move on Unix."
     },
     {
      "title": "original projects declared through aliases, including a restored backup, stay protected",
@@ -823,56 +827,60 @@
     },
     {
      "title": "both POST routes invalidate after a partial filesystem change followed by a service rejection",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it replaces the service module with one that fails part way, to see the route still invalidates. Natively the route invalidates after any cleanup that began (families/storage.rs cleanup_route, \"as the route's finally\"); a native test needs a failing service (followUps)"
+     "disposition": "rust",
+     "where": "families/storage.rs both_posts_invalidate_after_partial_failure checks the move and deletion, both error messages with HTTP 500, and one generation increment per POST."
     },
     {
      "title": "a running build protects its entire worktree and rejects a previously listed worktree id",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust, --desktop-runtime and the cleanup routes."
     },
     {
      "title": "the running bundle protects candidate ancestors, descendants and sibling build outputs",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust, --desktop-runtime and the cleanup routes."
     },
     {
      "title": "unknown build source protects outputs beside packaged apps even when the bundle is inside another output",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust, --desktop-runtime and the cleanup routes."
     },
     {
      "title": "an installed copy protects the recorded source after the packaged output is gone",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust, --desktop-runtime and the cleanup routes."
     },
     {
      "title": "Electron dependencies stay eligible in a workspace and a merged worktree (headless | installed without provenance)",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust and the cleanup routes. The fixture restarts with --desktop-runtime when an executable is specified. Both Electron dependency modes run."
     },
     {
      "title": "Electron run from a project's node_modules protects that whole project, .git or not; another project stays eligible (ACH-71)",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native + rust",
+     "where": "The same native test checks the listing, skipped removals and preserved files. storage/protection.rs development_electron_protects_only_its_project directly checks all four protected paths and the eligible sibling."
     },
     {
      "title": "a nested checkout hosting the running app leaves its sibling eligible",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust, --desktop-runtime and the cleanup routes."
     },
     {
      "title": "invalid recorded build roots keep the packaged-app fallback active",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+     "disposition": "native",
+     "where": "Same test through startRust, --desktop-runtime and the cleanup routes."
     }
    ]
   }
  },
  "followUps": [
   {
-   "file": "tests/storageCleanup.test.ts",
-   "needs": "(1) a startRust option for the core's desktop runtime argument, so the nine running-app cases can run natively; (2) in-crate Rust tests in storage/cleanup_tests.rs for a folder replaced during the move (rolled back; quarantined when it cannot be restored, and empty-backups leaving it) and for the route invalidating after a cleanup that failed part way. Then the kept TypeScript tests can go."
+   "file": "tests/prPage.test.ts",
+   "needs": "Preserve the JS-only listener timestamp and exception behavior until an equivalent fixture or explicit retirement decision exists."
+  },
+  {
+   "file": "tests/multiProject.test.ts",
+   "needs": "Expose mid-turn directory updates to the native test harness before retiring the live directories assertion."
   }
  ],
  "runtimeGaps": [

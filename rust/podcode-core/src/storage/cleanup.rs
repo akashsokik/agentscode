@@ -755,6 +755,8 @@ pub fn cleanup(ids: &Value, deps: &Deps) -> Result<Value, Refusal> {
 }
 
 fn run_cleanup(ids: &[String], deps: &Deps) -> Value {
+    #[cfg(all(test, unix))]
+    use tests::race_fs as fs;
     let data_dir = resolve(&deps.data_dir);
     let mut protected_ids = HashMap::new();
     let available: HashMap<String, Item> = discover(deps, Some(&mut protected_ids)).into_iter().map(|i| (i.id.clone(), i)).collect();

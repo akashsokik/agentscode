@@ -620,7 +620,12 @@ export function seedRustFamilies(data: string, families = process.env.PODCODE_CO
   fs.writeFileSync(file, `${JSON.stringify({ front: 'rust', families: Object.fromEntries(names.map(name => [name, 'rust'])) })}\n`);
 }
 
-async function startChild(kind: 'ts' | 'rust', options: StartOptions, forced?: { core: CoreKind; server: TsServerKind }): Promise<Target> {
+interface RustOptions extends StartOptions {
+  /** Desktop executable for storage protection. Read on each launch, including restarts. */
+  desktopRuntime?: string;
+}
+
+async function startChild(kind: 'ts' | 'rust', options: RustOptions, forced?: { core: CoreKind; server: TsServerKind }): Promise<Target> {
   command(kind); // fail before allocating a run if its binary is missing
   const run = await makeRun();
   await seeded(run, options.seed);
@@ -647,7 +652,17 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions, forced?: {
       // podcode-core also gets a pipe whose end tells it this process is gone, however it went: a
       // report's timeout SIGKILLs it, a test may never reach stop() (ACH-495).
       if (kind === 'rust') env.PODCODE_CONTRACT_PARENT_FD = '3';
-      const started = spawn(file, args, { cwd: ROOT, env, detached: true, stdio: kind === 'rust' ? ['ignore', out, out, 'pipe'] : ['ignore', out, out] });
+      // --desktop-runtime uses the desktop front door. Its key and parent lifetime come from stdin (ACH-N198).
+      const runtime = forced && options.desktopRuntime;
+      if (runtime) {
+        args.push('--port', String(port), '--upstream', '0', '--data-dir', run.data, '--desktop-runtime', runtime);
+        delete env.PODCODE_CONTRACT_KEY;
+      }
+      const started = spawn(file, args, { cwd: ROOT, env, detached: true, stdio: kind === 'rust' ? [runtime ? 'pipe' : 'ignore', out, out, 'pipe'] : ['ignore', out, out] });
+      if (runtime) {
+        started.stdin!.on('error', () => {}); // An early exit (e.g. port collision) is handled below.
+        started.stdin!.write(JSON.stringify({ userKey: key }) + '\n');
+      }
       (started.stdio[3] as net.Socket | null | undefined)?.unref();
       child = started; // failure cleanup also waits for this child before removing its home
       track(started);
@@ -768,4 +783,4 @@ export async function start(options: StartOptions = {}): Promise<Target> {
 export const inProcess = () => targetKind() === 'inproc';
 
 /** A Rust-only peer, independent of the target selected for the compatibility leg. */
-export const startRust = (options: StartOptions = {}): Promise<Target> => startChild('rust', options, { core: 'rust', server: 'none' });
+export const startRust = (options: RustOptions = {}): Promise<Target> => startChild('rust', options, { core: 'rust', server: 'none' });

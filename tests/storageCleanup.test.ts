@@ -7,7 +7,6 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { gitEnv } from './isolate.ts';
 import { cleanupStorage, emptyStorageBackups, listStorageCleanupCandidates, type StorageCleanupDeps } from '../server/storageCleanup.ts';
-import { storageAppProtection } from '../server/storageAppProtection.ts';
 import { startRust, type Target } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
@@ -17,8 +16,7 @@ await ensureRustTestBinaries();
 // behind the same three routes. A fixture here is a core on its own data folder: the agents and
 // projects a test lists are that core's own (written to its state.json, which it reads at start), a
 // working or waiting owner is an agent in a turn the stand-in engine holds open, and the candidates,
-// the cleanup and the emptying are HTTP calls. The cases that need the running app's executable, or
-// a change in the middle of one move, stay on the TypeScript reference below, each with its reason.
+// the cleanup and the emptying are HTTP calls. runFrom restarts with the desktop executable path.
 // tests/fixtures/r14-reference/e4-ledger.json maps every case.
 
 type ReferenceOwner = ReturnType<StorageCleanupDeps['agents']> extends Iterable<infer T> ? T : never;
@@ -56,7 +54,8 @@ function program(file: string, marker: string, body = 'exit 0'): string {
  */
 async function fixture(t: TestContext, options: { aliasData?: boolean } = {}) {
   // aliasData: the configured data folder is a symlink to the real one.
-  const core = await startRust({ seed: (home, run) => {
+  let desktopRuntime: string | undefined;
+  const core = await startRust({ get desktopRuntime() { return desktopRuntime; }, seed: (home, run) => {
     if (!options.aliasData) return;
     fs.renameSync(home, path.join(run, 'data-real'));
     fs.symlinkSync(path.join(run, 'data-real'), home, 'dir');
@@ -138,7 +137,12 @@ async function fixture(t: TestContext, options: { aliasData?: boolean } = {}) {
   const list = async () => (await call('GET', '/api/storage/cleanup/candidates')).candidates as Candidate[];
   const cleanup = (ids: unknown) => call('POST', '/api/storage/cleanup', { ids }) as Promise<CleanupResult>;
   const empty = () => call('POST', '/api/storage/backups/empty', { confirm: true }) as Promise<{ freedBytes: number }>;
-  return { core, base, dataDir, agents, projects, owner, workspace, output, worktree, list, cleanup, empty, sync };
+  const runFrom = async (file: string) => {
+    await sync();
+    desktopRuntime = file;
+    await core.restart();
+  };
+  return { core, base, dataDir, agents, projects, owner, workspace, output, worktree, list, cleanup, empty, sync, runFrom };
 }
 async function until(core: Target, agentId: string, status: string): Promise<void> {
   const deadline = Date.now() + 20_000;
@@ -497,17 +501,152 @@ test('original projects declared through aliases, including a restored backup, s
   assert.ok(fs.existsSync(path.join(result.backupDir!, selected.relPath, 'file.txt')));
 });
 
-// ---- kept on the TypeScript reference ---------------------------------------------------------------
-//
-// Two kinds of case cannot be driven from outside a native core yet:
-// - a change in the middle of one move (the two raced replacements, and the routes after a service
-//   that fails part way): the test swaps fs.renameSync or the service module inside this process;
-// - the running app's executable (every case below that sets desktopExecutable): the core takes it
-//   as its desktop runtime argument, which startRust has no option for;
-// - one runtime gap: a link beside an output (the symlink data root case).
-// Rust replays the reference for the second kind (storage/cleanup_tests.rs
-// replays_typescripts_storage_cleanup, scenario "the running app: ..."; testdata/storage_protection).
-// e4-ledger.json followUps says what would let these go.
+test('a running build protects its entire worktree and rejects a previously listed worktree id', async t => {
+  const f = await fixture(t), agent = f.owner(), { target } = f.worktree(agent);
+  const other = f.output(f.workspace(agent));
+  const prior = await f.list();
+  const tree = prior.find(item => item.kind === 'worktree')!;
+  const executable = path.join(target, 'release/mac-arm64/PodCode.app/Contents/MacOS/PodCode');
+  write(executable);
+  await f.runFrom(executable);
+  const output = f.output(target);
+  const listed = await f.list();
+  assert.deepEqual(listed.map(item => item.relPath), [path.relative(f.dataDir, other)]);
+  const result = await f.cleanup([tree.id]);
+  assert.match(result.skipped[0].reason, /running PodCode app/);
+  assert.ok(fs.existsSync(output) && fs.existsSync(executable));
+});
+
+test('the running bundle protects candidate ancestors, descendants and sibling build outputs', async t => {
+  const f = await fixture(t), workspace = f.workspace(f.owner());
+  const checkout = path.join(workspace, 'restart-build');
+  const target = f.output(checkout);
+  const release = path.join(checkout, 'release');
+  const enclosing = f.output(release, 'build-mac');
+  const sibling = f.output(path.join(workspace, 'separate'));
+  const prior = await f.list();
+  const ids = prior.filter(item => [target, enclosing].includes(path.join(f.dataDir, item.relPath))).map(item => item.id);
+  assert.equal(ids.length, 2);
+  const executable = path.join(enclosing, 'PodCode.app/Contents/MacOS/PodCode');
+  write(executable);
+  await f.runFrom(executable);
+  assert.deepEqual((await f.list()).map(item => item.relPath), [path.relative(f.dataDir, sibling)]);
+  const result = await f.cleanup(ids);
+  assert.equal(result.skipped.length, 2);
+  assert.ok(result.skipped.every(item => /running PodCode app/.test(item.reason)));
+  assert.ok(fs.existsSync(executable) && fs.existsSync(target));
+});
+
+test('unknown build source protects outputs beside packaged apps even when the bundle is inside another output', async t => {
+  const f = await fixture(t), workspace = f.workspace(f.owner());
+  const output = f.output(workspace);
+  const separate = f.output(f.workspace(f.owner('another')));
+  const selected = (await f.list()).find(item => path.join(f.dataDir, item.relPath) === output)!;
+  write(path.join(workspace, 'dist/PodCode.app/Contents/MacOS/PodCode'));
+  await f.runFrom(path.join(f.base, 'unavailable'));
+  assert.deepEqual((await f.list()).map(item => item.relPath), [path.relative(f.dataDir, separate)]);
+  const result = await f.cleanup([selected.id]);
+  assert.match(result.skipped[0].reason, /location is unknown.*packaged app/);
+  assert.ok(fs.existsSync(output));
+});
+
+test('an installed copy protects the recorded source after the packaged output is gone', { skip: process.platform !== 'darwin' }, async t => {
+  const f = await fixture(t), workspace = f.workspace(f.owner());
+  const source = path.join(workspace, 'restart-build');
+  const output = f.output(source);
+  const bundle = path.join(f.base, 'Applications/PodCode.app');
+  const executable = path.join(bundle, 'Contents/MacOS/PodCode');
+  write(executable);
+  const selected = (await f.list())[0];
+  execFileSync('/usr/bin/xattr', ['-w', 'com.podcode.build-root', source, bundle]);
+  await f.runFrom(executable);
+  assert.deepEqual(await f.list(), []);
+  const result = await f.cleanup([selected.id]);
+  assert.match(result.skipped[0].reason, /running PodCode app/);
+  assert.ok(fs.existsSync(output));
+});
+
+for (const mode of ['headless', 'installed without provenance'] as const) {
+  test(`Electron dependencies stay eligible in a workspace and a merged worktree (${mode})`, async t => {
+    const f = await fixture(t);
+    const workspace = f.workspace(f.owner('workspace'));
+    const { target, original } = f.worktree(f.owner('worktree'));
+    write(path.join(original, '.git/info/exclude'), 'node_modules/\n');
+    write(path.join(workspace, 'package.json'), '{}');
+    for (const root of [workspace, target]) {
+      write(path.join(root, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'));
+    }
+    if (mode !== 'headless') {
+      const executable = path.join(f.base, 'Applications/PodCode.app/Contents/MacOS/PodCode');
+      write(executable);
+      await f.runFrom(executable);
+    }
+    const listed = await f.list();
+    assert.deepEqual(listed.map(c => path.join(f.dataDir, c.relPath)).sort(),
+      [workspace, target].map(root => path.join(root, 'node_modules')).sort());
+    const result = await f.cleanup(listed.map(c => c.id));
+    assert.equal(result.removed.length, 2);
+    assert.deepEqual(result.skipped, []);
+  });
+}
+
+test('Electron run from a project\'s node_modules protects that whole project, .git or not; another project stays eligible (ACH-71)', async t => {
+  const f = await fixture(t), workspace = f.workspace(f.owner());
+  // A source export with no .git: PodCode in development, from its own Electron.
+  const project = path.join(workspace, 'podcode-src');
+  const built = f.output(project, 'out');
+  const deps = path.join(project, 'node_modules');
+  const helper = path.join(deps, 'electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper');
+  write(helper);
+  const other = f.output(path.join(workspace, 'other-app'));
+  const before = (await f.list()).map(c => path.join(f.dataDir, c.relPath)).sort();
+  assert.deepEqual(before, [built, deps, other].sort(), 'all three, with nothing running from here');
+  const ids = (await f.list()).filter(c => [built, deps].includes(path.join(f.dataDir, c.relPath))).map(c => c.id);
+  // A helper process of that Electron, as the server runs in development.
+  await f.runFrom(helper);
+  assert.deepEqual((await f.list()).map(c => path.join(f.dataDir, c.relPath)), [other]);
+  const result = await f.cleanup(ids);
+  assert.equal(result.skipped.length, 2);
+  assert.ok(result.skipped.every(item => /running PodCode app/.test(item.reason)));
+  assert.ok(fs.existsSync(built) && fs.existsSync(helper));
+  // Direct protection checks are in storage/protection.rs::development_electron_protects_only_its_project.
+});
+
+test('a nested checkout hosting the running app leaves its sibling eligible', async t => {
+  const f = await fixture(t);
+  const workspace = f.workspace(f.owner());
+  const sibling = f.output(workspace);
+  const source = path.join(f.base, 'source');
+  fs.mkdirSync(path.join(f.base, '.git'));
+  fs.mkdirSync(path.join(source, '.git'), { recursive: true });
+  const executable = path.join(source, 'release/mac-arm64/PodCode.app/Contents/MacOS/PodCode');
+  write(executable);
+  await f.runFrom(executable);
+  const listed = await f.list();
+  const actual = listed.map(c => path.join(f.dataDir, c.relPath));
+  assert.deepEqual(actual, [sibling]);
+});
+
+test('invalid recorded build roots keep the packaged-app fallback active', { skip: process.platform !== 'darwin' }, async t => {
+  const f = await fixture(t), workspace = f.workspace(f.owner());
+  f.output(workspace);
+  const bundle = path.join(f.base, 'Applications/PodCode.app');
+  const executable = path.join(bundle, 'Contents/MacOS/PodCode');
+  write(executable);
+  await f.runFrom(executable);
+  const [selected] = await f.list();
+  write(path.join(workspace, 'release/mac-arm64/PodCode.app/Contents/MacOS/PodCode'));
+  for (const recorded of ['relative', path.join(f.base, 'missing'), executable]) {
+    execFileSync('/usr/bin/xattr', ['-w', 'com.podcode.build-root', recorded, bundle]);
+    assert.deepEqual(await f.list(), []);
+    const result = await f.cleanup([selected.id]);
+    assert.match(result.skipped[0].reason, /location is unknown.*packaged app/);
+  }
+});
+
+// ACH-545: the Rust discovery pass still excludes the real output beside the link.
+// Keep the complete reference case until that fix lands. Move races and both route
+// failure paths are exercised in the Rust cleanup and storage family tests (ACH-546).
 
 function referenceFixture(t: TestContext) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-cleanup-')));
@@ -536,17 +675,7 @@ function referenceFixture(t: TestContext) {
     write(path.join(dir, name, 'file.txt'));
     return path.join(dir, name);
   };
-  const worktree = (agent: ReferenceOwner, branch = 'topic') => {
-    const original = path.join(base, `original-${agent.id}`);
-    repo(original);
-    projects.push({ path: original });
-    const target = path.join(dataDir, 'worktrees', agent.id, branch);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    git(original, 'worktree', 'add', '-b', branch, target, 'main');
-    agent.worktree = { path: target, cwd: target, branch, base: 'main', baseCommit: git(original, 'rev-parse', 'HEAD'), repoRoot: original, gitDir: path.join(original, '.git') };
-    return { original, target };
-  };
-  return { base, dataDir, deps, agents, projects, owner, workspace, output, worktree };
+  return { base, dataDir, deps, owner, workspace, output };
 }
 
 test('a configured symlink data root works but links below it remain excluded', async t => {
@@ -561,225 +690,4 @@ test('a configured symlink data root works but links below it remain excluded', 
   assert.equal(result.removed.length, 1);
   assert.ok(result.backupDir?.startsWith(fs.realpathSync(f.dataDir)));
   assert.ok((await emptyStorageBackups(deps)).freedBytes > 0);
-});
-
-test('a raced directory replacement is rolled back after the move and never reported removed', async t => {
-  const f = referenceFixture(t), agent = f.owner(), output = f.output(f.workspace(agent));
-  const selected = (await listStorageCleanupCandidates(f.deps))[0];
-  const rename = fs.renameSync;
-  t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
-    if (String(from) === output && String(to).includes('storage-cleanup-')) {
-      rename(output, `${output}-original`);
-      write(path.join(output, 'replacement.txt'), 'replacement');
-    }
-    return rename(from, to);
-  });
-  const result = await cleanupStorage([selected.id], f.deps);
-  assert.equal(result.removed.length, 0); assert.equal(result.skipped.length, 1);
-  assert.match(result.skipped[0].reason, /rolled back/);
-  assert.equal(fs.readFileSync(path.join(output, 'replacement.txt'), 'utf8'), 'replacement');
-  assert.equal(fs.readFileSync(path.join(`${output}-original`, 'file.txt'), 'utf8'), 'payload');
-  const manifest = JSON.parse(fs.readFileSync(path.join(result.backupDir!, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.items[0].outcome, 'skipped');
-});
-
-test('a replacement that cannot be restored stays quarantined and empty-backups leaves it intact', async t => {
-  const f = referenceFixture(t), agent = f.owner(), output = f.output(f.workspace(agent));
-  const selected = (await listStorageCleanupCandidates(f.deps))[0];
-  const rename = fs.renameSync;
-  t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
-    if (String(from) === output && String(to).includes('storage-cleanup-')) {
-      rename(output, `${output}-original`);
-      write(path.join(output, 'replacement.txt'), 'replacement');
-      rename(from, to);
-      write(path.join(output, 'occupied.txt'), 'do not overwrite');
-      return;
-    }
-    return rename(from, to);
-  });
-  const result = await cleanupStorage([selected.id], f.deps);
-  assert.equal(result.removed.length, 0); assert.match(result.skipped[0].reason, /manual inspection/);
-  const manifest = JSON.parse(fs.readFileSync(path.join(result.backupDir!, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.items[0].outcome, 'quarantined');
-  assert.equal((await emptyStorageBackups(f.deps)).freedBytes, 0);
-  assert.ok(fs.existsSync(result.backupDir!));
-  assert.equal(fs.readFileSync(path.join(output, 'occupied.txt'), 'utf8'), 'do not overwrite');
-});
-
-test('both POST routes invalidate after a partial filesystem change followed by a service rejection', t => {
-  const f = referenceFixture(t), agent = f.owner(), output = f.output(f.workspace(agent));
-  const script = path.join(f.base, 'route-failure.mjs');
-  // Isolate Node's experimental ESM mocks in this child only; the ordinary suite needs no flags.
-  // Actual moves/deletions happen solely in the temp PODCODE_HOME fixture.
-  write(script, `
-    import assert from 'node:assert/strict';
-    import fs from 'node:fs';
-    import { mock } from 'node:test';
-    const source = ${JSON.stringify(new URL('../server/storageCleanup.ts', import.meta.url).href)};
-    const actual = await import(source);
-    const output = ${JSON.stringify(output)};
-    const backup = output + '-backup';
-    mock.module(source, { cache: true, namedExports: {
-      ...actual,
-      cleanupStorage: async () => { fs.renameSync(output, backup); throw new Error('cleanup failed after move'); },
-      emptyStorageBackups: async () => { fs.rmSync(backup, { recursive: true }); throw new Error('empty failed after removal'); },
-    }});
-    const { registerStorageCleanupRoutes } = await import(${JSON.stringify(new URL('../server/storageCleanupRoutes.ts', import.meta.url).href)});
-    const handlers = new Map();
-    const app = { get: (url, fn) => handlers.set('GET ' + url, fn), post: (url, fn) => handlers.set('POST ' + url, fn) };
-    let invalidated = 0;
-    registerStorageCleanupRoutes(app, { dataDir: ${JSON.stringify(f.dataDir)}, agents: () => [], projects: () => [], onChange: () => { invalidated++; } });
-    const res = { json: () => assert.fail('An operation error must propagate instead of sending success JSON') };
-    await assert.rejects(handlers.get('POST /api/storage/cleanup')({ body: { ids: ['a'.repeat(64)] } }, res), /cleanup failed after move/);
-    assert.equal(fs.existsSync(output), false);
-    assert.equal(fs.existsSync(backup), true);
-    assert.equal(invalidated, 1);
-    await assert.rejects(handlers.get('POST /api/storage/backups/empty')({ body: { confirm: true } }, res), /empty failed after removal/);
-    assert.equal(fs.existsSync(backup), false);
-    assert.equal(invalidated, 2);
-  `);
-  execFileSync(process.execPath, ['--experimental-test-module-mocks', script], { env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
-});
-
-test('a running build protects its entire worktree and rejects a previously listed worktree id', async t => {
-  const f = referenceFixture(t), agent = f.owner(), { target } = f.worktree(agent);
-  const other = f.output(f.workspace(agent));
-  const prior = await listStorageCleanupCandidates(f.deps);
-  const tree = prior.find(item => item.kind === 'worktree')!;
-  const executable = path.join(target, 'release/mac-arm64/PodCode.app/Contents/MacOS/PodCode');
-  write(executable);
-  f.deps.desktopExecutable = executable;
-  const output = f.output(target);
-  const listed = await listStorageCleanupCandidates(f.deps);
-  assert.deepEqual(listed.map(item => item.relPath), [path.relative(f.dataDir, other)]);
-  const result = await cleanupStorage([tree.id], f.deps);
-  assert.match(result.skipped[0].reason, /running PodCode app/);
-  assert.ok(fs.existsSync(output) && fs.existsSync(executable));
-});
-
-test('the running bundle protects candidate ancestors, descendants and sibling build outputs', async t => {
-  const f = referenceFixture(t), workspace = f.workspace(f.owner());
-  const checkout = path.join(workspace, 'restart-build');
-  const target = f.output(checkout);
-  const release = path.join(checkout, 'release');
-  const enclosing = f.output(release, 'build-mac');
-  const sibling = f.output(path.join(workspace, 'separate'));
-  const prior = await listStorageCleanupCandidates(f.deps);
-  const ids = prior.filter(item => [target, enclosing].includes(path.join(f.dataDir, item.relPath))).map(item => item.id);
-  assert.equal(ids.length, 2);
-  const executable = path.join(enclosing, 'PodCode.app/Contents/MacOS/PodCode');
-  write(executable);
-  f.deps.desktopExecutable = executable;
-  assert.deepEqual((await listStorageCleanupCandidates(f.deps)).map(item => item.relPath), [path.relative(f.dataDir, sibling)]);
-  const result = await cleanupStorage(ids, f.deps);
-  assert.equal(result.skipped.length, 2);
-  assert.ok(result.skipped.every(item => /running PodCode app/.test(item.reason)));
-  assert.ok(fs.existsSync(executable) && fs.existsSync(target));
-});
-
-test('unknown build source protects outputs beside packaged apps even when the bundle is inside another output', async t => {
-  const f = referenceFixture(t), workspace = f.workspace(f.owner());
-  const output = f.output(workspace);
-  const separate = f.output(f.workspace(f.owner('another')));
-  const selected = (await listStorageCleanupCandidates(f.deps)).find(item => path.join(f.dataDir, item.relPath) === output)!;
-  write(path.join(workspace, 'dist/PodCode.app/Contents/MacOS/PodCode'));
-  f.deps.desktopExecutable = path.join(f.base, 'unavailable');
-  assert.deepEqual((await listStorageCleanupCandidates(f.deps)).map(item => item.relPath), [path.relative(f.dataDir, separate)]);
-  const result = await cleanupStorage([selected.id], f.deps);
-  assert.match(result.skipped[0].reason, /location is unknown.*packaged app/);
-  assert.ok(fs.existsSync(output));
-});
-
-test('an installed copy protects the recorded source after the packaged output is gone', { skip: process.platform !== 'darwin' }, async t => {
-  const f = referenceFixture(t), workspace = f.workspace(f.owner());
-  const source = path.join(workspace, 'restart-build');
-  const output = f.output(source);
-  const bundle = path.join(f.base, 'Applications/PodCode.app');
-  const executable = path.join(bundle, 'Contents/MacOS/PodCode');
-  write(executable);
-  const selected = (await listStorageCleanupCandidates(f.deps))[0];
-  execFileSync('/usr/bin/xattr', ['-w', 'com.podcode.build-root', source, bundle]);
-  f.deps.desktopExecutable = executable;
-  assert.deepEqual(await listStorageCleanupCandidates(f.deps), []);
-  const result = await cleanupStorage([selected.id], f.deps);
-  assert.match(result.skipped[0].reason, /running PodCode app/);
-  assert.ok(fs.existsSync(output));
-});
-
-for (const mode of ['headless', 'installed without provenance'] as const) {
-  test(`Electron dependencies stay eligible in a workspace and a merged worktree (${mode})`, async t => {
-    const f = referenceFixture(t);
-    const workspace = f.workspace(f.owner('workspace'));
-    const { target, original } = f.worktree(f.owner('worktree'));
-    write(path.join(original, '.git/info/exclude'), 'node_modules/\n');
-    write(path.join(workspace, 'package.json'), '{}');
-    for (const root of [workspace, target]) {
-      write(path.join(root, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'));
-    }
-    if (mode !== 'headless') {
-      f.deps.desktopExecutable = path.join(f.base, 'Applications/PodCode.app/Contents/MacOS/PodCode');
-      write(f.deps.desktopExecutable);
-    }
-    const listed = await listStorageCleanupCandidates(f.deps);
-    assert.deepEqual(listed.map(c => path.join(f.dataDir, c.relPath)).sort(),
-      [workspace, target].map(root => path.join(root, 'node_modules')).sort());
-    const result = await cleanupStorage(listed.map(c => c.id), f.deps);
-    assert.equal(result.removed.length, 2);
-    assert.deepEqual(result.skipped, []);
-  });
-}
-
-test('Electron run from a project\'s node_modules protects that whole project, .git or not; another project stays eligible (ACH-71)', async t => {
-  const f = referenceFixture(t), workspace = f.workspace(f.owner());
-  // A source export with no .git: PodCode in development, from its own Electron.
-  const project = path.join(workspace, 'podcode-src');
-  const built = f.output(project, 'out');
-  const deps = path.join(project, 'node_modules');
-  const helper = path.join(deps, 'electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper');
-  write(helper);
-  const other = f.output(path.join(workspace, 'other-app'));
-  const before = (await listStorageCleanupCandidates(f.deps)).map(c => path.join(f.dataDir, c.relPath)).sort();
-  assert.deepEqual(before, [built, deps, other].sort(), 'all three, with nothing running from here');
-  const ids = (await listStorageCleanupCandidates(f.deps)).filter(c => [built, deps].includes(path.join(f.dataDir, c.relPath))).map(c => c.id);
-  // A helper process of that Electron, as the server runs in development.
-  f.deps.desktopExecutable = helper;
-  assert.deepEqual((await listStorageCleanupCandidates(f.deps)).map(c => path.join(f.dataDir, c.relPath)), [other]);
-  const result = await cleanupStorage(ids, f.deps);
-  assert.equal(result.skipped.length, 2);
-  assert.ok(result.skipped.every(item => /running PodCode app/.test(item.reason)));
-  assert.ok(fs.existsSync(built) && fs.existsSync(helper));
-  // Called directly too (ACH-N62): the project, what is in it and what holds it; never its neighbour.
-  const protect = storageAppProtection(helper);
-  for (const inside of [project, built, deps, workspace]) assert.match((await protect(inside, workspace)) ?? '', /running PodCode app/, inside);
-  assert.equal(await protect(other, workspace), undefined);
-});
-
-test('a nested checkout hosting the running app leaves its sibling eligible', async t => {
-  const f = referenceFixture(t);
-  const workspace = f.workspace(f.owner());
-  const sibling = f.output(workspace);
-  const source = path.join(f.base, 'source');
-  fs.mkdirSync(path.join(f.base, '.git'));
-  fs.mkdirSync(path.join(source, '.git'), { recursive: true });
-  f.deps.desktopExecutable = path.join(source, 'release/mac-arm64/PodCode.app/Contents/MacOS/PodCode');
-  write(f.deps.desktopExecutable);
-  const listed = await listStorageCleanupCandidates(f.deps);
-  const actual = listed.map(c => path.join(f.dataDir, c.relPath));
-  assert.deepEqual(actual, [sibling]);
-});
-
-test('invalid recorded build roots keep the packaged-app fallback active', { skip: process.platform !== 'darwin' }, async t => {
-  const f = referenceFixture(t), workspace = f.workspace(f.owner());
-  f.output(workspace);
-  const bundle = path.join(f.base, 'Applications/PodCode.app');
-  f.deps.desktopExecutable = path.join(bundle, 'Contents/MacOS/PodCode');
-  write(f.deps.desktopExecutable);
-  const [selected] = await listStorageCleanupCandidates(f.deps);
-  write(path.join(workspace, 'release/mac-arm64/PodCode.app/Contents/MacOS/PodCode'));
-  for (const recorded of ['relative', path.join(f.base, 'missing'), f.deps.desktopExecutable]) {
-    execFileSync('/usr/bin/xattr', ['-w', 'com.podcode.build-root', recorded, bundle]);
-    assert.deepEqual(await listStorageCleanupCandidates(f.deps), []);
-    const result = await cleanupStorage([selected.id], f.deps);
-    assert.match(result.skipped[0].reason, /location is unknown.*packaged app/);
-  }
 });
