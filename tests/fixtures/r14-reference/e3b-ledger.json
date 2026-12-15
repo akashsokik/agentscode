@@ -1,8 +1,8 @@
 {
   "issue": "ACH-534",
-  "batch": 5,
+  "batch": 6,
   "source": "2b88d57e086d4ea5c961e3e25c2f5b6db205b401",
-  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three, batch 4 (ACH-547) two, and batch 5 (ACH-548) one. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
+  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three, batch 4 (ACH-547) two, batch 5 (ACH-548) one, and batch 6 (ACH-279) the process tracker. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
   "assertionConvention": "As e3-ledger.json: original source lines identify each assertion call site (assert.* calls and calls of a file's own assertion helper); a loop's assertion covers every original loop input. Only the files under entries are mapped.",
   "validationRequired": [
     "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
@@ -2140,6 +2140,604 @@
           "reason": "Both spoofed names must fail with 400. The decision list stays empty and the first id is still free."
         }
       ]
+    },
+    {
+      "file": "tests/processTracker.test.ts",
+      "originalSha256": "39e87a35920278faae239af7b1ee8e18450eb7c64eb51d0b1956184db54c6e24",
+      "originalGitBlob": "56c006c1ef09aa7224f2bd8eee9b6d95c4adf637",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 45,
+          "source": "assert.ok(cli.pid);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_turns_leftover_is_stopped_kill_past_term_the_cli_its_direct_child_and_its_pre_turn_service_survive"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 67,
+          "source": "assert.deepEqual(stopped, [leftover], 'only the turn\\'s leftover');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_turns_leftover_is_stopped_kill_past_term_the_cli_its_direct_child_and_its_pre_turn_service_survive"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 68,
+          "source": "assert.equal(alive(cli.pid!), true, 'the CLI');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_turns_leftover_is_stopped_kill_past_term_the_cli_its_direct_child_and_its_pre_turn_service_survive"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 69,
+          "source": "assert.equal(alive(pidOf('wrapper')), true, 'its direct child');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_turns_leftover_is_stopped_kill_past_term_the_cli_its_direct_child_and_its_pre_turn_service_survive"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 70,
+          "source": "assert.equal(alive(servicePid), true, 'its service behind sh -c, there before the turn (Rhea B1)');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_turns_leftover_is_stopped_kill_past_term_the_cli_its_direct_child_and_its_pre_turn_service_survive"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 101,
+          "source": "assert.deepEqual(await tracker.endTurn(), [104], 'the test run left behind, not the MCP server');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_service_a_long_lived_cli_starts_behind_a_wrapper_in_its_first_moments_survives_a_later_leftover_does_not"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 102,
+          "source": "assert.deepEqual(f.signals, [[104, 'SIGTERM']]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_service_a_long_lived_cli_starts_behind_a_wrapper_in_its_first_moments_survives_a_later_leftover_does_not"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 113,
+          "source": "assert.deepEqual(await tracker.endTurn(), [102], 'a second into the turn, and still the turn\\'s own');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_cli_started_for_one_turn_gets_no_startup_window_its_early_leftover_is_stopped"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 120,
+          "source": "assert.deepEqual(await tracker.endTurn(), [202]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_cli_started_for_one_turn_gets_no_startup_window_its_early_leftover_is_stopped"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 128,
+          "source": "assert.ok(cli.pid);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_is_stopped_with_the_default_window"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 142,
+          "source": "assert.ok(stopped.includes(leftover), `stopped ${stopped.join(',')}, leftover ${leftover}`);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_is_stopped_with_the_default_window"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 144,
+          "source": "assert.equal(alive(cli.pid!), true, 'the CLI itself is left to its runner');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_is_stopped_with_the_default_window"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 153,
+          "source": "assert.match(read('claude.ts'), /spawnClaudeCodeProcess\\(spawnOptions, pid => this\\.ctx\\.hooks\\.processStarted\\?\\.\\(pid, true\\)\\)/);",
+          "disposition": "retained-native-wiring",
+          "coverage": {
+            "file": "tests/processTracker.test.ts",
+            "test": "only Claude reuses the CLI and only live provider events reach the native tracker"
+          },
+          "reason": "Check the native adapters, scoped event forwarding and tracker call. The worker test also checks cleanup against an injected process table."
+        },
+        {
+          "line": 154,
+          "source": "for (const file of ['codex.ts', 'orcacode.ts', 'antigravity.ts']) assert.match(read(file), /hooks\\.processStarted\\?\\.\\(child\\.pid \\?\\? 0\\);/, file);",
+          "disposition": "retained-native-wiring",
+          "coverage": {
+            "file": "tests/processTracker.test.ts",
+            "test": "only Claude reuses the CLI and only live provider events reach the native tracker"
+          },
+          "reason": "Check the native adapters, scoped event forwarding and tracker call. The worker test also checks cleanup against an injected process table."
+        },
+        {
+          "line": 155,
+          "source": "assert.match(read('scoped.ts'), /processStarted: \\(pid, longLived\\) => \\{ if \\(live\\(\\)\\) hooks\\.processStarted\\?\\.\\(pid, longLived\\); \\}/);",
+          "disposition": "retained-native-wiring",
+          "coverage": {
+            "file": "tests/processTracker.test.ts",
+            "test": "only Claude reuses the CLI and only live provider events reach the native tracker"
+          },
+          "reason": "Check the native adapters, scoped event forwarding and tracker call. The worker test also checks cleanup against an injected process table."
+        },
+        {
+          "line": 156,
+          "source": "assert.match(readFileSync(new URL('../server/manager.ts', import.meta.url), 'utf8'), /processStarted: \\(pid, longLived\\) => tracker\\.processStarted\\(pid, longLived\\),/);",
+          "disposition": "retained-native-wiring",
+          "coverage": {
+            "file": "tests/processTracker.test.ts",
+            "test": "only Claude reuses the CLI and only live provider events reach the native tracker"
+          },
+          "reason": "Check the native adapters, scoped event forwarding and tracker call. The worker test also checks cleanup against an injected process table."
+        },
+        {
+          "line": 165,
+          "source": "assert.deepEqual(await tracker.endTurn(), [103]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_process_there_before_the_turn_is_never_stopped_at_any_depth_one_started_during_the_turn_is"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 169,
+          "source": "assert.deepEqual(await tracker.endTurn(), []);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_process_there_before_the_turn_is_never_stopped_at_any_depth_one_started_during_the_turn_is"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 170,
+          "source": "assert.deepEqual(f.signals, [[103, 'SIGTERM']]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_process_there_before_the_turn_is_never_stopped_at_any_depth_one_started_during_the_turn_is"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 180,
+          "source": "assert.deepEqual(await tracker.endTurn(), []);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "direct_children_of_the_cli_are_never_targets_whenever_they_start"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 181,
+          "source": "assert.deepEqual(f.signals, []);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "direct_children_of_the_cli_are_never_targets_whenever_they_start"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 196,
+          "source": "assert.deepEqual(await tracker.endTurn(), [106], 'only the ordinary leftover');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "approved_restart_jobs_podcode_itself_and_the_comms_mcp_are_never_signalled"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 208,
+          "source": "assert.deepEqual(await tracker.endTurn(), [102, 103, 104]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_kill_goes_only_to_a_leftover_that_outlived_term_and_is_still_the_same_process"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 209,
+          "source": "assert.deepEqual(f.signals, [[102, 'SIGTERM'], [103, 'SIGTERM'], [104, 'SIGTERM'], [102, 'SIGKILL']]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_kill_goes_only_to_a_leftover_that_outlived_term_and_is_still_the_same_process"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 228,
+          "source": "assert.equal(begun, false, 'it waits for the cleanup');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_next_turn_waits_for_the_last_ones_cleanup_before_taking_its_baseline"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 231,
+          "source": "assert.deepEqual(await ending, [101]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_next_turn_waits_for_the_last_ones_cleanup_before_taking_its_baseline"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 234,
+          "source": "assert.deepEqual(await tracker.endTurn(), [102]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_next_turn_waits_for_the_last_ones_cleanup_before_taking_its_baseline"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 235,
+          "source": "assert.deepEqual(f.signals.filter(([, sig]) => sig === 'SIGTERM'), [[101, 'SIGTERM'], [102, 'SIGTERM']]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_next_turn_waits_for_the_last_ones_cleanup_before_taking_its_baseline"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 245,
+          "source": "assert.deepEqual(await tracker.endTurn(), [102, 103]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_signal_that_fails_is_logged_and_the_rest_still_go_a_failed_cleanup_never_blocks_the_next_turn"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 246,
+          "source": "assert.ok(f.signals.some(([pid]) => pid === 103), 'the other leftover still got its signal');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_signal_that_fails_is_logged_and_the_rest_still_go_a_failed_cleanup_never_blocks_the_next_turn"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 247,
+          "source": "assert.ok(logged.some(m => /could not send SIGTERM to 102/.test(m)));",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_signal_that_fails_is_logged_and_the_rest_still_go_a_failed_cleanup_never_blocks_the_next_turn"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 255,
+          "source": "await assert.rejects(cleanup, /ps failed/);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_signal_that_fails_is_logged_and_the_rest_still_go_a_failed_cleanup_never_blocks_the_next_turn"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 261,
+          "source": "assert.ok(cli.pid);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_cli_with_no_new_descendants_needs_no_signal"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 267,
+          "source": "assert.deepEqual(await tracker.endTurn(), []);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_cli_with_no_new_descendants_needs_no_signal"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 268,
+          "source": "assert.deepEqual(signals, []);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_cli_with_no_new_descendants_needs_no_signal"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 300,
+          "source": "assert.deepEqual((await tracker.endTurn()).sort(), [107, 112], 'the headless browsers, not the test run');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_background_task_keeps_running_the_clis_other_leftovers_stop"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 301,
+          "source": "assert.deepEqual(f.signals.sort(), [[107, 'SIGTERM'], [112, 'SIGTERM']]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_background_task_keeps_running_the_clis_other_leftovers_stop"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 302,
+          "source": "assert.deepEqual(asked.sort(), [103, 106], 'only the shells with leftovers under them are looked at');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_background_task_keeps_running_the_clis_other_leftovers_stop"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 303,
+          "source": "assert.ok(logged.some(m => /^left 2 processes of 1 background task running \\((104, 105|105, 104)\\): they stop when the CLI exits or after 60 min without output$/.test(m)), logged.join('\\n'));",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_background_task_keeps_running_the_clis_other_leftovers_stop"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 313,
+          "source": "assert.deepEqual((await tracker.endTurn()).sort(), [104, 105, 107]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_cli_started_for_one_turn_gets_no_background_exemption"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 330,
+          "source": "assert.equal(f.signals.length, 0, 'the CLI runs: nothing stops');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_stops_when_its_cli_exits_a_task_that_ended_is_forgotten"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 334,
+          "source": "assert.deepEqual(f.signals.map(([pid]) => pid).sort(), [103, 104, 105, 110]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_stops_when_its_cli_exits_a_task_that_ended_is_forgotten"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 335,
+          "source": "assert.ok(f.signals.every(([, sig]) => sig === 'SIGTERM'));",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_stops_when_its_cli_exits_a_task_that_ended_is_forgotten"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 336,
+          "source": "assert.ok(logged.includes('stopped 4 processes of background tasks: their CLI exited'), logged.join('\\n'));",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_stops_when_its_cli_exits_a_task_that_ended_is_forgotten"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 340,
+          "source": "assert.equal(f.signals.length, 0);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_stops_when_its_cli_exits_a_task_that_ended_is_forgotten"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 367,
+          "source": "assert.equal(f.signals.length, 0);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_with_no_new_output_for_an_hour_is_stopped_one_still_writing_is_not"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 372,
+          "source": "assert.deepEqual(f.signals.map(([pid]) => pid).sort(), [103, 104, 105]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_with_no_new_output_for_an_hour_is_stopped_one_still_writing_is_not"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 373,
+          "source": "assert.ok(logged.includes('stopped 3 processes of a background task with no output for 60 min'), logged.join('\\n'));",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "a_spared_background_task_with_no_new_output_for_an_hour_is_stopped_one_still_writing_is_not"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 387,
+          "source": "assert.deepEqual(await tracker.endTurn(), [107]);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "where_stdout_cannot_be_told_a_still_running_shell_is_a_background_task_never_stopped_for_quiet"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 391,
+          "source": "assert.equal(f.signals.length, 0);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "where_stdout_cannot_be_told_a_still_running_shell_is_a_background_task_never_stopped_for_quiet"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 416,
+          "source": "assert.ok(cli.pid);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 432,
+          "source": "assert.deepEqual(stopped, [leftover], 'only the pipe shell\\'s leftover');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 433,
+          "source": "assert.equal(alive(bgChild()), true, 'the background task\\'s process');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 434,
+          "source": "assert.equal(alive(pidOf('task')), true, 'the background task\\'s shell');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 435,
+          "source": "assert.ok(logged.some(m => m.startsWith('left 1 process of 1 background task running')), logged.join('\\n'));",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 458,
+          "source": "assert.ok(rows.length > 1, `rows read: ${rows.length}`);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_process_table_is_read_whatever_the_locale"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 460,
+          "source": "assert.ok(self, 'this test process is in the table');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_process_table_is_read_whatever_the_locale"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 461,
+          "source": "assert.equal(self!.ppid, process.ppid);",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_process_table_is_read_whatever_the_locale"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        },
+        {
+          "line": 462,
+          "source": "assert.match(self!.identity!, /^\\w{3} \\w{3} \\d{1,2} \\d{2}:\\d{2}:\\d{2} \\d{4}:/, 'its start time, in the C form');",
+          "disposition": "ported-to-rust",
+          "coverage": {
+            "file": "rust/engine-host/src/tracker_tests.rs",
+            "test": "the_process_table_is_read_whatever_the_locale"
+          },
+          "reason": "ACH-284 native tracker case using the same process tree and expected outcomes."
+        }
+      ]
     }
   ],
   "pendingDisposition": {
@@ -2175,10 +2773,6 @@
     {
       "file": "tests/overviewData.test.ts",
       "sha256": "2dbd10ca18457dc0cd6a7a0d2f37363f4993aac7a3748c661d77905e95271f07"
-    },
-    {
-      "file": "tests/processTracker.test.ts",
-      "sha256": "39e87a35920278faae239af7b1ee8e18450eb7c64eb51d0b1956184db54c6e24"
     },
     {
       "file": "tests/projectLeads.test.ts",
