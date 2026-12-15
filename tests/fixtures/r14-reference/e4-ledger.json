@@ -856,15 +856,6 @@
    ]
   }
  },
- "followUps": [
-  {
-   "file": "tests/prPage.test.ts",
-   "needs": "Preserve the JS-only listener timestamp and exception behavior until an equivalent fixture or explicit retirement decision exists."
-  },
-  {
-   "file": "tests/multiProject.test.ts",
-   "needs": "Expose mid-turn directory updates to the native test harness before retiring the live directories assertion."
-  }
- ],
+ "followUps": [],
  "runtimeGaps": []
 }

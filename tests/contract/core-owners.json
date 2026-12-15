@@ -3,7 +3,6 @@
   "owners": {
     "POST /api/push-guard/check": "family process under core=rust (ACH-454): the hooks' calls, in the core's lane",
     "POST /api/push-guard/redeem": "family process under core=rust (ACH-454): the hooks' calls, in the core's lane",
-    "GET /api/archive/agents": "ACH-347 (the archive)",
     "GET /api/agents/:id/browser-shots/:file": "family browser under core=rust (ACH-378)",
     "GET /api/browser/tabs": "family browser under core=rust (ACH-378): main's tabs as main reports them on the core's /browser-bridge (ACH-445)",
     "GET /api/files/list": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
