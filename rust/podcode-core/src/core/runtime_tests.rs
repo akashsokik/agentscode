@@ -215,6 +215,37 @@ async fn send(port: u16, method: &str, path: &str, headers: &[(&str, String)]) -
 
 fn key() -> (&'static str, String) { ("x-podcode-user", KEY.to_string()) }
 
+/// ACH-538: write well past the 4 MiB limit before reading the answer. Dropping the remaining
+/// request body used to reset a client still writing to either attachment route.
+#[tokio::test]
+async fn oversized_attachments_return_413_while_the_client_finishes_writing() {
+    let door = door(vec![Arc::new(crate::core_runtime::dreams::DreamsService::default())]).await;
+    let port = door.port;
+    let chunk = vec![7u8; 64 * 1024];
+    let chunks = 12 * 1024 * 1024 / chunk.len();
+    let chunk_head = format!("{:x}\r\n", chunk.len());
+    for (scope, chunked) in [("agents", false), ("channels", true)] {
+        let framing = if chunked { "Transfer-Encoding: chunked".into() } else { format!("Content-Length: {}", chunks * chunk.len()) };
+        let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let head = format!("POST /api/{scope}/a1/attachments HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nx-podcode-user: {KEY}\r\nContent-Type: application/octet-stream\r\n{framing}\r\nConnection: close\r\n\r\n");
+        let mut answer = String::new();
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            socket.write_all(head.as_bytes()).await.unwrap();
+            for _ in 0..chunks {
+                if chunked { socket.write_all(chunk_head.as_bytes()).await.unwrap(); }
+                socket.write_all(&chunk).await.expect("upload must finish without a reset");
+                if chunked { socket.write_all(b"\r\n").await.unwrap(); }
+            }
+            if chunked { socket.write_all(b"0\r\n\r\n").await.unwrap(); }
+            socket.read_to_string(&mut answer).await.unwrap();
+        }).await.expect("the upload and response finish in time");
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 413 "), "{head}");
+        assert_eq!(body, r#"{"error":"That upload is too large."}"#);
+    }
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
 async fn waiting_for(what: &str, mut until: impl FnMut() -> bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while !until() {
