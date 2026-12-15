@@ -102,7 +102,7 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     crate::core_runtime::issue_tools::IssueTools::with_clock(issues.clone(), comms.clone(), Box::new(move || tools_clock.now())).register();
     // The trace's engines, every one installed (its stand-in ENGINE).
     let engine = json!({ "available": true, "path": "/usr/bin/false", "version": "0.0.0" });
-    core.presentation.set_engines_for_test(json!({ "claude": engine, "codex": engine, "orcacode": engine, "antigravity": engine }));
+    core.presentation.set_engines_for_test(json!({ "claude": engine, "codex": engine, "orcacode": engine, "antigravity": engine })).await;
     // The core makes an agent's id at random: each made here is named by the trace's id from then on.
     let mut ids: Vec<(String, String)> = Vec::new();
     let mut parted = false;

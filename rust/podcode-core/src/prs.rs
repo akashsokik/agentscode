@@ -353,7 +353,9 @@ impl Prs {
                     let value = self.read_list(ctx, req).await.ok_or(cache::Error::Forward)?;
                     // manager.ts onRead: a list read without an error feeds githubMerges (ACH-386).
                     if let Some(core) = ctx.core().filter(|_| value.get("error").is_none()) {
-                        core.github_merges(&value["pullRequests"]);
+                        core.github_merges(&value, |error| {
+                            eprintln!("[issue-links] the merged pull requests' issues were not closed: {error}");
+                        });
                     }
                     Ok(value)
                 })

@@ -817,7 +817,7 @@ async fn the_state_json_write_runs_with_the_store_free() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_undefined_marker_never_leaves_the_core_in_state_or_on_the_socket() {
     let door = door(super::services()).await;
-    door.core.presentation.set_engines_for_test(json!({}));
+    door.core.presentation.set_engines_for_test(json!({})).await;
     let marker = || crate::state::jsjson::undefined();
     let agent = json!({
         "id": "a1", "name": "Ada", "engine": "claude", "role": "dev", "projectIds": null, "status": "idle",

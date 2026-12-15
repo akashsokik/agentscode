@@ -225,6 +225,11 @@ mod tests {
             ]
         );
         assert_eq!(list_args("o/r", true)[7], "20");
+        for merged in [false, true] {
+            let args = list_args("o/r", merged);
+            assert!(crate::core_runtime::gh_tools::gh_allowed(&args));
+            assert!(args.last().unwrap().split(',').any(|field| field == "mergeCommit"));
+        }
         assert_eq!(
             detail_args("o/r", 57),
             ["pr", "view", "57", "--repo", "o/r", "--json", DETAIL_FIELDS]

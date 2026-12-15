@@ -3,9 +3,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import type { Project } from '../shared/types.ts';
-import { ghAllowed, ghArgs } from '../server/github.ts';
-import { PRS_CACHE_MS, PullRequests } from '../server/githubPrs.ts';
 import { checksLabel, normalizePrDetail, PR_DETAIL_FILES, findIssueKeys, firstIssueKey, inView, isHttpUrl, latestReviews, normalizeCheck, normalizePr, prsInView, viewCounts, type PullRequest } from '../shared/prs.ts';
 import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
@@ -109,22 +106,6 @@ test('views: Open, Needs review, Checks failing and Merged, with counts and newe
 
 // ---- the service ------------------------------------------------------------------------------
 
-const project = (id: string, name: string, code: string, extra: Partial<Project> = {}) => ({ id, name, path: `/x/${name}`, code, exists: true, isGit: true, createdAt: 0, ...extra }) as Project;
-
-function service(opts: { repos: Record<string, string | null>; gh: (args: string[]) => Promise<string>; projects?: Project[]; now?: () => number; onRead?: (d: Awaited<ReturnType<PullRequests['list']>>) => void }) {
-  const calls: string[][] = [];
-  const projects = opts.projects ?? [project('p1', 'agent-comms-harness', 'ACH'), project('p2', 'orca-site', 'OSI'), project('p3', 'orcabox', 'OBX')];
-  const prs = new PullRequests({
-    projects: () => projects,
-    agents: () => [],
-    repoOf: async p => opts.repos[p.name] ?? null,
-    gh: async args => { calls.push(args); assert.ok(ghAllowed(args), `read-only: ${args.join(' ')}`); return opts.gh(args); },
-    now: opts.now,
-    onRead: opts.onRead,
-  });
-  return { prs, calls };
-}
-
 /**
  * R14-E4 (ACH-531): a native core whose gh is a stand-in of this run's own (never the real one): it
  * answers each `pr list --repo <repo> --state <state>` from `answers`, fails where told to, and logs
@@ -188,38 +169,14 @@ test('the service reads open and merged PRs per repo, once per shared repo, and 
 // cache's now: rust/podcode-core/src/prs/cache.rs cache_ttl_refresh_floor_and_first_insertion_eviction_match_ts
 // and overlapping_reads_share_one_result, and tests/contract/prs.test.ts (e4-ledger.json).
 
-test('a merged PR carries its merge commit and body; the service tells onRead about fresh reads only', async () => {
+test('a merged PR carries its merge commit and body; the open PR omits the merge commit', () => {
   const merged = normalizePr(raw({ state: 'MERGED', mergedAt: '2026-11-12T00:00:00Z', mergeCommit: { oid: 'abc123' }, body: 'Closes ACH-7' }), 'o/r');
   assert.equal(merged.mergeCommit, 'abc123');
   assert.equal(merged.body, 'Closes ACH-7');
   const open = normalizePr(raw({ mergeCommit: null }), 'o/r');
   assert.equal(open.mergeCommit, undefined);
   assert.equal(typeof open.body, 'string');
-  assert.match(ghArgs.prsPage('o/r', 'merged').at(-1)!, /mergeCommit/);
-
-  let clock = 1_000_000;
-  const seen: number[] = [];
-  const { prs } = service({ repos: { 'agent-comms-harness': 'o/r' }, projects: [project('p1', 'agent-comms-harness', 'ACH')], gh: async () => '[]', now: () => clock, onRead: d => { seen.push(d.fetchedAt); } });
-  await prs.list();
-  await prs.list();
-  await new Promise(r => setImmediate(r));
-  assert.deepEqual(seen, [1_000_000], 'a cached answer is not a new read');
-  clock += PRS_CACHE_MS + 1;
-  await prs.list();
-  await new Promise(r => setImmediate(r));
-  assert.equal(seen.length, 2);
-
-  // Keep the exact listener clock and exception assertions. Rust's hook receives only PRs
-  // and has no JS exception channel. Its success/cache/error counts are tested in prs/cache.rs.
-  const failing = service({ repos: { 'agent-comms-harness': 'o/r' }, projects: [project('p1', 'agent-comms-harness', 'ACH')], gh: async () => '[]', onRead: () => { throw new Error('listener broke'); } });
-  const errors: unknown[] = [];
-  const log = console.error;
-  console.error = (...a: unknown[]) => { errors.push(a); };
-  try {
-    assert.equal((await failing.prs.list()).error, undefined, 'a listener that throws never fails the read');
-    await new Promise(r => setImmediate(r));
-  } finally { console.error = log; }
-  assert.equal(errors.length, 1);
+  // Fresh read times, cache hits and listener errors run in prs/cache.rs.
 });
 
 test('only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)', () => {
@@ -264,7 +221,12 @@ test('ALL is among the codes a PR key may name, so issues with no project link t
     await h.addProject('agent-comms-harness', 'o/r');
     const data = (await h.t.http('GET', '/api/github/prs')).json;
     assert.equal(data.pullRequests[0].issueKey, 'ALL-12');
-    for (const args of h.calls()) assert.ok(ghAllowed(args));
+    const calls = h.calls();
+    assert.deepEqual(calls.map(args => args[5]).sort(), ['merged', 'open']);
+    for (const args of calls) {
+      assert.deepEqual(args.slice(0, 5), ['pr', 'list', '--repo', 'o/r', '--state']);
+      assert.ok(args.at(-1)!.split(',').includes('mergeCommit'));
+    }
   } finally { await h.t.stop(); }
 });
 

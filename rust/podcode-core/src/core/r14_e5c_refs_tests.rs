@@ -73,7 +73,7 @@ async fn agents_add_read_search_and_receive_reference_instructions_once() {
     let available = json!({"available":true,"path":"/usr/bin/false","version":"99.0.0"});
     core.presentation.set_engines_for_test(
         json!({"claude":available,"codex":available,"orcacode":available,"antigravity":available}),
-    );
+    ).await;
     let comms = comms_service.comms().unwrap();
     comms.set_tokens(Arc::new(Tokens));
     comms.set_turn_host(Arc::new(ActiveTurns));

@@ -69,9 +69,12 @@ impl Presentation {
         cache.info["orcacode"] = info;
         cache.orca = stamp;
     }
-    /// The engines a test says are installed (ACH-411's replay), before anything reads them.
+    /// A service can already have read the inert engine list during boot.
+    /// Replace it even if the initial read finished before the test installed its fixtures.
     #[cfg(test)]
-    pub fn set_engines_for_test(&self, engines: Value) { let _ = self.engines.set(RwLock::new(DetectedEngines { info: engines, orca: None })); }
+    pub async fn set_engines_for_test(&self, engines: Value) {
+        *self.detected().await.write().unwrap() = DetectedEngines { info: engines, orca: None };
+    }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
         self.parts.write().unwrap().insert(name.into(),get); Ok(())

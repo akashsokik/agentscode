@@ -381,7 +381,7 @@ async fn a_hand_edit_of_user_md_reaches_the_next_prompt_and_the_app_once() {
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(super::super::dreams::DreamsService::default());
     let core = Runtime::boot(dir.path(), vec![service]).unwrap();
-    core.presentation.set_engines_for_test(json!({}));
+    core.presentation.set_engines_for_test(json!({})).await;
     let (_client, mut rx) = core.hub.join(None);
     assert_eq!(core.snapshot().await["profile"]["entries"], json!([]));
     let file = dir.path().join("user.md");
@@ -399,4 +399,30 @@ async fn a_hand_edit_of_user_md_reaches_the_next_prompt_and_the_app_once() {
     prompt();
     let cleared: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
     assert_eq!(cleared["profile"]["entries"], json!([]));
+}
+
+// ACH-279, R14-E4: the turn stays open across the PATCH in multiProject.test.ts.
+// Check the live policy callback too, before another turn can rebuild the process arguments.
+#[tokio::test]
+async fn mid_turn_control_reads_the_current_project_directories() {
+    use podcode_core::turns::claude_policy::PolicyHost;
+    let home = tempfile::tempdir().unwrap();
+    let web = home.path().join("web");
+    let api = home.path().join("api");
+    std::fs::create_dir(&web).unwrap();
+    std::fs::create_dir(&api).unwrap();
+    std::fs::write(home.path().join("state.json"), json!({
+        "projects": [{"id":"web","name":"web","path":web},{"id":"api","name":"api","path":api}],
+        "agents": [{"id":"cy","name":"Cy","engine":"claude","role":"dev","projectIds":["web"]}]
+    }).to_string()).unwrap();
+    let core = Runtime::boot(home.path(), vec![]).unwrap();
+    let mut store = core.store.lock().await;
+    let directories = |store: &Store| {
+        PolicySnapshot::for_control(&core, store, store.agent("cy").unwrap(), web.to_str().unwrap(), None).directories()
+    };
+    assert!(directories(&store).is_empty());
+    store.agent_mut("cy").unwrap()["projectIds"] = json!(["web", "api"]);
+    assert_eq!(directories(&store), [api.canonicalize().unwrap().to_string_lossy()]);
+    store.agent_mut("cy").unwrap()["projectIds"] = json!(["web"]);
+    assert!(directories(&store).is_empty());
 }

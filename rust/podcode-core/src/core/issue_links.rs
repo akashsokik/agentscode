@@ -423,9 +423,9 @@ impl Service for IssueLinksService {
         // requests name (githubMerges, ACH-386), before the list is answered, as TypeScript does it.
         let issues = self.issues.clone();
         let weak = Arc::downgrade(&core);
-        core.set_github_merges(Arc::new(move |prs: &Value| {
-            let (Some(core), Some(store)) = (weak.upgrade(), issues.issues()) else { return };
-            let prs = prs.as_array().cloned().unwrap_or_default();
+        core.set_github_merges(Arc::new(move |list: &Value| {
+            let (Some(core), Some(store)) = (weak.upgrade(), issues.issues()) else { return Ok(()) };
+            let prs = list["pullRequests"].as_array().cloned().unwrap_or_default();
             // The projects' codes when the Store is free; without them the issues' own keys still carry
             // every code a merge can name an issue by, so the closes are the same.
             let codes: Vec<String> = core.store.try_lock().map(|s| s.projects().filter_map(|p| p.get("code").and_then(Value::as_str).map(str::to_string)).collect()).unwrap_or_default();
@@ -436,8 +436,9 @@ impl Service for IssueLinksService {
                     }
                 }
                 Ok(_) => {}
-                Err(e) => eprintln!("[issue-links] the merged pull requests' issues were not closed: {}", e.message),
+                Err(e) => return Err(e.message),
             }
+            Ok(())
         }));
     }
 }

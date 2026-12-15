@@ -86,7 +86,7 @@ async fn a_new_agents_first_task_is_sent_to_it() {
     let comms = Arc::new(CommsService::new(issues.clone()));
     let turns = Arc::new(TurnsService::new(comms.clone(), issues.clone()));
     let core = Runtime::boot(dir.path(), vec![issues, comms, turns]).unwrap();
-    core.presentation.set_engines_for_test(engines.clone());
+    core.presentation.set_engines_for_test(engines.clone()).await;
     let agent = create_agent(&core, &request).await.expect("an agent with a first task is made");
     let id = agent["id"].as_str().unwrap();
     assert_eq!(agent["name"], "Bo");
@@ -100,7 +100,7 @@ async fn a_new_agents_first_task_is_sent_to_it() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("state.json"), json!({ "agents": [], "projects": [] }).to_string()).unwrap();
     let core = Runtime::boot(dir.path(), Vec::new()).unwrap();
-    core.presentation.set_engines_for_test(engines);
+    core.presentation.set_engines_for_test(engines).await;
     let agent = create_agent(&core, &request).await.expect("the agent is made");
     let said = lines(dir.path(), agent["id"].as_str().unwrap());
     assert!(said.iter().any(|e| e["kind"] == "error" && e["text"] == "Could not start the first task: The turn loop stopped."), "{said:?}");

@@ -135,6 +135,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_observer_is_reported_once_and_does_not_fail_the_read() {
+        let home = tempfile::tempdir().unwrap();
+        let core = crate::core_runtime::Runtime::boot(home.path(), vec![]).unwrap();
+        core.set_github_merges(Arc::new(|list| {
+            assert_eq!(list["fetchedAt"], 1_000_000);
+            Err("listener broke".into())
+        }));
+        let cache = Cache::default();
+        let errors = std::sync::Mutex::new(Vec::new());
+        let value = json!({"pullRequests": [], "fetchedAt": 1_000_000});
+        for _ in 0..2 {
+            let result = cache.read("list", false, 1_000_000, 1, || async {
+                core.github_merges(&value, |error| errors.lock().unwrap().push(error));
+                Ok(value.clone())
+            }).await;
+            assert_eq!(result, Ok(value.clone()));
+        }
+        assert_eq!(*errors.lock().unwrap(), ["listener broke"]);
+    }
+
+    #[tokio::test]
     async fn overlapping_reads_share_one_result() {
         let cache = Cache::default();
         let reads = AtomicUsize::new(0);
@@ -233,7 +254,10 @@ mod service_tests {
         let core = crate::core_runtime::Runtime::boot(root, vec![]).unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
-        core.set_github_merges(Arc::new(move |prs| log.lock().unwrap().push(prs.clone())));
+        core.set_github_merges(Arc::new(move |list| {
+            log.lock().unwrap().push(list.clone());
+            Ok(())
+        }));
         let context = Context::new(root.to_owned(), 0, Some(KEY.into()));
         context.set_core(core);
         let prs = Arc::new(Prs::default());
@@ -258,10 +282,12 @@ echo '[]'"#);
         assert!(partial.get("error").is_none());
         assert_eq!(partial["skipped"], json!([{"project":"orca-site","reason":"gh failed: HTTP 404: Not Found"}]));
         assert_eq!(list(port).await, partial);
-        assert_eq!(*seen.lock().unwrap(), [json!([])]);
+        assert!(partial["fetchedAt"].is_u64());
+        assert_eq!(seen.lock().unwrap().as_slice(), std::slice::from_ref(&partial));
         program("gh", "echo '[]'");
         expire(&prs).await;
-        assert_eq!(list(port).await["skipped"], json!([]));
-        assert_eq!(*seen.lock().unwrap(), [json!([]), json!([])]);
+        let next = list(port).await;
+        assert_eq!(next["skipped"], json!([]));
+        assert_eq!(*seen.lock().unwrap(), [partial, next]);
     }
 }

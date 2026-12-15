@@ -1734,7 +1734,7 @@ impl Loop {
             && request.get("input").is_some_and(|i| str_of(i, "hook_event_name") == "PostToolUse" && !i.get("agent_id").is_some_and(|a| !a.is_null() && a != &json!("") && a != &json!(false)));
         let mail = if wants_mail { self.take_mid_turn_mail(store, agent) } else { None };
         let cwd = self.rt.providers.get(&(agent.to_string(), generation)).map(|p| p.cwd.clone()).unwrap_or_default();
-        let host = PolicySnapshot::new(&self.core, &record, &cwd, extra_directories(store, &record), mail);
+        let host = PolicySnapshot::for_control(&self.core, store, &record, &cwd, mail);
         match ClaudePolicy::new(Arc::new(host)).control(&request) {
             Step::Done(result) => self.answer(agent, generation, claude_result(agent, &id, result)),
             Step::Ask { request: ask, finish } => {
@@ -2117,6 +2117,11 @@ struct PolicySnapshot {
 }
 
 impl PolicySnapshot {
+    // A running session can gain or lose projects between two control requests.
+    fn for_control(core: &Runtime, store: &Store, agent: &Value, cwd: &str, mail: Option<String>) -> Self {
+        Self::new(core, agent, cwd, extra_directories(store, agent), mail)
+    }
+
     fn new(core: &Runtime, agent: &Value, cwd: &str, directories: Vec<String>, mail: Option<String>) -> PolicySnapshot {
         let mut agent = agent.clone();
         let home = core.data_dir.join("agents").join(str_of(&agent, "id"));

@@ -6,9 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { isAllProjects, normalizeProjectIds, otherProjectIds, sharesProject, startProjectId, worksOn } from '../shared/agentProjects.ts';
 import { beyondOneFolder, choiceFrom, choiceValue, filterProjects, initialChoice, makeStart, removeProject, sameChoice, setMode, toggleProject } from '../web/projectPicker.ts';
-import { HttpError } from '../server/errors.ts';
 import { startRust, type Target } from './contract/target.ts';
-import { harness, projectDir, settle } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -416,29 +414,4 @@ test('note_add and decision_add default to the start folder\'s project; an agent
     assert.equal(where.status, 400, where.text);
     assert.match(where.json.error, /Name the project/);
   } finally { await t.stop(); }
-});
-
-async function referenceTeam() {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
-  const docs = h.manager.addProject({ path: projectDir(h.dir, 'docs') });
-  return { ...h, web, api, docs };
-}
-const status = (e: unknown) => (e instanceof HttpError ? e.status : 0);
-
-// Kept on the TypeScript reference: mid-turn, the folders of the running session are read again from
-// the live agent, so a project added now is reachable at once. The native case above sees the folders
-// only as the next process's --add-dir arguments, which is not this assertion (e4-ledger.json).
-test('changing projects, mid-turn: an added project is read again from the live agent', async () => {
-  const t = await referenceTeam();
-  const cy = await t.manager.create({ name: 'Cy', engine: 'claude', projectIds: [t.web.id] });
-  t.manager.send(cy.id, 'Work.');
-  await settle();
-  const first = t.runner(cy.id);
-  // Mid-turn, adding a project is fine; moving the start folder waits.
-  await t.manager.update(cy.id, { projectIds: [t.web.id, t.api.id] });
-  assert.equal(first.closed, false, 'nothing restarts for an added project');
-  assert.deepEqual(first.ctx.directories?.(), [fs.realpathSync(t.api.path)], 'read again from the live agent');
-  await assert.rejects(t.manager.update(cy.id, { projectIds: [t.api.id, t.web.id] }), e => status(e) === 409 && /middle of a turn/.test((e as Error).message));
 });

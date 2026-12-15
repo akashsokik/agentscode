@@ -153,9 +153,7 @@
    ]
   },
   "tests/multiProject.test.ts": {
-   "serverImportsLeft": [
-    "errors.ts and tests/helpers.ts harness for the mid-turn directories callback"
-   ],
+   "serverImportsLeft": [],
    "tests": [
     {
      "title": "project choices: null is every project, the first is the start folder, overlap decides sharing",
@@ -207,9 +205,8 @@
     },
     {
      "title": "changing projects: the same start goes on; a new start begins a fresh session there; a worktree keeps its start",
-     "disposition": "native + kept",
-     "where": "same test on startRust for the restart rules and the next session's folder; the mid-turn assertion (the running session's folders read again from the live agent, and the 409 for a moved start) stays on the TypeScript reference as 'changing projects, mid-turn: an added project is read again from the live agent'",
-     "kept": "Only the reference exposes the running session directories callback after an edit, before another turn starts."
+     "disposition": "native + rust",
+     "where": "The native mid-turn PATCH keeps the process running and refuses a start folder change with 409. core/turns_tests.rs mid_turn_control_reads_the_current_project_directories checks the live policy after adding and removing a project."
     },
     {
      "title": "removing a project: refused while it is someone's start folder, dropped from the others' lists",
@@ -328,9 +325,7 @@
    ]
   },
   "tests/prPage.test.ts": {
-   "serverImportsLeft": [
-    "github.ts and githubPrs.ts for the exact listener clock, thrown listener and read-only arguments"
-   ],
+   "serverImportsLeft": [],
    "tests": [
     {
      "title": "issue keys: code-hyphen-number, never a decision or note id, and only known codes when given",
@@ -385,9 +380,8 @@
     },
     {
      "title": "a merged PR carries its merge commit and body; the service tells onRead about fresh reads only",
-     "disposition": "rust + kept",
-     "where": "prs/cache.rs fresh_successes_notify_once_and_failures_keep_their_scope verifies the hook on fresh successes only, including expiry, cached reads and failed reads. Shared merge commit, body and argument checks remain in prPage.test.ts.",
-     "kept": "The TypeScript listener receives fetchedAt and can throw a JS exception. The Rust callback receives only PRs. Keep the exact timestamp, exception isolation and single logged error assertions."
+     "disposition": "native + rust",
+     "where": "prPage.test.ts checks the normalized body, merge commit and actual gh arguments. prs/gh.rs checks read-only arguments. prs/cache.rs fresh_successes_notify_once_and_failures_keep_their_scope and a_failed_observer_is_reported_once_and_does_not_fail_the_read cover the exact fetch time, expiry, cache hits and one logged observer error."
     },
     {
      "title": "only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)",

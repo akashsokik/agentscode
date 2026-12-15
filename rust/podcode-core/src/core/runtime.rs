@@ -70,8 +70,8 @@ pub trait DreamsControl: Send + Sync {
     fn profile_read(&self, _entries: &[podcode_core::dreams::homes::Entry]) {}
 }
 
-/// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
-pub type OnPrsRead = Arc<dyn Fn(&Value) + Send + Sync>;
+/// The PR list's onRead receives the full fresh result, including its fetch time (ACH-386).
+pub type OnPrsRead = Arc<dyn Fn(&Value) -> Result<(), String> + Send + Sync>;
 /// Machines.paired (R12): the paired machines' agents and projects, ids namespaced, as `{agents, projects}`.
 pub type PairedMentions = Arc<dyn Fn() -> Value + Send + Sync>;
 
@@ -308,10 +308,12 @@ impl Runtime {
 
     /// The PR list's onRead (ACH-386 registers githubMerges).
     pub fn set_github_merges(&self, on_read: OnPrsRead) { *self.github_merges.write().unwrap() = Some(on_read); }
-    /// A fresh PR list was read (no error): its pull requests go to githubMerges, if it is set.
-    pub fn github_merges(&self, pull_requests: &Value) {
+    /// The observer is fallible. Its failure must never fail or invalidate the PR list.
+    pub fn github_merges(&self, list: &Value, report: impl FnOnce(String)) {
         let on_read = self.github_merges.read().unwrap().clone();
-        if let Some(on_read) = on_read { on_read(pull_requests); }
+        if let Some(on_read) = on_read {
+            if let Err(error) = on_read(list) { report(error); }
+        }
     }
 
     /// The machines family's Machines.paired (ACH-428).

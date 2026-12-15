@@ -2,15 +2,15 @@ use super::*;
 use futures_util::StreamExt;
 use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
 
-fn runtime(dir: &Path) -> Arc<Runtime> {
+async fn runtime(dir: &Path) -> Arc<Runtime> {
     let core=Runtime::boot(dir,vec![]).unwrap();
     // Never discover an installed provider in a unit test.
-    core.presentation.set_engines_for_test(json!({}));
+    core.presentation.set_engines_for_test(json!({})).await;
     core
 }
 #[tokio::test]
 async fn accepted_settings_are_persisted_before_the_event_and_invalid_patch_is_atomic() {
-    let dir=tempfile::tempdir().unwrap(); let core=runtime(dir.path());
+    let dir=tempfile::tempdir().unwrap(); let core=runtime(dir.path()).await;
     let (_id,mut events)=core.hub.join(None);
     let value=core.update_settings(json!({"superQuietFrom":" 9:00 ","messageLimit":0,"future":true})).await.unwrap();
     assert_eq!(value["superQuietFrom"],"9:00"); assert!(value.get("future").is_none());
@@ -22,11 +22,11 @@ async fn accepted_settings_are_persisted_before_the_event_and_invalid_patch_is_a
     assert_eq!(core.update_settings(json!({"messageLimit":12,"superQuietFrom":"25:00"})).await.unwrap_err().status,400);
     assert_eq!(core.snapshot().await,before); assert_eq!(std::fs::read(dir.path().join("state.json")).unwrap(),bytes);
     assert!(events.try_recv().is_err());
-    let restarted=runtime(dir.path()); assert_eq!(restarted.snapshot().await["settings"],value);
+    let restarted=runtime(dir.path()).await; assert_eq!(restarted.snapshot().await["settings"],value);
 }
 #[tokio::test]
 async fn reconnect_gets_current_settings_and_named_views_without_a_boot_copy() {
-    let dir=tempfile::tempdir().unwrap(); let core=runtime(dir.path());
+    let dir=tempfile::tempdir().unwrap(); let core=runtime(dir.path()).await;
     let profile=Arc::new(RwLock::new(json!({"entries":[],"file":"fixture"})));
     let shared=profile.clone();core.set_snapshot_part("profile",Arc::new(move||shared.read().unwrap().clone())).unwrap();
     assert!(core.set_snapshot_part("agents",Arc::new(||json!([]))).is_err());
