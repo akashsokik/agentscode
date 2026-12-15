@@ -4,9 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { filterOptions } from '../web/mono/filter.ts';
 import { engineProblem, ORCACODE_MIN_VERSION, ORCACODE_NO_ADD_DIR, orcacodeModelValue, splitOrcacodeModel, versionBelow } from '../shared/engines.ts';
-import { helpListsAddDir, orcacodeAddDir } from '../server/config.ts';
 import { ContractHttpError, startRust, type Target } from './contract/target.ts';
-import { tempDir } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -55,7 +53,11 @@ const has = flag => args.includes(flag);
 const after = flag => args[args.indexOf(flag) + 1];
 const out = ${JSON.stringify(run)};
 if (args.length === 1 && has('--version')) { console.log('orcacode ' + fake.version); process.exit(0); }
-if (args.length === 1 && has('--help')) { process.stdout.write(fake.help); process.exit(0); }
+if (args.length === 1 && has('--help')) {
+  fs.appendFileSync(path.join(out, 'help-probes'), '1');
+  process.stdout.write(fake.help);
+  process.exit(0);
+}
 if (has('--list-providers')) {
   if (fake.discovery === 'legacy') { console.error('unknown flag: --list-providers'); process.exit(1); }
   console.log(JSON.stringify(fake.discovery === 'stub'
@@ -556,7 +558,7 @@ test('a new agent takes a service tier its model offers, checked before it is ma
 
 // ---- --add-dir -------------------------------------------------------------------------------------
 
-test('--add-dir support on the native core comes from what orcacode --help lists, asked once per start', async () => {
+test('--add-dir support comes from what orcacode --help lists, asked once per binary', async () => {
   const addDir = async (t: Target) => (await t.api.state()).engines.orcacode.addDir;
   const named = await orca({ help: 'error: unknown flag: --add-dir\n' });
   try {
@@ -567,11 +569,20 @@ test('--add-dir support on the native core comes from what orcacode --help lists
   const o = await orca({ help: 'OPTIONS:\n  --workspace DIR    tool workspace root\n  --max-steps N\n' });
   try {
     assert.equal(await addDir(o.t), false, '0.11.0 has no --add-dir');
-    // The core asks a binary once, when it starts: an `orcacode update` while it runs changes nothing
-    // until the restart the update message asks for.
-    fakeOrcacode(o.t.run);
-    assert.equal((await o.t.http('POST', '/api/models/refresh')).status, 200);
+    const probes = () => fs.readFileSync(path.join(o.t.run, 'help-probes'), 'utf8').length;
+    const refresh = async () => assert.equal((await o.t.http('POST', '/api/models/refresh')).status, 200);
+    await refresh();
     assert.equal(await addDir(o.t), false, 'the same binary is not asked again');
+    assert.equal(probes(), 1);
+    fakeOrcacode(o.t.run);
+    await refresh();
+    assert.equal(await addDir(o.t), true, 'an updated binary is asked again without restarting');
+    assert.equal(probes(), 2);
+    fs.chmodSync(path.join(o.t.run, 'bin', 'orcacode'), 0o600);
+    await refresh();
+    assert.equal(await addDir(o.t), false, 'an unavailable binary has no support');
+    assert.equal(probes(), 2);
+    fakeOrcacode(o.t.run);
     await o.t.restart();
     assert.equal(await addDir(o.t), true, 'asked again after the restart');
   } finally {
@@ -658,25 +669,4 @@ test('an orcacode that rejects --add-dir ends the turn with the All-projects mes
   } finally {
     await o.t.stop();
   }
-});
-
-// The engine host now tests the complete tool objects and usage (ACH-546).
-// Keep this reference until an updated binary is reprobed without a restart.
-test('--add-dir support comes from what orcacode --help lists, asked once per binary', async () => {
-  assert.equal(helpListsAddDir('OPTIONS:\n  --workspace DIR    tool workspace root\n  --add-dir DIR      also let file tools read and edit DIR\n'), true);
-  assert.equal(helpListsAddDir('OPTIONS:\n  --workspace DIR    tool workspace root\n  --max-steps N\n'), false, '0.11.0 has no --add-dir');
-  assert.equal(helpListsAddDir('error: unknown flag: --add-dir'), false, 'an error that names it is not support');
-  const dir = tempDir('orca-help');
-  const bin = path.join(dir, 'orcacode');
-  fs.writeFileSync(bin, '#!/bin/sh\n', { mode: 0o755 });
-  let asked = 0;
-  const help = (text: string) => async () => { asked += 1; return text; };
-  assert.equal(await orcacodeAddDir(bin, help('  --workspace DIR\n')), false);
-  assert.equal(await orcacodeAddDir(bin, help('  --add-dir DIR\n')), false, 'the same binary is not asked again');
-  assert.equal(asked, 1);
-  // An `orcacode update` writes a new file: asked again.
-  fs.writeFileSync(bin, '#!/bin/sh\n# 0.12.0\n', { mode: 0o755 });
-  assert.equal(await orcacodeAddDir(bin, help('  --add-dir DIR      also let file tools reach DIR\n')), true);
-  assert.equal(asked, 2);
-  assert.equal(await orcacodeAddDir(path.join(dir, 'missing'), help('  --add-dir DIR\n')), false, 'no binary, no support');
 });

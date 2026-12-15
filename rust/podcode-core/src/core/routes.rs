@@ -1,6 +1,6 @@
 //! ACH-345: live R11f controllers. The runtime's Store is the only state.json writer.
 //! Sibling services supply current approval/profile/SuperAgent views through named callbacks.
-use super::{models::ModelIo, router::{CoreRequest, CoreRouter, Handler}, runtime::{Runtime, Service}};
+use super::{models::{BinaryStamp, ModelIo}, router::{CoreRequest, CoreRouter, Handler}, runtime::{Runtime, Service}};
 use crate::{proxy::{full, Body}, state::store::Store};
 use http_body_util::{BodyExt, Limited};
 use hyper::{body::Incoming, Method, Request, Response, StatusCode};
@@ -13,10 +13,15 @@ pub type DrainSuper = Arc<dyn Fn(String) + Send + Sync>;
 /// manager.ts flushSuper for the snapshot: sends what changed to the windows already open, and
 /// returns the view with its version, which the next superPatch builds on (ACH-257).
 pub type SuperView = Arc<dyn Fn(Arc<Runtime>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send>> + Send + Sync>;
+struct DetectedEngines {
+    info: Value,
+    orca: Option<BinaryStamp>,
+}
+
 /// Presentation state has no second copy of agents, projects, messages, or settings.
 pub struct Presentation {
     io: ModelIo,
-    engines: tokio::sync::OnceCell<Value>,
+    engines: tokio::sync::OnceCell<RwLock<DetectedEngines>>,
     catalogs: RwLock<Catalogs>,
     windows: RwLock<ContextWindows>,
     parts: RwLock<HashMap<String, SnapshotPart>>,
@@ -39,10 +44,34 @@ impl Presentation {
     pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None), refs:OnceLock::new(), comms:OnceLock::new() } }
     /// The context windows OrcaCode's model listing gave (the turn spec's `orcacode.windows`).
     pub fn orcacode_windows(&self) -> Value { Value::Object(self.windows.read().unwrap().entries()) }
-    pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
+    async fn detected(&self) -> &RwLock<DetectedEngines> {
+        self.engines.get_or_init(|| async {
+            let (info, orca) = self.io.engines().await;
+            RwLock::new(DetectedEngines { info, orca })
+        }).await
+    }
+    pub async fn engines(&self) -> Value { self.detected().await.read().unwrap().info.clone() }
+
+    /// Called under the model refresh mutex. Recheck only the binary we selected at boot.
+    /// Never hold the snapshot lock while waiting for a CLI to answer.
+    async fn refresh_orcacode(&self) {
+        let detected = self.detected().await;
+        if self.io.inert { return; }
+        let Some(bin) = detected.read().unwrap().info["orcacode"]["path"].as_str().map(PathBuf::from) else { return };
+        let stamp = BinaryStamp::read(&bin);
+        if detected.read().unwrap().orca == stamp { return; }
+        let info = if stamp.is_some() {
+            self.io.probe_engine("orcacode", &bin).await
+        } else {
+            json!({"available":false, "path":bin, "version":null, "addDir":false})
+        };
+        let mut cache = detected.write().unwrap();
+        cache.info["orcacode"] = info;
+        cache.orca = stamp;
+    }
     /// The engines a test says are installed (ACH-411's replay), before anything reads them.
     #[cfg(test)]
-    pub fn set_engines_for_test(&self, engines: Value) { let _ = self.engines.set(engines); }
+    pub fn set_engines_for_test(&self, engines: Value) { let _ = self.engines.set(RwLock::new(DetectedEngines { info: engines, orca: None })); }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
         self.parts.write().unwrap().insert(name.into(),get); Ok(())
@@ -101,7 +130,7 @@ impl Runtime {
     }
     /// GET /api/state: view.snapshot() (server/app.ts), paired machines merged by R12.
     pub async fn snapshot(self: &Arc<Self>) -> Value {
-        self.presentation.engines().await;
+        self.presentation.detected().await;
         let super_view = self.super_view().await;
         let mut store = self.store.lock().await;
         self.snapshot_locked(&mut store, super_view)
@@ -113,7 +142,7 @@ impl Runtime {
             agents:store.agents().cloned().collect(), projects:store.projects().cloned().collect(),
             approvals:p.part("approvals",||json!([])).as_array().cloned().unwrap_or_default(),
             messages:store.messages().to_vec(), conversations:store.conversations().to_vec(), channels:store.channels().cloned().collect(),
-            settings:json!(store.settings()), engines:p.engines.get().cloned().unwrap_or_else(||json!({})), models:p.catalogs.read().unwrap().models.clone(),
+            settings:json!(store.settings()), engines:p.engines.get().map(|e| e.read().unwrap().info.clone()).unwrap_or_else(||json!({})), models:p.catalogs.read().unwrap().models.clone(),
             home:p.io.home.to_string_lossy().into(), platform:platform().into(),
             profile:p.part("profile",||read_profile(&self.data_dir)),
             super_view,
@@ -127,7 +156,7 @@ impl Runtime {
     /// while the Store is held, so an event committed under it is never lost between the snapshot
     /// and the stream (one sent after the snapshot may come twice, which applies cleanly).
     pub async fn join_events(self: &Arc<Self>, dist: Option<PathBuf>) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
-        self.presentation.engines().await;
+        self.presentation.detected().await;
         let super_view = self.super_view().await;
         let mut store = self.store.lock().await;
         let snapshot = self.snapshot_locked(&mut store, super_view);
@@ -146,7 +175,7 @@ impl Runtime {
     /// from the agents that are not the SuperAgent then, and the client joins there, so no event
     /// committed in between is lost.
     pub async fn join_device(self: &Arc<Self>, device: &str, browser_tabs: Value, view: impl FnOnce(std::collections::HashSet<String>) -> podcode_core::core_routes::events::RemoteView) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
-        self.presentation.engines().await;
+        self.presentation.detected().await;
         let super_view = self.super_view().await;
         let mut store = self.store.lock().await;
         let snapshot = self.snapshot_locked(&mut store, super_view);
@@ -174,7 +203,8 @@ impl Runtime {
     pub async fn refresh_models(&self) -> Value {
         let p = &self.presentation;
         let _refresh = p.refresh.lock().await;
-        let engines=p.engines().await;
+        p.refresh_orcacode().await;
+        let engines = &p.engines().await;
         let names=p.catalogs.read().unwrap().pending(engines);
         let jobs=names.into_iter().map(|name|async move {
             let result=core_routes::models::discover(&p.io,name,engines[name]["path"].as_str(),&p.io.home,&p.io.env).await;

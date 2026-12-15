@@ -843,7 +843,7 @@ impl Loop {
                 other => other,
             };
             if self.engines.is_none() {
-                self.engines = Some(self.core.presentation.engines().await.clone());
+                self.engines = Some(self.core.presentation.engines().await);
             }
             if self.mcp.is_none() {
                 if let Some(port) = self.core.public_port() { self.mcp = Some(engine::mcp_launch(&self.core.data_dir, Some(port))); }

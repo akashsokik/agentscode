@@ -4,6 +4,18 @@ use serde_json::{json, Value};
 use std::{collections::HashMap, path::{Path, PathBuf}, process::Stdio, sync::atomic::{AtomicU64, Ordering}, time::Duration};
 use tokio::{io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader}, process::Command};
 
+/// Identity of the selected OrcaCode binary, matching the original help cache.
+#[derive(PartialEq)]
+pub(super) struct BinaryStamp(PathBuf, u64, std::time::SystemTime);
+
+impl BinaryStamp {
+    pub(super) fn read(path: &Path) -> Option<Self> {
+        let meta = path.metadata().ok()?;
+        if !meta.is_file() || !is_executable(&meta) { return None; }
+        Some(Self(path.to_owned(), meta.len(), meta.modified().ok()?))
+    }
+}
+
 pub struct ModelIo {
     pub home: PathBuf,
     pub env: HashMap<String, String>,
@@ -39,28 +51,37 @@ impl ModelIo {
         dirs.extend([self.home.join(".local/bin"), self.home.join(".bun/bin"), self.home.join(".npm-global/bin"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
         dirs.into_iter().filter(|p| !p.as_os_str().is_empty()).map(|p| p.join(name)).find(|p| p.metadata().is_ok_and(|meta| meta.is_file() && is_executable(&meta)))
     }
-    pub async fn engines(&self) -> Value {
-        if self.inert {
-            let none = json!({"available":false,"path":null,"version":null});
-            return json!({"claude":none,"codex":none,"orcacode":none,"antigravity":none});
-        }
-        let jobs = [("claude","claude"),("codex","codex"),("orcacode","orcacode"),("antigravity","agy")].into_iter().map(|(engine,name)|async move {
-            let Some(bin) = self.find_binary(name) else { return (engine.into(), json!({"available":false,"path":null,"version":null})); };
-            let probe = |args: &[&str]| Probe { bin:bin.to_string_lossy().into(), args:args.iter().map(|s|s.to_string()).collect(), timeout_ms:15_000, max_stdout_bytes:1024*1024, stdin_null:true };
-            let version = self.run(probe(&["--version"])).await.stdout;
-            let version = version.as_deref().and_then(|s| {
-                let line = s.trim().lines().next().unwrap_or("");
-                regex::Regex::new(r"\d+\.\d+\.\d+").unwrap().find(line).map(|m|m.as_str().to_string()).or_else(||(!line.is_empty()).then(||line.into()))
-            });
-            let mut info = json!({"available":true,"path":bin,"version":version});
-            if engine == "orcacode" {
-                let help = self.run(probe(&["--help"])).await;
-                let text = format!("{}\n{}",help.stdout.unwrap_or_default(),help.stderr);
-                info["addDir"] = json!(regex::Regex::new(r"(?m)^\s*--add-dir\b").unwrap().is_match(&text));
-            }
-            (engine.into(), info)
+    pub(super) async fn probe_engine(&self, engine: &str, bin: &Path) -> Value {
+        let probe = |args: &[&str]| Probe { bin:bin.to_string_lossy().into(), args:args.iter().map(|s|s.to_string()).collect(), timeout_ms:15_000, max_stdout_bytes:1024*1024, stdin_null:true };
+        let version = self.run(probe(&["--version"])).await.stdout;
+        let version = version.as_deref().and_then(|s| {
+            let line = s.trim().lines().next().unwrap_or("");
+            regex::Regex::new(r"\d+\.\d+\.\d+").unwrap().find(line).map(|m|m.as_str().to_string()).or_else(||(!line.is_empty()).then(||line.into()))
         });
-        Value::Object(futures_util::future::join_all(jobs).await.into_iter().collect())
+        let mut info = json!({"available":true,"path":bin,"version":version});
+        if engine == "orcacode" {
+            let help = self.run(probe(&["--help"])).await;
+            let text = format!("{}\n{}",help.stdout.unwrap_or_default(),help.stderr);
+            info["addDir"] = json!(regex::Regex::new(r"(?m)^\s*--add-dir\b").unwrap().is_match(&text));
+        }
+        info
+    }
+
+    pub(super) async fn engines(&self) -> (Value, Option<BinaryStamp>) {
+        let jobs = [("claude","claude"),("codex","codex"),("orcacode","orcacode"),("antigravity","agy")].into_iter().map(|(engine,name)| async move {
+            let Some(bin) = (!self.inert).then(|| self.find_binary(name)).flatten() else {
+                return (engine, json!({"available":false,"path":null,"version":null}), None);
+            };
+            let stamp = if engine == "orcacode" { BinaryStamp::read(&bin) } else { None };
+            (engine, self.probe_engine(engine, &bin).await, stamp)
+        });
+        let mut engines = json!({});
+        let mut orca = None;
+        for (name, info, stamp) in futures_util::future::join_all(jobs).await {
+            engines[name] = info;
+            if name == "orcacode" { orca = stamp; }
+        }
+        (engines, orca)
     }
     /// One deadline covers host spawn, the request write, and its matching reply. Child handles
     /// are killed/reaped on timeout; an answer first closes stdin so the host retires its CLI.

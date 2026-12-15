@@ -5,7 +5,7 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
 fn runtime(dir: &Path) -> Arc<Runtime> {
     let core=Runtime::boot(dir,vec![]).unwrap();
     // Never discover an installed provider in a unit test.
-    core.presentation.engines.set(json!({})).unwrap();
+    core.presentation.set_engines_for_test(json!({}));
     core
 }
 #[tokio::test]

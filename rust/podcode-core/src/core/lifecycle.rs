@@ -363,7 +363,7 @@ pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -
 
 async fn create(core: &Arc<Runtime>, req: &Value, as_super: bool, origin: &'static str) -> Result<Value, ApiError> {
     let engine = req.get("engine").and_then(Value::as_str).filter(|e| rules::ENGINES.contains(e)).ok_or_else(|| bad("Pick Claude Code, Codex, OrcaCode or Antigravity."))?.to_owned();
-    let engines = core.presentation.engines().await.clone();
+    let engines = core.presentation.engines().await;
     let models = core.presentation.models();
     let (project_ids, project, name, role, autonomy, model, tier, effort, task) = {
         let store = core.store.lock().await;
@@ -555,7 +555,7 @@ fn check_project_change(store: &crate::state::store::Store, agent: &Value, raw: 
 /// runs in the core, a patch that changes the engine answers 503 before anything changes. Nothing
 /// runs an engine in the core yet, so there is no runner to tell of a new autonomy, model or effort.
 pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Result<Value, ApiError> {
-    let engines = core.presentation.engines().await.clone();
+    let engines = core.presentation.engines().await;
     let models = core.presentation.models();
     let mut store = core.store.lock().await;
     let Some(agent) = store.agent(id).cloned() else { return Err(err(404, "No agent with that id.")) };

@@ -542,9 +542,7 @@
    ]
   },
   "tests/orcacode.test.ts": {
-   "serverImportsLeft": [
-    "config.ts helpListsAddDir and orcacodeAddDir for the per-binary probe"
-   ],
+   "serverImportsLeft": [],
    "tests": [
     {
      "title": "orcacode args read the prompt and MCP config from files and map autonomy to modes",
@@ -658,9 +656,8 @@
     },
     {
      "title": "--add-dir support comes from what orcacode --help lists, asked once per binary",
-     "disposition": "kept + native",
-     "where": "kept on the TypeScript reference (same test): it asks a rewritten binary again without a restart, which the native core does not do (runtimeGaps). The help-text rule runs natively as '--add-dir support on the native core comes from what orcacode --help lists, asked once per start'",
-     "kept": "The core probes only at startup. The reference verifies a changed binary is probed again without restarting."
+     "disposition": "native",
+     "where": "Same test with startRust, a counting stand-in, executable replacement, removal of execute permission and POST /api/models/refresh."
     },
     {
      "title": "an All-projects OrcaCode agent is blocked without --add-dir and allowed with it",
@@ -875,10 +872,5 @@
    "needs": "Expose mid-turn directory updates to the native test harness before retiring the live directories assertion."
   }
  ],
- "runtimeGaps": [
-  {
-   "found in": "tests/orcacode.test.ts '--add-dir support comes from what orcacode --help lists, asked once per binary'",
-   "gap": "TypeScript asks an orcacode binary for --help again once the file changed (config.ts orcacodeAddDir keys its answer on the file), so an `orcacode update` is seen without a restart. The native core probes the engines once per start (rust/podcode-core/src/core/routes.rs engines OnceCell; core/models.rs engines()), so engines.orcacode.addDir stays as it was until PodCode restarts; POST /api/models/refresh does not ask again."
-  }
- ]
+ "runtimeGaps": []
 }

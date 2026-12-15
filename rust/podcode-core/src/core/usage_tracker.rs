@@ -223,7 +223,7 @@ impl Service for UsageService {
                     let engine = request.params.get("engine").cloned().unwrap_or_default();
                     let engines = match engines {
                         Some(engines) => engines,
-                        None => core.presentation.engines().await.clone(),
+                        None => core.presentation.engines().await,
                     };
                     if !tracker.has(&engine, &engines) {
                         return reply(StatusCode::NOT_FOUND, &json!({ "error": "No usage for that engine." }));

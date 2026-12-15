@@ -182,7 +182,7 @@ impl Model for EngineModel {
             let engine = record["engine"].as_str().unwrap_or("claude").to_string();
             let model = record["model"].as_str().unwrap_or("").to_string();
             let core = self.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
-            let engines = core.presentation.engines().await.clone();
+            let engines = core.presentation.engines().await;
             let bin = engines[engine.as_str()]["path"].as_str().map(String::from);
             match engine.as_str() {
                 "codex" => cli("codex", bin.as_deref().ok_or_else(|| fail("The Codex CLI was not found on this machine."))?, &codex_args(&model), &request.cwd, &request.prompt, false).await,
