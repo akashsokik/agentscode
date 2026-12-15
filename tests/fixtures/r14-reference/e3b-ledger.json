@@ -1,8 +1,8 @@
 {
   "issue": "ACH-534",
-  "batch": 2,
+  "batch": 3,
   "source": "2b88d57e086d4ea5c961e3e25c2f5b6db205b401",
-  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) mapped two files and batch 2 (ACH-537) two more; the files under pending keep every assertion byte for byte.",
+  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
   "assertionConvention": "As e3-ledger.json: original source lines identify each assertion call site (assert.* calls and calls of a file's own assertion helper); a loop's assertion covers every original loop input. Only the files under entries are mapped.",
   "validationRequired": [
     "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
@@ -772,6 +772,420 @@
           }
         }
       ]
+    },
+    {
+      "file": "tests/sameProjectVisible.test.ts",
+      "originalSha256": "615ed9f3cd5fe19e7917747a991c9374aef55afea5824d36ae8eaeb43e34aba8",
+      "originalGitBlob": "657487b8fcd172307f5488c73547c33f8e4ed87a",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 31,
+          "source": "assert.deepEqual(await t.names(), ['Hal', 'Kai']);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "awareness off: a lead sees its own project's dev and reviewer and can message and delegate to them; another project stays hidden"
+          },
+          "reason": "Every assertion is unchanged but line 41's loop variable (tool became name). The team is made over HTTP on the Rust core alone (startRust) and each tool is called over POST /api/comms with the turn's own token; a refusal's status and words are thrown as manager.commsTool threw them."
+        },
+        {
+          "line": 33,
+          "source": "assert.equal(sent.toAgentId, t.hal.id);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "awareness off: a lead sees its own project's dev and reviewer and can message and delegate to them; another project stays hidden"
+          },
+          "reason": "Every assertion is unchanged but line 41's loop variable (tool became name). The team is made over HTTP on the Rust core alone (startRust) and each tool is called over POST /api/comms with the turn's own token; a refusal's status and words are thrown as manager.commsTool threw them."
+        },
+        {
+          "line": 35,
+          "source": "assert.equal(delegated.toAgentId, t.kai.id);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "awareness off: a lead sees its own project's dev and reviewer and can message and delegate to them; another project stays hidden"
+          },
+          "reason": "Every assertion is unchanged but line 41's loop variable (tool became name). The team is made over HTTP on the Rust core alone (startRust) and each tool is called over POST /api/comms with the turn's own token; a refusal's status and words are thrown as manager.commsTool threw them."
+        },
+        {
+          "line": 36,
+          "source": "assert.equal(delegated.delegation.kind, 'review');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "awareness off: a lead sees its own project's dev and reviewer and can message and delegate to them; another project stays hidden"
+          },
+          "reason": "Every assertion is unchanged but line 41's loop variable (tool became name). The team is made over HTTP on the Rust core alone (startRust) and each tool is called over POST /api/comms with the turn's own token; a refusal's status and words are thrown as manager.commsTool threw them."
+        },
+        {
+          "line": 41,
+          "source": "await assert.rejects(t.call(tool, args), e => status(e) === 403 && /not visible to you under the current team settings/.test((e as Error).message), tool);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "awareness off: a lead sees its own project's dev and reviewer and can message and delegate to them; another project stays hidden"
+          },
+          "reason": "Every assertion is unchanged but line 41's loop variable (tool became name). The team is made over HTTP on the Rust core alone (startRust) and each tool is called over POST /api/comms with the turn's own token; a refusal's status and words are thrown as manager.commsTool threw them."
+        },
+        {
+          "line": 48,
+          "source": "assert.deepEqual(await t.names(), ['Hal', 'Kai']);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "the other levels are unchanged: Same project shows the own team only, All projects shows everyone"
+          },
+          "reason": "Assertions unchanged; same native rig."
+        },
+        {
+          "line": 49,
+          "source": "await assert.rejects(t.call('send_message', { to_agent_id: t.gus.id, text: 'Hi.' }), e => status(e) === 403);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "the other levels are unchanged: Same project shows the own team only, All projects shows everyone"
+          },
+          "reason": "Assertions unchanged; same native rig."
+        },
+        {
+          "line": 51,
+          "source": "assert.deepEqual(await t.names(), ['Gus', 'Hal', 'Kai']);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "the other levels are unchanged: Same project shows the own team only, All projects shows everyone"
+          },
+          "reason": "Assertions unchanged; same native rig."
+        },
+        {
+          "line": 53,
+          "source": "assert.equal(sent.toAgentId, t.gus.id);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "the other levels are unchanged: Same project shows the own team only, All projects shows everyone"
+          },
+          "reason": "Assertions unchanged; same native rig."
+        },
+        {
+          "line": 62,
+          "source": "assert.deepEqual(gus.map(a => a.name), [], 'alone in its project, it sees no one');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "an agent of another project sees the same rule from its side, and an agent on every project still sees all"
+          },
+          "reason": "Assertions unchanged; Gus's and Nova's tokens come from their own turns."
+        },
+        {
+          "line": 67,
+          "source": "assert.deepEqual(all.map(a => a.name).sort(), ['Dee', 'Gus', 'Hal', 'Kai']);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "an agent of another project sees the same rule from its side, and an agent on every project still sees all"
+          },
+          "reason": "Assertions unchanged; Gus's and Nova's tokens come from their own turns."
+        },
+        {
+          "line": 68,
+          "source": "assert.ok((await t.names()).includes('Nova'), 'and everyone sees it');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/sameProjectVisible.test.ts",
+            "test": "an agent of another project sees the same rule from its side, and an agent on every project still sees all"
+          },
+          "reason": "Assertions unchanged; Gus's and Nova's tokens come from their own turns."
+        }
+      ]
+    },
+    {
+      "file": "tests/mentionMachines.test.ts",
+      "originalSha256": "6f119cecba87dec4c72f9e39cbdd1a9b16a58100a0eb58ed50aa3c687247ad01",
+      "originalGitBlob": "6dfa0e484277274bed83fe3d25be418d9535b46a",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 29,
+          "source": "assert.equal(mentionContext(refs, lookup), [",
+          "disposition": "retained-shared",
+          "reason": "shared/mentions.ts ships in the UI; the test and its inputs are unchanged."
+        },
+        {
+          "line": 37,
+          "source": "assert.match(mentionContext([refs[0]], lower), /^- @Ada · Mac mini: the agent Ada on Mac mini \\(/m);",
+          "disposition": "retained-shared",
+          "reason": "shared/mentions.ts ships in the UI; the test and its inputs are unchanged."
+        },
+        {
+          "line": 55,
+          "source": "assert.match(prompt, new RegExp(`^- @Ada · Mac mini: the agent Ada on Mac mini \\\\(agent id ${MINI.id}--a1, Reviewer, project site at /Users/mini/site\\\\)\\\\.$`, 'm'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_pick_the_name_is_this_macs"
+          },
+          "reason": "manager.send's preparation is prompts::send::prepare_send; it gets the same message, picks, agents and paired view (the manager's pairedMentions()). The three line regexes run unchanged with (?m); Ada's id is the fixed 'ada' where the original read the made agent's id."
+        },
+        {
+          "line": 56,
+          "source": "assert.match(prompt, new RegExp(`^- @Ada: the agent Ada \\\\(agent id ${ada.id}, Developer, project app at `, 'm'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_pick_the_name_is_this_macs"
+          },
+          "reason": "manager.send's preparation is prompts::send::prepare_send; it gets the same message, picks, agents and paired view (the manager's pairedMentions()). The three line regexes run unchanged with (?m); Ada's id is the fixed 'ada' where the original read the made agent's id."
+        },
+        {
+          "line": 59,
+          "source": "assert.deepEqual(sent.mentions?.map(m => m.id), [miniAda.id, ada.id]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_pick_the_name_is_this_macs"
+          },
+          "reason": "manager.send's preparation is prompts::send::prepare_send; it gets the same message, picks, agents and paired view (the manager's pairedMentions()). The three line regexes run unchanged with (?m); Ada's id is the fixed 'ada' where the original read the made agent's id."
+        },
+        {
+          "line": 65,
+          "source": "assert.match(typed, new RegExp(`^- @Ada: the agent Ada \\\\(agent id ${ada.id},`, 'm'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_pick_the_name_is_this_macs"
+          },
+          "reason": "manager.send's preparation is prompts::send::prepare_send; it gets the same message, picks, agents and paired view (the manager's pairedMentions()). The three line regexes run unchanged with (?m); Ada's id is the fixed 'ada' where the original read the made agent's id."
+        },
+        {
+          "line": 66,
+          "source": "assert.doesNotMatch(typed, /Mac mini/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_pick_the_name_is_this_macs"
+          },
+          "reason": "manager.send's preparation is prompts::send::prepare_send; it gets the same message, picks, agents and paired view (the manager's pairedMentions()). The three line regexes run unchanged with (?m); Ada's id is the fixed 'ada' where the original read the made agent's id."
+        },
+        {
+          "line": 72,
+          "source": "assert.match(manager, /const paired = \\(origin === 'local' \\? this\\.pairedMentions\\?\\.\\(\\) : null\\) \\?\\? \\{ agents: \\[\\], projects: \\[\\] \\};/);",
+          "disposition": "retargeted-native-source-check",
+          "coverage": {
+            "file": "tests/mentionMachines.test.ts",
+            "test": "the paired agents reach direct messages only: channels keep this Mac's lookup, and the core wires the machines' paired view"
+          },
+          "reason": "The five source checks of server/manager.ts, comms/channels.ts, index.ts and pairedMail.ts now read their ports: core/turns.rs (paired only for a local origin), core/comms.rs (the channel lookup is the Store's own agents, and never names paired_mentions), core/runtime.rs and families/machines.rs (the machines family sets the core's paired view)."
+        },
+        {
+          "line": 73,
+          "source": "assert.match(manager, /mentionLookup: \\(\\) => this\\.mentionLookup\\(\\),/, 'channels get this Mac\\'s agents only');",
+          "disposition": "retargeted-native-source-check",
+          "coverage": {
+            "file": "tests/mentionMachines.test.ts",
+            "test": "the paired agents reach direct messages only: channels keep this Mac's lookup, and the core wires the machines' paired view"
+          },
+          "reason": "The five source checks of server/manager.ts, comms/channels.ts, index.ts and pairedMail.ts now read their ports: core/turns.rs (paired only for a local origin), core/comms.rs (the channel lookup is the Store's own agents, and never names paired_mentions), core/runtime.rs and families/machines.rs (the machines family sets the core's paired view)."
+        },
+        {
+          "line": 74,
+          "source": "assert.match(read('server/comms/channels.ts'), /this\\.host\\.mentionLookup\\(\\)/);",
+          "disposition": "retargeted-native-source-check",
+          "coverage": {
+            "file": "tests/mentionMachines.test.ts",
+            "test": "the paired agents reach direct messages only: channels keep this Mac's lookup, and the core wires the machines' paired view"
+          },
+          "reason": "The five source checks of server/manager.ts, comms/channels.ts, index.ts and pairedMail.ts now read their ports: core/turns.rs (paired only for a local origin), core/comms.rs (the channel lookup is the Store's own agents, and never names paired_mentions), core/runtime.rs and families/machines.rs (the machines family sets the core's paired view)."
+        },
+        {
+          "line": 76,
+          "source": "assert.match(read('server/index.ts'), /linkMachines\\(manager, machines(, core)?\\);/);",
+          "disposition": "retargeted-native-source-check",
+          "coverage": {
+            "file": "tests/mentionMachines.test.ts",
+            "test": "the paired agents reach direct messages only: channels keep this Mac's lookup, and the core wires the machines' paired view"
+          },
+          "reason": "The five source checks of server/manager.ts, comms/channels.ts, index.ts and pairedMail.ts now read their ports: core/turns.rs (paired only for a local origin), core/comms.rs (the channel lookup is the Store's own agents, and never names paired_mentions), core/runtime.rs and families/machines.rs (the machines family sets the core's paired view)."
+        },
+        {
+          "line": 77,
+          "source": "assert.match(read('server/pairedMail.ts'), /manager\\.pairedMentions = \\(\\) => machines\\.paired\\(\\);/);",
+          "disposition": "retargeted-native-source-check",
+          "coverage": {
+            "file": "tests/mentionMachines.test.ts",
+            "test": "the paired agents reach direct messages only: channels keep this Mac's lookup, and the core wires the machines' paired view"
+          },
+          "reason": "The five source checks of server/manager.ts, comms/channels.ts, index.ts and pairedMail.ts now read their ports: core/turns.rs (paired only for a local origin), core/comms.rs (the channel lookup is the Store's own agents, and never names paired_mentions), core/runtime.rs and families/machines.rs (the machines family sets the core's paired view)."
+        },
+        {
+          "line": 84,
+          "source": "assert.deepEqual(findMentions('ask @Ada', { agents, projects: [] }).map(r => (r.kind === 'agent' ? r.id : r.kind)), ['ada']);",
+          "disposition": "retained-shared",
+          "reason": "shared/mentions.ts findMentions; unchanged."
+        },
+        {
+          "line": 85,
+          "source": "assert.deepEqual(findMentions('ask @Ada', { agents, projects: [], hints: [{ kind: 'agent', id: paired.id, name: 'Ada', start: 4 }] }).map(r => (r.kind === 'agent' ? r.id : r.kind)), [paired.id]);",
+          "disposition": "retained-shared",
+          "reason": "shared/mentions.ts findMentions; unchanged."
+        },
+        {
+          "line": 88,
+          "source": "assert.deepEqual(findMentions('@Ada', { agents: [paired], projects: [{ id: 'p', name: 'Ada', path: '/x' }] }).map(r => r.kind), ['agent']);",
+          "disposition": "retained-shared",
+          "reason": "shared/mentions.ts findMentions; unchanged."
+        }
+      ]
+    },
+    {
+      "file": "tests/prRepoPattern.test.ts",
+      "originalSha256": "0f687fb4ace049702d0c5452a8f9b8a14e70d8b9cd7e33b942eccb274dda698c",
+      "originalGitBlob": "081bdc6cd352f50c13bcb5469b10f9a765680db9",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 15,
+          "source": "for (const good of ['okikorg/app', 'OkikOrg/App', 'o-r/r_s', 'a.b/c.d', 'me/app.js', 'me/app..old', 'okikorg/.github', 'me/...x', 'me/..x']) assert.equal(isDetailRepo(good), true, good);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::the_details_repo_owner_name_in_githubs_characters_no_part_exactly_dot_or_dot_dot"
+          },
+          "reason": "All 9 good and 15 bad repos, against valid_repo and prs::is_detail_repo."
+        },
+        {
+          "line": 16,
+          "source": "for (const bad of [...DOTTED, 'okikorg', 'a/b/c', '', 'a b/c', 'a/b;rm', '/x', 'x/']) assert.equal(isDetailRepo(bad), false, bad);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::the_details_repo_owner_name_in_githubs_characters_no_part_exactly_dot_or_dot_dot"
+          },
+          "reason": "All 9 good and 15 bad repos, against valid_repo and prs::is_detail_repo."
+        },
+        {
+          "line": 17,
+          "source": "for (const notText of [undefined, null, 7, ['a/b']]) assert.equal(isDetailRepo(notText), false);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/prRepoPattern.test.ts",
+            "test": "GET /api/github/prs/detail on this machine: a dotted repo is 400 before gh is asked"
+          },
+          "reason": "A repo that is not text cannot reach Rust's &str check; what the route gets instead (no repo, an empty one, repo=7, repo[]=a/b) is asked over HTTP and answers 400."
+        },
+        {
+          "line": 22,
+          "source": "assert.throws(() => ghArgs.prDetail(bad, 1), GhError, bad);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "ghArgs.prDetail and prsPage threw GhError for a dotted repo. Rust's argument builders do not check; their only callers pass a repo valid_repo accepted (prs.rs Ask parsing, gh.rs repo_from_remote), so the same five repos are asserted refused by valid_repo, and the route's 400 before gh is asked is in the retained HTTP test."
+        },
+        {
+          "line": 23,
+          "source": "assert.throws(() => ghArgs.prsPage(bad, 'open'), GhError, bad);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "ghArgs.prDetail and prsPage threw GhError for a dotted repo. Rust's argument builders do not check; their only callers pass a repo valid_repo accepted (prs.rs Ask parsing, gh.rs repo_from_remote), so the same five repos are asserted refused by valid_repo, and the route's 400 before gh is asked is in the retained HTTP test."
+        },
+        {
+          "line": 25,
+          "source": "assert.deepEqual(ghArgs.prsPage('okikorg/.github', 'open').slice(0, 5), ['pr', 'list', '--repo', 'okikorg/.github', '--state']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "prsPage(repo, 'open') is list_args(repo, false)."
+        },
+        {
+          "line": 26,
+          "source": "assert.equal(repoFromRemote('git@github.com:../x.git'), null);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "prsPage(repo, 'open') is list_args(repo, false)."
+        },
+        {
+          "line": 27,
+          "source": "assert.equal(repoFromRemote('https://github.com/okikorg/../x'), null);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "prsPage(repo, 'open') is list_args(repo, false)."
+        },
+        {
+          "line": 28,
+          "source": "assert.equal(repoFromRemote('git@github.com:okikorg/app.git'), 'okikorg/app');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "prsPage(repo, 'open') is list_args(repo, false)."
+        },
+        {
+          "line": 29,
+          "source": "assert.equal(repoFromRemote('https://github.com/okikorg/.github'), 'okikorg/.github');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/prs/gh.rs",
+            "test": "prs::gh::tests::gh_never_takes_a_dot_or_dot_dot_part_and_a_remote_that_names_one_is_no_github_repo"
+          },
+          "reason": "prsPage(repo, 'open') is list_args(repo, false)."
+        },
+        {
+          "line": 45,
+          "source": "assert.equal(res.status, 400, repo);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/prRepoPattern.test.ts",
+            "test": "GET /api/github/prs/detail on this machine: a dotted repo is 400 before gh is asked"
+          },
+          "reason": "Assertions unchanged, on the Rust core alone: the project is a git repo whose origin is git@github.com:me/web.git and gh is a stand-in that records its calls and answers []. Added: the list route is read afterwards to prove the stand-in records, so 'gh was never asked' cannot pass vacuously."
+        },
+        {
+          "line": 46,
+          "source": "assert.match(((await res.json()) as { error: string }).error, /Give a repo \\(owner\\/name\\)/);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/prRepoPattern.test.ts",
+            "test": "GET /api/github/prs/detail on this machine: a dotted repo is 400 before gh is asked"
+          },
+          "reason": "Assertions unchanged, on the Rust core alone: the project is a git repo whose origin is git@github.com:me/web.git and gh is a stand-in that records its calls and answers []. Added: the list route is read afterwards to prove the stand-in records, so 'gh was never asked' cannot pass vacuously."
+        },
+        {
+          "line": 48,
+          "source": "assert.deepEqual(calls, [], 'gh was never asked');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/prRepoPattern.test.ts",
+            "test": "GET /api/github/prs/detail on this machine: a dotted repo is 400 before gh is asked"
+          },
+          "reason": "Assertions unchanged, on the Rust core alone: the project is a git repo whose origin is git@github.com:me/web.git and gh is a stand-in that records its calls and answers []. Added: the list route is read afterwards to prove the stand-in records, so 'gh was never asked' cannot pass vacuously."
+        },
+        {
+          "line": 50,
+          "source": "for (const repo of ['me/web', 'okikorg/.github']) assert.equal((await fetch(`http://127.0.0.1:${port}/api/github/prs/detail?repo=${encodeURIComponent(repo)}&number=7`)).status, 404, repo);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/prRepoPattern.test.ts",
+            "test": "GET /api/github/prs/detail on this machine: a dotted repo is 400 before gh is asked"
+          },
+          "reason": "Assertions unchanged, on the Rust core alone: the project is a git repo whose origin is git@github.com:me/web.git and gh is a stand-in that records its calls and answers []. Added: the list route is read afterwards to prove the stand-in records, so 'gh was never asked' cannot pass vacuously."
+        }
+      ]
     }
   ],
   "pendingDisposition": {
@@ -797,10 +1211,6 @@
       "sha256": "77036da97902508728d358031f446eda82c682a6099963e70cd56b5f1eae0a48"
     },
     {
-      "file": "tests/mentionMachines.test.ts",
-      "sha256": "6f119cecba87dec4c72f9e39cbdd1a9b16a58100a0eb58ed50aa3c687247ad01"
-    },
-    {
       "file": "tests/mergeIssue.test.ts",
       "sha256": "e3177ff890c86aa98cc1d3183417ca954dedb6ec9478ae3806cf5efc554a69a9"
     },
@@ -811,10 +1221,6 @@
     {
       "file": "tests/overviewData.test.ts",
       "sha256": "2dbd10ca18457dc0cd6a7a0d2f37363f4993aac7a3748c661d77905e95271f07"
-    },
-    {
-      "file": "tests/prRepoPattern.test.ts",
-      "sha256": "0f687fb4ace049702d0c5452a8f9b8a14e70d8b9cd7e33b942eccb274dda698c"
     },
     {
       "file": "tests/processTracker.test.ts",
@@ -923,10 +1329,6 @@
     {
       "file": "tests/runnerKeepQueue.test.ts",
       "sha256": "b77a3643b1258f65a388c4825e3aa305345809a2a3f04ea57ed93dd2c75e5d05"
-    },
-    {
-      "file": "tests/sameProjectVisible.test.ts",
-      "sha256": "615ed9f3cd5fe19e7917747a991c9374aef55afea5824d36ae8eaeb43e34aba8"
     },
     {
       "file": "tests/sendId.test.ts",
