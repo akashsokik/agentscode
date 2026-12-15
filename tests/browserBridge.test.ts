@@ -1,9 +1,10 @@
+// ACH-532: native literal cases moved to rust/podcode-core/src/r14_e5_tests.rs.
+// The per-assertion map in fixtures/r14-reference/e5-ledger.json records ports and retained checks.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { BROWSER_UNAVAILABLE, BrowserBridge, bridgeTokenMatches, writeBridgeToken, type BridgeTransport } from '../server/browserBridge.ts';
-import { browserSummary } from '../server/agents/describe.ts';
 import { browserScreenshot, presentTool } from '../web/toolPresentation.ts';
 import { harness, projectDir, settle, tempDir, waitFor } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
@@ -103,8 +104,6 @@ test('the socket token is private to the user, fresh each start, and checked in 
 });
 
 test('browser calls read as short rows, and a screenshot row finds its file', () => {
-  assert.equal(browserSummary('open', { url: 'http://localhost:3000/login' }), 'localhost:3000/login');
-  assert.equal(browserSummary('type', { ref: 'e4', text: 'ada@example.com', submit: true }), 'e4 "ada@example.com" and Enter');
   assert.deepEqual(presentTool({ name: 'mcp__podcode__browser_open', summary: 'localhost:3000/login', status: 'ok' }), { action: 'Opened', target: 'localhost:3000/login' });
   assert.deepEqual(presentTool({ name: 'agentscode.browser_snapshot', summary: 'agentscode.browser_snapshot', status: 'ok' }), { action: 'Read page', target: '' });
   const clicked = { name: 'mcp__podcode__browser_click', summary: 'e12', status: 'ok' as const, output: JSON.stringify({ url: 'http://localhost:3000/', title: 'Home', input: 'synthetic' }) };

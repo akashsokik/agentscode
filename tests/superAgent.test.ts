@@ -1,3 +1,5 @@
+// ACH-532: native literal cases moved to rust/podcode-core/src/r14_e5_tests.rs.
+// The per-assertion map in fixtures/r14-reference/e5-ledger.json records ports and retained checks.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -11,7 +13,7 @@ import { orcacodeArgs, orcacodeMcpConfig } from '../server/agents/orcacode.ts';
 import { createApp } from '../server/app.ts';
 import { buildDigest } from '../server/dream.ts';
 import { HttpError } from '../server/errors.ts';
-import { inQuietHours, MAX_OPEN_ASKS, SuperStore, SuperWatcher, updatePrompt, type WatcherHost } from '../server/superAgent.ts';
+import { MAX_OPEN_ASKS, SuperStore, SuperWatcher, updatePrompt, type WatcherHost } from '../server/superAgent.ts';
 import { harness, projectDir, settle, tempDir } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
@@ -209,17 +211,6 @@ test('read_transcript shows any agent\'s latest entries', async () => {
 });
 
 // ---- waking it ------------------------------------------------------------------------------------------
-
-test('quiet hours span midnight or not; equal times mean none', () => {
-  const at = (h: number, m = 0) => new Date(2026, 10, 9, h, m);
-  const night = { superQuietFrom: '22:00', superQuietTo: '08:00' };
-  assert.ok(inQuietHours(night, at(23)));
-  assert.ok(inQuietHours(night, at(7, 59)));
-  assert.ok(!inQuietHours(night, at(8)));
-  assert.ok(!inQuietHours(night, at(12)));
-  assert.ok(inQuietHours({ superQuietFrom: '12:00', superQuietTo: '13:00' }, at(12, 30)));
-  assert.ok(!inQuietHours({ superQuietFrom: '09:00', superQuietTo: '09:00' }, at(9)));
-});
 
 test('the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself', () => {
   let now = new Date(2026, 10, 9, 12, 0).getTime();

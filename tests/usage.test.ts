@@ -1,3 +1,5 @@
+// ACH-532: native literal cases moved to rust/podcode-core/src/r14_e5_tests.rs.
+// The per-assertion map in fixtures/r14-reference/e5-ledger.json records ports and retained checks.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -5,46 +7,11 @@ import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { UsageWindow } from '../shared/types.ts';
 import { createApp } from '../server/app.ts';
-import { credentialBlob, expiredError, fetchAntigravityUsage, fetchCodexUsage, parseAntigravityQuotaText, parseAntigravityUsage, parseClaudeUsage, parseCodexLimits, timestampMs, UsageError, UsageTracker } from '../server/usage.ts';
+import { credentialBlob, expiredError, fetchAntigravityUsage, fetchCodexUsage, parseAntigravityQuotaText, parseAntigravityUsage, UsageError, UsageTracker } from '../server/usage.ts';
 import { harness, LOAD_BUDGET_MS, projectDir, settle, tempDir } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
 // ---- parsing (ported from monocode-core/src/usage.rs) -------------------------------
-
-test('explicit Codex windows win before positional fallbacks', () => {
-  const swapped = parseCodexLimits({ rateLimits: {
-    primary: { usedPercent: 40, windowDurationMins: 10_080 },
-    secondary: { usedPercent: 10 },
-  } });
-  assert.deepEqual(swapped.map(w => [w.minutes, w.usedPercent]), [[10_080, 40]], 'the secondary guess may not take the weekly slot a window named');
-  const both = parseCodexLimits({ primary: { used_percent: 12, window_duration_mins: 300, resets_at: 1_800_000_000 }, secondary: { usedPercent: 55, windowDurationMins: 10_080 } });
-  assert.deepEqual(both, [{ usedPercent: 12, minutes: 300, resetsAt: 1_800_000_000_000 }, { usedPercent: 55, minutes: 10_080 }]);
-});
-
-test('Codex classifies monthly windows and ignores bad percentages', () => {
-  assert.deepEqual(parseCodexLimits({ primary: { usedPercent: 12, windowDurationMins: 43_200 } }).map(w => w.minutes), [43_200]);
-  assert.deepEqual(parseCodexLimits({ primary: { usedPercent: 'bad' } }), []);
-  assert.equal(parseCodexLimits({ primary: { usedPercent: 140 } })[0].usedPercent, 100, 'clamped');
-});
-
-test('Claude parses ISO resets and rejects empty responses', () => {
-  const windows = parseClaudeUsage({ five_hour: { utilization: 23, resets_at: '2026-11-07T12:00:00Z' }, seven_day: { utilization: 41.5, resets_at: null } });
-  assert.deepEqual(windows, [
-    { usedPercent: 23, minutes: 300, resetsAt: Date.parse('2026-11-07T12:00:00Z') },
-    { usedPercent: 41.5, minutes: 10_080 },
-  ]);
-  assert.throws(() => parseClaudeUsage({}), (error: UsageError) => error.unavailable);
-  assert.throws(() => parseClaudeUsage('nope'), (error: UsageError) => !error.unavailable);
-});
-
-test('timestamps take seconds, milliseconds and ISO dates', () => {
-  assert.equal(timestampMs(1_800_000_000), 1_800_000_000_000);
-  assert.equal(timestampMs(1_800_000_000_000), 1_800_000_000_000);
-  assert.equal(timestampMs('1800000000'), 1_800_000_000_000);
-  assert.equal(timestampMs('2026-11-07T12:00:00Z'), Date.parse('2026-11-07T12:00:00Z'));
-  assert.equal(timestampMs(0), undefined);
-  assert.equal(timestampMs(null), undefined);
-});
 
 test('credentials need a token, and an expired one with a refresh token is not a sign-out', () => {
   assert.ok(credentialBlob('{"claudeAiOauth":{"accessToken":"t","expiresAt":1}}'));
@@ -162,42 +129,6 @@ test('the usage route returns windows only, refreshes on POST, and 404s an engin
   }
 });
 
-test('Claude lists the limits a model keeps on its own, named for it, without repeating the shared ones', () => {
-  const windows = parseClaudeUsage({
-    five_hour: null,
-    seven_day: { utilization: 13, resets_at: '2026-11-12T09:00:00Z' },
-    seven_day_opus: { utilization: 40, resets_at: '2026-11-12T09:00:00Z' },
-    seven_day_sonnet: null,
-    limits: [
-      { kind: 'weekly_all', group: 'weekly', percent: 13, resets_at: '2026-11-12T09:00:00Z', scope: null, is_active: true },
-      { kind: 'weekly_scoped', group: 'weekly', percent: 2, resets_at: '2026-11-12T09:00:00+00:00', scope: { model: { id: null, display_name: 'Fable' }, surface: null }, is_active: false },
-      { kind: 'weekly_scoped', group: 'weekly', percent: 9, scope: { model: null, surface: { id: 'web' } } },
-      { kind: 'weekly_scoped', group: 'weekly', percent: 41, scope: { model: { display_name: 'opus' } } },
-    ],
-  });
-  assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent, w.model]), [
-    [10_080, 13, undefined],
-    [10_080, 40, 'Opus'],
-    [10_080, 2, 'Fable'],
-  ]);
-  assert.throws(() => parseClaudeUsage({ seven_day_opus: { utilization: 1 } }), (error: UsageError) => error.unavailable, 'a model limit alone is not the account usage');
-});
-
-test('Codex lists a model that keeps its own limit apart from the account', () => {
-  const windows = parseCodexLimits({
-    rateLimits: { limitId: 'codex', primary: { usedPercent: 2, windowDurationMins: 10_080 }, secondary: null },
-    rateLimitsByLimitId: {
-      codex: { limitId: 'codex', primary: { usedPercent: 2, windowDurationMins: 10_080 } },
-      codex_spark: { limitId: 'codex_spark', limitName: 'GPT-5.3-Codex-Spark', primary: { usedPercent: 30, windowDurationMins: 300 }, secondary: { usedPercent: 5, windowDurationMins: 10_080 } },
-    },
-  });
-  assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent, w.model]), [
-    [10_080, 2, undefined],
-    [300, 30, 'GPT-5.3-Codex-Spark'],
-    [10_080, 5, 'GPT-5.3-Codex-Spark'],
-  ]);
-});
-
 // ---- Antigravity (`agy usage --json`) ------------------------------------------------------
 
 const AGY_USAGE_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'antigravity', 'usage.json');
@@ -208,38 +139,6 @@ function fakeAgyUsage(scriptBody: string): string {
   fs.writeFileSync(file, `#!/usr/bin/env node\n${scriptBody}\n`, { mode: 0o755 });
   return file;
 }
-
-test('Antigravity parses recorded agy usage --json output and handles multi-group or empty responses', () => {
-  const recorded = JSON.parse(fs.readFileSync(AGY_USAGE_FIXTURE, 'utf8'));
-  const windows = parseAntigravityUsage(recorded);
-  assert.equal(windows.length, 1);
-  assert.equal(windows[0].minutes, 10_080);
-  assert.equal(Math.round(windows[0].usedPercent), 38);
-  assert.equal(windows[0].resetsAt, Date.parse('2026-12-08T21:28:34Z'));
-  assert.equal(windows[0].model, undefined);
-
-  const multi = parseAntigravityUsage({
-    status: 'SUCCESS',
-    command: {
-      name: 'usage',
-      data: {
-        groups: [
-          { name: 'Gemini Models', buckets: [{ window: 'weekly', remaining_fraction: 0.62, reset_time: '2026-12-08T21:28:34Z' }, { window: 'five_hour', remaining_fraction: 1.2 }] },
-          { name: 'Claude Models', buckets: [{ window: 'weekly', remaining_fraction: -0.1 }] },
-        ],
-      },
-    },
-  });
-  assert.deepEqual(multi.map(w => [w.minutes, Math.round(w.usedPercent), w.model]), [
-    [300, 0, 'Gemini'],
-    [10_080, 38, 'Gemini'],
-    [10_080, 100, 'Claude'],
-  ]);
-
-  assert.throws(() => parseAntigravityUsage({ status: 'SUCCESS', command: { data: { groups: [] } } }), (error: UsageError) => error.unavailable);
-  assert.throws(() => parseAntigravityUsage({ status: 'ERROR', error: 'Not signed in' }), (error: UsageError) => error.unavailable && /agy/.test(error.message));
-  assert.throws(() => parseAntigravityUsage('nope'), (error: UsageError) => !error.unavailable);
-});
 
 test('Antigravity usage runs read-only `agy usage --json` with stdin closed and serves /api/usage/antigravity', async () => {
   const argvLog = path.join(tempDir('agy-usage-argv'), 'argv.json');
