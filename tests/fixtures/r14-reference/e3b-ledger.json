@@ -1,8 +1,8 @@
 {
   "issue": "ACH-534",
-  "batch": 4,
+  "batch": 5,
   "source": "2b88d57e086d4ea5c961e3e25c2f5b6db205b401",
-  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three, and batch 4 (ACH-547) two. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
+  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three, batch 4 (ACH-547) two, and batch 5 (ACH-548) one. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
   "assertionConvention": "As e3-ledger.json: original source lines identify each assertion call site (assert.* calls and calls of a file's own assertion helper); a loop's assertion covers every original loop input. Only the files under entries are mapped.",
   "validationRequired": [
     "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
@@ -1672,6 +1672,474 @@
           "reason": "Ada claims the fourth issue. Bo gets the original refusal and Ada still owns it."
         }
       ]
+    },
+    {
+      "file": "tests/reportLessons.test.ts",
+      "originalSha256": "05db08bc83d2b5d7f376a8acb2dc7feb40b8039b25ce7ea59866f422db3aa6b3",
+      "originalGitBlob": "092ab20293525a93873d5ea82ff62f0ed081a608",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 39,
+          "source": "assert.equal(request.delegation?.project, 'DSI', 'the delegation keeps the resolved code');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The native delegation resolves the project code and includes it in the task text."
+        },
+        {
+          "line": 40,
+          "source": "assert.match(request.text, /\\nProject: DSI\\n/);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The native delegation resolves the project code and includes it in the task text."
+        },
+        {
+          "line": 42,
+          "source": "assert.equal(sent.report?.lesson?.id, 'DSI-N1');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 43,
+          "source": "assert.match(sent.text, /Lesson saved as DSI-N1 \\(read it with ref_get\\)\\.$/, 'the lead sees the id');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 45,
+          "source": "assert.equal(note.title, 'Lesson: Site screenshots come from scripts/capture.mjs.');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 46,
+          "source": "assert.equal(note.body, 'Site screenshots come from scripts/capture.mjs. Run it with the dev server up.');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 47,
+          "source": "assert.equal(note.by, 'Ada');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 48,
+          "source": "assert.equal(note.addedBy, 'Ada');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 49,
+          "source": "assert.deepEqual(note.links, [`delegation:${request.id}`]);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "The report receipt names the saved lesson. Fetch its full content, authorship and delegation link from the Notes API."
+        },
+        {
+          "line": 53,
+          "source": "assert.equal(again.id, sent.id);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "Replay the same report with the worker token. Check the same receipt id and exactly one note in the project."
+        },
+        {
+          "line": 54,
+          "source": "assert.equal(t.refs.entries('DSI', 'N').length, 1);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson with a report is saved as a note in the task's project, linked to the delegation, and named in the report"
+          },
+          "reason": "Replay the same report with the worker token. Check the same receipt id and exactly one note in the project."
+        },
+        {
+          "line": 61,
+          "source": "assert.equal(t.refs.get('ACW-N1')?.by, 'Ada');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "without a project on the task, a lesson goes to the agent's project, else ALL"
+          },
+          "reason": "Read the project and all-projects fallback notes after separate delegations. Finish the queued report turn before the next user prompt."
+        },
+        {
+          "line": 68,
+          "source": "assert.equal(sent.report?.lesson?.id, 'ALL-N1');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "without a project on the task, a lesson goes to the agent's project, else ALL"
+          },
+          "reason": "Read the project and all-projects fallback notes after separate delegations. Finish the queued report turn before the next user prompt."
+        },
+        {
+          "line": 69,
+          "source": "assert.equal(t.refs.get('ALL-N1')?.by, 'Nova');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "without a project on the task, a lesson goes to the agent's project, else ALL"
+          },
+          "reason": "Read the project and all-projects fallback notes after separate delegations. Finish the queued report turn before the next user prompt."
+        },
+        {
+          "line": 71,
+          "source": "await assert.rejects(t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'review', task: 'x', acceptance_criteria: 'y', project: 'nowhere' }), e => status(e) === 404);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "without a project on the task, a lesson goes to the agent's project, else ALL"
+          },
+          "reason": "An unknown project is refused by the native delegation tool with HTTP 404."
+        },
+        {
+          "line": 77,
+          "source": "await assert.rejects(as('report_result', report(request.id, { lesson: 'x'.repeat(1001) })), e => status(e) === 400);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "Check the original length, secret and unauthorized request inputs with the worker token. Verify both the Notes index and the message list remain empty for the request."
+        },
+        {
+          "line": 78,
+          "source": "await assert.rejects(as('report_result', report(request.id, { lesson: 'Deploy with sk-ant-abcdefghijklmnopqrstuvwxyz012345 set.' })), e => status(e) === 400);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "Check the original length, secret and unauthorized request inputs with the worker token. Verify both the Notes index and the message list remain empty for the request."
+        },
+        {
+          "line": 80,
+          "source": "await assert.rejects(as('report_result', report('not-a-request', { lesson: 'Useful.' })), e => status(e) === 403);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "Check the original length, secret and unauthorized request inputs with the worker token. Verify both the Notes index and the message list remain empty for the request."
+        },
+        {
+          "line": 81,
+          "source": "assert.equal(t.refs.entries('ACW', 'N').length, 0);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "Check the original length, secret and unauthorized request inputs with the worker token. Verify both the Notes index and the message list remain empty for the request."
+        },
+        {
+          "line": 82,
+          "source": "assert.equal(t.store.messages.filter(m => m.replyTo === request.id).length, 0, 'no report went out');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "Check the original length, secret and unauthorized request inputs with the worker token. Verify both the Notes index and the message list remain empty for the request."
+        },
+        {
+          "line": 85,
+          "source": "assert.equal(plain.report?.lesson, undefined);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "A report without a lesson still has neither a lesson field nor a saved-lesson suffix."
+        },
+        {
+          "line": 86,
+          "source": "assert.doesNotMatch(plain.text, /Lesson saved/);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "lessons are capped and refused when they hold a secret; a refused lesson sends no report and saves nothing"
+          },
+          "reason": "A report without a lesson still has neither a lesson field nor a saved-lesson suffix."
+        },
+        {
+          "line": 95,
+          "source": "assert.equal(sent.lesson, 'ACW-N1');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a reply can carry a lesson too, linked to the message it answers"
+          },
+          "reason": "The reply uses the actual recipient turn. Check its returned id, text and saved link, then a 403 and unchanged note count for a nonexistent message."
+        },
+        {
+          "line": 96,
+          "source": "assert.match(sent.text, /^shared\\/avatar\\.ts\\.\\n\\nLesson saved as ACW-N1/);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a reply can carry a lesson too, linked to the message it answers"
+          },
+          "reason": "The reply uses the actual recipient turn. Check its returned id, text and saved link, then a 403 and unchanged note count for a nonexistent message."
+        },
+        {
+          "line": 97,
+          "source": "assert.deepEqual(t.refs.get('ACW-N1')?.links, [`message:${asked.id}`]);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a reply can carry a lesson too, linked to the message it answers"
+          },
+          "reason": "The reply uses the actual recipient turn. Check its returned id, text and saved link, then a 403 and unchanged note count for a nonexistent message."
+        },
+        {
+          "line": 98,
+          "source": "await assert.rejects(t.manager.commsTool(worker.ctx.commsToken!, 'reply', { message_id: 'nope', text: 'x', lesson: 'y' }), e => status(e) === 403);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a reply can carry a lesson too, linked to the message it answers"
+          },
+          "reason": "The reply uses the actual recipient turn. Check its returned id, text and saved link, then a 403 and unchanged note count for a nonexistent message."
+        },
+        {
+          "line": 99,
+          "source": "assert.equal(t.refs.entries('ACW', 'N').length, 1);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a reply can carry a lesson too, linked to the message it answers"
+          },
+          "reason": "The reply uses the actual recipient turn. Check its returned id, text and saved link, then a 403 and unchanged note count for a nonexistent message."
+        },
+        {
+          "line": 109,
+          "source": "assert.ok(turn.includes(`(question ${asked.id}): Merge it`));",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Answer the native ask and inspect the actual follow-up prompt, project folders and decision count before recording anything."
+        },
+        {
+          "line": 110,
+          "source": "assert.ok(turn.includes(`decision_add (decided_by \"You\", links [\"ask:${asked.id}\"])`));",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Answer the native ask and inspect the actual follow-up prompt, project folders and decision count before recording anything."
+        },
+        {
+          "line": 111,
+          "source": "assert.deepEqual(t.refs.codes(), ['ACW', 'DSI'], 'no decision is made for it');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Answer the native ask and inspect the actual follow-up prompt, project folders and decision count before recording anything."
+        },
+        {
+          "line": 112,
+          "source": "assert.equal(t.refs.entries('ACW', 'D').length, 0);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Answer the native ask and inspect the actual follow-up prompt, project folders and decision count before recording anything."
+        },
+        {
+          "line": 115,
+          "source": "assert.equal(added.id, 'ACW-D1');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Record the decision with the ask link. Check id, links and attribution on both the receipt and saved decision."
+        },
+        {
+          "line": 116,
+          "source": "assert.deepEqual(added.links, [`ask:${asked.id}`]);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Record the decision with the ask link. Check id, links and attribution on both the receipt and saved decision."
+        },
+        {
+          "line": 117,
+          "source": "assert.equal((added as { added_by?: string }).added_by, 'SuperAgent', '\"decided by You\" is visibly the SuperAgent\\'s claim');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Record the decision with the ask link. Check id, links and attribution on both the receipt and saved decision."
+        },
+        {
+          "line": 118,
+          "source": "assert.equal(t.refs.get('ACW-D1')?.addedBy, 'SuperAgent');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "the user's answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself"
+          },
+          "reason": "Record the decision with the ask link. Check id, links and attribution on both the receipt and saved decision."
+        },
+        {
+          "line": 126,
+          "source": "await assert.rejects(as('report_result', report(request.id, { lesson: 'Run capture.mjs with the dev server up.' })), e => status(e) === 409);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "Stop the conversation through its API. Both refused reports must return 409 and leave no project note."
+        },
+        {
+          "line": 128,
+          "source": "assert.deepEqual(t.refs.entries('DSI', 'N'), [], 'no note from either refused report');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "Stop the conversation through its API. Both refused reports must return 409 and leave no project note."
+        },
+        {
+          "line": 139,
+          "source": "await assert.rejects(reply({ text: 'x'.repeat(9990), lesson: 'Screens come from capture.mjs.' }), e => status(e) === 400);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "The 9,990-character reply exceeds the limit only with the lesson suffix. Its refusal leaves the first ALL id available to the successful retry."
+        },
+        {
+          "line": 140,
+          "source": "assert.deepEqual(t.refs.entries('ALL', 'N'), []);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "The 9,990-character reply exceeds the limit only with the lesson suffix. Its refusal leaves the first ALL id available to the successful retry."
+        },
+        {
+          "line": 143,
+          "source": "assert.equal(sent.lesson, 'ALL-N1');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "The 9,990-character reply exceeds the limit only with the lesson suffix. Its refusal leaves the first ALL id available to the successful retry."
+        },
+        {
+          "line": 144,
+          "source": "assert.equal(sent.lessonError, undefined);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "The 9,990-character reply exceeds the limit only with the lesson suffix. Its refusal leaves the first ALL id available to the successful retry."
+        },
+        {
+          "line": 145,
+          "source": "assert.equal(t.refs.get('ALL-N1')?.by, 'Nova');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "a lesson is never saved unless its message is sent: a stopped collaboration, twice, and an over-long reply leave no note"
+          },
+          "reason": "The 9,990-character reply exceeds the limit only with the lesson suffix. Its refusal leaves the first ALL id available to the successful retry."
+        },
+        {
+          "line": 150,
+          "source": "await assert.rejects(t.call('decision_add', { project: 'ACW', title: 'Spoof', decision: 'x', why: 'y', decided_by: 'You, added by You' }), e => status(e) === 400);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "decided_by and author are names: text posing as \"added by\" is refused"
+          },
+          "reason": "Both spoofed names must fail with 400. The decision list stays empty and the first id is still free."
+        },
+        {
+          "line": 151,
+          "source": "await assert.rejects(t.call('decision_add', { project: 'ACW', title: 'Spoof', decision: 'x', why: 'y', decided_by: 'You) (added  by the user' }), e => status(e) === 400);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "decided_by and author are names: text posing as \"added by\" is refused"
+          },
+          "reason": "Both spoofed names must fail with 400. The decision list stays empty and the first id is still free."
+        },
+        {
+          "line": 152,
+          "source": "assert.deepEqual(t.refs.entries('ACW', 'D'), []);",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "decided_by and author are names: text posing as \"added by\" is refused"
+          },
+          "reason": "Both spoofed names must fail with 400. The decision list stays empty and the first id is still free."
+        },
+        {
+          "line": 154,
+          "source": "assert.equal(ok.added.id, 'ACW-D1', 'refused adds spend no id');",
+          "disposition": "retained-against-native-mcp",
+          "coverage": {
+            "file": "tests/reportLessons.test.ts",
+            "test": "decided_by and author are names: text posing as \"added by\" is refused"
+          },
+          "reason": "Both spoofed names must fail with 400. The decision list stays empty and the first id is still free."
+        }
+      ]
     }
   ],
   "pendingDisposition": {
@@ -1783,10 +2251,6 @@
     {
       "file": "tests/remoteServer.test.ts",
       "sha256": "9b1f4bc1daf24902e937a1b8bafce79fe09e3471c87e409570faf0b23d0421f1"
-    },
-    {
-      "file": "tests/reportLessons.test.ts",
-      "sha256": "05db08bc83d2b5d7f376a8acb2dc7feb40b8039b25ce7ea59866f422db3aa6b3"
     },
     {
       "file": "tests/restartSlot.test.ts",
