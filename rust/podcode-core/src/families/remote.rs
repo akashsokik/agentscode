@@ -257,7 +257,7 @@ impl Remote {
         let Some(route) = remote_control::admin_route(&method, req.uri().path()) else { return Err(req) };
         // TypeScript's localOnly for a write: no Origin, the page's own, or another of PodCode's ports.
         // Any other goes back to TypeScript, whose guard answers it as it always did.
-        if method != "GET" && method != "HEAD" && !local_origin(&req, ctx.upstream) {
+        if method != "GET" && method != "HEAD" && !local_origin(&req, ctx) {
             return Err(req);
         }
         let fresh = remote_control::fresh_query(req.uri().query());
@@ -602,16 +602,11 @@ async fn read_capped(body: Incoming, limit: usize) -> Bytes {
 
 /// TypeScript's localOnly for a write: no Origin, `http://<Host>`, or a loopback page on the front
 /// door's or TypeScript's port.
-fn local_origin(req: &Request<Incoming>, upstream: u16) -> bool {
+fn local_origin(req: &Request<Incoming>, ctx: &Context) -> bool {
     let Some(origin) = req.headers().get(header::ORIGIN) else { return true };
     let Ok(origin) = origin.to_str() else { return false };
     let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    if !host.is_empty() && origin == format!("http://{host}") {
-        return true;
-    }
-    let port_of = |h: &str| h.rsplit_once(':').filter(|_| !h.ends_with(']')).and_then(|(_, p)| p.parse::<u16>().ok()).unwrap_or(80);
-    let ports = [upstream, port_of(host)];
-    podcode_core::auth::local_origin(Some(origin), &ports)
+    crate::core_runtime::router::local_origin(Some(origin), host, ctx.upstream, ctx.dev_web)
 }
 
 /// The JSON body as express.json reads it (any method, before routing): Ok(None) when there is none

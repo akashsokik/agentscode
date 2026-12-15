@@ -28,6 +28,8 @@ pub struct Context {
     pub data_dir: PathBuf,
     /// The TypeScript server's port, for a family that must still ask it something.
     pub upstream: u16,
+    /// Only the standalone launch serves the Vite development page.
+    pub dev_web: bool,
     /// Absolute asset paths supplied by the process that started this core.
     pub assets: Option<podcode_core::statics::AssetRoots>,
     /// The user's key: from Electron over stdin, or PODCODE_CONTRACT_KEY in a contract run. None: no family serves.
@@ -44,7 +46,7 @@ pub struct Context {
 
 impl Context {
     pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new(), desktop_runtime: std::sync::OnceLock::new() }
+        Context { data_dir, upstream, dev_web: false, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new(), desktop_runtime: std::sync::OnceLock::new() }
     }
     /// Makes this front door the core's (ACH-339, `"core": "rust"` only); once.
     pub fn set_core(&self, core: Arc<crate::core_runtime::Runtime>) {

@@ -333,7 +333,8 @@ async fn main() {
         families::machines::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
-        let context = family::Context::new(dir.clone(), upstream, key);
+        let mut context = family::Context::new(dir.clone(), upstream, key);
+        context.dev_web = args.serve;
         if let Some(runtime) = args.desktop_runtime.clone() {
             context.set_desktop_runtime(runtime);
         }

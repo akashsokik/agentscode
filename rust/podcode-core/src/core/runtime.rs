@@ -470,7 +470,7 @@ impl Runtime {
             Some(Ok(origin)) => Some(origin),
             Some(Err(_)) => return false,
         };
-        if !crate::family::is_local_host(host) || !super::router::local_origin(origin, host, ctx.upstream) {
+        if !crate::family::is_local_host(host) || !super::router::local_origin(origin, host, ctx.upstream, ctx.dev_web) {
             return false;
         }
         if self.user(req, ctx).await {
