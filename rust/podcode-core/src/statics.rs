@@ -344,8 +344,10 @@ impl AssetRoots {
     }
     pub fn parse(json: &str) -> Option<Self> {
         let roots: Self = serde_json::from_str(json).ok()?;
-        (roots.dist.is_absolute() && roots.public.is_absolute() && roots.demos.is_absolute())
-            .then_some(roots)
+        let valid = [&roots.dist, &roots.public, &roots.demos]
+            .iter()
+            .all(|p| p.is_absolute() && !p.as_os_str().as_encoded_bytes().contains(&0));
+        valid.then_some(roots)
     }
     pub fn serve(&self, uri: &Uri, method: &Method) -> Option<Response> {
         let path = uri.path();

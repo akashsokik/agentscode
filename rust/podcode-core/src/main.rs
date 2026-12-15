@@ -136,8 +136,9 @@ async fn parent_gone(front: Option<Arc<proxy::Front>>) {
 /// (ACH-N198): a contract key in its environment is refused, with a warning (ACH-258 L1).
 fn contract_key(serve: bool, contract: Option<&str>, key: Option<&str>) -> Result<Option<String>, &'static str> {
     if contract != Some("1") { return Ok(None); }
-    let Some(key) = key.filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit())) else { return Ok(None) };
     if !serve { return Err("PODCODE_CONTRACT_KEY is ignored in the front-door mode: the user's key comes over stdin"); }
+    let key = key.filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
+        .ok_or("PODCODE_CONTRACT_KEY must contain 64 hex digits (lowercase)")?;
     Ok(Some(key.to_string()))
 }
 
@@ -249,6 +250,19 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    // Reject an invalid standalone contract before binding, touching the home or starting a child.
+    // Electron always gets its key over stdin and ignores any stray harness configuration.
+    let contract = std::env::var("PODCODE_CONTRACT").ok();
+    let key = contract_key(args.serve, contract.as_deref(), std::env::var("PODCODE_CONTRACT_KEY").ok().as_deref())
+        .unwrap_or_else(|why| {
+            eprintln!("podcode-core: {why}");
+            if args.serve { std::process::exit(2); }
+            None
+        });
+    if key.is_some() && std::env::var_os("PODCODE_ASSET_ROOTS").is_some() && podcode_core::statics::AssetRoots::from_env().is_none() {
+        eprintln!("podcode-core: PODCODE_ASSET_ROOTS needs absolute dist, public and demos paths");
+        std::process::exit(2);
+    }
     let terminated = terminated();
     tokio::pin!(terminated);
     if args.core_only { switches::force_core_only(); }
@@ -275,7 +289,7 @@ async fn main() {
         // A contract run with no TypeScript server behind the core (ACH-446, the R13 gate): the harness
         // names the port of its stand-in, and nothing is started. Only in a contract run. Otherwise
         // rust.json's "server": "none" under "core": "rust" (R13c, ACH-447): none, and no port for one.
-        let alone = contract_upstream(std::env::var("PODCODE_CONTRACT").ok().as_deref(), std::env::var("PODCODE_CONTRACT_UPSTREAM").ok().as_deref())
+        let alone = contract_upstream(contract.as_deref(), std::env::var("PODCODE_CONTRACT_UPSTREAM").ok().as_deref())
             .or_else(|| (!switches::read(&switches::data_dir(args.data_dir.clone())).0.typescript_server()).then_some(proxy::NO_TYPESCRIPT));
         let internal = match alone.map(Ok).unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port())) {
             Ok(port) => port,
@@ -322,11 +336,6 @@ async fn main() {
                 std::process::exit(1);
             }
         }
-        let (contract, key) = (std::env::var("PODCODE_CONTRACT").ok(), std::env::var("PODCODE_CONTRACT_KEY").ok());
-        let key = contract_key(args.serve, contract.as_deref(), key.as_deref()).unwrap_or_else(|why| {
-            eprintln!("podcode-core: {why}");
-            None
-        });
         // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
         usage_read::set_contract_run(key.is_some());
         // The contract clock and tick are the core's in a contract run (ACH-344).
@@ -633,7 +642,8 @@ mod tests {
         // Electron starts the front-door mode: a key in its environment is refused, never used.
         assert!(contract_key(false, Some("1"), Some(&key)).is_err());
         assert_eq!(contract_key(true, None, Some(&key)), Ok(None), "PODCODE_CONTRACT=1 is needed");
-        assert_eq!(contract_key(true, Some("1"), Some("short")), Ok(None), "64 hex digits only");
+        assert!(contract_key(true, Some("1"), Some("short")).is_err(), "64 hex digits only");
+        assert_eq!(contract_key(true, Some("true"), Some(&key)), Ok(None));
         assert_eq!(contract_key(false, None, None), Ok(None));
     }
 
