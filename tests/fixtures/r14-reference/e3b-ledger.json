@@ -1,8 +1,8 @@
 {
   "issue": "ACH-534",
-  "batch": 3,
+  "batch": 4,
   "source": "2b88d57e086d4ea5c961e3e25c2f5b6db205b401",
-  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
+  "scope": "R14-E3b: the pending backend test files of tests/fixtures/r14-reference/e3-ledger.json (ACH-527) whose basename starts with m through z. Batch 1 (ACH-534) and batch 2 (ACH-537) mapped two files each, batch 3 (ACH-541) three, and batch 4 (ACH-547) two. The files under pending keep every assertion byte for byte; the eleven remote* files among them are ACH-542's.",
   "assertionConvention": "As e3-ledger.json: original source lines identify each assertion call site (assert.* calls and calls of a file's own assertion helper); a loop's assertion covers every original loop input. Only the files under entries are mapped.",
   "validationRequired": [
     "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
@@ -1186,6 +1186,492 @@
           "reason": "Assertions unchanged, on the Rust core alone: the project is a git repo whose origin is git@github.com:me/web.git and gh is a stand-in that records its calls and answers []. Added: the list route is read afterwards to prove the stand-in records, so 'gh was never asked' cannot pass vacuously."
         }
       ]
+    },
+    {
+      "file": "tests/superPatch.test.ts",
+      "originalSha256": "39d8a7419e730ad19b1ddce86aa61c06d8991831bb6e2d87d783a3771111225d",
+      "originalGitBlob": "063bec6f05b5ca000f2307b3596252af97e1291a",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 26,
+          "source": "assert.equal(diffSuper(before, structuredClone(before)), null, 'equal views: nothing to send');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 38,
+          "source": "assert.ok(patch, label);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 42,
+          "source": "assert.deepEqual(JSON.parse(JSON.stringify(applied)), JSON.parse(JSON.stringify({ ...after, held: after.held ?? null })), label);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 46,
+          "source": "assert.deepEqual(Object.keys(edited), ['issues']);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 47,
+          "source": "assert.deepEqual(edited.issues, { upsert: [issue('2', { title: 'Renamed' })] }, 'one item, no order: nothing moved');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 49,
+          "source": "assert.deepEqual(added.issues, { upsert: [issue('4')], order: ['1', '2', '3', '4'] });",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 50,
+          "source": "assert.deepEqual(diffSuper(before, cases[3][1])!.issues, { upsert: [], order: ['3', '1', '2'] }, 'a reorder sends ids only');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a patch carries only what changed, and applying it gives the new view exactly"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 57,
+          "source": "assert.ok(typeof next === 'object');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 58,
+          "source": "assert.equal(next.version, 'run1:2');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 59,
+          "source": "assert.deepEqual(next.issues.map(i => i.id), ['1', '2']);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 61,
+          "source": "assert.equal(receiveSuperPatch({ ...v1, version: 'run1:0' }, patch), 'refetch', 'it missed one');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 62,
+          "source": "assert.equal(receiveSuperPatch({ ...v1, version: undefined }, patch), 'refetch', 'a view with no version');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 63,
+          "source": "assert.equal(receiveSuperPatch({ ...v1, version: 'run0:1' }, patch), 'refetch', 'a view from before a restart never takes it');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 64,
+          "source": "assert.equal(receiveSuperPatch({ ...v1, version: 'run1:5' }, patch), 'stale', 'it has a newer view already');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 65,
+          "source": "assert.equal(receiveSuperPatch({ ...v1, version: 'run1:2' }, patch), 'stale');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 67,
+          "source": "assert.equal(applySuperPatch(view([]), { issues: { upsert: [], order: ['9'] } }), null);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 68,
+          "source": "assert.equal(newerSuperVersion('run1:10', 'run1:9'), true, 'by number, not as text');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 69,
+          "source": "assert.equal(newerSuperVersion('run2:10', 'run1:9'), false);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "a window builds only on the version a patch was made from; otherwise it fetches the view again"
+          },
+          "reason": "Unchanged shared reducer and version checks, including every patch input."
+        },
+        {
+          "line": 98,
+          "source": "assert.ok(snapshot?.type === 'snapshot');",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 108,
+          "source": "assert.deepEqual(held(second.events).issues.map(i => i.text).sort(), ['One', 'Two'], 'the snapshot has it');",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 114,
+          "source": "assert.deepEqual(mine.issues.map(i => i.text).sort(), ['One', 'Three', 'Two']);",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 115,
+          "source": "assert.equal(mine.version, manager.snapshot().super.version);",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 118,
+          "source": "assert.ok(patches.length >= 2, 'changes travel as patches');",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 119,
+          "source": "for (const p of patches) if (p.type === 'superPatch') assert.ok(JSON.stringify(p).length < 4000, `a patch is small: ${JSON.stringify(p).length} bytes`);",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 122,
+          "source": "assert.equal(fetched.version, held(first.events).version);",
+          "disposition": "retained-against-native-ws",
+          "coverage": {
+            "file": "tests/superPatch.test.ts",
+            "test": "over the WebSocket: a window's snapshot holds the version the next patch builds on, and every window ends up with the view"
+          },
+          "reason": "Two Rust sockets. One and Three use the issue API. Two is added to issues.json without publishing, then the second join must refresh both windows. Replay checks every patch base and compares with /api/state and /api/super."
+        },
+        {
+          "line": 131,
+          "source": "assert.equal(remoteEvent({ type: 'superPatch', from: 'a:1', to: 'a:2', patch: {} }), null);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/tests/r14_e3b_parity.rs",
+            "test": "paired_devices_never_get_super_agent_patches"
+          },
+          "reason": "The same patch is excluded by remote_event with no device argument and with an explicit paired device."
+        }
+      ]
+    },
+    {
+      "file": "tests/superStoreCache.test.ts",
+      "originalSha256": "12673c7faf44e6bc1e143e034d1c9ab1ac09ec7675c5562c63dfb8a2d9ff1e03",
+      "originalGitBlob": "a9a4365733cee809f30509b78ca83b249b1362b5",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 53,
+          "source": "assert.equal(spy.counts.reads, 2, 'one read of each file for four lookups');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 58,
+          "source": "assert.equal(issue.status, 'in_progress');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 59,
+          "source": "assert.equal(spy.counts.reads, 0, 'no disk read: the store had them');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 60,
+          "source": "assert.deepEqual(spy.counts.writes, ['super.json.tmp', 'issues.json.tmp'], 'one write pair, super.json first');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 66,
+          "source": "assert.equal(spy.counts.reads, 0, 'nor after its own write');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 67,
+          "source": "assert.deepEqual(spy.counts.writes, ['super.json.tmp', 'issues.json.tmp']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 72,
+          "source": "assert.deepEqual(store.view('super'), new SuperStore(dir, () => 'ACH').view('super'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::cache_reads_once_and_each_mutation_writes_one_ordered_pair"
+          },
+          "reason": "The test-only observer records real reads and temporary writes in order. The full sequences check counts, filenames and absence of rereads. The fresh view uses a second store."
+        },
+        {
+          "line": 80,
+          "source": "assert.equal(text, `${JSON.stringify(JSON.parse(text))}\\n`, `${name}: compact, one newline`);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "the files are written as before: compact JSON and a newline, with the old-format copies"
+          },
+          "reason": "Twelve issues in the native store. Check both files after claim_issue with a real turn token."
+        },
+        {
+          "line": 83,
+          "source": "assert.equal(main.issues.length, 12);",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "the files are written as before: compact JSON and a newline, with the old-format copies"
+          },
+          "reason": "Twelve issues in the native store. Check both files after claim_issue with a real turn token."
+        },
+        {
+          "line": 84,
+          "source": "assert.deepEqual(main.goals, main.issues, 'the pre-ACH-D38 copy too');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "the files are written as before: compact JSON and a newline, with the old-format copies"
+          },
+          "reason": "Twelve issues in the native store. Check both files after claim_issue with a real turn token."
+        },
+        {
+          "line": 86,
+          "source": "assert.equal(issues.write, main.issuesWrite, 'one save id across both files');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "the files are written as before: compact JSON and a newline, with the old-format copies"
+          },
+          "reason": "Twelve issues in the native store. Check both files after claim_issue with a real turn token."
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(store.issueByRef(key).title, 'Renamed elsewhere');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "a change on disk by anyone else is seen at the next read: a hand edit, another process, an older build"
+          },
+          "reason": "Read the modified issue through /api/super after each external edit. Check the older build addition in the view and in issues.json."
+        },
+        {
+          "line": 103,
+          "source": "assert.equal(store.issueByRef(key).title, 'Renamed ELSEWHERE');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "a change on disk by anyone else is seen at the next read: a hand edit, another process, an older build"
+          },
+          "reason": "Read the modified issue through /api/super after each external edit. Check the older build addition in the view and in issues.json."
+        },
+        {
+          "line": 111,
+          "source": "assert.ok(store.issues().some(i => i.text === 'Added by an older build'), 'the older build\\'s issue is kept');",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "a change on disk by anyone else is seen at the next read: a hand edit, another process, an older build"
+          },
+          "reason": "Read the modified issue through /api/super after each external edit. Check the older build addition in the view and in issues.json."
+        },
+        {
+          "line": 113,
+          "source": "assert.ok(JSON.parse(fs.readFileSync(issuesFile, 'utf8')).issues.some((i: { text: string }) => i.text === 'Added by an older build'));",
+          "disposition": "retained-against-native-http",
+          "coverage": {
+            "file": "tests/superStoreCache.test.ts",
+            "test": "a change on disk by anyone else is seen at the next read: a hand edit, another process, an older build"
+          },
+          "reason": "Read the modified issue through /api/super after each external edit. Check the older build addition in the view and in issues.json."
+        },
+        {
+          "line": 119,
+          "source": "assert.throws(() => { (first as { title: string }).title = 'changed'; }, TypeError);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::callers_cannot_mutate_cached_issues_or_steal_a_claim"
+          },
+          "reason": "Rust returns owned copies. Mutate title, issue list and activity list, then compare all cached issues with the original."
+        },
+        {
+          "line": 120,
+          "source": "assert.throws(() => { store.issues().push(first); }, TypeError);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::callers_cannot_mutate_cached_issues_or_steal_a_claim"
+          },
+          "reason": "Rust returns owned copies. Mutate title, issue list and activity list, then compare all cached issues with the original."
+        },
+        {
+          "line": 121,
+          "source": "assert.throws(() => { first.activity.push(first.activity[0]); }, TypeError);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::callers_cannot_mutate_cached_issues_or_steal_a_claim"
+          },
+          "reason": "Rust returns owned copies. Mutate title, issue list and activity list, then compare all cached issues with the original."
+        },
+        {
+          "line": 122,
+          "source": "assert.notEqual(store.issues()[0].title, 'changed');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::callers_cannot_mutate_cached_issues_or_steal_a_claim"
+          },
+          "reason": "Rust returns owned copies. Mutate title, issue list and activity list, then compare all cached issues with the original."
+        },
+        {
+          "line": 130,
+          "source": "assert.throws(() => store.claimIssue(key, 'bo', check), /claimed by ada/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::callers_cannot_mutate_cached_issues_or_steal_a_claim"
+          },
+          "reason": "Ada claims the fourth issue. Bo gets the original refusal and Ada still owns it."
+        },
+        {
+          "line": 131,
+          "source": "assert.equal(store.issueByRef(key).claim?.agentId, 'ada');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/superstore/tests.rs",
+            "test": "superstore::tests::callers_cannot_mutate_cached_issues_or_steal_a_claim"
+          },
+          "reason": "Ada claims the fourth issue. Bo gets the original refusal and Ada still owns it."
+        }
+      ]
     }
   ],
   "pendingDisposition": {
@@ -1371,16 +1857,8 @@
       "sha256": "f1cabf95c0345cbdbc66546912a29bd95d2bd5a525c5cb8cb414dafcb767c011"
     },
     {
-      "file": "tests/superPatch.test.ts",
-      "sha256": "39d8a7419e730ad19b1ddce86aa61c06d8991831bb6e2d87d783a3771111225d"
-    },
-    {
       "file": "tests/superPrompt.test.ts",
       "sha256": "a9d69bf6557dc18862937f53254266717a5ab93c8e5014a938f5305825a4b8d8"
-    },
-    {
-      "file": "tests/superStoreCache.test.ts",
-      "sha256": "12673c7faf44e6bc1e143e034d1c9ab1ac09ec7675c5562c63dfb8a2d9ff1e03"
     },
     {
       "file": "tests/terminals.test.ts",

@@ -381,3 +381,81 @@ fn review_issue_refuses_a_fail_of_an_earlier_submission() {
     store.review_issue(&key, "rev", false, &format!("FAIL at {}: the test is flaky.", &b[..7]), tick()).unwrap();
     assert_eq!(status(&store).as_deref(), Some("in_progress"));
 }
+
+// ACH-547: tests/superStoreCache.test.ts. Observe the synchronous store on this test
+// thread only. The actual reads, temporary files and renames still go through the OS.
+thread_local! {
+    static IO: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn observe_io(path: &std::path::Path) {
+    IO.with_borrow_mut(|calls| {
+        if let Some(calls) = calls {
+            calls.push(path.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    });
+}
+
+fn seeded_cache() -> (tempfile::TempDir, SuperStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SuperStore::new(dir.path(), Arc::new(|_: &str| Some("ACH".to_string())), Arc::new(SystemEnv));
+    let now = SystemEnv.now_ms();
+    for n in 0..12 {
+        let input = NewIssue {
+            text: Value::from(format!("Issue {n}: {}", "detail ".repeat(40))),
+            project_id: Some("p1".into()), by_user: true, ..NewIssue::default()
+        };
+        store.add_issue(&input, now).unwrap();
+    }
+    let entry = serde_json::json!({"tool":"add_issue", "summary":"Added twelve issues.", "why":"Seeding."});
+    store.record(entry.as_object().unwrap(), now).unwrap();
+    let past = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    for name in ["super.json", "issues.json"] {
+        std::fs::File::options().write(true).open(dir.path().join(name)).unwrap().set_modified(past).unwrap();
+    }
+    (dir, store)
+}
+
+#[test]
+fn cache_reads_once_and_each_mutation_writes_one_ordered_pair() {
+    let (dir, store) = seeded_cache();
+    let check = ClaimCheck { in_scope: &|_| true, name_of: &str::to_owned, role: None, reviews: false };
+    IO.set(Some(Vec::new()));
+    let calls = || IO.with_borrow_mut(|log| std::mem::take(log.as_mut().unwrap()));
+    let key = store.issues().unwrap()[0]["key"].as_str().unwrap().to_owned();
+    store.issues().unwrap();
+    store.issue_by_ref(&key).unwrap();
+    store.view(Some("super")).unwrap();
+    assert_eq!(calls(), ["super.json", "issues.json"]);
+    let claim = store.claim_issue(&key, "ada", &check, SystemEnv.now_ms()).unwrap();
+    assert_eq!(claim["issue"]["status"], "in_progress");
+    assert_eq!(calls(), ["super.json.tmp", "issues.json.tmp"], "claim needs no disk read");
+    store.submit_issue(&key, "ada", Some("On its branch."), SystemEnv.now_ms()).unwrap();
+    store.issues().unwrap();
+    store.view(Some("super")).unwrap();
+    assert_eq!(calls(), ["super.json.tmp", "issues.json.tmp"], "no reread after a write");
+    IO.set(None);
+    let fresh = SuperStore::new(dir.path(), store.codes.clone(), Arc::new(SystemEnv));
+    assert_eq!(store.view(Some("super")).unwrap(), fresh.view(Some("super")).unwrap());
+}
+
+#[test]
+fn callers_cannot_mutate_cached_issues_or_steal_a_claim() {
+    let (_dir, store) = seeded_cache();
+    // Rust returns an owned copy instead of a frozen JS object. Mutate all three
+    // levels from the original test and check the entire cached result again.
+    let original = store.issues().unwrap();
+    let mut mine = store.issues().unwrap();
+    mine[0].insert("title".into(), Value::from("changed"));
+    mine.push(mine[0].clone());
+    let activity = mine[0].get_mut("activity").unwrap().as_array_mut().unwrap();
+    activity.push(activity[0].clone());
+    assert_ne!(mine, original);
+    assert_eq!(store.issues().unwrap(), original);
+    let key = original[3]["key"].as_str().unwrap();
+    let check = ClaimCheck { in_scope: &|_| true, name_of: &str::to_owned, role: None, reviews: false };
+    store.claim_issue(key, "ada", &check, SystemEnv.now_ms()).unwrap();
+    let error = store.claim_issue(key, "bo", &check, SystemEnv.now_ms()).unwrap_err();
+    assert!(error.message.contains("claimed by ada"), "{error}");
+    assert_eq!(store.issue_by_ref(key).unwrap()["claim"]["agentId"], "ada");
+}
