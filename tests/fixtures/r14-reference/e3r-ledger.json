@@ -1,0 +1,558 @@
+{
+  "issue": "ACH-542",
+  "batch": 1,
+  "source": "bc1ac8ef14459bf280ef169087f9a382d249a367",
+  "scope": "ACH-542 ports remoteAccess to 13 native scenarios and their pairing helper. ACH-552 owns the ten remaining remote files.",
+  "assertionConvention": "Each site names the original test and line and the Rust function exercising all its inputs. None represents missing values, Some(Value::Null) represents explicit null. Rejection objects are compared as JSON. The permission check is Unix-only.",
+  "validationRequired": [
+    "cargo test --locked --workspace",
+    "all-target workspace clippy -D warnings",
+    "npm test without git identity",
+    "npm run typecheck",
+    "Rust-only contracts server=none",
+    "native r14_e3r_access test executable in a copied fixture with server/ absent"
+  ],
+  "entries": [
+    {
+      "file": "tests/remoteAccess.test.ts",
+      "originalSha256": "9437364d5e68f56b1a9b9ea730c80bbcb42c7276e0fd0ad21a354b1a8f68d94a",
+      "originalGitBlob": "feffde23d5284a61b23d5fb4705eaed915270afc",
+      "action": "retired-to-native",
+      "assertions": [
+        {
+          "line": 23,
+          "source": "assert.ok(result.ok);",
+          "test": "pair helper",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::pair"
+        },
+        {
+          "line": 32,
+          "source": "assert.match(code, /^[A-Za-z0-9_-]{43}$/);",
+          "test": "a pairing code has 256 random bits and is shown as 43 url-safe characters",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::pairing_codes_are_256_bits_url_safe_and_distinct"
+        },
+        {
+          "line": 33,
+          "source": "assert.equal(Buffer.from(code, 'base64url').length, 32, '256 bits');",
+          "test": "a pairing code has 256 random bits and is shown as 43 url-safe characters",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::pairing_codes_are_256_bits_url_safe_and_distinct"
+        },
+        {
+          "line": 36,
+          "source": "assert.equal(codes.size, 50);",
+          "test": "a pairing code has 256 random bits and is shown as 43 url-safe characters",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::pairing_codes_are_256_bits_url_safe_and_distinct"
+        },
+        {
+          "line": 43,
+          "source": "assert.equal(first.ok, true);",
+          "test": "a pairing code works once",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::a_pairing_code_works_once"
+        },
+        {
+          "line": 44,
+          "source": "assert.deepEqual(access.redeem(code, 'Laptop again', '100.64.0.9'), { ok: false, reason: 'invalid' });",
+          "test": "a pairing code works once",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::a_pairing_code_works_once"
+        },
+        {
+          "line": 45,
+          "source": "assert.equal(access.devices().length, 1);",
+          "test": "a pairing code works once",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::a_pairing_code_works_once"
+        },
+        {
+          "line": 46,
+          "source": "assert.equal(access.pairingInfo(), null);",
+          "test": "a pairing code works once",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::a_pairing_code_works_once"
+        },
+        {
+          "line": 51,
+          "source": "assert.equal(PAIRING_TTL_MS, 10 * 60 * 1000);",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 53,
+          "source": "assert.equal(expiresAt, now() + PAIRING_TTL_MS);",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 54,
+          "source": "assert.deepEqual(access.pairingInfo(), { expiresAt });",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 56,
+          "source": "assert.deepEqual(access.pairingInfo(), { expiresAt }, 'still good a moment before');",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 58,
+          "source": "assert.deepEqual(access.redeem(code, 'Late laptop', null), { ok: false, reason: 'expired' });",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 59,
+          "source": "assert.deepEqual(access.redeem(code, 'Late laptop', null), { ok: false, reason: 'invalid' });",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 60,
+          "source": "assert.equal(access.pairingInfo(), null);",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 61,
+          "source": "assert.equal(access.devices().length, 0);",
+          "test": "a pairing code expires after ten minutes, and the expired code is used up",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::expiration_consumes_the_code_at_ten_minutes"
+        },
+        {
+          "line": 68,
+          "source": "assert.deepEqual(access.redeem(old, 'x', null), { ok: false, reason: 'invalid' });",
+          "test": "a new pairing code replaces the unused one, and cancel ends it",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::replacement_cancellation_and_invalid_input"
+        },
+        {
+          "line": 70,
+          "source": "assert.deepEqual(access.redeem(fresh, 'x', null), { ok: false, reason: 'invalid' });",
+          "test": "a new pairing code replaces the unused one, and cancel ends it",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::replacement_cancellation_and_invalid_input"
+        },
+        {
+          "line": 74,
+          "source": "assert.equal(access.redeem(wrong, 'x', null).ok, false, String(wrong));",
+          "test": "a new pairing code replaces the unused one, and cancel ends it",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::replacement_cancellation_and_invalid_input"
+        },
+        {
+          "line": 76,
+          "source": "assert.equal(access.redeem(right, 'x', null).ok, true);",
+          "test": "a new pairing code replaces the unused one, and cancel ends it",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::replacement_cancellation_and_invalid_input"
+        },
+        {
+          "line": 81,
+          "source": "for (let i = 0; i < PAIR_LIMIT_PER_PEER; i++) assert.equal(access.pairAttempt('100.64.0.9'), null, `attempt ${i + 1}`);",
+          "test": "pairing is rate-limited per peer and in total, and the window slides",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::rate_limits_per_peer_total_and_sliding_window"
+        },
+        {
+          "line": 83,
+          "source": "assert.ok(wait !== null && wait >= 1 && wait <= 60, `told to wait ${wait} s`);",
+          "test": "pairing is rate-limited per peer and in total, and the window slides",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::rate_limits_per_peer_total_and_sliding_window"
+        },
+        {
+          "line": 85,
+          "source": "assert.equal(access.pairAttempt('100.64.0.10'), null);",
+          "test": "pairing is rate-limited per peer and in total, and the window slides",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::rate_limits_per_peer_total_and_sliding_window"
+        },
+        {
+          "line": 88,
+          "source": "for (let used = PAIR_LIMIT_PER_PEER + 1; used < PAIR_LIMIT_TOTAL; used++) assert.equal(access.pairAttempt(`100.64.0.${peer++}`), null);",
+          "test": "pairing is rate-limited per peer and in total, and the window slides",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::rate_limits_per_peer_total_and_sliding_window"
+        },
+        {
+          "line": 89,
+          "source": "assert.notEqual(access.pairAttempt('100.64.0.200'), null, 'total reached');",
+          "test": "pairing is rate-limited per peer and in total, and the window slides",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::rate_limits_per_peer_total_and_sliding_window"
+        },
+        {
+          "line": 91,
+          "source": "assert.equal(access.pairAttempt('100.64.0.9'), null, 'the window moved on');",
+          "test": "pairing is rate-limited per peer and in total, and the window slides",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::rate_limits_per_peer_total_and_sliding_window"
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(id, device.id);",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file"
+        },
+        {
+          "line": 99,
+          "source": "assert.match(id, /^dev_[0-9a-f]{16}$/);",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file"
+        },
+        {
+          "line": 100,
+          "source": "assert.equal(Buffer.from(secret, 'base64url').length, 32, '256-bit secret');",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file"
+        },
+        {
+          "line": 102,
+          "source": "assert.ok(!raw.includes(secret) && !raw.includes(token), 'the token is not on disk');",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file"
+        },
+        {
+          "line": 104,
+          "source": "assert.equal(saved.devices[0].secretHash, createHash('sha256').update(secret).digest('hex'));",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file"
+        },
+        {
+          "line": 105,
+          "source": "assert.equal(fs.statSync(file).mode & 0o777, 0o600);",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file",
+          "reason": "The 0600 file-mode assertion runs on Unix. Windows lacks POSIX mode bits."
+        },
+        {
+          "line": 107,
+          "source": "assert.deepEqual(Object.keys(access.devices()[0]).sort(), ['createdAt', 'id', 'lastAddress', 'lastSeenAt', 'name']);",
+          "test": "a device token is <id>.<secret>; only a SHA-256 of the secret is stored, in a 0600 file",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::token_shape_hash_only_storage_and_private_file"
+        },
+        {
+          "line": 115,
+          "source": "assert.equal(access.verify(token, '100.64.0.11')?.id, device.id);",
+          "test": "only the exact token verifies; the device list records last seen",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::exact_tokens_and_last_seen_updates"
+        },
+        {
+          "line": 116,
+          "source": "assert.equal(access.devices().find(d => d.id === device.id)?.lastSeenAt, now());",
+          "test": "only the exact token verifies; the device list records last seen",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::exact_tokens_and_last_seen_updates"
+        },
+        {
+          "line": 117,
+          "source": "assert.equal(access.devices().find(d => d.id === device.id)?.lastAddress, '100.64.0.11');",
+          "test": "only the exact token verifies; the device list records last seen",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::exact_tokens_and_last_seen_updates"
+        },
+        {
+          "line": 124,
+          "source": "assert.equal(access.verify(bad), null, String(bad));",
+          "test": "only the exact token verifies; the device list records last seen",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::exact_tokens_and_last_seen_updates",
+          "reason": "All 14 malformed token inputs, including undefined (None) and null (Some(Value::Null)), must be rejected."
+        },
+        {
+          "line": 126,
+          "source": "assert.equal(access.verify(other.token)?.id, other.device.id, 'each device its own token');",
+          "test": "only the exact token verifies; the device list records last seen",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::exact_tokens_and_last_seen_updates"
+        },
+        {
+          "line": 135,
+          "source": "assert.equal(access.revoke(laptop.device.id), true);",
+          "test": "revoking forgets the token at once and tells the listeners; other devices keep theirs",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::revoke_notifies_and_preserves_other_devices"
+        },
+        {
+          "line": 136,
+          "source": "assert.deepEqual(told, [laptop.device.id]);",
+          "test": "revoking forgets the token at once and tells the listeners; other devices keep theirs",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::revoke_notifies_and_preserves_other_devices"
+        },
+        {
+          "line": 137,
+          "source": "assert.equal(access.verify(laptop.token), null);",
+          "test": "revoking forgets the token at once and tells the listeners; other devices keep theirs",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::revoke_notifies_and_preserves_other_devices"
+        },
+        {
+          "line": 138,
+          "source": "assert.equal(access.verify(phone.token)?.id, phone.device.id);",
+          "test": "revoking forgets the token at once and tells the listeners; other devices keep theirs",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::revoke_notifies_and_preserves_other_devices"
+        },
+        {
+          "line": 139,
+          "source": "assert.equal(access.revoke(laptop.device.id), false, 'already gone');",
+          "test": "revoking forgets the token at once and tells the listeners; other devices keep theirs",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::revoke_notifies_and_preserves_other_devices"
+        },
+        {
+          "line": 149,
+          "source": "assert.deepEqual(again.settings(), { enabled: true, address: '100.64.0.7', port: 4331 });",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file"
+        },
+        {
+          "line": 150,
+          "source": "assert.ok(again.verify(token));",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file"
+        },
+        {
+          "line": 151,
+          "source": "assert.equal(again.pairingInfo(), null, 'pairing codes live in memory only');",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file",
+          "reason": "An unused pairing code is active before reopening the store, and absent afterwards."
+        },
+        {
+          "line": 157,
+          "source": "assert.deepEqual(edited.settings(), { enabled: true, address: null, port: 4330 });",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file"
+        },
+        {
+          "line": 162,
+          "source": "assert.deepEqual(damaged.settings(), { enabled: false, address: null, port: 4330 });",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file"
+        },
+        {
+          "line": 163,
+          "source": "assert.equal(damaged.verify(token), null);",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file"
+        },
+        {
+          "line": 164,
+          "source": "assert.ok(fs.readdirSync(dir).some(name => name.startsWith(`${REMOTE_FILE}.corrupt-`)));",
+          "test": "devices and settings survive a restart; a damaged file is set aside and remote access stays off",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::restart_settings_invalid_address_and_corrupt_file"
+        },
+        {
+          "line": 168,
+          "source": "assert.equal(cleanDeviceName('  M3\\nlaptop\\u0000  '), 'M3 laptop');",
+          "test": "device names are one printable line; the device count has a ceiling",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_names_and_device_limit"
+        },
+        {
+          "line": 169,
+          "source": "assert.equal(cleanDeviceName(''), 'Unnamed device');",
+          "test": "device names are one printable line; the device count has a ceiling",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_names_and_device_limit"
+        },
+        {
+          "line": 170,
+          "source": "assert.equal(cleanDeviceName(42), 'Unnamed device');",
+          "test": "device names are one printable line; the device count has a ceiling",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_names_and_device_limit"
+        },
+        {
+          "line": 171,
+          "source": "assert.equal(cleanDeviceName('x'.repeat(100)).length, 64);",
+          "test": "device names are one printable line; the device count has a ceiling",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_names_and_device_limit"
+        },
+        {
+          "line": 175,
+          "source": "assert.deepEqual(access.redeem(code, 'One more', null), { ok: false, reason: 'full' });",
+          "test": "device names are one printable line; the device count has a ceiling",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_names_and_device_limit"
+        },
+        {
+          "line": 186,
+          "source": "assert.ok(result.ok);",
+          "test": "pairing and verifying never print a code or token",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::pairing_and_verifying_never_log_secrets",
+          "reason": "Child executes the original create/redeem/valid verify/invalid verify/revoke sequence with real random probes. Parent captures both stdout and stderr and compares against probes written to its private temp file; replaces the TS console spy without changing the no-code/no-token assertion."
+        },
+        {
+          "line": 190,
+          "source": "assert.ok(!printed.some(line => line.includes(code) || line.includes(result.token)), printed.join('\\n'));",
+          "test": "pairing and verifying never print a code or token",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::pairing_and_verifying_never_log_secrets",
+          "reason": "Child executes the original create/redeem/valid verify/invalid verify/revoke sequence with real random probes. Parent captures both stdout and stderr and compares against probes written to its private temp file; replaces the TS console spy without changing the no-code/no-token assertion."
+        },
+        {
+          "line": 199,
+          "source": "assert.match(id, /^inst_[0-9a-f]{16}$/);",
+          "test": "the instance id is random, made once, kept in remote.json, and never a host name",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::instance_identity_is_random_persisted_and_not_hostname"
+        },
+        {
+          "line": 200,
+          "source": "assert.equal(access.instanceId(), id, 'stable');",
+          "test": "the instance id is random, made once, kept in remote.json, and never a host name",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::instance_identity_is_random_persisted_and_not_hostname"
+        },
+        {
+          "line": 201,
+          "source": "assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).instanceId, id, 'saved');",
+          "test": "the instance id is random, made once, kept in remote.json, and never a host name",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::instance_identity_is_random_persisted_and_not_hostname"
+        },
+        {
+          "line": 204,
+          "source": "assert.equal(again.instanceId(), id, 'the same after a restart');",
+          "test": "the instance id is random, made once, kept in remote.json, and never a host name",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::instance_identity_is_random_persisted_and_not_hostname"
+        },
+        {
+          "line": 205,
+          "source": "assert.ok(!id.includes(os.hostname()));",
+          "test": "the instance id is random, made once, kept in remote.json, and never a host name",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::instance_identity_is_random_persisted_and_not_hostname",
+          "reason": "Same hostname exclusion; the native test obtains the host through the platform hostname command and checks successful nonempty output before comparing."
+        },
+        {
+          "line": 206,
+          "source": "assert.notEqual(setup().access.instanceId(), id, 'another PodCode, another id');",
+          "test": "the instance id is random, made once, kept in remote.json, and never a host name",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::instance_identity_is_random_persisted_and_not_hostname"
+        },
+        {
+          "line": 215,
+          "source": "assert.equal(proof, deviceProof(tokenSecretHash(token), '100.64.0.7:4330', nonce), 'the token holder can check it');",
+          "test": "a device proof is keyed by the device secret and bound to the answering address and the nonce",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_proof_is_bound_to_secret_host_and_nonce"
+        },
+        {
+          "line": 216,
+          "source": "assert.notEqual(access.prove(device.id, '192.168.0.66:4330', nonce), proof, 'another address, another proof');",
+          "test": "a device proof is keyed by the device secret and bound to the answering address and the nonce",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_proof_is_bound_to_secret_host_and_nonce"
+        },
+        {
+          "line": 217,
+          "source": "assert.notEqual(access.prove(device.id, '100.64.0.7:4330', 'm'.repeat(32)), proof, 'another nonce, another proof');",
+          "test": "a device proof is keyed by the device secret and bound to the answering address and the nonce",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_proof_is_bound_to_secret_host_and_nonce"
+        },
+        {
+          "line": 218,
+          "source": "assert.equal(access.prove('dev_0000000000000000', '100.64.0.7:4330', nonce), null, 'unknown device');",
+          "test": "a device proof is keyed by the device secret and bound to the answering address and the nonce",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_proof_is_bound_to_secret_host_and_nonce"
+        },
+        {
+          "line": 219,
+          "source": "for (const bad of ['', 'short', 'x'.repeat(200), 'has spaces in it and is long enough', 42]) assert.equal(access.prove(device.id, '100.64.0.7:4330', bad), null, String(bad));",
+          "test": "a device proof is keyed by the device secret and bound to the answering address and the nonce",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_proof_is_bound_to_secret_host_and_nonce"
+        },
+        {
+          "line": 220,
+          "source": "assert.ok(!proof!.includes(token.split('.')[1]) && !proof!.includes(tokenSecretHash(token)), 'reveals neither the secret nor its hash');",
+          "test": "a device proof is keyed by the device secret and bound to the answering address and the nonce",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/tests/r14_e3r_access.rs::device_proof_is_bound_to_secret_host_and_nonce"
+        }
+      ]
+    }
+  ],
+  "partialFiles": [],
+  "pendingDisposition": "ACH-552 continues the ten unchanged files below. Their hashes match the original e3b inventory.",
+  "pending": [
+    {
+      "file": "tests/remoteArchive.test.ts",
+      "sha256": "025d5105241683738e048d7477b8c725698c5b6a678775e29f7326062e554208"
+    },
+    {
+      "file": "tests/remoteBrowserStream.test.ts",
+      "sha256": "407b301aa065efb3a55c8faad2f40c5bf5d3508a619a5f4385b23c2a8339d2a5"
+    },
+    {
+      "file": "tests/remoteBrowserTabs.test.ts",
+      "sha256": "92d06e08f0da83db28875e75899a23cfccfe1cc91abdb6b7b2fe1bb5f55c5f01"
+    },
+    {
+      "file": "tests/remoteControl.test.ts",
+      "sha256": "e9690b0a6d0cb2f7cb7fa07d494495c5234c53a9152061072739e81d2222edff"
+    },
+    {
+      "file": "tests/remoteCreate.test.ts",
+      "sha256": "b5ece09670eebe8736b3db63fa61ec6a547e9849b6bad4f70506512498f2e360"
+    },
+    {
+      "file": "tests/remoteHardening.test.ts",
+      "sha256": "edd74d18a8da5a2ba106a89305ca894da6bfa050b42e5a8cefcd919f8d70e278"
+    },
+    {
+      "file": "tests/remoteMessaging.test.ts",
+      "sha256": "0ce1b967572499d2f6aa31741d1c146a095118677b7e3831d7f48b8be9f6d1a3"
+    },
+    {
+      "file": "tests/remotePrsUsage.test.ts",
+      "sha256": "bf44ff927949d9f382a51f99d0e01dcbfeaf9f80557aac7d0896ee3638dc5a7a"
+    },
+    {
+      "file": "tests/remoteRoutes.test.ts",
+      "sha256": "406286ff1e9b537db84005ed780a25209d36ff2aee2ce6ed7a83eccbb56178e0"
+    },
+    {
+      "file": "tests/remoteServer.test.ts",
+      "sha256": "9b1f4bc1daf24902e937a1b8bafce79fe09e3471c87e409570faf0b23d0421f1"
+    }
+  ]
+}
