@@ -347,3 +347,44 @@ fn a_replacement_is_rolled_back_or_quarantined_if_the_original_name_is_occupied(
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn real_output_beside_symlink_in_aliased_data_root() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().join("data-real");
+    let alias = temp.path().join("data-alias");
+    let workspace = data.join("agents/idle/workspace");
+    let output = workspace.join("node_modules");
+    fs::create_dir_all(&output).unwrap();
+    fs::write(workspace.join("package.json"), b"{}").unwrap();
+    fs::write(output.join("file.txt"), b"bytes").unwrap();
+    symlink(&data, &alias).unwrap();
+    let owner = Owner { id: "idle".into(), name: "idle".into(), home: alias.join("agents/idle"), status: "done".into(), worktree: None };
+    let deps = Deps {
+        data_dir: alias,
+        desktop_executable: None,
+        agents: Arc::new(move || vec![owner.clone()]),
+        projects: Arc::new(Vec::new),
+        git_env: vec![],
+    };
+
+    let expected = list_candidates(&deps).unwrap();
+    assert_eq!(expected.as_array().unwrap().len(), 1);
+    assert_eq!(expected[0]["relPath"], "agents/idle/workspace/node_modules");
+    let link = workspace.join("dist");
+    symlink(&output, &link).unwrap();
+    assert_eq!(list_candidates(&deps).unwrap(), expected);
+
+    // The original selection stays valid. Only the real directory moves to backup.
+    let result = cleanup(&json!([expected[0]["id"]]), &deps).unwrap();
+    assert_eq!(result["removed"].as_array().unwrap().len(), 1, "{result}");
+    let backup = Path::new(result["backupDir"].as_str().unwrap());
+    assert!(backup.starts_with(fs::canonicalize(&data).unwrap().join("backups")));
+    assert_eq!(fs::read(backup.join("agents/idle/workspace/node_modules/file.txt")).unwrap(), b"bytes");
+    assert!(!output.exists());
+    assert!(empty_backups(&deps).unwrap()["freedBytes"].as_u64().unwrap() > 0);
+    assert_eq!(fs::read_link(&link).unwrap(), output);
+}
