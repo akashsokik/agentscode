@@ -34,7 +34,8 @@ pub const SHAPES: &[(&str, &[&str])] = &[
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServerEvent(Value);
 impl ServerEvent {
-    /// Preserve nested and unknown fields, absent optional fields and explicit nulls verbatim.
+    /// Preserve nested and unknown fields, absent optional fields and explicit nulls verbatim; a
+    /// field set to undefined is left out, as JSON.stringify leaves it.
     pub fn parse(value: Value) -> Result<Self, String> {
         let object = value.as_object().ok_or("event must be an object")?;
         let kind = object
@@ -48,6 +49,10 @@ impl ServerEvent {
         if let Some(missing) = required.iter().find(|field| !object.contains_key(**field)) {
             return Err(format!("{kind} requires {missing}"));
         }
+        // A Store record may hold JavaScript's undefined as the core's marker (js::UNDEFINED); an
+        // event is what JSON.stringify would send, so it never carries one (ACH-550).
+        let mut value = value;
+        crate::js::strip_undefined(&mut value);
         Ok(Self(value))
     }
     pub fn new(kind: &str, fields: Map<String, Value>) -> Result<Self, String> {
@@ -124,7 +129,7 @@ impl Hub {
                     (Some(view), _) => view(event).filter(|v| !v.is_null()).map(|value| {
                         (
                             id.clone(),
-                            serde_json::to_string(&value).expect("JSON view"),
+                            crate::js::answer_json(&value),
                         )
                     }),
                 }

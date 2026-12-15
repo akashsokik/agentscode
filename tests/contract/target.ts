@@ -293,6 +293,8 @@ export class EventStream {
   private waiters: { match: (m: any) => boolean; resolve: (m: any) => void }[] = [];
   /** Set once the socket has closed: its code. */
   closed: number | null = null;
+  /** The first frame that carried the core's undefined marker (ACH-550); close() fails with it. */
+  private marked: Error | null = null;
 
   constructor(socket: WebSocket) {
     this.socket = socket;
@@ -300,6 +302,8 @@ export class EventStream {
       let message: unknown;
       try { message = JSON.parse(String(data)); } catch { message = String(data); }
       this.raw.push(String(data));
+      // Kept for close(): throwing in this handler would take the whole test process down.
+      try { checkNoUndefinedMarker(String(data), `A socket frame (${(message as { type?: unknown })?.type ?? 'unparsed'})`); } catch (error) { this.marked ??= error as Error; }
       this.messages.push(message);
       this.waiters = this.waiters.filter(w => (w.match(message) ? (w.resolve(message), false) : true));
     });
@@ -342,9 +346,9 @@ export class EventStream {
     }
   }
 
-  close(): Promise<void> {
-    if (this.socket.readyState === WebSocket.CLOSED) return Promise.resolve();
-    return new Promise(resolve => { this.socket.once('close', () => resolve()); this.socket.close(); });
+  async close(): Promise<void> {
+    if (this.socket.readyState !== WebSocket.CLOSED) await new Promise<void>(resolve => { this.socket.once('close', () => resolve()); this.socket.close(); });
+    if (this.marked) throw this.marked;
   }
 }
 
@@ -471,6 +475,24 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
+/**
+ * The Rust core keeps JavaScript's undefined in its Store as a marker string
+ * (rust/podcode-core/src/js.rs UNDEFINED). It must never leave the
+ * core (ACH-550), so every answer and every socket frame a contract test reads is scanned for it.
+ */
+const UNDEFINED_MARKER = JSON.stringify('\u{10FFFF}\u0000undefined').slice(1, -1);
+
+/** Throws when `text` (an HTTP answer or a socket frame) carries the core's undefined marker. */
+export function checkNoUndefinedMarker(text: string, what: string): void {
+  // Normalize escapes, including a surrogate pair spelling of U+10FFFF. A lone U+10FFFF or the
+  // word "undefined" is ordinary text; only the complete internal marker is forbidden.
+  let normalized: string;
+  try { normalized = JSON.stringify(JSON.parse(text)); } catch { return; }
+  const at = normalized.indexOf(UNDEFINED_MARKER);
+  if (at === -1) return;
+  throw new Error(`${what} carries the core's undefined marker (ACH-550): a field set to undefined must be left out, as JSON.stringify leaves it. Near: ${JSON.stringify(normalized.slice(Math.max(0, at - 60), at + 20))}`);
+}
+
 function requester(getBase: () => string, key: string): Target['http'] {
   return async (method, route, body, headers = {}) => {
     const base = getBase();
@@ -487,6 +509,7 @@ function requester(getBase: () => string, key: string): Target['http'] {
       body: body === undefined ? undefined : raw ? (body as Uint8Array) : JSON.stringify(body),
     });
     const text = await response.text();
+    checkNoUndefinedMarker(text, `${method} ${route.split('?')[0]}`);
     let json: unknown;
     try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
     noteUnported(method, route, response.status, json);

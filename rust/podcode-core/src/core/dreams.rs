@@ -531,7 +531,7 @@ impl DreamsService {
 }
 
 fn json_reply(status: StatusCode, value: &Value) -> Response<Body> {
-    full(status, JSON_TYPE, value.to_string())
+    full(status, JSON_TYPE, podcode_core::js::answer_json(value))
 }
 
 fn ok(value: Value) -> Reply {

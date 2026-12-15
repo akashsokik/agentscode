@@ -17,7 +17,8 @@
 
 use serde_json::Value;
 
-const UNDEFINED: &str = "\u{10FFFF}\u{0}undefined";
+/// The marker itself is the library's (js.rs), so what leaves the core can be checked for it there.
+const UNDEFINED: &str = podcode_core::js::UNDEFINED;
 
 /// JavaScript's `undefined`, for a key that keeps its place but is not written.
 pub fn undefined() -> Value { Value::String(UNDEFINED.into()) }

@@ -377,7 +377,7 @@ impl IssuesService {
 }
 
 fn json_answer(status: StatusCode, body: &Value) -> Response<Body> {
-    full(status, "application/json; charset=utf-8", body.to_string())
+    full(status, "application/json; charset=utf-8", podcode_core::js::answer_json(body))
 }
 
 fn answer_of(result: Result<Value, StoreError>) -> Response<Body> {

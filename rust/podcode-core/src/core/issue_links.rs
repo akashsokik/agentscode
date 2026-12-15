@@ -270,7 +270,7 @@ fn json_answer(answer: Answer) -> Response<Body> {
         Ok(v) => (StatusCode::OK, v),
         Err((code, message)) => (StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), json!({ "error": message })),
     };
-    full(status, "application/json; charset=utf-8", body.to_string())
+    full(status, "application/json; charset=utf-8", podcode_core::js::answer_json(&body))
 }
 
 /// What the routes read, taken from the Store under its lock.
