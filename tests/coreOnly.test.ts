@@ -253,10 +253,11 @@ test('behind TypeScript too (the switch off), main\'s token is the core\'s and T
   }
 });
 
-for (const switches of [undefined, { core: 'rust' }, { core: 'rust', server: 'none' }]) test(`the server mode starts no TypeScript server for ${JSON.stringify(switches) ?? 'a missing rust.json'} (ACH-506), answers /api/health, and TERM ends it`, { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
+for (const switches of [undefined, { core: 'rust' }, { core: 'rust', server: 'none' }, { core: 'ts' }, { core: 'rust', server: 'behind' }]) test(`the server mode starts no TypeScript server for ${JSON.stringify(switches) ?? 'a missing rust.json'} (ACH-506), answers /api/health, and TERM ends it`, { skip: skip || process.platform === 'win32', timeout: 90_000 }, async () => {
   const { dir, env } = home(switches);
   const port = await freePort();
-  const child = spawn(BINARY, [], { cwd: ROOT, env: { ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const stale = switches?.core === 'ts' || switches?.server === 'behind';
+  const child = spawn(BINARY, [], { cwd: stale ? dir : ROOT, env: { ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', chunk => { out += String(chunk); });
   child.stderr.on('data', chunk => { out += String(chunk); });
@@ -268,6 +269,10 @@ for (const switches of [undefined, { core: 'rust' }, { core: 'rust', server: 'no
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.match(out, /no TypeScript server behind the front door \(rust\.json: "server": "none"\)/);
+    if (stale) {
+      assert.match(out, /ignoring TypeScript rollback because server\/index\.ts is absent/);
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, RUST_SWITCHES_FILE), 'utf8')), switches);
+    }
     // No main started it and no TypeScript server writes the bridge token: the core does, as TypeScript would (ACH-476).
     const file = path.join(dir, 'browser-bridge.token');
     const own = fs.readFileSync(file, 'utf8');

@@ -6,8 +6,7 @@
 //!                                                              names its own executable (ACH-385)
 //!
 //!   podcode-core                                               the server (PORT set, no arguments): the
-//!                                                              front door on PORT, with the TypeScript
-//!                                                              server it starts itself behind it (below)
+//!                                                              native core on PORT
 //!
 //! It listens on 127.0.0.1:<n> (0: a free port) and prints one line, `podcode-core listening on
 //! 127.0.0.1:<port>`, once it does. It exits when its parent goes (its stdin, a pipe from the parent,
@@ -16,9 +15,7 @@
 //!
 //! The server mode is how PodCode runs without Electron, and what the contract suite's target=rust
 //! starts (tests/contract/README.md, "What a Rust target must honour"): it takes its settings from the
-//! environment like `node server/index.ts` does, starts that server on a free loopback port with
-//! PODCODE_PUBLIC_PORT=PORT, passes its output through (sign-in codes included), and stops it on TERM.
-//! Until R14 retires TypeScript, the TypeScript server is the whole app behind the front door.
+//! environment. Only a checkout with the legacy entry point can honor a TypeScript rollback.
 
 mod events;
 mod families;
@@ -255,8 +252,7 @@ async fn main() {
     let terminated = terminated();
     tokio::pin!(terminated);
     if args.core_only { switches::force_core_only(); }
-    // The server mode: the public port first (a taken one is reported as the harness expects), then
-    // the TypeScript server on a free loopback port behind it.
+    // Bind the public port first so a port conflict is reported before starting any child.
     let mut server_listener = None;
     let mut typescript: Option<tokio::process::Child> = None;
     let mut args = args;
@@ -268,6 +264,14 @@ async fn main() {
                 std::process::exit(1);
             }
         };
+        // Source builds without server/ must still open homes with pre-cutover settings.
+        // Apply the same launch-only override as Electron, including the MCP selector.
+        if !std::path::Path::new("server/index.ts").is_file() {
+            if switches::read(&switches::data_dir(args.data_dir.clone())).0.typescript_server() {
+                eprintln!("podcode-core: ignoring TypeScript rollback because server/index.ts is absent. Starting Rust alone. rust.json is unchanged.");
+            }
+            switches::force_core_only();
+        }
         // A contract run with no TypeScript server behind the core (ACH-446, the R13 gate): the harness
         // names the port of its stand-in, and nothing is started. Only in a contract run. Otherwise
         // rust.json's "server": "none" under "core": "rust" (R13c, ACH-447): none, and no port for one.

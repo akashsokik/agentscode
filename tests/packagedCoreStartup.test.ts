@@ -29,12 +29,13 @@ function fixture(settings: unknown) {
   return { root, resourcesPath, appRoot, dataDir, file, text, warnings, choose };
 }
 
-test('missing TS entry: recover only a packaged rollback, warn clearly, preserve settings (ACH-510)', () => {
+test('missing TS entry: recover from a stale source or packaged rollback, warn clearly, preserve settings (ACH-510)', () => {
   for (const settings of stale) {
     const f = fixture(settings);
     try {
-      assert.equal(f.choose(false), false, 'source rollback stays explicit');
-      assert.equal(f.warnings.length, 0);
+      assert.equal(f.choose(false), true, 'source builds also ship without a compiled TS server');
+      assert.equal(f.warnings.length, 1);
+      assert.match(f.warnings.pop()!, /source build has no out\/server\/index\.js/);
       assert.equal(f.choose(), true);
       assert.equal(f.warnings.length, 1);
       assert.match(f.warnings[0], /core\/server TypeScript rollback switches/);
@@ -43,6 +44,7 @@ test('missing TS entry: recover only a packaged rollback, warn clearly, preserve
       assert.equal(fs.readFileSync(f.file, 'utf8'), f.text);
       fs.mkdirSync(path.join(f.appRoot, 'out', 'server'));
       fs.writeFileSync(path.join(f.appRoot, 'out', 'server', 'index.js'), '// older packaged server');
+      assert.equal(f.choose(false), false, 'an older source build with its compiled server supports rollback');
       assert.equal(f.choose(), false, 'an older package with its server still supports rollback');
       assert.equal(f.warnings.length, 1);
     } finally {
