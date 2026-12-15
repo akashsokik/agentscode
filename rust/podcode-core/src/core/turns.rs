@@ -2169,7 +2169,9 @@ impl Instructions {
         let all = project_ids.is_none();
         let codex = str_of(agent, "engine") == "codex";
         let (memory, memory_omitted) = capped_memory(&who.name, &homes.memory(&who).unwrap_or_default());
-        let (profile, profile_omitted) = capped_profile(&podcode_core::dreams::profile::ProfileStore::new(core.data_dir.clone(), clock).entries());
+        let user_md = podcode_core::dreams::profile::ProfileStore::new(core.data_dir.clone(), clock).entries();
+        if let Some(dreams) = core.dreams() { dreams.profile_read(&user_md); }
+        let (profile, profile_omitted) = capped_profile(&user_md);
         let codes: Vec<String> = project_ids.iter().flatten().filter_map(|id| store.project(id)).filter_map(|p| p.get("code").and_then(Value::as_str).map(str::to_string)).collect();
         let reader = if str_of(agent, "role") == "super" { Reader::Super } else if all { Reader::Everywhere } else { Reader::Projects(codes) };
         let labels: Vec<ProjectLabel> = store.projects().filter_map(|p| Some(ProjectLabel { code: p.get("code")?.as_str()?.to_string(), name: p.get("name").cloned() })).collect();

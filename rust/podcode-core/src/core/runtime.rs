@@ -65,6 +65,9 @@ pub trait DreamsControl: Send + Sync {
     fn toggled(&self, agent: &Value, on: bool);
     /// The agent is being removed: a dream it has running stops, and it is forgotten here.
     fn removed(&self, agent_id: &str);
+    /// user.md was read for a prompt, with these entries: a hand edit since the last read is sent to
+    /// the app (manager.readProfile).
+    fn profile_read(&self, _entries: &[podcode_core::dreams::homes::Entry]) {}
 }
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).

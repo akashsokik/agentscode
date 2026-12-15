@@ -140,7 +140,7 @@ fn dream_files(dir: &std::path::Path) -> Vec<String> {
 }
 
 /// Waits up to two seconds for `done`, else fails with `what`.
-async fn wait_for(what: &str, done: impl Fn() -> bool) {
+async fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
     for _ in 0..200 {
         if done() {
             return;
@@ -196,4 +196,138 @@ async fn a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is
     assert_eq!(model.release.available_permits(), 1, "no dream asked for the answer");
     assert_eq!(inner.dream_now_route("a1").await.unwrap_err().status, 404, "forgotten here too");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A model that answers every dream with one reply.
+struct Answers(String);
+
+impl Model for Answers {
+    fn run<'a>(&'a self, _request: dreams::dream::ModelRequest<'a>) -> std::pin::Pin<Box<dyn std::future::Future<Output = dreams::Result<dreams::dream::ModelResult>> + Send + 'a>> {
+        Box::pin(async move { Ok(dreams::dream::ModelResult { text: self.0.clone(), tokens: None, cost_usd: None }) })
+    }
+}
+
+/// The events of one type a hub client has been sent so far.
+fn events_of(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, kind: &str) -> Vec<Value> {
+    let mut found = Vec::new();
+    while let Ok(text) = rx.try_recv() {
+        let event: Value = serde_json::from_str(&text).unwrap();
+        if event["type"] == kind {
+            found.push(event);
+        }
+    }
+    found
+}
+
+/// ACH-544: after a dream that changed memory, what two agents with dreaming on both remember is
+/// offered for the profile, once, and the app is told (manager.ts dreamed -> promote). An agent with
+/// dreaming off takes no part.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dream_that_changed_memory_offers_what_two_agents_both_remember() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    std::fs::create_dir_all(dir.join("transcripts")).unwrap();
+    std::fs::write(dir.join("state.json"), r#"{"agents":[{"id":"a1","name":"Ada","instructions":"","dreaming":true,"createdAt":1},{"id":"n1","name":"Nova","instructions":"","dreaming":true,"createdAt":2},{"id":"c1","name":"Cy","instructions":"","dreaming":false,"createdAt":3}],"projects":[]}"#).unwrap();
+    std::fs::write(dir.join("transcripts/a1.jsonl"), "{\"id\":\"u1\",\"kind\":\"user\",\"text\":\"Never use emojis in any reply.\",\"ts\":1}\n").unwrap();
+    let reply = json!({ "memory": [{ "op": "add", "text": "Never use emojis in any reply.", "evidence": ["d1"] }], "user": [], "diary": "No emojis." });
+    let service = Arc::new(DreamsService::with_model(Arc::new(Answers(reply.to_string()))));
+    let core = Runtime::boot(dir, vec![service.clone()]).unwrap();
+    let inner = service.inner().expect("started");
+    let agent = |id: &str, name: &str| Agent { id: id.into(), name: name.into(), instructions: String::new() };
+    inner.remember(&ada(), &json!("The web app builds with vite."), &Value::Null).unwrap();
+    inner.remember(&agent("n1", "Nova"), &json!("The user wants no emojis in replies."), &Value::Null).unwrap();
+    inner.remember(&agent("n1", "Nova"), &json!("Releases go out on Fridays."), &Value::Null).unwrap();
+    inner.remember(&agent("c1", "Cy"), &json!("No emojis in replies, the user said."), &Value::Null).unwrap();
+    let (_client, mut rx) = core.hub.join(None);
+
+    inner.dream_now_route("a1").await.unwrap();
+    wait_for("the dream offered no promotion", || !inner.host.profile.proposals().is_empty()).await;
+    let proposals = inner.host.profile.proposals();
+    assert_eq!(proposals.len(), 1, "only the shared fact");
+    assert_eq!(proposals[0]["kind"], "promotion");
+    assert_eq!(proposals[0]["text"], "Never use emojis in any reply.", "worded as the shortest source");
+    assert_eq!(proposals[0]["from"], "Ada, Nova");
+    assert_eq!(proposals[0]["sources"].as_array().unwrap().iter().map(|s| s["agentName"].clone()).collect::<Vec<_>>(), [json!("Ada"), json!("Nova")], "Cy has dreaming off");
+    wait_for("the app was not told of the proposal", || events_of(&mut rx, "profile").iter().any(|e| e["profile"]["proposals"].as_array().is_some_and(|p| p.len() == 1))).await;
+
+    // Another successful dream cannot add the same proposal twice.
+    let applied = json!({"status":"applied", "ops":[{"result":"applied"}]});
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    assert_eq!(inner.host.profile.proposals().len(), 1);
+    assert!(events_of(&mut rx, "profile").is_empty());
+    let view = inner.decide_profile(proposals[0]["id"].as_str().unwrap(), &json!("accept")).await.unwrap();
+    assert_eq!(view["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(view["entries"][0]["text"], proposals[0]["text"]);
+    assert_eq!(view["entries"][0]["from"], "Ada, Nova");
+    let memory = |a: &Agent| inner.read_memory(a).unwrap().into_iter().map(|e| e.text).collect::<Vec<_>>();
+    assert_eq!(memory(&ada()), ["The web app builds with vite."]);
+    assert_eq!(memory(&agent("n1", "Nova")), ["Releases go out on Fridays."]);
+    assert!(events_of(&mut rx, "memory").iter().any(|e| e["agentId"] == "a1" && e["entries"].as_array().unwrap().len() == 1));
+}
+
+#[tokio::test]
+async fn a_rejected_promotion_stays_rejected_and_only_applied_memory_ops_trigger_a_scan() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("state.json"), r#"{"agents":[{"id":"a1","name":"Ada","dreaming":true},{"id":"n1","name":"Nova","dreaming":true}],"projects":[]}"#).unwrap();
+    let service = Arc::new(DreamsService::default());
+    let core = Runtime::boot(home.path(), vec![service.clone()]).unwrap();
+    let inner = service.inner().unwrap();
+    let nova = inner.agent("n1").await.unwrap();
+    inner.remember(&ada(), &json!("Diagrams use only the theme greys."), &Value::Null).unwrap();
+    inner.remember(&nova, &json!("Diagrams must use the theme greys only."), &Value::Null).unwrap();
+    inner.host.dreamed(&ada(), &json!({"status":"applied","ops":[{"result":"skipped"}]}));
+    inner.host.dreamed(&ada(), &json!({"status":"failed","ops":[{"result":"applied"}]}));
+    inner.apply_effects().await;
+    assert!(inner.host.profile.proposals().is_empty());
+    let applied = json!({"status":"applied","ops":[{"result":"applied"}]});
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    let proposals = inner.host.profile.proposals();
+    assert_eq!(proposals.len(), 1);
+    let id = proposals[0]["id"].as_str().unwrap();
+    inner.decide_profile(id, &json!("reject")).await.unwrap();
+    assert_eq!(inner.read_memory(&ada()).unwrap().len(), 1);
+    assert_eq!(inner.decide_profile(id, &json!("maybe")).await.unwrap_err().status, 400);
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    assert!(inner.host.profile.proposals().is_empty());
+    inner.remember(&ada(), &json!("Prefers pnpm over npm."), &Value::Null).unwrap();
+    inner.remember(&nova, &json!("The user prefers pnpm over npm."), &Value::Null).unwrap();
+    core.store.lock().await.agent_mut("n1").unwrap()["dreaming"] = json!(false);
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    assert!(inner.host.profile.proposals().is_empty());
+}
+
+#[test]
+fn a_published_profile_write_is_not_reported_again_as_a_hand_edit() {
+    let (dir, core, inner) = booted("profile-write");
+    let (_client, mut rx) = core.hub.join(None);
+    let read = || inner.host.profile_read(&inner.profile_entries());
+    read();
+    assert!(events_of(&mut rx, "profile").is_empty());
+    inner.learn(&ada(), &json!("Keep replies short."), &Value::Null).unwrap();
+    assert_eq!(events_of(&mut rx, "profile").len(), 1);
+    read();
+    assert!(events_of(&mut rx, "profile").is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn concurrent_dreams_can_offer_the_same_fact_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = ProfileStore::new(dir.path().to_owned(), Arc::new(SystemClock));
+    let start = std::sync::Barrier::new(2);
+    let offer = || {
+        start.wait();
+        profile.propose(&json!({"kind":"promotion","text":"Prefers short replies."}))
+    };
+    std::thread::scope(|scope| {
+        let other = scope.spawn(offer);
+        let results = [offer(), other.join().unwrap()];
+        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+        assert_eq!(results.iter().filter(|r| matches!(r, Err(e) if e.status == 409)).count(), 1);
+    });
+    assert_eq!(profile.proposals().len(), 1);
 }

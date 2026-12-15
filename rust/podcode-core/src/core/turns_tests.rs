@@ -374,3 +374,29 @@ async fn a_send_carries_the_body_of_a_skill_it_names_to_codex() {
     assert!(!prompt("cl", "/ship the fix").prompt.contains("Run the release checklist"), "Claude Code runs skills itself");
     assert!(!prompt("gone", "/ship the fix").prompt.contains("Run the release checklist"), "no workspace: the text as it is");
 }
+
+/// ACH-544: the app's initial snapshot counts even before the first prompt.
+#[tokio::test]
+async fn a_hand_edit_of_user_md_reaches_the_next_prompt_and_the_app_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = Arc::new(super::super::dreams::DreamsService::default());
+    let core = Runtime::boot(dir.path(), vec![service]).unwrap();
+    core.presentation.set_engines_for_test(json!({}));
+    let (_client, mut rx) = core.hub.join(None);
+    assert_eq!(core.snapshot().await["profile"]["entries"], json!([]));
+    let file = dir.path().join("user.md");
+    std::fs::write(&file, "## abcd1234 (2026-11-09T10:00:00Z)\nPrefers British spelling.\n").unwrap();
+    let agent = json!({"id":"n1","name":"Nova","engine":"codex","projectIds":null});
+    let store = core.store.lock().await;
+    let prompt = || Instructions::read(&core, &store, &agent).refreshed("Next.");
+    assert!(prompt().contains("- [abcd1234] Prefers British spelling."));
+    let event: Value = serde_json::from_str(&rx.try_recv().expect("missing hand-edit event")).unwrap();
+    assert_eq!(event["type"], "profile");
+    assert_eq!(event["profile"]["entries"][0]["id"], "abcd1234");
+    prompt();
+    assert!(rx.try_recv().is_err(), "unchanged entries are silent");
+    std::fs::write(file, "").unwrap();
+    prompt();
+    let cleared: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+    assert_eq!(cleared["profile"]["entries"], json!([]));
+}
