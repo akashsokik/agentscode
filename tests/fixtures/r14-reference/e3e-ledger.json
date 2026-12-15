@@ -1,0 +1,712 @@
+{
+  "issue": "ACH-551",
+  "batch": 5,
+  "source": "bc1ac8ef14459bf280ef169087f9a382d249a367",
+  "previousBatch": "7638a1de6a4278d6b4cd4d6137a928291d5adac7",
+  "scope": "All ten host browser stream scenarios now run against Rust Streams (ACH-D206, ACH-D140). The TypeScript file checks shared viewer limits and CSS pane sizing without importing the server. No runtime changes.",
+  "assertionConvention": "One row per original assertion, in order. targetLine identifies the corresponding assertion in the native test at this batch. The fake host records effects, resolves port replies and advances timers by deadline then timer ID. Timing and buffer boundaries are pinned to the original shared values.",
+  "validationRequired": [
+    "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
+    "npm run typecheck",
+    "npm test with no Git identity",
+    "PODCODE_CONTRACT_TARGET=rust PODCODE_CONTRACT_TS_SERVER=none npm run test:contract",
+    "all-target workspace Clippy -D warnings",
+    "cargo test --locked --manifest-path rust/Cargo.toml -p podcode-core --lib browser_streams::tests",
+    "tests/browserStreams.test.ts in a copied tree with server/ absent"
+  ],
+  "entries": [
+    {
+      "file": "tests/browserStreams.test.ts",
+      "originalSha256": "2ed44384f3df8479cbe65ac1f74d75efd6bb20ddbb7b39381a8f5641ebd44d4c",
+      "originalGitBlob": "805c255b79d0cee0fe9fc9d1c5d1db1bc1ac5d5d",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 92,
+          "source": "assert.deepEqual(ws.state(), { t: 'state', tab: tabState('b1', 'ada'), controller: null, stream: 'live' });",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 198,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(s.ops('input').length, 0, 'watching never moves the page');",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 208,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(s.streams.droppedInput('b1'), 3);",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 209,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 102,
+          "source": "assert.deepEqual(s.ops('control'), [{ op: 'control', tabId: 'b1', arg: 'M3 laptop' }], 'the agent pauses, and the driver bar there names this Mac');",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 212,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 103,
+          "source": "assert.equal(ws.state()?.controller, 'you');",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 213,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 106,
+          "source": "assert.deepEqual(s.ops('input').map(c => c.arg), [click]);",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 215,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 110,
+          "source": "assert.deepEqual(s.ops('control').map(c => c.arg), ['M3 laptop', null], 'back to the agent');",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 217,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 111,
+          "source": "assert.equal(ws.state()?.controller, null);",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 218,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 114,
+          "source": "assert.equal(s.ops('input').length, 1, 'watching again');",
+          "test": "test('a socket watches: its input is dropped and counted until its Mac takes over; then it reaches main; Hand back stops it', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::watching_drops_input_until_takeover_and_after_handback",
+          "targetLine": 220,
+          "reason": "Same mouse, key and navigation inputs, drop count, exact initial tab state, control calls and hand-back behavior."
+        },
+        {
+          "line": 126,
+          "source": "assert.deepEqual(s.ops('control').map(c => c.arg), ['M3 laptop'], 'no second take over');",
+          "test": "test('two Macs: the second cannot take over while the first drives, its input is dropped, and each is told who drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::second_device_cannot_take_drive_or_release",
+          "targetLine": 231,
+          "reason": "Two distinct viewer devices and their controller labels, denied input, notice and ineffective hand-back."
+        },
+        {
+          "line": 127,
+          "source": "assert.equal(s.ops('input').length, 0);",
+          "test": "test('two Macs: the second cannot take over while the first drives, its input is dropped, and each is told who drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::second_device_cannot_take_drive_or_release",
+          "targetLine": 232,
+          "reason": "Two distinct viewer devices and their controller labels, denied input, notice and ineffective hand-back."
+        },
+        {
+          "line": 128,
+          "source": "assert.equal(laptop.state()?.controller, 'you');",
+          "test": "test('two Macs: the second cannot take over while the first drives, its input is dropped, and each is told who drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::second_device_cannot_take_drive_or_release",
+          "targetLine": 233,
+          "reason": "Two distinct viewer devices and their controller labels, denied input, notice and ineffective hand-back."
+        },
+        {
+          "line": 129,
+          "source": "assert.equal(air.state()?.controller, 'device');",
+          "test": "test('two Macs: the second cannot take over while the first drives, its input is dropped, and each is told who drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::second_device_cannot_take_drive_or_release",
+          "targetLine": 234,
+          "reason": "Two distinct viewer devices and their controller labels, denied input, notice and ineffective hand-back."
+        },
+        {
+          "line": 130,
+          "source": "assert.match((air.json().find(m => m.t === 'notice') as { text: string }).text, /Another machine has this tab/);",
+          "test": "test('two Macs: the second cannot take over while the first drives, its input is dropped, and each is told who drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::second_device_cannot_take_drive_or_release",
+          "targetLine": 235,
+          "reason": "Two distinct viewer devices and their controller labels, denied input, notice and ineffective hand-back."
+        },
+        {
+          "line": 134,
+          "source": "assert.equal(s.ops('control').length, 1);",
+          "test": "test('two Macs: the second cannot take over while the first drives, its input is dropped, and each is told who drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::second_device_cannot_take_drive_or_release",
+          "targetLine": 239,
+          "reason": "Two distinct viewer devices and their controller labels, denied input, notice and ineffective hand-back."
+        },
+        {
+          "line": 140,
+          "source": "assert.equal(ws.state()?.controller, 'host');",
+          "test": "test('the person at the Mac: a tab they hold cannot be taken, and their Hand back there ends a paired Mac\\'s control', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::host_can_block_takeover_and_end_remote_control",
+          "targetLine": 247,
+          "reason": "Host pause, refusal notice, release, takeover and local hand-back followed by dropped input."
+        },
+        {
+          "line": 143,
+          "source": "assert.equal(s.ops('control').length, 0);",
+          "test": "test('the person at the Mac: a tab they hold cannot be taken, and their Hand back there ends a paired Mac\\'s control', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::host_can_block_takeover_and_end_remote_control",
+          "targetLine": 249,
+          "reason": "Host pause, refusal notice, release, takeover and local hand-back followed by dropped input."
+        },
+        {
+          "line": 144,
+          "source": "assert.match((ws.json().find(m => m.t === 'notice') as { text: string }).text, /Someone on that machine has this tab/);",
+          "test": "test('the person at the Mac: a tab they hold cannot be taken, and their Hand back there ends a paired Mac\\'s control', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::host_can_block_takeover_and_end_remote_control",
+          "targetLine": 250,
+          "reason": "Host pause, refusal notice, release, takeover and local hand-back followed by dropped input."
+        },
+        {
+          "line": 150,
+          "source": "assert.equal(ws.state()?.controller, 'you');",
+          "test": "test('the person at the Mac: a tab they hold cannot be taken, and their Hand back there ends a paired Mac\\'s control', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::host_can_block_takeover_and_end_remote_control",
+          "targetLine": 256,
+          "reason": "Host pause, refusal notice, release, takeover and local hand-back followed by dropped input."
+        },
+        {
+          "line": 154,
+          "source": "assert.equal(ws.state()?.controller, null, 'the laptop is told');",
+          "test": "test('the person at the Mac: a tab they hold cannot be taken, and their Hand back there ends a paired Mac\\'s control', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::host_can_block_takeover_and_end_remote_control",
+          "targetLine": 260,
+          "reason": "Host pause, refusal notice, release, takeover and local hand-back followed by dropped input."
+        },
+        {
+          "line": 157,
+          "source": "assert.equal(s.ops('input').length, 0, 'and its input stops');",
+          "test": "test('the person at the Mac: a tab they hold cannot be taken, and their Hand back there ends a paired Mac\\'s control', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::host_can_block_takeover_and_end_remote_control",
+          "targetLine": 262,
+          "reason": "Host pause, refusal notice, release, takeover and local hand-back followed by dropped input."
+        },
+        {
+          "line": 165,
+          "source": "assert.deepEqual(s.ops('start')[0].arg, { maxWidth: 1600, maxHeight: 1200 }, 'the pane in device pixels, capped');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 271,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 168,
+          "source": "assert.equal(a.frames().length, 1);",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 277,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 169,
+          "source": "assert.equal(b.frames().length, 1, 'to every viewer, as binary');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 278,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 170,
+          "source": "assert.equal(s.ops('ack').length, 1, 'the first at once');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 279,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 172,
+          "source": "assert.equal(s.ops('ack').length, 1);",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 281,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 174,
+          "source": "assert.equal(s.ops('ack').length, 1, 'not before 66 ms');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 283,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 176,
+          "source": "assert.equal(s.ops('ack').length, 2, 'about 15 fps');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 285,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 180,
+          "source": "assert.equal(s.ops('ack').length, 2, 'held while one viewer is backed up: the next frame waits in Chromium, newest wins');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 289,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 183,
+          "source": "assert.equal(s.ops('ack').length, 3, 'acked once it drains');",
+          "test": "test('frames: one in flight, acked no sooner than 66 ms after the last and only once every viewer has room', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::ack_waits_for_66_ms_and_every_viewer_to_drain",
+          "targetLine": 292,
+          "reason": "Original JPEG, pane and two viewers. Check both binary payloads and ack counts at 65/66 ms, with 256 KiB buffered and after drain."
+        },
+        {
+          "line": 197,
+          "source": "assert.equal(s.ops('shot').length, 2);",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 305,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 198,
+          "source": "assert.deepEqual(ws.frames().map(f => f.toString()), ['first-frame', 'still'], 'the first screenshot is sent; one the same is not');",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 306,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 199,
+          "source": "assert.equal(ws.state()?.stream, 'live', 'a still page is not a slow link');",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 310,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 202,
+          "source": "assert.deepEqual(ws.frames().map(f => f.toString()).at(-1), 'changed');",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 312,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 203,
+          "source": "assert.equal(ws.state()?.stream, 'screenshots', 'the page changed and the screencast said nothing');",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 313,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 205,
+          "source": "assert.equal(ws.state()?.stream, 'live');",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 315,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 209,
+          "source": "assert.equal(s.ops('shot').length, before, 'no screenshot while frames come');",
+          "test": "test('screenshot fallback: a still page stays live; a change the screencast missed shows as screenshots; its next frame is live again', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::fallback_distinguishes_a_still_page_from_a_missed_change",
+          "targetLine": 318,
+          "reason": "First frame and still/still/changed screenshot replies at 2 s intervals, then live-again and 1990 ms without another screenshot."
+        },
+        {
+          "line": 220,
+          "source": "assert.deepEqual(s.ops('control').map(c => c.arg), ['M3 laptop'], 'still paused for the laptop');",
+          "test": "test('a driving Mac whose last socket drops hands the tab back after 60 s, not before; back within 60 s, it still drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::reconnect_cancels_handback_until_another_full_minute_offline",
+          "targetLine": 328,
+          "reason": "Disconnect, wait 59999 ms, reconnect, wait 120000 ms, then disconnect for 60000 ms. The native close callback takes a socket ID only."
+        },
+        {
+          "line": 222,
+          "source": "assert.equal(again.state()?.controller, 'you', 'back in time');",
+          "test": "test('a driving Mac whose last socket drops hands the tab back after 60 s, not before; back within 60 s, it still drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::reconnect_cancels_handback_until_another_full_minute_offline",
+          "targetLine": 330,
+          "reason": "Disconnect, wait 59999 ms, reconnect, wait 120000 ms, then disconnect for 60000 ms. The native close callback takes a socket ID only."
+        },
+        {
+          "line": 225,
+          "source": "assert.equal(s.ops('control').length, 1);",
+          "test": "test('a driving Mac whose last socket drops hands the tab back after 60 s, not before; back within 60 s, it still drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::reconnect_cancels_handback_until_another_full_minute_offline",
+          "targetLine": 332,
+          "reason": "Disconnect, wait 59999 ms, reconnect, wait 120000 ms, then disconnect for 60000 ms. The native close callback takes a socket ID only."
+        },
+        {
+          "line": 229,
+          "source": "assert.deepEqual(s.ops('control').map(c => c.arg), ['M3 laptop', null], 'handed back after 60 s without a socket');",
+          "test": "test('a driving Mac whose last socket drops hands the tab back after 60 s, not before; back within 60 s, it still drives', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::reconnect_cancels_handback_until_another_full_minute_offline",
+          "targetLine": 335,
+          "reason": "Disconnect, wait 59999 ms, reconnect, wait 120000 ms, then disconnect for 60000 ms. The native close callback takes a socket ID only."
+        },
+        {
+          "line": 241,
+          "source": "assert.deepEqual(s.ops('control').map(c => c.arg), ['M3 laptop', null]);",
+          "test": "test('revoking a Mac hands its tabs back at once, not after 60 s', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::revocation_releases_once_without_a_grace_period",
+          "targetLine": 346,
+          "reason": "Same revoke-before-close order and 120000 ms advance to detect duplicate release."
+        },
+        {
+          "line": 244,
+          "source": "assert.equal(s.ops('control').length, 2, 'no second hand back later');",
+          "test": "test('revoking a Mac hands its tabs back at once, not after 60 s', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::revocation_releases_once_without_a_grace_period",
+          "targetLine": 348,
+          "reason": "Same revoke-before-close order and 120000 ms advance to detect duplicate release."
+        },
+        {
+          "line": 249,
+          "source": "assert.equal(s.streams.admit('mine', LAPTOP.id)?.code, 'not-an-agent-tab');",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 360,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 250,
+          "source": "assert.equal(s.streams.admit('mine', LAPTOP.id)?.status, 403);",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 364,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 251,
+          "source": "assert.equal(s.streams.admit('sup', LAPTOP.id)?.code, 'super-not-allowed', 'ACH-D140');",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 368,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 252,
+          "source": "assert.equal(s.streams.admit('nope', LAPTOP.id)?.status, 404);",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 373,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 253,
+          "source": "assert.equal(s.streams.admit('b1', LAPTOP.id), null);",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 377,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 256,
+          "source": "assert.equal(s.streams.admit('b1', LAPTOP.id)?.status, 429, 'two per tab per Mac');",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 380,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 257,
+          "source": "assert.equal(s.streams.admit('b1', AIR.id), null, 'another Mac has its own');",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 381,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 260,
+          "source": "assert.equal(s.streams.admit('b3', LAPTOP.id)?.status, 429, 'four per Mac');",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 384,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 262,
+          "source": "assert.equal(away.admit('b1', LAPTOP.id)?.status, 503, 'no desktop app there');",
+          "test": "test('who may open a stream: an agent\\'s tab only, with main there, at most 2 per tab and 4 per Mac', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::admission_checks_tab_owner_device_limits_and_desktop_availability",
+          "targetLine": 387,
+          "reason": "Same owner roles, five tabs, missing tab, desktop absence and per-device and per-tab admission limits (ACH-D140)."
+        },
+        {
+          "line": 269,
+          "source": "assert.deepEqual(s.ops('start').map(c => c.arg), [{ maxWidth: 1280, maxHeight: 800 }], 'no size yet: the default');",
+          "test": "test('size and lifetime: a resize restarts the screencast once it settles; the last viewer leaving stops it; a closed tab says so', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::resize_coalesces_late_join_replays_and_closure_stops_the_stream",
+          "targetLine": 399,
+          "reason": "Default size after 500 ms, two resizes and 250 ms settling, late frame replay, last-viewer stop, closure message and code."
+        },
+        {
+          "line": 273,
+          "source": "assert.deepEqual(s.ops('start').map(c => c.arg), [{ maxWidth: 1280, maxHeight: 800 }, { maxWidth: 600, maxHeight: 400 }], 'one restart after the resize settles');",
+          "test": "test('size and lifetime: a resize restarts the screencast once it settles; the last viewer leaving stops it; a closed tab says so', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::resize_coalesces_late_join_replays_and_closure_stops_the_stream",
+          "targetLine": 406,
+          "reason": "Default size after 500 ms, two resizes and 250 ms settling, late frame replay, last-viewer stop, closure message and code."
+        },
+        {
+          "line": 276,
+          "source": "assert.deepEqual(late.frames().map(f => f.toString()), ['frame'], 'a viewer joining a still page gets its last frame');",
+          "test": "test('size and lifetime: a resize restarts the screencast once it settles; the last viewer leaving stops it; a closed tab says so', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::resize_coalesces_late_join_replays_and_closure_stops_the_stream",
+          "targetLine": 412,
+          "reason": "Default size after 500 ms, two resizes and 250 ms settling, late frame replay, last-viewer stop, closure message and code."
+        },
+        {
+          "line": 279,
+          "source": "assert.equal(s.ops('stop').length, 1, 'nobody watching: the screencast stops');",
+          "test": "test('size and lifetime: a resize restarts the screencast once it settles; the last viewer leaving stops it; a closed tab says so', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::resize_coalesces_late_join_replays_and_closure_stops_the_stream",
+          "targetLine": 416,
+          "reason": "Default size after 500 ms, two resizes and 250 ms settling, late frame replay, last-viewer stop, closure message and code."
+        },
+        {
+          "line": 284,
+          "source": "assert.deepEqual(t.json().at(-1), { t: 'closed' });",
+          "test": "test('size and lifetime: a resize restarts the screencast once it settles; the last viewer leaving stops it; a closed tab says so', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::resize_coalesces_late_join_replays_and_closure_stops_the_stream",
+          "targetLine": 421,
+          "reason": "Default size after 500 ms, two resizes and 250 ms settling, late frame replay, last-viewer stop, closure message and code."
+        },
+        {
+          "line": 285,
+          "source": "assert.equal(t.closed, 1000);",
+          "test": "test('size and lifetime: a resize restarts the screencast once it settles; the last viewer leaving stops it; a closed tab says so', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::resize_coalesces_late_join_replays_and_closure_stops_the_stream",
+          "targetLine": 425,
+          "reason": "Default size after 500 ms, two resizes and 250 ms settling, late frame replay, last-viewer stop, closure message and code."
+        },
+        {
+          "line": 294,
+          "source": "assert.deepEqual(s.ops('viewport').map(c => c.arg), [[900, 700]]);",
+          "test": "test('the driving Mac\\'s pane sizes the tab there while no pane shows it, and a viewer never learns who took it over', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::driver_viewport_uses_css_pixels_and_hides_the_device_name",
+          "targetLine": 434,
+          "reason": "Original 900 by 700 pane at DPR 2. The native viewport port expresses the CSS pair as {w,h}. The refreshed viewer tab must omit takenBy."
+        },
+        {
+          "line": 296,
+          "source": "assert.equal('takenBy' in (ws.state()?.tab ?? {}), false);",
+          "test": "test('the driving Mac\\'s pane sizes the tab there while no pane shows it, and a viewer never learns who took it over', async () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_e3e_streams.rs::driver_viewport_uses_css_pixels_and_hides_the_device_name",
+          "targetLine": 436,
+          "reason": "Original 900 by 700 pane at DPR 2. The native viewport port expresses the CSS pair as {w,h}. The refreshed viewer tab must omit takenBy."
+        }
+      ]
+    }
+  ],
+  "partialFiles": [
+    {
+      "file": "tests/attachments.test.ts",
+      "remainingTests": [
+        "a message can be images alone; the engine still gets a line of text",
+        "a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel"
+      ],
+      "reason": "Retain original manager runner/task/path/mediaType observation until equivalent native fixture exists. This is test-port work, not an established runtime gap."
+    }
+  ],
+  "pendingDisposition": "33 files and the two retained attachment cases from ACH-543 still need native coverage.",
+  "pending": [
+    {
+      "file": "tests/agentArchive.test.ts",
+      "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8"
+    },
+    {
+      "file": "tests/agentHome.test.ts",
+      "sha256": "42da28340de214054a9e43f2a588ec71083e88ab047654b5e8b8c572db7c4bb0"
+    },
+    {
+      "file": "tests/antigravity.test.ts",
+      "sha256": "36dd6da890b7213435c8ab211dcb0f2962ba409cc1d3e7f5ddc06069c9acbad9"
+    },
+    {
+      "file": "tests/askUserGuard.test.ts",
+      "sha256": "e61fbfd9c1bc54797d2e77bcb4ceccf808edd3b910220a70df64f89807555fc1"
+    },
+    {
+      "file": "tests/askingUser.test.ts",
+      "sha256": "37f1de8b8d52572984a56225a03d9355dd3982aad290330ca77ce95b11e3d338"
+    },
+    {
+      "file": "tests/autonomy.test.ts",
+      "sha256": "8596276d06ada984c5d10aee794000f86f49507656d83b47db96cd72ad0bb130"
+    },
+    {
+      "file": "tests/batchedMail.test.ts",
+      "sha256": "1ddeae9b9e0b2340d31078730a6b5b4264335eb4a195017d03d5c2591e7058a0"
+    },
+    {
+      "file": "tests/channels.test.ts",
+      "sha256": "e112b7fd2e94a33ba383298e543ff007396891068cabbacca44766a7c80e0a09"
+    },
+    {
+      "file": "tests/checkbackSlots.test.ts",
+      "sha256": "d2f95c64dd1f7a32461bb6724d635c3295b1bd48faa6de6f7d10168da4680327"
+    },
+    {
+      "file": "tests/checks.test.ts",
+      "sha256": "4e065965736983feeb9097657631db30ac60c5a1b6d82c0879f554c23250f2c2"
+    },
+    {
+      "file": "tests/claimConflicts.test.ts",
+      "sha256": "48e3661815ee54427c4011c84025cfdc5c8f2486814eece2a189a3a3eea2d035"
+    },
+    {
+      "file": "tests/claimFollowups.test.ts",
+      "sha256": "758d88c1105c3ad0fe779e5639cfac7c6b5d28b0a3964cddc895a7f0a74f908d"
+    },
+    {
+      "file": "tests/claude-runner.test.ts",
+      "sha256": "4df82d66a5f08e66125a7b8748fb166f57c59a8f4ebbc8461189d2782b2cd81c"
+    },
+    {
+      "file": "tests/decisionIssuesStall.test.ts",
+      "sha256": "705e95bb57842e6deeaf26a85d50d6f7b2cb9492e175ab8f8bfe9ce30891cda0"
+    },
+    {
+      "file": "tests/desktopChannel.test.ts",
+      "sha256": "9692cc1eae3eb9a5f8fb02c1cee362f0144ed0602df3b300d91e5415959caf3c"
+    },
+    {
+      "file": "tests/dreaming.test.ts",
+      "sha256": "87b81f7cf5b7754de8171f395038d2805f7f649d5ccba93e31cb953cc3dce734"
+    },
+    {
+      "file": "tests/engineLimitRouting.test.ts",
+      "sha256": "b7e8bd42e7b043f64cc8a165ef0b5661613f2613b3544735e325ba2dfbd46e2e"
+    },
+    {
+      "file": "tests/engineSwitch.test.ts",
+      "sha256": "588a4142b17aa04230aeb6c274b4dbf57010ea7efe519aa2de741060095cac41"
+    },
+    {
+      "file": "tests/engineUsage.test.ts",
+      "sha256": "f2b6a54eb30d685b7672573b886ca81efe257f1e31d6da2533ab28a8743f4121"
+    },
+    {
+      "file": "tests/externalClaude.test.ts",
+      "sha256": "32a2b2f01a2479d4c4623ca563f3745b3582268609dec431a385c13596dcd7e6"
+    },
+    {
+      "file": "tests/externalEngines.test.ts",
+      "sha256": "fee9d869af09f51678b808ef8789bed47bbda414c082e0ea8ed43f6b0e80f2f1"
+    },
+    {
+      "file": "tests/externalRunner.test.ts",
+      "sha256": "3c8ff387bb79e6c961984f54e260b4b3a38e8da756b9ea070e4a85801bc33c03"
+    },
+    {
+      "file": "tests/eyes.test.ts",
+      "sha256": "37b6b1004ff69fcddaa10ebfd7cc669aa85b61186dbbc27d85f62f3ce97f113f"
+    },
+    {
+      "file": "tests/fileCache.test.ts",
+      "sha256": "d1263bdb00fce89aa683a2bcd1ee1b19ce60d2e1dca337dafef029032376639f"
+    },
+    {
+      "file": "tests/heavyFollowups.test.ts",
+      "sha256": "5df42a8fd25f4d51fe2247e9839b5b7eee2bbc78f7584f6d5eb508801d07630c"
+    },
+    {
+      "file": "tests/heldMailHealth.test.ts",
+      "sha256": "972cea353c1b6deb189716bcfab9bfe85690ee07ef90e22f06eeca41b15275b8"
+    },
+    {
+      "file": "tests/issueClaimHardening.test.ts",
+      "sha256": "b2aff18fcb19ae3ed85700addc01c3b9ada17fd7fb548f66461ffeffed1e0d84"
+    },
+    {
+      "file": "tests/issueClaimPrompts.test.ts",
+      "sha256": "5b17657286c62d74dd21261bf776663b2be1819139a99bac6956703768537a18"
+    },
+    {
+      "file": "tests/issueClaims.test.ts",
+      "sha256": "43d7b56dd26283e5957340d71b38727d1093e32be66871c095c865cb88df59ea"
+    },
+    {
+      "file": "tests/issueLinks.test.ts",
+      "sha256": "fd79a4a93dcbec34ea912a73f69381375fea41aea36315c35f0b68a66cbea680"
+    },
+    {
+      "file": "tests/issueLinksStall.test.ts",
+      "sha256": "074b993f23a865a1966ad049d84a55cfd6c0a907d104d68e8b630e067a0ed92e"
+    },
+    {
+      "file": "tests/issueTools.test.ts",
+      "sha256": "ecc258698cf1a58a2df85e68302661c202504c7abc31765b8e3c175d37a7d7a0"
+    },
+    {
+      "file": "tests/lateReports.test.ts",
+      "sha256": "5407a73c8cb58d45ab2d4a7e833df3d5a5bbdf458a0b946b6eabd7dce994d082"
+    }
+  ]
+}
