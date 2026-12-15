@@ -114,3 +114,6 @@ fn a_viewer_sends_only_checked_messages() {
     assert_eq!(stream_size(&[(100.5, 70.0, 1.0)]), (200.0, 150.0));
     assert_eq!(stream_size(&[(900.5, 700.5, 1.0)]), (901.0, 701.0), "halves round up");
 }
+
+#[path = "r14_e3e_streams.rs"]
+mod r14_e3e_streams;
