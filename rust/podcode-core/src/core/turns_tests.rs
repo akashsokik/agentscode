@@ -418,6 +418,17 @@ fn transcript(dir: &std::path::Path, agent: &str, kind: &str) -> Vec<String> {
         .filter(|e| str_of(e, "kind") == kind).map(|e| str_of(&e, "text").to_string()).collect()
 }
 
+// A slot with no busy runner is stale (ACH-440). Leave both wake-ups in
+// flight before their queued provider events are dispatched. No CLI is installed.
+fn fill_claim_slots(actor: &mut Loop, store: &mut Store) {
+    for id in ["x", "y"] {
+        store.set_agent(json!({"id":id,"name":id,"role":"dev","engine":"antigravity","status":"idle","projectIds":null}));
+        actor.wake(store, id, "check".into(), "check", false, podcode_core::turns::glue::WAKE_SUMMARY);
+        assert!(actor.rt.scoped[id].busy());
+    }
+    assert_eq!(actor.claim_turns_in_flight(), 2);
+}
+
 /// manager.ts deliverSandbox (ACH-426): held while PodCode may not start the reviewer's turn (here its
 /// own turns at the in-flight cap), the results wait and keep their order; the next settleClaims sends
 /// them as one turn, each line first as a system entry (clipped to 300), and nothing is sent twice.
@@ -425,7 +436,7 @@ fn transcript(dir: &std::path::Path, agent: &str, kind: &str) -> Vec<String> {
 async fn held_sandbox_results_go_as_one_turn_on_a_later_settle() {
     let (dir, core, mut actor) = sandbox_rig().await;
     let mut store = core.store.lock().await;
-    actor.st.claim_turns.extend(["x".to_string(), "y".to_string()]);
+    fill_claim_slots(&mut actor, &mut store);
     let long = format!("review_sandbox for ACH-1, feat/ACH-1-x at 0123456789: {}", "checks ".repeat(60));
     actor.sandbox_result(&mut store, "r", Some((long.clone(), "PROMPT ONE".into())));
     actor.sandbox_result(&mut store, "r", Some(("review_sandbox for ACH-2: All checks passed.".into(), "PROMPT TWO".into())));
@@ -477,7 +488,7 @@ async fn a_sandbox_result_mid_switch_goes_once_after_the_switch() {
 async fn a_gone_reviewers_sandbox_results_are_dropped() {
     let (_dir, core, mut actor) = sandbox_rig().await;
     let mut store = core.store.lock().await;
-    actor.st.claim_turns.extend(["x".to_string(), "y".to_string()]);
+    fill_claim_slots(&mut actor, &mut store);
     actor.sandbox_result(&mut store, "gone", Some(("line".into(), "PROMPT".into())));
     assert!(actor.st.upkeep.sandbox_pending.is_empty(), "no reviewer: dropped at once");
     actor.sandbox_result(&mut store, "r", Some(("line".into(), "PROMPT".into())));
