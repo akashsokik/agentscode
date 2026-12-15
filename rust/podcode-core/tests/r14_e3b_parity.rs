@@ -375,3 +375,12 @@ fn a_message_here_can_mention_a_paired_macs_agent_picked_by_id_typed_without_a_p
     assert!(said(r"(?m)^- @Ada: the agent Ada \(agent id ada,", &typed.prompt), "{}", typed.prompt);
     assert!(!typed.prompt.contains("Mac mini"), "{}", typed.prompt);
 }
+
+/// tests/superPatch.test.ts:131 (ACH-547). A paired device never receives local SuperAgent patches.
+#[test]
+fn paired_devices_never_get_super_agent_patches() {
+    let patch = json!({ "type": "superPatch", "from": "a:1", "to": "a:2", "patch": {} });
+    for device in [None, Some("dev_0011223344556677")] {
+        assert_eq!(podcode_core::remote_routes::remote_event(&patch, device), None);
+    }
+}

@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import WebSocket from 'ws';
-import { createServer } from '../server/app.ts';
-import { Hub } from '../server/hub.ts';
-import { AgentManager } from '../server/manager.ts';
-import { remoteEvent } from '../server/remoteRoutes.ts';
-import { Store } from '../server/store.ts';
-import { USER_HEADER, UserKey } from '../server/userAuth.ts';
+import { startRust, type EventStream } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 import { applySuperPatch, diffSuper, newerSuperVersion, receiveSuperPatch } from '../shared/superPatch.ts';
 import type { ServerEvent, SuperIssue, SuperState } from '../shared/types.ts';
-import { superViews, tempDir } from './helpers.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-257 (R2): the SuperAgent's view goes to the app as per-item patches, not the whole view on
 // every change. The view looks the same in the app; only what travels changed.
@@ -70,66 +67,66 @@ test('a window builds only on the version a patch was made from; otherwise it fe
 });
 
 test('over the WebSocket: a window\'s snapshot holds the version the next patch builds on, and every window ends up with the view', async () => {
-  const dir = tempDir('super-patch-ws');
-  const store = new Store(path.join(dir, '.podcode'));
-  store.load();
-  const hub = new Hub();
-  const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
-  manager.init();
-  const key = new UserKey();
-  const server = createServer(manager, hub, { auth: key });
-  server.listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  const port = (server.address() as AddressInfo).port;
-  const sockets: WebSocket[] = [];
+  const t = await startRust();
+  const sockets: EventStream[] = [];
   const feed = async () => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { [USER_HEADER]: key.token } });
-    sockets.push(ws);
-    const events: ServerEvent[] = [];
-    ws.on('message', data => events.push(JSON.parse(String(data)) as ServerEvent));
-    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-    await until(() => events.some(e => e.type === 'snapshot'));
-    return { ws, events };
+    const stream = await t.ws();
+    sockets.push(stream);
+    await stream.next(e => e.type === 'snapshot', 'a window snapshot');
+    return stream.messages as ServerEvent[];
   };
-  /** The view a window holds: its snapshot's, then every super event applied in order. */
+  // Replay strictly, including the from version of every patch. A refetch would hide a gap.
   const held = (events: ServerEvent[]) => {
-    const snapshot = events.find(e => e.type === 'snapshot');
+    const [snapshot, ...rest] = events;
     assert.ok(snapshot?.type === 'snapshot');
-    return superViews(events.slice(events.indexOf(snapshot) + 1), snapshot.data.super).at(-1) ?? snapshot.data.super;
+    let current = snapshot.data.super;
+    for (const event of rest) {
+      if (event.type === 'super') current = event.super;
+      if (event.type === 'superPatch') {
+        assert.equal(event.from, current.version);
+        const next = receiveSuperPatch(current, event);
+        assert.ok(typeof next === 'object');
+        current = next;
+      }
+    }
+    return current;
   };
   try {
     const first = await feed();
-    manager.addIssue({ text: 'One' });
-    // A change not published yet (made in the store, as the minute tick would find it): the next
-    // window to connect sends it first, so that window's snapshot is fresh and the first gets a patch.
-    (manager as unknown as { superStore: { addIssue(input: object): unknown } }).superStore.addIssue({ text: 'Two', projectId: null, by: 'user' });
+    await t.api.addIssue({ text: 'One' });
+    await until(() => held(first).issues.length === 1);
+    // Add Two directly on disk so no API call publishes it. Joining must flush this
+    // change to the first window before taking the second window's snapshot.
+    const file = path.join(t.home, 'issues.json');
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    data.issues.push({ ...data.issues[0], id: randomUUID(), key: 'ALL-2', order: 1, title: 'Two', text: 'Two' });
+    data.issueKeys.ALL = 2;
+    fs.writeFileSync(file, JSON.stringify(data));
     const second = await feed();
-    assert.deepEqual(held(second.events).issues.map(i => i.text).sort(), ['One', 'Two'], 'the snapshot has it');
-    await until(() => held(first.events).issues.length === 2);
-    manager.addIssue({ text: 'Three' });
-    await until(() => [first, second].every(w => held(w.events).issues.length === 3));
+    const greeting = second[0];
+    assert.ok(greeting.type === 'snapshot');
+    assert.deepEqual(greeting.data.super.issues.map(i => i.text).sort(), ['One', 'Two'], 'the snapshot has it');
+    await until(() => held(first).issues.length === 2);
+    await t.api.addIssue({ text: 'Three' });
+    await until(() => [first, second].every(w => held(w).issues.length === 3));
     for (const window of [first, second]) {
-      const mine = held(window.events);
+      const mine = held(window);
       assert.deepEqual(mine.issues.map(i => i.text).sort(), ['One', 'Three', 'Two']);
-      assert.equal(mine.version, manager.snapshot().super.version);
+      assert.equal(mine.version, (await t.api.state()).super.version);
     }
-    const patches = first.events.filter(e => e.type === 'superPatch');
+    const patches = first.filter(e => e.type === 'superPatch');
     assert.ok(patches.length >= 2, 'changes travel as patches');
     for (const p of patches) if (p.type === 'superPatch') assert.ok(JSON.stringify(p).length < 4000, `a patch is small: ${JSON.stringify(p).length} bytes`);
     // GET /api/super gives the same view and version, for a window that missed one.
-    const fetched = await (await fetch(`http://127.0.0.1:${port}/api/super`, { headers: { [USER_HEADER]: key.token } })).json() as SuperState;
-    assert.equal(fetched.version, held(first.events).version);
+    const fetched = await t.api.superView();
+    assert.equal(fetched.version, held(first).version);
   } finally {
-    for (const ws of sockets) ws.terminate();
-    await manager.shutdown();
-    await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
+    for (const stream of sockets) stream.socket.terminate();
+    await t.stop();
   }
 });
 
-test('paired devices never get the SuperAgent\'s patches, as they never got its view', () => {
-  assert.equal(remoteEvent({ type: 'superPatch', from: 'a:1', to: 'a:2', patch: {} }), null);
-});
+// The paired-device exclusion runs against remote_event in r14_e3b_parity.rs (ACH-547).
 
 async function until(check: () => boolean, ms = 5000): Promise<void> {
   const end = Date.now() + ms;

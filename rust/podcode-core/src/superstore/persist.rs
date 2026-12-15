@@ -56,6 +56,8 @@ fn file_stamp(file: &Path) -> Option<(String, f64)> {
 
 /// A file's text, invalid UTF-8 replaced as Node's readFileSync(file, 'utf8') does; None when unreadable.
 fn read_text(file: &Path) -> Option<String> {
+    #[cfg(test)]
+    super::tests::observe_io(file);
     std::fs::read(file).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -65,6 +67,8 @@ fn write_text(file: &Path, text: &str) -> Result<String, StoreError> {
         std::fs::create_dir_all(dir).map_err(StoreError::io)?;
     }
     let tmp = file.with_file_name(format!("{}.tmp", file.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
+    #[cfg(test)]
+    super::tests::observe_io(&tmp);
     std::fs::write(&tmp, text).map_err(StoreError::io)?;
     let stamp = file_stamp(&tmp).map(|(s, _)| s).unwrap_or_default();
     std::fs::rename(&tmp, file).map_err(StoreError::io)?;
