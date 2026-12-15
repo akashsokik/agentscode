@@ -284,3 +284,66 @@ fn windows_paths_keep_their_drive() {
     let dir = tempfile::tempdir().unwrap();
     assert!(std::fs::metadata(resolve(dir.path())).unwrap().is_dir());
 }
+
+// Swap only the selected directory between its final identity check and the real rename.
+// Thread-local because cleanup runs synchronously and other fixtures run in parallel.
+#[cfg(unix)]
+pub(super) mod race_fs {
+    use std::{fs, path::{Path, PathBuf}};
+    pub use fs::symlink_metadata;
+    thread_local! {
+        pub static REPLACE: std::cell::Cell<Option<(PathBuf, bool)>> = const { std::cell::Cell::new(None) };
+    }
+    pub fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+        let Some((selected, occupy)) = REPLACE.take() else { return fs::rename(from, to) };
+        assert_eq!(from, selected);
+        fs::rename(from, from.with_file_name("original"))?;
+        fs::create_dir(from)?;
+        fs::write(from.join("replacement.txt"), "replacement")?;
+        fs::rename(from, to)?;
+        if occupy {
+            fs::create_dir(from)?;
+            fs::write(from.join("occupied.txt"), "do not overwrite")?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_replacement_is_rolled_back_or_quarantined_if_the_original_name_is_occupied() {
+    for occupy in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = fs::canonicalize(tmp.path()).unwrap();
+        let home = data_dir.join("agents/idle");
+        let workspace = home.join("workspace");
+        let output = workspace.join("node_modules");
+        fs::create_dir_all(&output).unwrap();
+        fs::write(workspace.join("package.json"), "{}").unwrap();
+        fs::write(output.join("file.txt"), "payload").unwrap();
+        let agent = Owner { id: "idle".into(), name: "idle".into(), home, status: "done".into(), worktree: None };
+        let deps = Deps { data_dir, desktop_executable: None, agents: Arc::new(move || vec![agent.clone()]), projects: Arc::new(Vec::new), git_env: vec![] };
+        let selected = list_candidates(&deps).unwrap();
+        race_fs::REPLACE.set(Some((output.clone(), occupy)));
+        let result = cleanup(&json!([selected[0]["id"]]), &deps).unwrap();
+        assert_eq!(result["removed"], json!([]));
+        assert_eq!(result["skipped"].as_array().unwrap().len(), 1);
+        let reason = result["skipped"][0]["reason"].as_str().unwrap();
+        let backup = Path::new(result["backupDir"].as_str().unwrap());
+        let manifest: Value = serde_json::from_slice(&fs::read(backup.join("manifest.json")).unwrap()).unwrap();
+        let outcome = &manifest["items"][0]["outcome"];
+        assert_eq!(fs::read_to_string(workspace.join("original/file.txt")).unwrap(), "payload");
+        if occupy {
+            assert!(reason.contains("manual inspection"));
+            assert_eq!(outcome, "quarantined");
+            assert_eq!(empty_backups(&deps).unwrap()["freedBytes"], 0);
+            assert!(backup.exists());
+            assert_eq!(fs::read_to_string(backup.join("agents/idle/workspace/node_modules/replacement.txt")).unwrap(), "replacement");
+            assert_eq!(fs::read_to_string(output.join("occupied.txt")).unwrap(), "do not overwrite");
+        } else {
+            assert!(reason.contains("rolled back"));
+            assert_eq!(outcome, "skipped");
+            assert_eq!(fs::read_to_string(output.join("replacement.txt")).unwrap(), "replacement");
+        }
+    }
+}

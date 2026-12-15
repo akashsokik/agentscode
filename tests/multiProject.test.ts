@@ -7,7 +7,6 @@ import test from 'node:test';
 import { isAllProjects, normalizeProjectIds, otherProjectIds, sharesProject, startProjectId, worksOn } from '../shared/agentProjects.ts';
 import { beyondOneFolder, choiceFrom, choiceValue, filterProjects, initialChoice, makeStart, removeProject, sameChoice, setMode, toggleProject } from '../web/projectPicker.ts';
 import { HttpError } from '../server/errors.ts';
-import type { Exec } from '../server/github.ts';
 import { startRust, type Target } from './contract/target.ts';
 import { harness, projectDir, settle } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
@@ -127,8 +126,8 @@ test('an unreadable project choice narrows to the old project if it exists, else
 
 // ---- creating, running and sharing ----------------------------------------------------------------------
 
-async function team() {
-  const t = await startRust();
+async function team(options?: Parameters<typeof startRust>[0]) {
+  const t = await startRust(options);
   await t.api.settings({ superPaused: true });
   const [web, api, docs] = await Promise.all(['web', 'api', 'docs'].map(name => t.api.addProject({ path: t.dir(name) })));
   const create = (body: Record<string, unknown>) => t.http('POST', '/api/agents', { engine: 'claude', worktree: false, ...body });
@@ -240,33 +239,39 @@ test('notes and decisions: an agent on two projects is given both indexes and AL
   } finally { await t.stop(); }
 });
 
-// Kept on the TypeScript reference (ACH-531): the native core has no gh_prs or gh_runs handler yet (POST
-// /api/comms answers 503 "gh_prs is not live in the Rust core yet."), reported as a runtime gap. When
-// it has, this is the same test with a gh stand-in that records --repo and each project's git remote.
-async function referenceTeam() {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
-  const docs = h.manager.addProject({ path: projectDir(h.dir, 'docs') });
-  return { ...h, web, api, docs };
-}
-const status = (e: unknown) => (e instanceof HttpError ? e.status : 0);
-
+// ACH-535 registered both tools. The only gh in this run is the recorder below.
 test('GitHub and checks: an agent on two projects looks at both, and only those', async () => {
-  const t = await referenceTeam();
-  const manager = t.manager as unknown as { ghExec: Exec; gitRemote: (dir: string) => Promise<string | null> };
-  const asked: string[] = [];
-  manager.ghExec = async (_bin, args) => { asked.push(args[args.indexOf('--repo') + 1]); return { stdout: '[]', stderr: '' }; };
-  manager.gitRemote = async dir => `git@github.com:me/${path.basename(dir)}.git`;
-  const cy = await t.manager.create({ name: 'Cy', engine: 'claude', projectIds: [t.web.id, t.api.id], role: 'reviewer' });
-  t.manager.send(cy.id, 'Look.');
-  await settle();
-  const call = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(t.runner(cy.id).ctx.commsToken!, tool, args);
-  const all = await call('gh_prs', {}) as { results: { project: string }[] };
-  assert.deepEqual(all.results.map(r => r.project), ['web', 'api']);
-  await call('gh_runs', { project: 'api' });
-  await assert.rejects(call('gh_prs', { project: 'docs' }), e => status(e) === 403 && /web and api/.test((e as Error).message));
-  assert.deepEqual(asked, ['me/web', 'me/api', 'me/api'], 'docs was never asked');
+  let log = '';
+  const { t, web, api, docs, create } = await team({ seed: (_home, run) => {
+    log = path.join(run, 'asked.jsonl');
+    const gh = path.join(run, 'bin', 'gh');
+    fs.rmSync(gh, { force: true });
+    fs.writeFileSync(gh, `#!${process.execPath}\n` + [
+      "const args = process.argv.slice(2);",
+      `require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');`,
+      "console.log('[]');",
+    ].join('\n'), { mode: 0o755 });
+  } });
+  try {
+    for (const project of [web, api, docs]) {
+      execFileSync('git', ['init', '-q'], { cwd: project.path });
+      execFileSync('git', ['remote', 'add', 'origin', `git@github.com:me/${project.name}.git`], { cwd: project.path });
+    }
+    const cy = (await create({ name: 'Cy', projectIds: [web.id, api.id], role: 'reviewer' })).json;
+    const turn = await turnFor(t, cy.id, 'Look.');
+    const all = await comms(t, turn, 'gh_prs');
+    assert.equal(all.status, 200, all.text);
+    assert.deepEqual(all.json.results.map((r: { project: string }) => r.project), ['web', 'api']);
+    const runs = await comms(t, turn, 'gh_runs', { project: 'api' });
+    assert.equal(runs.status, 200, runs.text);
+    const refused = await comms(t, turn, 'gh_prs', { project: 'docs' });
+    assert.equal(refused.status, 403);
+    assert.match(refused.json.error, /web and api/);
+    // The two list processes run concurrently. Their results above must still be in project order.
+    const asked = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[]);
+    assert.deepEqual(asked.slice(0, 2).map(args => args.slice(0, 4)).sort(), [['pr', 'list', '--repo', 'me/api'], ['pr', 'list', '--repo', 'me/web']]);
+    assert.deepEqual(asked.slice(2).map(args => args.slice(0, 4)), [['run', 'list', '--repo', 'me/api']], 'docs was never asked');
+  } finally { await t.stop(); }
 });
 
 test('changing projects: the same start goes on; a new start begins a fresh session there; a worktree keeps its start', async () => {
@@ -412,6 +417,15 @@ test('note_add and decision_add default to the start folder\'s project; an agent
     assert.match(where.json.error, /Name the project/);
   } finally { await t.stop(); }
 });
+
+async function referenceTeam() {
+  const h = harness();
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
+  const docs = h.manager.addProject({ path: projectDir(h.dir, 'docs') });
+  return { ...h, web, api, docs };
+}
+const status = (e: unknown) => (e instanceof HttpError ? e.status : 0);
 
 // Kept on the TypeScript reference: mid-turn, the folders of the running session are read again from
 // the live agent, so a project added now is reachable at once. The native case above sees the folders

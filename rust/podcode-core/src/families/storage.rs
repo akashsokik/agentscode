@@ -133,6 +133,9 @@ impl Storage {
 
     /// storageCleanupRoutes.ts under core=rust: the candidates, a cleanup, emptying backups.
     async fn cleanup_route(&self, core: &std::sync::Arc<crate::core_runtime::Runtime>, ctx: &Context, req: Request<Incoming>) -> Response<Body> {
+        #[cfg(test)]
+        use cleanup_route_tests::service as cleanup;
+        #[cfg(not(test))]
         use crate::storage::cleanup;
         let deps = cleanup_deps(core, ctx);
         if req.method() == Method::GET {
@@ -593,6 +596,51 @@ mod cleanup_route_tests {
     use tokio::net::TcpListener;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    // Only the registered disposable home gets a service failure after a real filesystem change.
+    pub(super) mod service {
+        use crate::storage::cleanup::{self, Deps, Refusal};
+        pub use cleanup::list_candidates;
+        use serde_json::Value;
+        pub static HOME: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+        pub fn cleanup(ids: &Value, deps: &Deps) -> Result<Value, Refusal> {
+            if HOME.get() != Some(&deps.data_dir) {
+                return cleanup::cleanup(ids, deps);
+            }
+            std::fs::rename(deps.data_dir.join("output"), deps.data_dir.join("backup")).unwrap();
+            Err((500, "cleanup failed after move".into()))
+        }
+
+        pub fn empty_backups(deps: &Deps) -> Result<Value, String> {
+            if HOME.get() != Some(&deps.data_dir) {
+                return cleanup::empty_backups(deps);
+            }
+            std::fs::remove_dir_all(deps.data_dir.join("backup")).unwrap();
+            Err("empty failed after removal".into())
+        }
+    }
+
+    #[tokio::test]
+    async fn both_posts_invalidate_after_partial_failure() {
+        let (port, _, dir) = door(true).await;
+        service::HOME.set(dir.path().to_owned()).unwrap();
+        let output = dir.path().join("output");
+        let backup = dir.path().join("backup");
+        std::fs::create_dir(&output).unwrap();
+        std::fs::write(output.join("file"), "payload").unwrap();
+        let initial = generation(port).await;
+        let prefix = initial.strip_suffix(":0").unwrap();
+        let ids = serde_json::json!({"ids":["a".repeat(64)]});
+        assert_eq!(send(port, Method::POST, "/api/storage/cleanup", Some(ids)).await,
+            (500, serde_json::json!({"error":"cleanup failed after move"})));
+        assert!(!output.exists() && backup.join("file").exists());
+        assert_eq!(generation(port).await, format!("{prefix}:1"));
+        assert_eq!(send(port, Method::POST, "/api/storage/backups/empty", Some(serde_json::json!({"confirm":true}))).await,
+            (500, serde_json::json!({"error":"empty failed after removal"})));
+        assert!(!backup.exists());
+        assert_eq!(generation(port).await, format!("{prefix}:2"));
+    }
 
     /// A stand-in TypeScript server that records each request's method, path and body.
     async fn typescript(seen: Arc<Mutex<Vec<(String, String, String)>>>) -> u16 {

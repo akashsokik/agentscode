@@ -437,6 +437,14 @@ pub(super) async fn unchanged_owners(project: &Project, repo: &Repo, rows: &[Val
 mod tests {
     use super::*;
     #[test]
+    fn only_work_branches_are_ownable() {
+        assert!(!ownable("main"));
+        assert!(!ownable("backup/pre-0.2.6"));
+        assert!(!ownable("e8cbc40"));
+        assert!(ownable("fix/x"));
+    }
+
+    #[test]
     fn branch_boundaries_review_precedence_and_stale_rules() {
         for text in ["feat/a", "Review `feat/a`.", "feat/a.", "x feat/a!"] {
             assert!(mentions(text, "feat/a"), "{text}");

@@ -3,10 +3,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import type { Agent, Project } from '../shared/types.ts';
-import type { Exec } from '../server/github.ts';
-import { GhError, ghAllowed, ghArgs } from '../server/github.ts';
-import { agentForBranch, PRS_CACHE_MS, PullRequests } from '../server/githubPrs.ts';
+import type { Project } from '../shared/types.ts';
+import { ghAllowed, ghArgs } from '../server/github.ts';
+import { PRS_CACHE_MS, PullRequests } from '../server/githubPrs.ts';
 import { checksLabel, normalizePrDetail, PR_DETAIL_FILES, findIssueKeys, firstIssueKey, inView, isHttpUrl, latestReviews, normalizeCheck, normalizePr, prsInView, viewCounts, type PullRequest } from '../shared/prs.ts';
 import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
@@ -84,20 +83,6 @@ test('a PR is normalised: state, draft, checks, the issue key and the agent behi
   assert.equal(normalizePr(raw({ author: { login: 'dependabot[bot]', is_bot: true } }), 'o/r').authorIsBot, true);
   assert.equal(normalizePr(raw({ headRefName: 'main', title: 'Fix', body: 'Closes ACH-3' }), 'o/r', { codes: ['ACH'] }).issueKey, 'ACH-3', 'the body is read too');
   assert.equal(normalizePr(raw({ headRefName: 'main', title: 'Bump UTF-8 lib' }), 'o/r', { codes: ['ACH'] }).issueKey, undefined);
-});
-
-// Kept on the TypeScript reference: the native normaliser's corpus (prs/normalize.rs
-// matches_typescript_normalization_corpus) has a worktree branch and agents/<NAME>/..., but no
-// singular agent/<name> branch, so it does not stand in for this case yet (e4-ledger.json followUps).
-test('the agent behind a branch: its worktree branch, or agent/<name>', () => {
-  const agents = [
-    { id: 'a1', name: 'Fen', worktree: { branch: 'feat/ACH-25-x' } },
-    { id: 'a2', name: 'Ada', worktree: null },
-  ] as unknown as Agent[];
-  assert.equal(agentForBranch(agents, 'feat/ACH-25-x'), 'a1');
-  assert.equal(agentForBranch(agents, 'agent/ada/fix-it'), 'a2');
-  assert.equal(agentForBranch(agents, 'agents/Ada'), 'a2');
-  assert.equal(agentForBranch(agents, 'feat/other'), undefined);
 });
 
 // ---- views ------------------------------------------------------------------------------------
@@ -203,20 +188,6 @@ test('the service reads open and merged PRs per repo, once per shared repo, and 
 // cache's now: rust/podcode-core/src/prs/cache.rs cache_ttl_refresh_floor_and_first_insertion_eviction_match_ts
 // and overlapping_reads_share_one_result, and tests/contract/prs.test.ts (e4-ledger.json).
 
-test('gh missing or logged out is one error for the page; a repo that fails is skipped with its reason', async () => {
-  const missing = service({ repos: { 'agent-comms-harness': 'o/r', 'orca-site': 'o/s' }, gh: async () => { throw new GhError('The GitHub CLI (gh) is not installed on this machine.'); } });
-  const a = await missing.prs.list();
-  assert.match(a.error!, /not installed/);
-  assert.deepEqual(a.pullRequests, []);
-  const partial = service({
-    repos: { 'agent-comms-harness': 'o/r', 'orca-site': 'o/s' },
-    gh: async args => { if (args[3] === 'o/s') throw new GhError('gh failed: HTTP 404: Not Found'); return '[]'; },
-  });
-  const b = await partial.prs.list();
-  assert.equal(b.error, undefined);
-  assert.ok(b.skipped.some(s => s.project === 'orca-site' && /404/.test(s.reason)));
-});
-
 test('a merged PR carries its merge commit and body; the service tells onRead about fresh reads only', async () => {
   const merged = normalizePr(raw({ state: 'MERGED', mergedAt: '2026-11-12T00:00:00Z', mergeCommit: { oid: 'abc123' }, body: 'Closes ACH-7' }), 'o/r');
   assert.equal(merged.mergeCommit, 'abc123');
@@ -238,6 +209,8 @@ test('a merged PR carries its merge commit and body; the service tells onRead ab
   await new Promise(r => setImmediate(r));
   assert.equal(seen.length, 2);
 
+  // Keep the exact listener clock and exception assertions. Rust's hook receives only PRs
+  // and has no JS exception channel. Its success/cache/error counts are tested in prs/cache.rs.
   const failing = service({ repos: { 'agent-comms-harness': 'o/r' }, projects: [project('p1', 'agent-comms-harness', 'ACH')], gh: async () => '[]', onRead: () => { throw new Error('listener broke'); } });
   const errors: unknown[] = [];
   const log = console.error;
@@ -247,12 +220,6 @@ test('a merged PR carries its merge commit and body; the service tells onRead ab
     await new Promise(r => setImmediate(r));
   } finally { console.error = log; }
   assert.equal(errors.length, 1);
-
-  const loggedOut: unknown[] = [];
-  const out = service({ repos: { 'agent-comms-harness': 'o/r' }, gh: async () => { throw new GhError('gh is not logged in'); }, onRead: d => { loggedOut.push(d); } });
-  await out.prs.list();
-  await new Promise(r => setImmediate(r));
-  assert.deepEqual(loggedOut, [], 'nothing to tell when GitHub could not be read');
 });
 
 test('only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)', () => {
@@ -292,9 +259,13 @@ test('navigation: one Pull requests tab, whichever PR is selected', async () => 
 });
 
 test('ALL is among the codes a PR key may name, so issues with no project link too', async () => {
-  const { prs } = service({ repos: { 'agent-comms-harness': 'o/r' }, projects: [project('p1', 'agent-comms-harness', 'ACH')], gh: async args => JSON.stringify(args.includes('merged') ? [] : [raw({ headRefName: 'feat/ALL-12-shared' })]) });
-  const data = await prs.list();
-  assert.equal(data.pullRequests[0].issueKey, 'ALL-12');
+  const h = await nativeWithGh({ 'o/r:open': [raw({ headRefName: 'feat/ALL-12-shared' })], 'o/r:merged': [] });
+  try {
+    await h.addProject('agent-comms-harness', 'o/r');
+    const data = (await h.t.http('GET', '/api/github/prs')).json;
+    assert.equal(data.pullRequests[0].issueKey, 'ALL-12');
+    for (const args of h.calls()) assert.ok(ghAllowed(args));
+  } finally { await h.t.stop(); }
 });
 
 test('only http and https links from GitHub data become hrefs', () => {

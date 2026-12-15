@@ -128,3 +128,32 @@ fn a_trim_alone_is_not_saved() {
     let now: Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("owners.json")).unwrap()).unwrap();
     assert_eq!(now["p"]["commits"], json!({ "c3": { "agentId": "a1", "name": "Ada" } }));
 }
+
+#[test]
+fn reused_branch_names_do_not_reassign_earlier_commits_or_merges() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut owners = WorkOwners::new(Some(dir.path()));
+    let cy = Owner { agent_id: "cy".into(), name: "Cy".into() };
+    let fen = Owner { agent_id: "fen".into(), name: "Fen".into() };
+    owners.note_branch("p", Some("fix/x"), &cy, 1000.0).unwrap();
+    owners.note_commits("p", &["a".into(), "b".into()], &cy).unwrap();
+    owners.note_commits("p", &["b".into(), "c".into()], &fen).unwrap();
+    for (hash, name) in [("a","Cy"), ("b","Cy"), ("c","Fen")] {
+        assert_eq!(owners.commit_owner("p", hash).unwrap().unwrap()["name"], name);
+    }
+    owners.note_branch("p", Some("fix/x"), &fen, 5000.0).unwrap();
+    assert_eq!(owners.branch_owner("p", "fix/x", None).unwrap().unwrap()["name"], "Fen");
+    assert_eq!(owners.branch_owner("p", "fix/x", Some(2000.0)).unwrap(), None);
+    owners.note_branch("p", Some("main"), &cy, 5000.0).unwrap();
+    assert_eq!(owners.branch_owner("p", "main", None).unwrap(), None);
+    owners.mark_seen("p", &["e1".into()]).unwrap();
+    owners.save().unwrap();
+    assert!(dir.path().join("owners.json").exists());
+    let mut again = WorkOwners::new(Some(dir.path()));
+    assert_eq!(again.commit_owner("p", "a").unwrap().unwrap()["name"], "Cy");
+    assert!(again.seen_set("p").unwrap().contains("e1"));
+    let mut memory = WorkOwners::new(None);
+    memory.note_branch("p", Some("fix/y"), &cy, 1000.0).unwrap();
+    memory.save().unwrap();
+    assert_eq!(memory.branch_owner("p", "fix/y", None).unwrap().unwrap()["name"], "Cy");
+}

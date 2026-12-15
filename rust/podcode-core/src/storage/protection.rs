@@ -169,6 +169,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn development_electron_protects_only_its_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let workspace = std::fs::canonicalize(tmp.path()).unwrap();
+        let project = workspace.join("podcode-src");
+        let deps = project.join("node_modules");
+        let built = project.join("out");
+        let other = workspace.join("other-app/node_modules");
+        let helper = deps.join("electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper");
+        for dir in [helper.parent().unwrap(), &built, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(project.join("package.json"), "{}").unwrap();
+        std::fs::write(&helper, "fixture").unwrap();
+        let protect = Protection::new(Some(&helper));
+        for inside in [&project, &built, &deps, &workspace] {
+            assert!(protect.check(inside, &workspace).unwrap().contains("running PodCode app"));
+        }
+        assert_eq!(protect.check(&other, &workspace), None);
+    }
+
+    #[test]
     fn the_outer_bundle_of_a_nested_helper() {
         assert_eq!(outer_bundle(Path::new("/A/PodCode.app/Contents/Frameworks/PodCode Helper.app/Contents/MacOS/PodCode Helper")), Some(PathBuf::from("/A/PodCode.app")));
         assert_eq!(outer_bundle(Path::new("/A/X.APP/Contents/MacOS/x")), Some(PathBuf::from("/A/X.APP")));
