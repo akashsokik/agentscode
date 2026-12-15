@@ -534,6 +534,8 @@ enum Work {
     Event { agent: String, generation: u64, event: Event },
     /// A ScopedRunner hook, for the glue.
     Hook { agent: String, hook: Hook },
+    /// The watcher reads these from superPending on its next eligible tick.
+    TurnNews { agent: String, ok: bool, untrusted: String, free: bool },
     /// A handle the glue or a ScopedRunner settled.
     Settled { handle: u64, outcome: Result<Value, TurnError> },
     Mail(Mail),
@@ -733,6 +735,7 @@ fn trace(work: &Work) -> String {
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
         Work::Settled { handle, .. } => format!("settled {handle}"),
+        Work::TurnNews { agent, .. } => format!("turn news {agent}"),
         Work::Mail(_) => "mail".into(),
         Work::Dream { agent, reason } => format!("dream {agent} {}", reason.as_deref().unwrap_or("turnEnded")),
         Work::Channels(_) => "channels".into(),
@@ -938,6 +941,24 @@ impl Loop {
             Work::Cmd(cmd) => self.command(store, cmd),
             Work::Event { agent, generation, event } => self.event(store, &agent, generation, event),
             Work::Hook { agent, hook } => self.hook(store, &agent, hook),
+            Work::TurnNews { agent, ok, untrusted, free } => {
+                let Some(record) = store.agent(&agent) else { return };
+                let name = str_of(record, "name").to_owned();
+                let at = podcode_core::js::js_num(super::wakeups::now_ms());
+                // Self-claiming agents already receive their own prompt (ALL-D17).
+                if free && !Self::claims_for_itself(record) {
+                    let queued = self.issues.issues().and_then(|i| i.store.issues().ok())
+                        .unwrap_or_default().iter().filter(|i| i.get("status").and_then(Value::as_str) == Some("todo")).count();
+                    if queued > 0 {
+                        let waits = if queued == 1 { "issue waits" } else { "issues wait" };
+                        store.note_super(json!({"agentId":agent, "key":"issues", "at":at,
+                            "text":format!("{name} is free and {queued} {waits} in Todo")}));
+                    }
+                }
+                let status = if ok { "finished a turn" } else { "hit a problem" };
+                store.note_super(json!({"agentId":agent, "key":format!("turn:{agent}"), "at":at,
+                    "text":format!("{name} {status}"), "untrusted":untrusted}));
+            }
             Work::Settled { handle, outcome } => self.settled(store, handle, outcome),
             Work::Mail(op) => self.mail(store, op),
             Work::Dream { agent, reason } => {
@@ -1999,7 +2020,32 @@ impl GlueHost for GHost<'_> {
         if let Err(e) = issues.store.add_autonomous_cost(usd, &now) { eprintln!("[issues] the SuperAgent's spend was not recorded: {}", e.message); }
     }
     fn user_work(&mut self, message_id: Option<&str>) -> bool { user_work(self.messages, self.conversations, message_id) }
-    fn note_for_super(&mut self, _id: &str, _task: Option<&Value>, _result: &Value) {}
+    fn note_for_super(&mut self, id: &str, task: Option<&Value>, result: &Value) {
+        use podcode_core::turns::glue::{clip, summarize};
+        let Some(boss) = self.super_id.as_deref() else { return };
+        if id == boss || js::truthy(result.get("stopped")) { return; }
+        let task = task.unwrap_or(&Value::Null);
+        if js::is(task, "source", "agent") && js::is(task, "fromAgentId", boss) { return; }
+
+        let free = !js::is(task, "source", "user")
+            && result["pending"].as_f64().unwrap_or_default() == 0.0 && self.mail_pending(id) == 0.0;
+        // Keep all task and result text in the watcher's untrusted field, never the system line.
+        let mut untrusted = String::new();
+        if let Some(summary) = task["summary"].as_str().filter(|s| !s.is_empty()) {
+            let asked = clip(summary, 160);
+            untrusted = format!("Task: {}. ", asked.strip_suffix('.').unwrap_or(&asked));
+        }
+        let ok = js::truthy(result.get("ok"));
+        if ok {
+            let summary = summarize(str_of(result, "summary"));
+            untrusted.push_str("Result: ");
+            untrusted.push_str(if summary.is_empty() { "Finished." } else { &summary });
+        } else {
+            untrusted.push_str("Error: ");
+            untrusted.push_str(&clip(result["error"].as_str().unwrap_or("Something went wrong."), 400));
+        }
+        self.push(Work::TurnNews { agent: id.into(), ok, untrusted, free });
+    }
     fn runner_for(&mut self, id: &str) { self.push(Work::RunnerFor(id.into())); }
     fn antigravity_text(&mut self, text: &str, now: i64) {
         if let Some(board) = self.comms.and_then(|comms| comms.usage.get()) {

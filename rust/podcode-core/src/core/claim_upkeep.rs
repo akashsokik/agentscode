@@ -492,7 +492,7 @@ impl Loop {
     // ---- promptToClaim and promptIdleToClaim --------------------------------------------------------
 
     /// manager.ts claimsForItself: a developer, a tester, or a reviewer the user made.
-    fn claims_for_itself(agent: &Value) -> bool {
+    pub(super) fn claims_for_itself(agent: &Value) -> bool {
         match s(agent, "role") {
             "dev" | "tester" => true,
             "reviewer" => s(agent, "createdBy") != "super" && s(agent, "roleSetBy") != "super",
