@@ -118,11 +118,8 @@ jobs:
           test ! -e out/server
           node_modules/.bin/tsc --noEmit -p tsconfig.json
           node_modules/.bin/tsc --noEmit -p tsconfig.desktop.json
-      - name: native startup and mixed UI suites (R14-E4)
-        run: |
-          node --import ./tests/isolate.ts --test \
-            tests/{coreOnly,packagedCoreStartup,websocket,envHygiene,engineUsage,remoteArchive,remoteRoutes}.test.ts \
-            tests/{issuesRename,localUpdate,workGraphCalm,multiProject,notesTab,prPage,userProfile,orcacode,storageCleanup}.test.ts
+      - name: run every migrated suite without the TypeScript backend
+        run: node scripts/test-without-server.mjs
       - name: contract suite and native coverage report
         run: |
           set -o pipefail

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
@@ -217,9 +218,16 @@ test('CI requires Rust-only contracts on Linux and macOS (ACH-279)', () => {
   assert.match(job, /test ! -e server/);
   assert.match(job, /cargo fetch --locked --manifest-path rust\/Cargo\.toml[\s\S]*npm run build:desktop[\s\S]*test ! -e out\/server/);
   const ledger = JSON.parse(fs.readFileSync(new URL('./fixtures/r14-reference/e4-ledger.json', import.meta.url), 'utf8'));
+  assert.match(job, /run: node scripts\/test-without-server\.mjs\s*\n/);
+  const runner = path.resolve(import.meta.dirname, '../scripts/test-without-server.mjs');
+  const native = new Set<string>(JSON.parse(execFileSync(process.execPath, [runner, '--list'], { encoding: 'utf8' })));
+  assert.ok(native.size >= 245, 'the server-free job should retain the migrated suites');
+  for (const name of ['coreOnly', 'packagedCoreStartup', 'websocket', 'envHygiene', 'engineUsage', 'remoteArchive', 'remoteRoutes']) {
+    assert.ok(native.has(`tests/${name}.test.ts`), name);
+  }
   for (const [file, suite] of Object.entries(ledger.files)) {
     assert.deepEqual((suite as { serverImportsLeft: string[] }).serverImportsLeft, [], file);
-    assert.ok(job.includes(path.basename(file, '.test.ts')), `CI should exercise ${file} without server/`);
+    assert.ok(native.has(file), `CI should exercise ${file} without server/`);
   }
   assert.match(job, /PODCODE_CONTRACT_TARGET: rust/);
   assert.match(job, /PODCODE_CONTRACT_CORE: rust/);
