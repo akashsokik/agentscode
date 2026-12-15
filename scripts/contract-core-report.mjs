@@ -113,12 +113,14 @@ export function fileStatus(counts, output, { timedOut = false } = {}) {
 }
 
 /**
+ * In native-only mode a handoff also fails the gate, even if the client tolerated its 503.
  * Whether --strict fails the run on this report (ACH-350): a file that failed, crashed, timed out or
  * found no Rust core does; a file whose every case skipped by design (restartArming and restartWorker
  * on Linux, where they need macOS) does not, or the required CI leg could never pass there.
  */
 export function strictFailure(report) {
-  return report.files.some(f => f.status !== 'pass' && f.status !== 'skip');
+  return report.files.some(f => (f.status !== 'pass' && f.status !== 'skip')
+    || (report.tsServer === 'none' && f.typescript?.length > 0));
 }
 
 /** Turns a route template from routes.json into a matcher for concrete paths. */

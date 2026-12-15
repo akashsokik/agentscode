@@ -69,28 +69,24 @@ jobs:
           cargo clippy --version
       # The engine host's tests too: a Unix-only call in them broke Windows unseen (ACH-450).
       - name: clippy
-        run: cargo clippy --locked -p podcode-core -p engine-host --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: test
-        run: cargo test --locked -p podcode-core
+        run: cargo test --locked --workspace
 
-  # The contract suite through podcode-core (ACH-340, R11-2), on Linux and macOS, both legs required.
-  # Core rust is how a build ships since R11-11 (ACH-350): each run's rust.json gives the core to Rust,
-  # and the coverage report (scripts/contract-core-report.mjs --strict) fails the job when a file does
-  # not pass, and goes to the job summary either way. Core ts is the rollback ("core": "ts" in
-  # rust.json, docs/rust-migration/R11.md): the TypeScript server's core behind the same front door.
-  # tests/contract is outside npm test and merge_issue (ALL-N45), so this job is where a contract
-  # regression shows.
+  # ACH-279: exercise the shipped Rust core on both platforms. Any handoff
+  # to the missing TypeScript backend fails the strict report.
   contract:
-    name: contract (${{ matrix.os }}, core ${{ matrix.core }})
+    name: contract (${{ matrix.os }}, Rust only)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        core: [ts, rust]
     env:
       PODCODE_CONTRACT_TARGET: rust
+      PODCODE_CONTRACT_CORE: rust
+      PODCODE_CONTRACT_TS_SERVER: none
       PODCODE_RUST_BIN: ${{ github.workspace }}/rust/target/release/podcode-core
     steps:
       - name: checkout
@@ -105,21 +101,16 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
       - run: npm ci
-      # podcode-engines (engine-host) beside it: under core=rust every turn starts it (ACH-418).
-      - name: build podcode-core and podcode-engines
-        run: cargo build --locked --release -p podcode-core -p engine-host
+      - name: build native core, engine host and MCP
+        run: cargo build --locked --release --workspace --bins
         working-directory: rust
-      - name: contract suite, core ts
-        if: matrix.core == 'ts'
-        run: npm run -s test:contract:now
-      - name: contract suite and coverage report, core rust
-        if: matrix.core == 'rust'
+      - name: contract suite and native coverage report
         run: |
           set -o pipefail
-          node scripts/contract-core-report.mjs --core rust --strict --json contract-core-${{ matrix.os }}.json | tee contract-core.md
+          node scripts/contract-core-report.mjs --core rust --no-ts-server --strict --json contract-core-${{ matrix.os }}.json | tee contract-core.md
           cat contract-core.md >> "$GITHUB_STEP_SUMMARY"
       - name: keep the report
-        if: matrix.core == 'rust' && always()
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: contract-core-${{ matrix.os }}
