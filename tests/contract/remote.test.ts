@@ -3,7 +3,6 @@
 // nothing touches a real network or shows a window (ALL-D20).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,11 +10,11 @@ import test from 'node:test';
 import WebSocket from 'ws';
 import { buildId } from '../../shared/buildInfo.ts';
 const REMOTE_ROUTES: string[] = JSON.parse(fs.readFileSync(new URL('./reference/remote-routes.json', import.meta.url), 'utf8'));
-import { coreKind, freePort, start, startRust, targetKind, type Target } from './target.ts';
+import { coreKind, start, startRust, targetKind, type Target } from './target.ts';
+import { device, pairingLink, STANDS_FOR, turnOn } from './remoteDevice.ts';
 import { seedHome } from './homes/homes.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-const STANDS_FOR = '100.64.0.7';
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(name => name.trim());
 const rustOnly = { skip: targetKind() === 'rust' ? false : 'the remote family is podcode-core\'s: target=rust only' };
@@ -81,30 +80,6 @@ test('on Rust: identity bytes match the recorded TS identity contract across bui
   }
 });
 
-type Answer = { status: number; headers: http.IncomingHttpHeaders; text: string; json: any };
-
-/** One request to the LAN listener, as a paired device sends it: its Host is the listener's address. */
-function device(port: number, method: string, route: string, options: { token?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Answer> {
-  const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
-  return new Promise((resolve, reject) => {
-    const req = http.request({
-      host: '127.0.0.1', port, method, path: route, agent: false,
-      headers: { Host: `${STANDS_FOR}:${port}`, ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
-    }, res => {
-      const chunks: Buffer[] = [];
-      res.on('data', c => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        let json: unknown;
-        try { json = JSON.parse(text); } catch { json = undefined; }
-        resolve({ status: res.statusCode ?? 0, headers: res.headers, text, json });
-      });
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-}
-
 /** Whether anything accepts a connection on the port. */
 function listening(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -121,23 +96,6 @@ async function waitFor<T>(what: string, check: () => T | Promise<T>, ms = 8000):
     if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-}
-
-/** Turns remote access on at a free port: the LAN port. */
-async function turnOn(t: Target): Promise<number> {
-  const port = await freePort();
-  const on = await t.http('PATCH', '/api/remote', { enabled: true, port });
-  assert.equal(on.status, 200, on.text);
-  assert.equal(on.json.state, 'listening', on.text);
-  assert.equal(on.json.url, `http://${STANDS_FOR}:${port}`);
-  return port;
-}
-
-async function pairingLink(t: Target): Promise<string> {
-  const made = await t.http('POST', '/api/remote/pairing');
-  assert.equal(made.status, 201, made.text);
-  assert.equal(made.headers.get('cache-control'), 'no-store', 'shown once, never cached');
-  return made.json.link as string;
 }
 
 test('off by default: TypeScript answers Settings > Remote access and there is no internal remote app', childOnly, async () => {
