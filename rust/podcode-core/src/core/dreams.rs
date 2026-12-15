@@ -509,8 +509,22 @@ async fn json_body(req: CoreRequest) -> Result<(Value, Params), Error> {
 async fn raw_body(req: CoreRequest) -> Result<(Vec<u8>, Value, Params), Error> {
     let name = req.req.headers().get("x-file-name").and_then(|v| v.to_str().ok()).map(|v| Value::String(v.to_string())).unwrap_or(Value::Null);
     let params = req.params;
-    let bytes = Limited::new(req.req.into_body(), UPLOAD_LIMIT).collect().await.map_err(|_| Error::new(413, "That upload is too large."))?.to_bytes();
-    Ok((bytes.to_vec(), name, params))
+    let mut body = req.req.into_body();
+    match Limited::new(&mut body, UPLOAD_LIMIT).collect().await {
+        Ok(bytes) => Ok((bytes.to_bytes().to_vec(), name, params)),
+        Err(error) => {
+            // ACH-538: dropping an unfinished upload can reset the socket before the client
+            // reads the 413. Discard the tail like Express, bounding both bytes and time so
+            // an arbitrarily large or stalled upload cannot keep the handler busy.
+            if error.downcast_ref::<http_body_util::LengthLimitError>().is_some() {
+                let mut tail = Limited::new(body, 16 * 1024 * 1024);
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                    while let Some(Ok(_)) = tail.frame().await {}
+                }).await;
+            }
+            Err(Error::new(413, "That upload is too large."))
+        }
+    }
 }
 
 /// server/app.ts sendStoredImage: the file with its type, never sniffed, cached for good.
