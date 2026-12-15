@@ -224,6 +224,44 @@ async fn sandbox_rig() -> (tempfile::TempDir, Arc<Runtime>, Loop) {
     (dir, core, actor)
 }
 
+#[tokio::test]
+async fn antigravity_turn_limits_reach_the_usage_cache_and_expire() {
+    use super::super::{engine_usage::Board, usage_tracker::UsageTracker};
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let now = Arc::new(AtomicI64::new(now_ms()));
+    let clock = now.clone();
+    let tracker = UsageTracker::new(
+        Arc::new(|_| panic!("turn completion must not probe the provider")),
+        Arc::new(move || clock.load(Ordering::Relaxed)),
+    );
+    let board = Board::new(tracker.clone());
+    assert!(actor.comms.as_ref().unwrap().usage.set(board.clone()).is_ok());
+    let engines = json!({"antigravity":{"available":true}});
+    let mut store = core.store.lock().await;
+    let end = |result: Value| Hook::TurnEnd(result.as_object().unwrap().clone());
+    store.agent_mut("r").unwrap()["engine"] = json!("codex");
+    actor.hook(&mut store, "r", end(json!({"error":"Quota reached"})));
+    store.agent_mut("r").unwrap()["engine"] = json!("antigravity");
+    actor.hook(&mut store, "r", end(json!({"summary":"Finished"})));
+    assert!(tracker.cached("codex").is_none());
+    assert!(tracker.cached("antigravity").is_none());
+
+    actor.hook(&mut store, "r", end(json!({"error":"Quota reached", "summary":"Resets in 1h 5m"})));
+    let reading = tracker.cached("antigravity").expect("turn limit visible immediately");
+    let reset = reading["updatedAt"].as_i64().unwrap() + 65 * 60_000;
+    assert_eq!(reading["windows"], json!([{"minutes":10080,"usedPercent":100.0,"resetsAt":reset}]));
+    assert!(board.at_limit(&engines, "antigravity", None));
+    assert!(!board.at_limit(&engines, "antigravity", Some("peer")));
+    now.store(reset, Ordering::Relaxed);
+    assert!(!board.at_limit(&engines, "antigravity", None));
+
+    actor.hook(&mut store, "r", end(json!({"summary":"Quota reached"})));
+    assert_eq!(tracker.cached("antigravity").unwrap()["windows"], json!([{"minutes":10080,"usedPercent":100.0}]));
+    assert!(board.at_limit(&engines, "antigravity", None));
+}
+
 /// The transcript's entries of `kind`, their text.
 fn transcript(dir: &std::path::Path, agent: &str, kind: &str) -> Vec<String> {
     std::fs::read_to_string(dir.join("transcripts").join(format!("{agent}.jsonl"))).unwrap_or_default().lines()

@@ -131,6 +131,13 @@ impl Board {
         }
     }
 
+    /// A local turn can hit a limit between provider reads (manager.ts onTurnEnd).
+    pub fn note_antigravity_text(&self, text: &str, now: i64) {
+        if let Some(limit) = crate::usage::parse_antigravity_quota_text(text, now) {
+            self.tracker.note_limit("antigravity", limit, now);
+        }
+    }
+
     pub async fn read(
         &self,
         hooks: &dyn CommsHooks,

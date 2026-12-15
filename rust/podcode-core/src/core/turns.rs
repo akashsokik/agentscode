@@ -2001,7 +2001,11 @@ impl GlueHost for GHost<'_> {
     fn user_work(&mut self, message_id: Option<&str>) -> bool { user_work(self.messages, self.conversations, message_id) }
     fn note_for_super(&mut self, _id: &str, _task: Option<&Value>, _result: &Value) {}
     fn runner_for(&mut self, id: &str) { self.push(Work::RunnerFor(id.into())); }
-    fn antigravity_text(&mut self, _text: &str, _now: i64) {}
+    fn antigravity_text(&mut self, text: &str, now: i64) {
+        if let Some(board) = self.comms.and_then(|comms| comms.usage.get()) {
+            board.note_antigravity_text(text, now);
+        }
+    }
 
     fn settled(&mut self, handle: u64, outcome: Result<Value, TurnError>) { self.push(Work::Settled { handle, outcome }); }
 }
