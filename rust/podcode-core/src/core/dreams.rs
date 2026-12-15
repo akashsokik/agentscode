@@ -87,28 +87,27 @@ struct DreamHost {
     effects: Mutex<Vec<Effect>>,
     /// user.md's entries as last read or published (manager.profileVersion): a read that finds them
     /// changed was a hand edit, and tells the app.
-    profile_version: Mutex<Option<String>>,
-}
-
-fn profile_version(entries: &[Entry]) -> String {
-    serde_json::to_string(entries).unwrap_or_default()
+    profile_version: Mutex<Option<Vec<Entry>>>,
 }
 
 impl DreamHost {
-    /// manager.profileView: the profile as it is now, which becomes what the app has.
     fn profile_view(&self) -> Value {
-        let view = self.profile.view();
-        *self.profile_version.lock().unwrap() = Some(profile_version(&self.profile.entries()));
+        let entries = self.profile.entries();
+        let view = self.profile.view_with_entries(&entries);
+        *self.profile_version.lock().unwrap() = Some(entries);
         view
     }
 
-    /// manager.readProfile: user.md was read (for a prompt); a change made outside the app since the
-    /// last read or event (a hand edit) is sent to the app.
+    /// Report a hand edit only when a prompt sees different entries from the last read or publication.
     fn profile_read(&self, entries: &[Entry]) {
-        let version = profile_version(entries);
-        let known = self.profile_version.lock().unwrap().replace(version.clone());
-        if known.is_some_and(|known| known != version) {
-            self.broadcast_value(json!({ "type": "profile", "profile": self.profile.view() }));
+        let mut known = self.profile_version.lock().unwrap();
+        if known.as_deref() == Some(entries) {
+            return;
+        }
+        let changed = known.replace(entries.to_vec()).is_some();
+        drop(known);
+        if changed {
+            self.broadcast_value(json!({ "type": "profile", "profile": self.profile.view_with_entries(entries) }));
         }
     }
 
@@ -351,7 +350,10 @@ impl Inner {
             return;
         }
         // Full, or a secret: that one is skipped.
-        let added = dreams::profile::find_promotions(&memories, &self.host.profile).iter().filter(|draft| self.host.profile.propose(draft).is_ok()).count();
+        let added = dreams::profile::find_promotions(&memories, &self.host.profile)
+            .iter()
+            .filter(|draft| self.host.profile.propose(draft).is_ok())
+            .count();
         if added > 0 {
             self.publish_profile();
         }
@@ -748,6 +750,9 @@ impl Service for DreamsService {
     fn start(&self, core: Arc<Runtime>) {
         let inner = Arc::new(Inner::new(&core, self.model.clone()));
         let _ = self.inner.set(inner.clone());
+        // The app may have seen user.md in /api/state or the websocket greeting before any prompt.
+        let host = inner.host.clone();
+        core.set_snapshot_part("profile", Arc::new(move || host.profile_view())).expect("profile snapshot part");
         core.set_dreams(Arc::new(Control(inner)));
         if let Some(comms) = self.comms.as_ref().and_then(|c| c.comms()) {
             let cell = self.inner.clone();

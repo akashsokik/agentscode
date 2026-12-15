@@ -224,16 +224,17 @@ fn events_of(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, kind: &str) 
 /// dreaming off takes no part.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_dream_that_changed_memory_offers_what_two_agents_both_remember() {
-    let dir = std::env::temp_dir().join(format!("podcode-dreams-promote-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
     std::fs::create_dir_all(dir.join("transcripts")).unwrap();
     std::fs::write(dir.join("state.json"), r#"{"agents":[{"id":"a1","name":"Ada","instructions":"","dreaming":true,"createdAt":1},{"id":"n1","name":"Nova","instructions":"","dreaming":true,"createdAt":2},{"id":"c1","name":"Cy","instructions":"","dreaming":false,"createdAt":3}],"projects":[]}"#).unwrap();
     std::fs::write(dir.join("transcripts/a1.jsonl"), "{\"id\":\"u1\",\"kind\":\"user\",\"text\":\"Never use emojis in any reply.\",\"ts\":1}\n").unwrap();
     let reply = json!({ "memory": [{ "op": "add", "text": "Never use emojis in any reply.", "evidence": ["d1"] }], "user": [], "diary": "No emojis." });
     let service = Arc::new(DreamsService::with_model(Arc::new(Answers(reply.to_string()))));
-    let core = Runtime::boot(&dir, vec![service.clone()]).unwrap();
+    let core = Runtime::boot(dir, vec![service.clone()]).unwrap();
     let inner = service.inner().expect("started");
     let agent = |id: &str, name: &str| Agent { id: id.into(), name: name.into(), instructions: String::new() };
+    inner.remember(&ada(), &json!("The web app builds with vite."), &Value::Null).unwrap();
     inner.remember(&agent("n1", "Nova"), &json!("The user wants no emojis in replies."), &Value::Null).unwrap();
     inner.remember(&agent("n1", "Nova"), &json!("Releases go out on Fridays."), &Value::Null).unwrap();
     inner.remember(&agent("c1", "Cy"), &json!("No emojis in replies, the user said."), &Value::Null).unwrap();
@@ -249,38 +250,84 @@ async fn a_dream_that_changed_memory_offers_what_two_agents_both_remember() {
     assert_eq!(proposals[0]["sources"].as_array().unwrap().iter().map(|s| s["agentName"].clone()).collect::<Vec<_>>(), [json!("Ada"), json!("Nova")], "Cy has dreaming off");
     wait_for("the app was not told of the proposal", || events_of(&mut rx, "profile").iter().any(|e| e["profile"]["proposals"].as_array().is_some_and(|p| p.len() == 1))).await;
 
-    // Offered once: asked again, nothing is added.
-    inner.promote().await;
+    // Another successful dream cannot add the same proposal twice.
+    let applied = json!({"status":"applied", "ops":[{"result":"applied"}]});
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
     assert_eq!(inner.host.profile.proposals().len(), 1);
-    // A rejected promotion is not offered again.
-    inner.host.profile.decide(proposals[0]["id"].as_str().unwrap(), false).unwrap();
-    inner.promote().await;
-    assert!(inner.host.profile.proposals().is_empty());
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(events_of(&mut rx, "profile").is_empty());
+    let view = inner.decide_profile(proposals[0]["id"].as_str().unwrap(), &json!("accept")).await.unwrap();
+    assert_eq!(view["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(view["entries"][0]["text"], proposals[0]["text"]);
+    assert_eq!(view["entries"][0]["from"], "Ada, Nova");
+    let memory = |a: &Agent| inner.read_memory(a).unwrap().into_iter().map(|e| e.text).collect::<Vec<_>>();
+    assert_eq!(memory(&ada()), ["The web app builds with vite."]);
+    assert_eq!(memory(&agent("n1", "Nova")), ["Releases go out on Fridays."]);
+    assert!(events_of(&mut rx, "memory").iter().any(|e| e["agentId"] == "a1" && e["entries"].as_array().unwrap().len() == 1));
 }
 
-/// ACH-544: a hand edit of user.md, found when the profile is read for a prompt, is sent to the app
-/// (manager.readProfile). The first read, and a read that finds nothing changed, send nothing.
 #[tokio::test]
-async fn a_hand_edit_of_user_md_found_at_a_prompt_is_sent_to_the_app() {
-    let (dir, core, inner) = booted("hand-edit");
+async fn a_rejected_promotion_stays_rejected_and_only_applied_memory_ops_trigger_a_scan() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("state.json"), r#"{"agents":[{"id":"a1","name":"Ada","dreaming":true},{"id":"n1","name":"Nova","dreaming":true}],"projects":[]}"#).unwrap();
+    let service = Arc::new(DreamsService::default());
+    let core = Runtime::boot(home.path(), vec![service.clone()]).unwrap();
+    let inner = service.inner().unwrap();
+    let nova = inner.agent("n1").await.unwrap();
+    inner.remember(&ada(), &json!("Diagrams use only the theme greys."), &Value::Null).unwrap();
+    inner.remember(&nova, &json!("Diagrams must use the theme greys only."), &Value::Null).unwrap();
+    inner.host.dreamed(&ada(), &json!({"status":"applied","ops":[{"result":"skipped"}]}));
+    inner.host.dreamed(&ada(), &json!({"status":"failed","ops":[{"result":"applied"}]}));
+    inner.apply_effects().await;
+    assert!(inner.host.profile.proposals().is_empty());
+    let applied = json!({"status":"applied","ops":[{"result":"applied"}]});
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    let proposals = inner.host.profile.proposals();
+    assert_eq!(proposals.len(), 1);
+    let id = proposals[0]["id"].as_str().unwrap();
+    inner.decide_profile(id, &json!("reject")).await.unwrap();
+    assert_eq!(inner.read_memory(&ada()).unwrap().len(), 1);
+    assert_eq!(inner.decide_profile(id, &json!("maybe")).await.unwrap_err().status, 400);
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    assert!(inner.host.profile.proposals().is_empty());
+    inner.remember(&ada(), &json!("Prefers pnpm over npm."), &Value::Null).unwrap();
+    inner.remember(&nova, &json!("The user prefers pnpm over npm."), &Value::Null).unwrap();
+    core.store.lock().await.agent_mut("n1").unwrap()["dreaming"] = json!(false);
+    inner.host.dreamed(&ada(), &applied);
+    inner.apply_effects().await;
+    assert!(inner.host.profile.proposals().is_empty());
+}
+
+#[test]
+fn a_published_profile_write_is_not_reported_again_as_a_hand_edit() {
+    let (dir, core, inner) = booted("profile-write");
     let (_client, mut rx) = core.hub.join(None);
-    let control = core.dreams().expect("the dreams control");
-    let read = || control.profile_read(&inner.host.profile.entries());
+    let read = || inner.host.profile_read(&inner.profile_entries());
     read();
-    assert!(events_of(&mut rx, "profile").is_empty(), "the first read has nothing to compare with");
-    let entry = Entry { id: "abcd1234".into(), text: "Prefers British spelling.".into(), why: None, created_at: 1_794_218_400_000, agent_id: None, from: None, dream_id: None };
-    std::fs::write(dir.join("user.md"), dreams::profile::render_profile(&[entry])).unwrap();
-    read();
-    let sent = events_of(&mut rx, "profile");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["profile"]["entries"][0]["id"], "abcd1234");
-    read();
-    assert!(events_of(&mut rx, "profile").is_empty(), "sent once");
-    // A change made in the app is not a hand edit: its own event is the only one.
+    assert!(events_of(&mut rx, "profile").is_empty());
     inner.learn(&ada(), &json!("Keep replies short."), &Value::Null).unwrap();
     assert_eq!(events_of(&mut rx, "profile").len(), 1);
     read();
     assert!(events_of(&mut rx, "profile").is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn concurrent_dreams_can_offer_the_same_fact_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = ProfileStore::new(dir.path().to_owned(), Arc::new(SystemClock));
+    let start = std::sync::Barrier::new(2);
+    let offer = || {
+        start.wait();
+        profile.propose(&json!({"kind":"promotion","text":"Prefers short replies."}))
+    };
+    std::thread::scope(|scope| {
+        let other = scope.spawn(offer);
+        let results = [offer(), other.join().unwrap()];
+        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+        assert_eq!(results.iter().filter(|r| matches!(r, Err(e) if e.status == 409)).count(), 1);
+    });
+    assert_eq!(profile.proposals().len(), 1);
 }

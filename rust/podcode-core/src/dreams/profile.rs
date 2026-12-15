@@ -4,7 +4,7 @@ use super::{
     *,
 };
 use serde_json::json;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 pub const PROFILE_LIMIT: usize = 6000;
 pub const PROPOSALS_MAX: usize = 20;
 const REJECTED_MAX: usize = 200;
@@ -43,16 +43,27 @@ pub struct Proposals {
 pub struct ProfileStore {
     pub dir: PathBuf,
     pub runtime: Arc<dyn Runtime>,
+    // Concurrent dreams and decisions share the same proposals file. Serialize its
+    // read/check/write so a second scan cannot duplicate or revive a proposal.
+    proposal_writes: Mutex<()>,
 }
 impl ProfileStore {
     pub fn new(dir: PathBuf, runtime: Arc<dyn Runtime>) -> Self {
-        Self { dir, runtime }
+        Self {
+            dir,
+            runtime,
+            proposal_writes: Mutex::new(()),
+        }
     }
     pub fn entries(&self) -> Vec<Entry> {
         parse_profile(&read(&self.dir.join("user.md")))
     }
     pub fn view(&self) -> Value {
-        json!({"entries":self.entries(),"proposals":self.proposals(),"file":self.dir.join("user.md")})
+        self.view_with_entries(&self.entries())
+    }
+    /// Build the event from the exact entries read for a prompt or snapshot.
+    pub fn view_with_entries(&self, entries: &[Entry]) -> Value {
+        json!({"entries":entries,"proposals":self.proposals(),"file":self.dir.join("user.md")})
     }
     pub fn add(&self, text: &Value, why: &Value, meta: Meta) -> Result<Change> {
         let (text, why) = check_entry(text, why)?;
@@ -82,6 +93,7 @@ impl ProfileStore {
         })
     }
     pub fn learn(&self, text: &Value, why: &Value, meta: Meta) -> Result<Change> {
+        let _guard = self.proposal_writes.lock().unwrap();
         let (t, _) = check_entry(text, why)?;
         let entries = self.entries();
         if let Some(e) = entries.iter().find(|e| e.text == t) {
@@ -186,6 +198,7 @@ impl ProfileStore {
         None
     }
     pub fn propose(&self, draft: &Value) -> Result<Value> {
+        let _guard = self.proposal_writes.lock().unwrap();
         let (text, why) = check_entry(&draft["text"], &draft["why"])?;
         if let Some(p) = self.proposal_problem(&text) {
             return Err(Error::new(409, format!("Not proposed: {p}.")));
@@ -221,6 +234,7 @@ impl ProfileStore {
         Ok(p)
     }
     pub fn decide(&self, id: &str, accept: bool) -> Result<Value> {
+        let _guard = self.proposal_writes.lock().unwrap();
         let mut stored = self.stored();
         let proposal = stored
             .pending
@@ -248,6 +262,7 @@ impl ProfileStore {
         Ok(result)
     }
     pub fn drop_from_dream(&self, id: &str) -> Result<usize> {
+        let _guard = self.proposal_writes.lock().unwrap();
         let mut stored = self.stored();
         let before = stored.pending.len();
         stored.pending.retain(|p| p["dreamId"] != id);
