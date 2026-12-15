@@ -384,15 +384,15 @@ impl Tracker {
             start
         };
         if start_watch {
-            let weak = Arc::downgrade(&self.0);
+            // Closing a runner drops its worker before the CLI necessarily exits.
+            // Keep cleanup alive until the last spared task leaves the watch list.
+            let tracker = self.clone();
             let every = self.0.options.watch_ms;
             tokio::spawn(async move {
                 let mut ticker = tokio::time::interval(Duration::from_millis(every));
                 ticker.tick().await;
                 loop {
                     ticker.tick().await;
-                    let Some(inner) = weak.upgrade() else { return };
-                    let tracker = Tracker(inner);
                     tracker.check_background().await;
                     let mut s = tracker.0.state.lock().unwrap();
                     if s.background.is_empty() { s.watching = false; return; }
