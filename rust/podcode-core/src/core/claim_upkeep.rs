@@ -514,7 +514,10 @@ impl Loop {
         let Some(desk) = self.desk() else { return false };
         let Some(agent) = store.agent(id).cloned() else { return false };
         if self.core.shutting_down() || !self.can_start_turn(id) || self.st.claim_turns.len() >= CLAIM_PROMPTS_IN_FLIGHT || self.claim_prompt_held(store, &desk, &agent).is_some() { return false; }
-        // engineAtLimit (ACH-204): the usage tracker's limits are not read here yet; unknown usage has room.
+        // ACH-204: don't reserve a suggestion for an engine that cannot take the turn.
+        if let (Some(board), Some(engines)) = (self.comms.as_ref().and_then(|c| c.usage.get()), self.engines.as_ref()) {
+            if board.at_limit(engines, s(&agent, "engine"), agent["machine"]["id"].as_str()) { return false; }
+        }
         let now = Self::claim_clock();
         let projects: HashMap<String, Option<String>> = store.projects().map(|p| (s(p, "id").to_string(), p.get("leadId").and_then(Value::as_str).map(str::to_string))).collect();
         let works_on = |project: &str| match agent.get("projectIds") {
@@ -555,11 +558,32 @@ impl Loop {
         true
     }
 
+    fn refresh_claim_usage(&self, store: &Store) {
+        let (Some(comms), Some(engines), Some(desk)) = (&self.comms, &self.engines, self.desk()) else { return };
+        let Some(board) = comms.usage.get() else { return };
+        let hooks = comms.hooks();
+        if !hooks.usage_machines().is_empty() {
+            let board = board.clone();
+            tokio::spawn(async move { board.refresh_peers(hooks.as_ref()).await; });
+        }
+        for agent in store.agents() {
+            let engine = s(agent, "engine");
+            if !agent["machine"].is_null() || self.claim_prompt_held(store, &desk, agent).is_some() || !board.reserve_reread(engines, engine) { continue; }
+            let (board, engine, back) = (board.clone(), engine.to_owned(), self.back.clone());
+            tokio::spawn(async move {
+                if board.limit_lifted(&engine).await {
+                    let _ = back.send(Cmd::ClaimTick { warn: false, max: Some(usize::MAX) });
+                }
+            });
+        }
+    }
+
     /// manager.ts promptIdleToClaim: notices held back go first, then every idle agent that may claim
     /// is prompted once, if something fits it; at most `max` this pass.
     pub(super) fn prompt_idle_to_claim(&mut self, store: &mut Store, max: usize) {
         if self.core.shutting_down() { return; }
         self.settle_claims(store);
+        self.refresh_claim_usage(store);
         let ids: Vec<String> = store.agents().map(|a| s(a, "id").to_string()).collect();
         let mut started = 0;
         for id in ids {

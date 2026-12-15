@@ -103,15 +103,31 @@ fn summary(
     result
 }
 
+const REREAD_MS: i64 = 15 * 60_000;
+const PAIRED_FRESH_MS: i64 = 5 * 60_000;
+
+#[derive(Default)]
+struct Refresh {
+    local: HashMap<String, i64>,
+    paired: Option<i64>,
+    refreshing_peers: bool,
+    asked: HashMap<(String, String), i64>,
+}
+
+type PairedCache = HashMap<(String, String), (String, Value)>;
+
+#[derive(Clone)]
 pub struct Board {
     tracker: Arc<UsageTracker>,
-    paired: Mutex<HashMap<(String, String), (String, Value)>>,
+    paired: Arc<Mutex<PairedCache>>,
+    refresh: Arc<Mutex<Refresh>>,
 }
 impl Board {
     pub fn new(tracker: Arc<UsageTracker>) -> Self {
         Self {
             tracker,
-            paired: Mutex::default(),
+            paired: Default::default(),
+            refresh: Default::default(),
         }
     }
 
@@ -141,6 +157,12 @@ impl Board {
             summary(e, reading.as_ref(), self.tracker.now(), has, None)
         }))
         .await;
+        rows.extend(self.read_paired(hooks, filter).await);
+        Ok(json!({"engines":rows}))
+    }
+
+    async fn read_paired(&self, hooks: &dyn CommsHooks, filter: Option<&Value>) -> Vec<Value> {
+        let wanted = |e: &str| filter.is_none_or(|v| v == e);
         let machines = hooks.usage_machines();
         let mut reads = Vec::new();
         for machine in &machines {
@@ -155,6 +177,11 @@ impl Board {
                 .filter(|e| wanted(e))
             {
                 reads.push(async move {
+                    self.refresh
+                        .lock()
+                        .unwrap()
+                        .asked
+                        .insert((id.into(), engine.into()), self.tracker.now());
                     let reading = hooks.read_usage(id, engine).await;
                     let mut row = summary(
                         engine,
@@ -184,8 +211,7 @@ impl Board {
                 });
             }
         }
-        rows.extend(join_all(reads).await);
-        Ok(json!({"engines":rows}))
+        join_all(reads).await
     }
 
     fn cached(&self, engines: &Value, engine: &str, machine: Option<&str>) -> Value {
@@ -208,6 +234,77 @@ impl Board {
             self.tracker.has(engine, engines),
             None,
         )
+    }
+
+    /// Claim prompts use the same cached limit as handoff warnings. Unknown usage has room.
+    pub fn at_limit(&self, engines: &Value, engine: &str, machine: Option<&str>) -> bool {
+        self.cached(engines, engine, machine)["atLimit"] == true
+    }
+
+    // Claim passes never await a reader in the turn loop. Reserve a stale local reading once
+    // per engine. UsageTracker coalesces overlapping probes, including explicit footer reads.
+    pub fn reserve_reread(&self, engines: &Value, engine: &str) -> bool {
+        if !self.at_limit(engines, engine, None) {
+            return false;
+        }
+        let now = self.tracker.now();
+        if self
+            .tracker
+            .cached(engine)
+            .and_then(|v| v["updatedAt"].as_i64())
+            .is_some_and(|at| now - at <= REREAD_MS)
+        {
+            return false;
+        }
+        let mut refresh = self.refresh.lock().unwrap();
+        if refresh
+            .local
+            .get(engine)
+            .is_some_and(|at| now - at < REREAD_MS)
+        {
+            return false;
+        }
+        refresh.local.insert(engine.into(), now);
+        true
+    }
+
+    pub async fn limit_lifted(&self, engine: &str) -> bool {
+        let reading = self.tracker.usage(engine, false).await;
+        summary(engine, Some(&reading), self.tracker.now(), true, None)["atLimit"] != true
+    }
+
+    /// A claim pass checks only paired agents. Do not probe a local engine to populate the
+    /// paired cache. An unreachable peer or a missing reader counts as an attempt too.
+    pub async fn refresh_peers(&self, hooks: &dyn CommsHooks) {
+        let agents = hooks.pairing().await.agents;
+        let now = self.tracker.now();
+        {
+            let mut refresh = self.refresh.lock().unwrap();
+            if refresh.refreshing_peers || refresh.paired.is_some_and(|at| now - at < 60_000) {
+                return;
+            }
+            let stale = agents.iter().any(|agent| {
+                let machine = agent["id"]
+                    .as_str()
+                    .and_then(podcode_core::remote_view::split_remote_id)
+                    .map(|(id, _)| id)
+                    .or_else(|| agent["machine"]["id"].as_str().map(str::to_owned));
+                let (Some(machine), Some(engine)) = (machine, agent["engine"].as_str()) else {
+                    return false;
+                };
+                refresh
+                    .asked
+                    .get(&(machine, engine.into()))
+                    .is_none_or(|at| now - at > PAIRED_FRESH_MS)
+            });
+            if !stale {
+                return;
+            }
+            refresh.paired = Some(now);
+            refresh.refreshing_peers = true;
+        }
+        self.read_paired(hooks, None).await;
+        self.refresh.lock().unwrap().refreshing_peers = false;
     }
 
     pub fn field(&self, engines: &Value, engine: &str, machine: Option<&str>) -> Value {

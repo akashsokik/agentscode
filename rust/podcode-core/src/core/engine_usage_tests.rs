@@ -368,3 +368,77 @@ async fn teammate_list_without_a_usage_board_stays_compatible() {
     assert_eq!(zed["usage"], json!({"percent":88,"atLimit":false}));
     assert_eq!(peers.0.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn claims_wait_for_reset_and_reread_only_stale_full_engines_once() {
+    let now = Arc::new(AtomicI64::new(1000));
+    let clock = now.clone();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let reads = calls.clone();
+    let tracker = UsageTracker::new(
+        Arc::new(move |engine| {
+            assert_eq!(engine, "claude");
+            reads.fetch_add(1, Ordering::SeqCst);
+            async {
+                Ok(vec![UsageWindow {
+                    minutes: 300,
+                    used_percent: 5.0,
+                    resets_at: None,
+                    model: None,
+                }])
+            }
+            .boxed()
+        }),
+        Arc::new(move || clock.load(Ordering::SeqCst)),
+    );
+    let engines = json!({"claude":{"available":true},"codex":{"available":true},"orcacode":{"available":true}});
+    let board = Board::new(tracker.clone());
+    let full = |reset| UsageWindow {
+        minutes: 300,
+        used_percent: 100.0,
+        resets_at: reset,
+        model: None,
+    };
+    assert!(!board.at_limit(&engines, "claude", None));
+    assert!(!board.reserve_reread(&engines, "claude"));
+    tracker.note_limit("claude", full(None), 1000);
+    tracker.note_limit("codex", full(Some(2000)), 1000);
+    tracker.note_limit("orcacode", full(None), 1000);
+    assert!(board.at_limit(&engines, "codex", None));
+    assert!(board.at_limit(&engines, "claude", None));
+    now.store(1000 + REREAD_MS, Ordering::SeqCst);
+    assert!(!board.at_limit(&engines, "codex", None));
+    assert!(!board.reserve_reread(&engines, "claude"));
+    now.fetch_add(1, Ordering::SeqCst);
+    assert!(!board.reserve_reread(&engines, "codex"));
+    assert!(!board.reserve_reread(&engines, "orcacode"));
+    assert!(board.reserve_reread(&engines, "claude"));
+    assert!(!board.clone().reserve_reread(&engines, "claude"));
+    assert!(board.limit_lifted("claude").await);
+    assert!(!board.at_limit(&engines, "claude", None));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn claim_pass_refreshes_missing_and_stale_peers_without_probing_local_engines() {
+    let now = Arc::new(AtomicI64::new(1000));
+    let clock = now.clone();
+    let tracker = UsageTracker::new(
+        Arc::new(|_| panic!("no local usage read")),
+        Arc::new(move || clock.load(Ordering::SeqCst)),
+    );
+    let board = Board::new(tracker);
+    let peers = Peers(AtomicUsize::new(0));
+    tokio::join!(board.refresh_peers(&peers), board.refresh_peers(&peers));
+    assert_eq!(peers.0.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        board.field(&Value::Null, "claude", Some("mach_0000abcd"))["percent"],
+        88
+    );
+    now.fetch_add(PAIRED_FRESH_MS, Ordering::SeqCst);
+    board.refresh_peers(&peers).await;
+    assert_eq!(peers.0.load(Ordering::SeqCst), 3);
+    now.fetch_add(1, Ordering::SeqCst);
+    board.refresh_peers(&peers).await;
+    assert_eq!(peers.0.load(Ordering::SeqCst), 6);
+}

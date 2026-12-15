@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { atLocalNoon } from './clock.ts';
-import { coreKind, rustBinary, start as startAnyTime, type StartOptions, type Target } from './target.ts';
+import { coreKind, rustBinary, start as startAnyTime, targetKind, type StartOptions, type Target } from './target.ts';
 
 // The default quiet hours (22:00 to 08:00) hold every prompt these cases wait for: each server starts at
 // local noon (ACH-441), so they pass at any hour.
@@ -67,6 +67,37 @@ test('an idle developer is asked once to claim the ready issue in its project', 
     await t.api.addIssue({ projectId: null, text: 'Elsewhere, not in its project' });
     await settle(t);
     assert.equal(claimPrompts(t, issue.key).length, 1, 'asked once');
+  } finally { await t.stop(); }
+});
+
+test('a full engine leaves ready work for another developer, and gets prompts again when usage drops', {
+  skip: ['inproc', 'url'].includes(targetKind()) ? 'needs the usage stand-in' : false,
+}, async () => {
+  const t = await startAwake();
+  try {
+    const p = await project(t, 'routing');
+    await developer(t, p.id, 'Limited');
+    const usage = async (remaining: number) => {
+      const reset = new Date(Date.now() + 86_400_000).toISOString();
+      t.engines.usage({ agy: { stdout: { status: 'SUCCESS', command: { data: { groups: [{ name: 'Gemini models',
+        buckets: [{ window: 'weekly', remaining_fraction: remaining, reset_time: reset }] }] } } } } });
+      const reading = await t.http('POST', '/api/usage/antigravity/refresh');
+      assert.equal(reading.status, 200, reading.text);
+      assert.equal(reading.json.windows[0].usedPercent, 100 * (1 - remaining));
+    };
+    await usage(0);
+    const first = await addIssue(t, p.id, 'Route to an engine with room');
+    await settle(t);
+    assert.equal(claimPrompts(t, first.key).length, 0);
+    await t.api.createAgent({ name: 'Available', engine: 'claude', role: 'dev', projectId: p.id, autonomy: 'full' });
+    await t.http('POST', '/__contract/tick');
+    const other = await t.engines.nextTurn({ engine: 'claude', text: 'you are idle, and ' + first.key });
+    assert.equal(claimPrompts(t, first.key).length, 1);
+    await usage(0.75);
+    const next = await addIssue(t, p.id, 'Room again');
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: 'you are idle, and ' + next.key });
+    await turn.complete('Ready.');
+    await other.complete('Ready.');
   } finally { await t.stop(); }
 });
 
