@@ -120,7 +120,7 @@ export function fileStatus(counts, output, { timedOut = false } = {}) {
  */
 export function strictFailure(report) {
   return report.files.some(f => (f.status !== 'pass' && f.status !== 'skip')
-    || (report.tsServer === 'none' && f.typescript?.length > 0));
+    || (report.tsServer === 'none' && (f.typescript?.length > 0 || f.unported?.length > 0)));
 }
 
 /** Turns a route template from routes.json into a matcher for concrete paths. */

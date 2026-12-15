@@ -1,75 +1,43 @@
+// ACH-94, ACH-279 (ACH-D128): the native archive is local. A paired device sees only regular agents.
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import test from 'node:test';
 import type { ArchivedAgent } from '../shared/archive.ts';
-import { Hub } from '../server/hub.ts';
-import { RemoteAccess } from '../server/remoteAccess.ts';
-import { createRemoteServer } from '../server/remoteServer.ts';
-import { Terminals } from '../server/terminals.ts';
-import { harness, projectDir } from './helpers.ts';
+import { device, pairingLink, STANDS_FOR, turnOn } from './contract/remoteDevice.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
-// ACH-94 (ACH-D128): a paired device reads this Mac's archive of removed agents, without the
-// SuperAgent's. The remote listener on 127.0.0.1 with the Host a paired device sends.
+await ensureRustTestBinaries();
 
-process.env.SHELL = '/bin/sh';
-
-const BINDING = { address: '100.64.0.7', port: 4330 };
-const HOST = '100.64.0.7:4330';
-
-function get(port: number, url: string, token?: string): Promise<{ status: number; body: any }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method: 'GET', path: url, agent: false, headers: { Host: HOST, ...(token ? { Authorization: `Bearer ${token}` } : {}) } }, res => {
-      const chunks: Buffer[] = [];
-      res.on('data', chunk => chunks.push(chunk));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        let body: unknown = text;
-        try { body = JSON.parse(text); } catch { /* not JSON */ }
-        resolve({ status: res.statusCode ?? 0, body });
-      });
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
-
-// ACH-552: the route policy is in r14_e3r2_routes.rs. Keep this listing
-// case until the native archive endpoint serves the local and paired views.
-test('a paired device lists removed agents, never the SuperAgent\'s; no, a wrong or a revoked token is 401', async () => {
-  const h = harness();
-  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
-  const access = new RemoteAccess(path.join(h.dir, 'remote'));
-  const terminals = new Terminals(id => h.manager.project(id));
-  const remote = createRemoteServer({ manager: h.manager, hub: new Hub(), terminals, access }, BINDING);
-  remote.http.listen(0, '127.0.0.1');
-  await new Promise(resolve => remote.http.once('listening', resolve));
-  const port = (remote.http.address() as AddressInfo).port;
+test("a paired device lists removed agents, never the SuperAgent's; no, a wrong or a revoked token is 401", async () => {
+  const t = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: STANDS_FOR } });
   try {
-    const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectIds: [project.id] });
-    await h.manager.remove(ada.id);
-    const sup = await h.manager.createSuper();
-    await h.manager.remove(sup.id);
-    assert.deepEqual(h.manager.archivedAgents().map(a => a.name).sort(), ['Ada', sup.name].sort(), 'both are archived here');
+    const route = '/api/archive/agents';
+    const project = await t.api.addProject({ path: t.dir('app') });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'claude', projectIds: [project.id] });
+    await t.api.removeAgent(ada.id);
+    const sup = await t.api.createSuper();
+    await t.api.removeAgent(sup.id);
+    const local = await t.http('GET', route);
+    assert.equal(local.status, 200, local.text);
+    assert.deepEqual((local.json as ArchivedAgent[]).map(a => a.name).sort(), ['Ada', sup.name].sort(), 'both are archived here');
 
-    const { code } = access.createPairing();
-    const paired = access.redeem(code, 'M3 laptop', null);
-    assert.ok(paired.ok);
-    const listed = await get(port, '/api/archive/agents', paired.token);
-    assert.equal(listed.status, 200);
-    const entries = listed.body as ArchivedAgent[];
-    assert.deepEqual(entries.map(a => a.id), [ada.id], 'the SuperAgent\'s entry stays here');
+    const port = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const paired = await device(port, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } });
+    assert.equal(paired.status, 201, paired.text);
+    const { token, device: peer } = paired.json;
+    const get = (key?: string) => device(port, 'GET', route, { token: key });
+    const listed = await get(token);
+    assert.equal(listed.status, 200, listed.text);
+    const entries = listed.json as ArchivedAgent[];
+    assert.deepEqual(entries.map(a => a.id), [ada.id], "the SuperAgent's entry stays here");
     assert.equal(entries[0].projectId, project.id);
     assert.equal(entries[0].role, 'dev');
 
-    const flipped = paired.token.slice(0, -1) + (paired.token.endsWith('A') ? 'B' : 'A');
-    assert.equal((await get(port, '/api/archive/agents')).status, 401, 'no token');
-    assert.equal((await get(port, '/api/archive/agents', flipped)).status, 401, 'a wrong token');
-    assert.equal(access.revoke(paired.device.id), true);
-    assert.equal((await get(port, '/api/archive/agents', paired.token)).status, 401, 'a revoked token');
-  } finally {
-    await remote.close();
-    terminals.closeAll();
-  }
+    const flipped = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
+    assert.equal((await get()).status, 401, 'no token');
+    assert.equal((await get(flipped)).status, 401, 'a wrong token');
+    assert.equal((await t.http('DELETE', `/api/remote/devices/${peer.id}`)).status, 204);
+    assert.equal((await get(token)).status, 401, 'a revoked token');
+  } finally { await t.stop(); }
 });

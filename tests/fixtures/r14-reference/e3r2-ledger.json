@@ -3,7 +3,7 @@
   "batch": 2,
   "source": "bc1ac8ef14459bf280ef169087f9a382d249a367",
   "previousBatch": "d04140f6d65158747370fd46a170cdb77a3870ea",
-  "scope": "Port the route and event policy checks and compare local and device snapshots against the Rust core. The archive route classification is native. Keep the original paired archive listing test executable until the Rust listing exists (ACH-D128, ACH-D130, ACH-D206).",
+  "scope": "Port the route and event policy checks and compare local and device snapshots against the Rust core. ACH-279 also restores the local and paired archive listing.",
   "assertionConvention": "Each row names one original assertion site including every loop input. The paths in the original route helper are strings in the frozen inventories. The Rust router registers an explicit HEAD for GET /api/update/local, which the device matcher handles as GET. Internal core and contract paths must be unreachable by devices. Additional archive authentication checks do not count twice.",
   "routeReference": {
     "file": "tests/fixtures/r14-reference/e3r2-routes.json",
@@ -16,12 +16,11 @@
     "npm test without git identity",
     "npm run typecheck",
     "Rust-only contracts server=none",
-    "r14_e3r2_routes native tests and tests/remoteRoutes.test.ts in copied trees with server/ absent. The original archive listing still requires server/."
+    "r14_e3r2_routes native tests, tests/remoteRoutes.test.ts and tests/remoteArchive.test.ts with server/ absent."
   ],
   "counts": {
     "ported-native": 33,
-    "retained-TS-pending": 10,
-    "ported-native-http": 7,
+    "ported-native-http": 17,
     "retained-shared": 2
   },
   "entries": [
@@ -29,7 +28,7 @@
       "file": "tests/remoteArchive.test.ts",
       "originalSha256": "025d5105241683738e048d7477b8c725698c5b6a678775e29f7326062e554208",
       "originalGitBlob": "7c1b8b0dd7b1c0f6c6b72bc1300ab40bd2254893",
-      "action": "partially-retained-TS",
+      "action": "retained-without-TS-backend",
       "assertions": [
         {
           "line": 40,
@@ -56,14 +55,14 @@
           "line": 59,
           "source": "assert.deepEqual(h.manager.archivedAgents().map(a => a.name).sort(), ['Ada', sup.name].sort(), 'both are archived here');",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
         },
         {
           "line": 63,
           "source": "assert.ok(paired.ok);",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
           "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
         },
@@ -71,35 +70,35 @@
           "line": 65,
           "source": "assert.equal(listed.status, 200);",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
         },
         {
           "line": 67,
           "source": "assert.deepEqual(entries.map(a => a.id), [ada.id], 'the SuperAgent\\'s entry stays here');",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
         },
         {
           "line": 68,
           "source": "assert.equal(entries[0].projectId, project.id);",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
         },
         {
           "line": 69,
           "source": "assert.equal(entries[0].role, 'dev');",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
         },
         {
           "line": 72,
           "source": "assert.equal((await get(port, '/api/archive/agents')).status, 401, 'no token');",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
           "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
         },
@@ -107,7 +106,7 @@
           "line": 73,
           "source": "assert.equal((await get(port, '/api/archive/agents', flipped)).status, 401, 'a wrong token');",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
           "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
         },
@@ -115,7 +114,7 @@
           "line": 74,
           "source": "assert.equal(access.revoke(paired.device.id), true);",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
           "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
         },
@@ -123,7 +122,7 @@
           "line": 75,
           "source": "assert.equal((await get(port, '/api/archive/agents', paired.token)).status, 401, 'a revoked token');",
           "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
-          "disposition": "retained-TS-pending",
+          "disposition": "ported-native-http",
           "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
           "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
         }
@@ -411,16 +410,8 @@
       ]
     }
   ],
-  "partialFiles": [
-    {
-      "file": "tests/remoteArchive.test.ts",
-      "remainingTests": [
-        "a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
-      ],
-      "reason": "GET /api/archive/agents returned 503 (core route not ported) on both local and paired interfaces after removing Ada and the SuperAgent. Keep all ten original assertions together. Rust independently checks pairing, wrong and missing tokens, revocation and the revoked token."
-    }
-  ],
-  "pendingDisposition": "Eight untouched files plus the paired archive listing case remain.",
+  "partialFiles": [],
+  "pendingDisposition": "Eight untouched files remain.",
   "pending": [
     {
       "file": "tests/remoteBrowserStream.test.ts",

@@ -98,7 +98,7 @@ pub struct RoutesService { core: Arc<OnceLock<Weak<Runtime>>> }
 impl Service for RoutesService {
     fn name(&self) -> &'static str { "core routes" }
     fn routes(&self, router: &mut CoreRouter) -> Result<(),String> {
-        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents"),(Method::PATCH,"/api/agents/:id"),(Method::DELETE,"/api/agents/:id"),(Method::GET,"/api/agents/:id/entries"),(Method::POST,"/api/agents/:id/seen"),(Method::PATCH,"/api/projects/:id/lead")] {
+        for (method,path) in [(Method::GET,"/api/state"),(Method::GET,"/api/archive/agents"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents"),(Method::PATCH,"/api/agents/:id"),(Method::DELETE,"/api/agents/:id"),(Method::GET,"/api/agents/:id/entries"),(Method::POST,"/api/agents/:id/seen"),(Method::PATCH,"/api/projects/:id/lead")] {
             let cell = self.core.clone();
             let handler: Handler = Arc::new(move |request| {
                 let core = cell.get().and_then(Weak::upgrade);
@@ -350,6 +350,12 @@ impl Host for RouteHost {
         let arg=|i:usize|match call.args.get(i) { Some(Argument::Value(value))=>value.clone(),_=>Value::Null };
         match (call.service.as_str(),call.operation.as_str()) {
             ("view","snapshot")=>Ok(self.0.snapshot().await),
+            ("manager","archivedAgents") => {
+                // Only metadata, never live agent state. Remote devices are filtered by remote_device.
+                let root = super::lifecycle::homes(&self.0).archive_root();
+                tokio::task::spawn_blocking(move || Value::Array(podcode_core::dreams::archive::list(&root)))
+                    .await.map_err(|e| ApiError { status: 500, error: e.to_string() })
+            }
             ("manager","updateSettings")=>self.0.update_settings(arg(0)).await,
             ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
             ("manager","seen")=>super::lifecycle::seen(&self.0,arg(0).as_str().unwrap_or("")).await,

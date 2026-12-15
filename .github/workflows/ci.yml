@@ -121,7 +121,7 @@ jobs:
       - name: native startup and mixed UI suites (R14-E4)
         run: |
           node --import ./tests/isolate.ts --test \
-            tests/{coreOnly,packagedCoreStartup,websocket,envHygiene}.test.ts \
+            tests/{coreOnly,packagedCoreStartup,websocket,envHygiene,remoteArchive,remoteRoutes}.test.ts \
             tests/{issuesRename,localUpdate,workGraphCalm,multiProject,notesTab,prPage,userProfile,orcacode,storageCleanup}.test.ts
       - name: contract suite and native coverage report
         run: |

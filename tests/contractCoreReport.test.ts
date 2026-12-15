@@ -288,6 +288,7 @@ test('--strict fails on a failing, crashed or core-less file, never on one that 
 test('the Rust-only gate detects a backend handoff even when every assertion passed', () => {
   const file = { status: 'pass', typescript: [{ route: 'GET /api/example', count: 1 }] };
   assert.equal(strictFailure({ tsServer: 'none', files: [file] }), true);
+  assert.equal(strictFailure({ tsServer: 'none', files: [{ status: 'pass', unported: [{ route: 'GET /api/archive/agents', times: 1 }] }] }), true);
   assert.equal(strictFailure({ tsServer: 'none', files: [{ ...file, typescript: [] }] }), false);
   assert.equal(strictFailure({ tsServer: 'behind', files: [file] }), false);
 });

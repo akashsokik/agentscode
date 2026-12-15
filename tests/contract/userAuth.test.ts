@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
-import { start } from './target.ts';
+import { coreKind, start, UNPORTED_ERROR } from './target.ts';
 
 const USER_HEADER = 'x-podcode-user';
 const USER_COOKIE = 'podcode_user';
@@ -16,6 +16,7 @@ test('every /api route needs the key but the open few; with it, none is refused 
   const t = await start();
   try {
     const refused: string[] = [];
+    const unported: string[] = [];
     const open: string[] = [];
     for (const { method, path: route } of oracle.routes) {
       const url = t.base + route.replace(/:(\w+)/g, 'x');
@@ -34,8 +35,19 @@ test('every /api route needs the key but the open few; with it, none is refused 
       }
       const withKey = await fetch(url, { ...init, headers: { ...init.headers, [USER_HEADER]: t.key } });
       assert.notEqual(withKey.headers.get('www-authenticate'), 'PodCode-User', `${method} ${route} with the key`);
-      await withKey.body?.cancel();
+      if (withKey.status === 503) {
+        const error = await withKey.json() as { error?: string };
+        if (error.error === UNPORTED_ERROR) unported.push(`${method} ${route}`);
+      } else await withKey.body?.cancel();
     }
+    // These four endpoints lived on the TypeScript side of the old two-process bridge.
+    // They must stay unreachable on the Rust core. All app routes need a native handler.
+    if (coreKind() === 'rust') assert.deepEqual(unported.sort(), [
+      'GET /api/internal/browser/bridge-token',
+      'POST /api/internal/machines/:operation',
+      'POST /api/internal/refs/:operation',
+      'POST /api/internal/work/:operation',
+    ], 'only retired TypeScript bridge endpoints may report an unported route');
     assert.deepEqual(refused, [], 'every other route refuses without the key');
     assert.deepEqual(open.sort(), [...oracle.open].sort(), 'the open routes are exactly the listed ones');
     // A wrong key, a key of the wrong length and the Bearer form all fail.
