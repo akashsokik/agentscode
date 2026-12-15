@@ -4,28 +4,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import type { RestartCheckName, RestartSlotOptions, RestartState } from '../server/restartSlot.ts';
-import type { SuperStore } from '../server/superAgent.ts';
 import { DEV_SIGNER, isLocalUpdateActive, localUpdateFromSlot, localUpdateLabel, nameList } from '../shared/updates.ts';
 import { startRust } from './contract/target.ts';
-import { gitEnv, harness } from './helpers.ts';
+import { gitEnv } from './isolate.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
 
 // ACH-239 (ACH-D195): "Update to X" on a local build (signed PodCode Dev, ACH-D139) has the restart slot
 // build and install the newest local main, which keeps the build's signature and grants. The row shows
-// each phase and whom it waits for. The slot is stood in: no test starts a worker or touches an app.
+// each phase and whom it waits for. Rust tests use a stand-in slot. No test starts a worker or touches an app.
 
-const NAMES: RestartCheckName[] = ['target', 'build', 'bundle', 'idle', 'window_before', 'unlocked', 'backup', 'mail_before', 'restart', 'mail_after', 'served_commit', 'window_after', 'signature', 'render', 'grants'];
-const RUN = '11111111-2222-3333-4444-555555555555';
-type Status = 'pending' | 'waiting' | 'passed' | 'failed';
-function slotState(phase: RestartState['phase'], target?: string, checks: Partial<Record<RestartCheckName, readonly [Status, string]>> = {}, error?: string): RestartState {
-  return {
-    version: 1, id: RUN, requestedAt: 1, updatedAt: 2, phase, ...(target ? { target } : {}), built: {}, history: [], ...(error ? { error } : {}),
-    checks: Object.fromEntries(NAMES.map(n => [n, { status: checks[n]?.[0] ?? 'pending', detail: checks[n]?.[1] ?? 'Not checked yet.', at: 1 }])),
-  };
-}
 const view = (phase: string, checks: { name: string; status: string; detail: string }[] = [], summary = '') => ({ phase, target: 'abcdef1234567890abcdef1234567890abcdef12', checks, summary });
 
 test('the row says each phase of a local update plainly, naming whom it waits for', () => {
@@ -67,76 +56,6 @@ function podcodeRepo(dir: string) {
   return { repo, git, commit };
 }
 
-async function setup() {
-  const h = harness();
-  const fixture = podcodeRepo(h.dir);
-  const old = fixture.commit('the build that is installed');
-  const release = fixture.commit('chore(release): 0.4.3');
-  fixture.git('tag', 'v0.4.3', release);
-  const project = h.manager.addProject({ path: fixture.repo });
-  const slot = { state: null as RestartState | null, starts: [] as RestartSlotOptions[] };
-  h.manager.restartSlotPaths = () => ({ appPath: path.join(h.dir, 'PodCode.app'), runtime: '/usr/bin/true' });
-  h.manager.restartSlotStart = options => { slot.starts.push(options); slot.state = slotState('queued'); return { state: slot.state }; };
-  h.manager.restartSlotRead = () => slot.state;
-  let installed: string | undefined = old.slice(0, 7);
-  h.manager.buildInfo = () => ({ version: '0.4.2', commit: installed });
-  const superStore = (h.manager as unknown as { superStore: SuperStore }).superStore;
-  const entries = () => superStore.view(null).log.filter(a => a.restartSlot);
-  const log = () => { try { return fs.readFileSync(path.join(h.store.dataDir, 'logs', 'updater.log'), 'utf8'); } catch { return ''; } };
-  return { ...h, ...fixture, project, old, release, slot, entries, log, setInstalled: (c: string | undefined) => { installed = c; } };
-}
-
-test('a local build behind the release: the click arms the restart slot once and the row follows it to the end', async () => {
-  const t = await setup();
-  try {
-    const first = await t.manager.localUpdate('0.4.3');
-    assert.equal(first.phase, 'building');
-    assert.equal(t.slot.starts.length, 1);
-    assert.equal(t.slot.starts[0].repo, t.repo, 'it builds PodCode\'s own source');
-    assert.equal(t.entries().length, 1, 'one Decisions entry follows it');
-    assert.match(t.entries()[0].why, /clicked "Update to 0\.4\.3" on a local build/);
-    assert.match(t.log(), /info: local update to 0\.4\.3: restart slot armed \(11111111-2222-3333-4444-555555555555\)/);
-    // A second click while it runs: no second slot.
-    assert.equal((await t.manager.localUpdate('0.4.3')).phase, 'building');
-    assert.equal(t.slot.starts.length, 1);
-    assert.match(t.log(), /a restart is armed already; following it/);
-    // Built and waiting for the agents at work, named.
-    const ada = await t.manager.create({ name: 'Ada', engine: 'claude', projectId: t.project.id });
-    t.store.agents.get(ada.id)!.status = 'working';
-    t.slot.state = slotState('waiting', 'a'.repeat(40), { target: ['passed', 'a'.repeat(40)], build: ['passed', '/tmp/PodCode.app'], idle: ['waiting', '1 agent(s) mid-turn, 0 queued message(s).'] });
-    t.manager.syncRestart();
-    const waiting = t.manager.localUpdateStatus('0.4.3');
-    assert.equal(waiting.phase, 'waiting');
-    assert.deepEqual(waiting.waitingOn, ['Ada']);
-    assert.equal(waiting.detail, 'Built. Waiting for Ada to finish its turn, then it installs and restarts.');
-    t.store.agents.get(ada.id)!.status = 'idle';
-    t.slot.state = slotState('restarting', 'a'.repeat(40), { idle: ['passed', 'No agent mid-turn and no queued mail.'] });
-    t.manager.syncRestart();
-    assert.equal(t.manager.localUpdateStatus('0.4.3').phase, 'restarting');
-    t.slot.state = slotState('complete', 'a'.repeat(40), Object.fromEntries(NAMES.map(n => [n, ['passed', 'ok'] as const])));
-    t.manager.syncRestart();
-    assert.equal(t.manager.localUpdateStatus('0.4.3').phase, 'done');
-  } finally {
-    await t.manager.shutdown();
-  }
-});
-
-test('a failed run shows its reason (and the row offers the download); the next click starts a new run', async () => {
-  const t = await setup();
-  try {
-    await t.manager.localUpdate('0.4.3');
-    t.slot.state = slotState('needs_attention', 'a'.repeat(40), { target: ['passed', 'a'.repeat(40)], build: ['failed', 'npm run dist exited 1'] }, 'npm run dist exited 1');
-    t.manager.syncRestart();
-    const failed = t.manager.localUpdateStatus('0.4.3');
-    assert.equal(failed.phase, 'failed');
-    assert.match(failed.detail, /the build check failed: npm run dist exited 1\. Nothing was replaced/);
-    assert.equal((await t.manager.localUpdate('0.4.3')).phase, 'building');
-    assert.equal(t.slot.starts.length, 2, 'a finished run does not block the next');
-  } finally {
-    await t.manager.shutdown();
-  }
-});
-
 /** A native core whose installed build is `installed` (dist/build.json), with PodCode's own source as a project. */
 async function nativeWithSource(dir: string, repo: string, installed: () => string) {
   const assets = { dist: path.join(dir, 'dist'), public: path.join(dir, 'public'), demos: path.join(dir, 'demos') };
@@ -170,7 +89,7 @@ test('a build that already includes the release says so and builds nothing', asy
   } finally { await n.t.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-// R14-E4 (ACH-531): the two refusals of the next test that need no stand-in slot, on the native core.
+// R14-E4 (ACH-531): the no-Node refusal needs the Stand slot in core/local_update.rs.
 test('on the native core: a main without the release, and a host with no restart slot, refuse and say why', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-update-refuse-'));
   const fixture = podcodeRepo(dir);
@@ -187,30 +106,6 @@ test('on the native core: a main without the release, and a host with no restart
     assert.equal(fs.existsSync(path.join(n.t.home, 'restart-slot')), false);
     assert.match(n.log(), /warn: local update to 0\.4\.4 not started: Your local main does not include 0\.4\.4 yet/);
   } finally { await n.t.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('the update does not start, and says why, when it cannot do what was asked', async () => {
-  const t = await setup();
-  try {
-    // Local main without the release (it was cut elsewhere): building main would not get it.
-    t.git('checkout', '-q', '-b', 'side');
-    const elsewhere = t.commit('released from another branch');
-    t.git('tag', 'v0.4.4', elsewhere);
-    t.git('checkout', '-q', 'main');
-    const behind = await t.manager.localUpdate('0.4.4');
-    assert.deepEqual(behind, { phase: 'failed', detail: 'Your local main does not include 0.4.4 yet. Pull main first, or download the release.' });
-    // No slot in this host (a dev server, tests).
-    t.manager.restartSlotStart = null;
-    assert.deepEqual(await t.manager.localUpdate('0.4.3'), { phase: 'failed', detail: 'The restart slot runs only in the PodCode app; it is not set up here.' });
-    // No Node outside the app for the worker.
-    t.manager.restartSlotStart = () => { throw new Error('unused'); };
-    t.manager.restartSlotPaths = () => ({ appPath: '/Applications/PodCode.app', runtime: null });
-    assert.match((await t.manager.localUpdate('0.4.3')).detail, /^The restart slot did not start: The restart slot needs Node installed outside PodCode/);
-    assert.equal(t.slot.starts.length, 0);
-    assert.match(t.log(), /warn: local update to 0\.4\.4 not started: Your local main does not include 0\.4\.4 yet/);
-  } finally {
-    await t.manager.shutdown();
-  }
 });
 
 test('without PodCode\'s own source among the projects there is nothing to build', async () => {

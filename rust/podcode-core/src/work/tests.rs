@@ -258,3 +258,40 @@ async fn what_the_slice_has_not_proved_goes_to_typescript() {
     assert!(project_view(&p, &Facts { agents: &agents, merges: &none, forwards: &none, owners: &empty }).await.is_ok());
     assert!(view(dir.path(), json!({ "p1": "x" }), &[]).await.is_err());
 }
+
+/// ACH-546: exercise merges::record with real parents. Git supplies hash, selector, subject
+/// in that order to Rust, whereas the original workGraphCalm fixture put the selector last.
+#[tokio::test]
+async fn reflog_records_only_branch_merges_with_before_kind_and_time() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    git(dir, &["init", "-q"]);
+    commit(dir, "base", "init");
+    git(dir, &["checkout", "-qb", "fix/lost-reports-v3"]);
+    commit(dir, "topic", "topic");
+    git(dir, &["checkout", "-q", "main"]);
+    commit(dir, "other", "other");
+    let h2 = git(dir, &["rev-parse", "HEAD"]);
+    git(dir, &["merge", "-q", "--no-edit", "fix/lost-reports-v3"]);
+    let h3 = git(dir, &["rev-parse", "HEAD"]);
+    commit(dir, "manual", "manual");
+    let h4 = git(dir, &["rev-parse", "HEAD"]);
+    commit(dir, "spacing", "spacing");
+    let h5 = git(dir, &["rev-parse", "HEAD"]);
+    let out = [
+        (&h5, 500, "merge fix/header-spacing: Fast-forward"),
+        (&h4, 400, "commit (merge): Merge fix/work-colours: restore"),
+        (&h3, 300, "merge fix/lost-reports-v3: Merge made by the 'ort' strategy."),
+        (&h2, 200, "pull --no-rebase --no-edit origin main: Merge made by the 'ort' strategy."),
+        (&h4, 100, "merge origin/main: Fast-forward"),
+        (&h2, 0, "commit: init"),
+    ].map(|(hash, offset, subject)| format!("{hash}\x1fmain@{{{}}}\x1f{subject}", 1_700_000_000 + offset)).join("\n");
+    let live = serde_json::from_value(json!({"agentsDir":dir,"now":0,"messages":[],"agents":[]})).unwrap();
+    let mut writer = crate::core_runtime::work_writer::Writer::new(dir);
+    let mut writes = Writes { writer: &mut writer, known_ref: &|_| false };
+    let mut rows = merges::record(&GitResult { ok: true, out }, &mut writes, "repo", "main", dir, &live).await.unwrap();
+    rows.sort_by(|a,b| b.at.total_cmp(&a.at));
+    let facts: Vec<_> = rows.into_iter().map(|r| json!([r.branch,r.hash,r.parent,r.fast_forward,r.at])).collect();
+    assert_eq!(facts, [json!(["fix/header-spacing",h5,h4,true,1700000500000_f64]),
+                       json!(["fix/lost-reports-v3",h3,h2,false,1700000300000_f64])]);
+}

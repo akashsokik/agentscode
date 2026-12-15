@@ -3,11 +3,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { WorkOwners, ownableBranch, reflogMerges } from '../server/workOwners.ts';
 import { isStaleBranch, STALE_IDLE_MS, type WorkBranch, type WorkCommit, type WorkMerge, type WorkProject } from '../shared/work.ts';
 import { branchCount, mergedBranch, rowOwners, rowText, shortBranch, splitBranches, tagNames, tipLabels } from '../web/work/graphRows.ts';
 import { startRust } from './contract/target.ts';
-import { tempDir } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -78,49 +76,6 @@ test('row owners: up to three, ids only when aligned, and nothing at all when no
   assert.equal(branchCount(1, 4), '1 open · 4 older');
   assert.equal(branchCount(0, 4), '4 older');
   assert.equal(branchCount(0, 0), 'No open branches');
-});
-
-test('main\'s reflog: merges with the main before them; commits, pulls of a remote and main itself are not branch work', () => {
-  const text = [
-    'h5\x1fmerge fix/header-spacing: Fast-forward\x1fmain@{1700000500}',
-    'h4\x1fcommit (merge): Merge fix/work-colours: restore\x1fmain@{1700000400}',
-    'h3\x1fmerge fix/lost-reports-v3: Merge made by the \'ort\' strategy.\x1fmain@{1700000300}',
-    'h2\x1fpull --no-rebase --no-edit origin main: Merge made by the \'ort\' strategy.\x1fmain@{1700000200}',
-    'h1\x1fmerge origin/main: Fast-forward\x1fmain@{1700000100}',
-    'h0\x1fcommit: init\x1fmain@{1700000000}',
-  ].join('\n');
-  assert.deepEqual(reflogMerges(text, 'main').map(m => [m.branch, m.hash, m.before, m.fastForward, m.at]), [
-    ['fix/header-spacing', 'h5', 'h4', true, 1700000500000],
-    ['fix/lost-reports-v3', 'h3', 'h2', false, 1700000300000],
-  ]);
-  assert.equal(ownableBranch('main'), false);
-  assert.equal(ownableBranch('backup/pre-0.2.6'), false);
-  assert.equal(ownableBranch('e8cbc40'), false, 'a detached checkout is not a branch');
-  assert.equal(ownableBranch('fix/x'), true);
-});
-
-test('owner records: a commit keeps its first owner, a reused branch name is not credited for an earlier merge, and they persist', () => {
-  const dir = tempDir('owners');
-  const owners = new WorkOwners(dir);
-  owners.noteBranch('p', 'fix/x', { agentId: 'cy', name: 'Cy' }, 1000);
-  owners.noteCommits('p', ['a', 'b'], { agentId: 'cy', name: 'Cy' });
-  owners.noteCommits('p', ['b', 'c'], { agentId: 'fen', name: 'Fen' });
-  assert.deepEqual(['a', 'b', 'c'].map(h => owners.commitOwner('p', h)?.name), ['Cy', 'Cy', 'Fen']);
-  owners.noteBranch('p', 'fix/x', { agentId: 'fen', name: 'Fen' }, 5000);
-  assert.equal(owners.branchOwner('p', 'fix/x')?.name, 'Fen', 'the latest owner of the name');
-  assert.equal(owners.branchOwner('p', 'fix/x', 2000), undefined, 'not the one who had it at 2000');
-  owners.noteBranch('p', 'main', { agentId: 'cy', name: 'Cy' });
-  assert.equal(owners.branchOwner('p', 'main'), undefined);
-  owners.markSeen('p', ['e1']);
-  owners.save();
-  const again = new WorkOwners(dir);
-  assert.equal(again.commitOwner('p', 'a')?.name, 'Cy');
-  assert.equal(again.seen('p', 'e1'), true);
-  assert.equal(fs.existsSync(path.join(dir, 'owners.json')), true);
-  const memory = new WorkOwners(null);
-  memory.noteBranch('p', 'fix/y', { agentId: 'cy', name: 'Cy' });
-  memory.save();
-  assert.equal(memory.branchOwner('p', 'fix/y')?.name, 'Cy', 'kept in memory without a folder');
 });
 
 /**

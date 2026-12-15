@@ -4,7 +4,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { filterOptions } from '../web/mono/filter.ts';
 import { engineProblem, ORCACODE_MIN_VERSION, ORCACODE_NO_ADD_DIR, orcacodeModelValue, splitOrcacodeModel, versionBelow } from '../shared/engines.ts';
-import { normalizeTool, orcacodeUsage } from '../server/agents/orcacode.ts';
 import { helpListsAddDir, orcacodeAddDir } from '../server/config.ts';
 import { ContractHttpError, startRust, type Target } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
@@ -661,30 +660,8 @@ test('an orcacode that rejects --add-dir ends the turn with the All-projects mes
   }
 });
 
-// ---- kept on the TypeScript reference ---------------------------------------------------------------
-//
-// Values the native tests above cannot see from outside the engine host, and one rule the native core
-// does not have (e4-ledger.json):
-// - the renamed tool inputs as whole objects, and a missing usage staying missing: the native turn
-//   shows tool names and transcript summaries, and rust/engine-host has no test of these values yet;
-// - --add-dir support asked again after an `orcacode update` without a restart: the native core asks
-//   a binary once per start (a runtime difference, e4-ledger.json runtimeGaps).
-
-test('orcacode usage maps cacheCreateTokens to cache writes and ignores junk', () => {
-  assert.deepEqual(orcacodeUsage({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 90, cacheCreateTokens: 3, cost: 0.1 }), { inputTokens: 10, outputTokens: 5, cacheReadTokens: 90, cacheWriteTokens: 3 });
-  assert.deepEqual(orcacodeUsage({ inputTokens: -1, outputTokens: 'x' }), { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
-  assert.equal(orcacodeUsage(undefined), undefined);
-});
-
-test('orcacode tools are shown under the names the transcript describes', () => {
-  assert.deepEqual(normalizeTool('shell', { command: 'npm test' }), { name: 'Bash', input: { command: 'npm test' } });
-  assert.deepEqual(normalizeTool('read_file', { path: 'src/a.ts' }), { name: 'Read', input: { file_path: 'src/a.ts' } });
-  assert.deepEqual(normalizeTool('edit_file', { path: 'a.ts', old: 'x', new: 'y' }), { name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y' } });
-  assert.equal(normalizeTool('edit_file', { edits: [{ path: 'a.ts', old: 'x', new: 'y' }] }).name, 'MultiEdit');
-  assert.deepEqual(normalizeTool('grep', { query: 'TODO' }), { name: 'Grep', input: { pattern: 'TODO', path: undefined } });
-  assert.deepEqual(normalizeTool(`mcp__${COMMS_SERVER}__list_agents`, {}), { name: `mcp__${COMMS_SERVER}__list_agents`, input: {} });
-});
-
+// The engine host now tests the complete tool objects and usage (ACH-546).
+// Keep this reference until an updated binary is reprobed without a restart.
 test('--add-dir support comes from what orcacode --help lists, asked once per binary', async () => {
   assert.equal(helpListsAddDir('OPTIONS:\n  --workspace DIR    tool workspace root\n  --add-dir DIR      also let file tools read and edit DIR\n'), true);
   assert.equal(helpListsAddDir('OPTIONS:\n  --workspace DIR    tool workspace root\n  --max-steps N\n'), false, '0.11.0 has no --add-dir');

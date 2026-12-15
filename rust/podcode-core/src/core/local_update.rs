@@ -464,10 +464,11 @@ mod tests {
         state: Mutex<Option<Value>>,
         starts: Mutex<Vec<Value>>,
         start_with: Value,
+        node: bool,
     }
     impl Slot for Arc<Stand> {
         fn on(&self) -> bool { true }
-        fn paths(&self) -> (String, Option<String>) { ("/fixture/app".into(), Some("/fixture/node".into())) }
+        fn paths(&self) -> (String, Option<String>) { ("/fixture/app".into(), self.node.then(|| "/fixture/node".into())) }
         fn start(&self, options: &Value) -> Result<Value, String> {
             assert!(!self.start_with.is_null(), "an update worker must never start");
             self.starts.lock().unwrap().push(options.clone());
@@ -478,18 +479,52 @@ mod tests {
     }
 
     /// The core on `dir` with this home, the desk on the stand-in slot, and the update service on the desk.
-    fn rig(dir: &Path, home: Value, start_with: Value) -> (Arc<Runtime>, Arc<Stand>, Arc<RestartDesk>, LocalUpdateService) {
+    fn rig(dir: &Path, home: Value, start_with: Value, node: bool) -> (Arc<Runtime>, Arc<Stand>, Arc<RestartDesk>, LocalUpdateService) {
         fs::write(dir.join("state.json"), home.to_string()).unwrap();
         let issues = Arc::new(IssuesService::default());
         let comms = Arc::new(super::super::comms::CommsService::new(issues.clone()));
         let wakeups = Arc::new(WakeupsService::new(issues.clone(), comms.clone()));
         let core = Runtime::boot(dir, vec![issues.clone(), comms, wakeups.clone()]).unwrap();
         core.set_public_port(12345);
-        let stand = Arc::new(Stand { state: Mutex::new(None), starts: Mutex::new(Vec::new()), start_with });
+        let stand = Arc::new(Stand { state: Mutex::new(None), starts: Mutex::new(Vec::new()), start_with, node });
         let desk = RestartDesk::new(issues.clone(), wakeups, Arc::new(stand.clone()), false);
         desk.set_core(&core);
         let service = LocalUpdateService::new(issues, desk.clone());
         (core, stand, desk, service)
+    }
+
+    #[tokio::test]
+    async fn local_update_retries_after_a_failed_build_and_needs_external_node() {
+        for node in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let repo = dir.path().join("source");
+            fs::create_dir_all(repo.join("scripts")).unwrap();
+            fs::create_dir_all(repo.join("rust/podcode-core")).unwrap();
+            fs::write(repo.join("scripts/restart-desktop.sh"), "fixture").unwrap();
+            fs::write(repo.join("rust/podcode-core/Cargo.toml"), "[package]\nname = \"podcode-core\"\n").unwrap();
+            let golden: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/local-update/golden.json")).unwrap();
+            let home = json!({"projects":[{"id":"p","name":"PodCode","path":repo}],"settings":{"superPaused":true}});
+            let (core, stand, desk, service) = rig(dir.path(), home, golden["slots"][0]["state"].clone(), node);
+            let first = service.update(&core, Some("0.4.3")).await;
+            if !node {
+                assert_eq!(first["phase"], "failed");
+                assert!(s(&first, "detail").starts_with("The restart slot did not start: The restart slot needs Node installed outside PodCode"));
+                assert!(stand.starts.lock().unwrap().is_empty());
+            } else {
+                assert_eq!(first["phase"], "building");
+                let mut failed = golden["slots"][6]["state"].clone();
+                failed["checks"]["build"]["detail"] = json!("npm run dist exited 1");
+                failed["error"] = json!("npm run dist exited 1");
+                *stand.state.lock().unwrap() = Some(failed);
+                desk.sync(&core).await;
+                let status = service.status(&core, "0.4.3").await;
+                assert_eq!(status["phase"], "failed");
+                assert!(s(&status, "detail").contains("the build check failed: npm run dist exited 1. Nothing was replaced"));
+                assert_eq!(service.update(&core, Some("0.4.3")).await["phase"], "building");
+                assert_eq!(stand.starts.lock().unwrap().len(), 2);
+            }
+            core.shutdown();
+        }
     }
 
     /// ACH-474: the update arms through the RestartDesk's slot and the desk is its one follower; a
@@ -508,13 +543,18 @@ mod tests {
             "agents": [{ "id": "s9", "name": "SuperAgent", "role": "super", "engine": "claude", "status": "idle", "autonomy": "readonly" }],
             "settings": { "superPaused": true },
         });
-        let (core, stand, desk, service) = rig(dir.path(), home, golden["slots"][0]["state"].clone());
-        assert_eq!(service.update(&core, None).await["phase"], "building");
-        assert_eq!(service.update(&core, None).await["phase"], "building", "armed already: followed, not started again");
+        let (core, stand, desk, service) = rig(dir.path(), home, golden["slots"][0]["state"].clone(), true);
+        assert_eq!(service.update(&core, Some("0.4.3")).await["phase"], "building");
+        assert_eq!(service.update(&core, Some("0.4.3")).await["phase"], "building", "armed already: followed, not started again");
         assert_eq!(stand.starts.lock().unwrap().len(), 1);
         assert_eq!(stand.starts.lock().unwrap()[0]["origin"], "http://127.0.0.1:12345");
         assert_eq!(service.entries().len(), 1);
         assert_eq!(service.entries()[0]["tool"], "update");
+        assert_eq!(stand.starts.lock().unwrap()[0]["repo"], json!(repo));
+        assert!(s(&service.entries()[0], "why").contains("clicked \"Update to 0.4.3\" on a local build"));
+        let log = fs::read_to_string(dir.path().join("logs/updater.log")).unwrap();
+        assert!(log.contains("info: local update to 0.4.3: restart slot armed (11111111-2222-3333-4444-555555555555)"));
+        assert!(log.contains("a restart is armed already; following it"));
 
         *stand.state.lock().unwrap() = Some(golden["slots"][5]["state"].clone());
         desk.sync(&core).await;
@@ -538,7 +578,7 @@ mod tests {
     #[tokio::test]
     async fn no_source_refuses_without_ever_invoking_the_worker() {
         let dir = tempfile::tempdir().unwrap();
-        let (core, stand, _desk, service) = rig(dir.path(), json!({}), Value::Null);
+        let (core, stand, _desk, service) = rig(dir.path(), json!({}), Value::Null, true);
         assert_eq!(
             service.update(&core, Some("0.4.3")).await,
             json!({"phase":"failed","detail":"PodCode's own source is not one of the projects here, so it cannot build the update."})

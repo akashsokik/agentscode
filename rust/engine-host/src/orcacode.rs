@@ -430,6 +430,30 @@ mod tests {
     }
 
     #[test]
+    fn usage_and_complete_tool_inputs_match_the_transcript() {
+        let totals = json!({"inputTokens":10,"outputTokens":5,"cacheReadTokens":90,"cacheCreateTokens":3,"cost":0.1});
+        assert_eq!(orcacode_usage(Some(&totals)), Some(TurnUsage {
+            input_tokens: 10, output_tokens: 5, cache_read_tokens: 90, cache_write_tokens: 3,
+        }));
+        assert_eq!(orcacode_usage(Some(&json!({"inputTokens":-1,"outputTokens":"x"}))), Some(TurnUsage::default()));
+        assert_eq!(orcacode_usage(None), None);
+        let mcp = "mcp__podcode__list_agents";
+        for (name, args, label, expected) in [
+            ("shell", json!({"command":"npm test"}), "Bash", json!({"command":"npm test"})),
+            ("read_file", json!({"path":"src/a.ts"}), "Read", json!({"file_path":"src/a.ts"})),
+            ("edit_file", json!({"path":"a.ts","old":"x","new":"y"}), "Edit", json!({"file_path":"a.ts","old_string":"x","new_string":"y"})),
+            ("edit_file", json!({"edits":[{"path":"a.ts","old":"x","new":"y"}]}), "MultiEdit", json!({"file_path":"a.ts","edits":[{"old_string":"x","new_string":"y"}]})),
+            // TypeScript's undefined path is absent in the serialized input.
+            ("grep", json!({"query":"TODO"}), "Grep", json!({"pattern":"TODO"})),
+            (mcp, json!({}), mcp, json!({})),
+        ] {
+            let (actual, input) = normalize_tool(name, args.as_object().unwrap());
+            assert_eq!(actual, label);
+            assert_eq!(Value::Object(input), expected, "{name}");
+        }
+    }
+
+    #[test]
     fn tools_usage_and_errors() {
         let input = |v: Value| v.as_object().unwrap().clone();
         assert_eq!(normalize_tool("shell", &input(json!({ "command": "ls" }))), ("Bash".to_string(), input(json!({ "command": "ls" }))));
