@@ -234,6 +234,25 @@ test('stale hub socket folders are swept; a live hub\'s, a young one and one hol
   }
 });
 
+test('an invocation being appended becomes visible at its newline and malformed records still fail', async () => {
+  const dir = tempDir('hub-log');
+  const hub = await startEngineHub({ dir });
+  try {
+    const log = path.join(dir, 'engine-invocations.jsonl');
+    const record = { engine: 'codex', argv: ['--version'], cwd: dir, pid: 1, env: [] };
+    const line = JSON.stringify(record);
+    fs.writeFileSync(log, line + '\n' + line.slice(0, -2));
+    assert.deepEqual(hub.invocations(), [record]);
+    fs.appendFileSync(log, line.slice(-2) + '\n');
+    assert.deepEqual(hub.invocations(), [record, record]);
+    fs.appendFileSync(log, '{bad}\n');
+    assert.throws(() => hub.invocations(), SyntaxError);
+  } finally {
+    await hub.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a fixture write makes its folder again: hub.linger after the run lost its usage folder (ACH-480)', async () => {
   const dir = tempDir('hub-linger');
   const hub = await startEngineHub({ dir });

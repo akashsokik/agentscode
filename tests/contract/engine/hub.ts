@@ -489,7 +489,9 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
     invocations() {
       let text = '';
       try { text = fs.readFileSync(logPath, 'utf8'); } catch { return []; }
-      return text.split('\n').filter(Boolean).map(line => JSON.parse(line) as StubInvocation);
+      // A concurrent startup probe may still be appending the last JSONL record.
+      // Only the newline commits a record. Keep rejecting malformed complete lines.
+      return text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(line => JSON.parse(line) as StubInvocation);
     },
     usage(fixtures) {
       for (const [service, secret] of Object.entries(fixtures.keychain ?? {})) {
