@@ -2349,3 +2349,7 @@ mod tests;
 #[cfg(test)]
 #[path = "user_work_tests.rs"]
 mod user_work_tests;
+
+#[cfg(test)]
+#[path = "r14_e5c_refs_tests.rs"]
+mod r14_e5c_refs_tests;

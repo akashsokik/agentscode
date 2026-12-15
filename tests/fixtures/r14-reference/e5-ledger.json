@@ -1,14 +1,14 @@
 {
   "issue": "ACH-532",
   "source": "d42960289bc44725921013d6a7f5ae0eecf433d0",
-  "scope": "Batches 1 (ACH-532) and 2 (ACH-540). All nine original files and every assert call site are mapped. Line and column plus the first expression line identify multiline calls in the immutable Git source. Loop/table assertions retain every input. Unmatched cases remain executable and are not rollback tests. ACH-540 ports the first eight projectRefs cases (81 original assertion sites); the remaining orchestration/transport assertions stay executable for ACH-549; ACH-539 tracks Work coalescing. Legacy rename migration/env references remain until J by design. This ledger does not claim that all nine files can run without server/.",
+  "scope": "Batches 1 (ACH-532), 2 (ACH-540) and 3 (ACH-549). All nine original files and every assert call site are mapped. Line and column plus the first expression line identify multiline calls in the immutable Git source. Loop/table assertions retain every input. Unmatched cases remain executable and are not rollback tests. ACH-540 ports the first eight projectRefs cases (81 original assertion sites); ACH-549 ports the last 29 projectRefs sites to native tools, instructions and startup tests. Other retained backend cases remain executable; ACH-539 tracks Work coalescing. Legacy rename migration/env references remain until J by design. This ledger does not claim that all nine files can run without server/.",
   "counts": {
-    "retained-backend": 734,
-    "ported-rust": 131,
+    "retained-backend": 705,
+    "ported-rust": 157,
     "retained-ui": 49,
     "retained-test-support": 2,
     "retained-until-J": 56,
-    "ported-native-http": 5
+    "ported-native-http": 8
   },
   "decisions": [
     "docs/rust-migration/PLAN.md section 7",
@@ -1983,11 +1983,11 @@
           "sourceLine": 240,
           "sourceTestSha256": "68ae4d85fd11e8838cca3dfedea072ae88bf4596f1e02de3c520643e472309d6",
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/projectRefs.test.ts",
-            "test": "agents add, read and search notes through the tools, and see the index in their instructions",
-            "followup": "ACH-549",
-            "reason": "Keep this writer/instruction fixture executable until ACH-549 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "kind": "ported-rust",
+            "issue": "ACH-549",
+            "file": "rust/podcode-core/src/core/r14_e5c_refs_tests.rs",
+            "test": "agents_add_read_search_and_receive_reference_instructions_once",
+            "reason": "Exercise lifecycle, comms tools and per-agent instructions with the original roles, inputs, errors, ordered results, prompt refreshes and disk paths."
           },
           "assertions": [
             {"line": 246, "column": 3, "expression": "assert.equal(web.code, 'ACM');"},
@@ -2023,11 +2023,11 @@
           "sourceLine": 303,
           "sourceTestSha256": "0b51abc773872aa9253b05dddb673323baf4ab3b99b84ae6be3e08a94e133a04",
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
+            "issue": "ACH-549",
             "file": "tests/projectRefs.test.ts",
             "test": "codes are assigned on load to projects from before codes, and a seed file in the data folder is applied once",
-            "followup": "ACH-549",
-            "reason": "Keep this writer/instruction fixture executable until ACH-549 matches its counters, malformed-file recovery, codes, seed and manager-tool assertions; existing native refs tests are not claimed as exact replacements here."
+            "reason": "Boot Rust with the original pre-code state, preferences and seed. Check codes on disk and verify the same project codes and single decision before and after a restart."
           },
           "assertions": [
             {"line": 325, "column": 3, "expression": "assert.deepEqual([...first.store.projects.values()].map(p => p.code), ['AWA', 'DOC', 'LON']);"},
