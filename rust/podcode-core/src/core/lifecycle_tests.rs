@@ -106,3 +106,23 @@ async fn a_new_agents_first_task_is_sent_to_it() {
     assert!(said.iter().any(|e| e["kind"] == "error" && e["text"] == "Could not start the first task: The turn loop stopped."), "{said:?}");
     assert!(core.store.lock().await.agent(agent["id"].as_str().unwrap()).is_some());
 }
+
+/// ACH-543: contextUsage.test.ts model change drops only the window through the real update path.
+#[tokio::test]
+async fn r14_e3d_model_change_drops_only_context_window() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("state.json"),json!({"agents":[{"id":"a1","name":"Ada","engine":"claude","model":"","status":"idle","projectIds":null,"context":{"used":40000,"window":200000}}],"projects":[]}).to_string()).unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    assert_eq!(
+        core.snapshot().await["agents"][0]["context"],
+        json!({"used":40000,"window":200000})
+    );
+    update_agent(&core, "a1", &json!({"model":"opus"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        core.store.lock().await.agent("a1").unwrap()["context"],
+        json!({"used":40000})
+    );
+    core.shutdown();
+}

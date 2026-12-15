@@ -966,3 +966,7 @@ mod tests {
         assert_eq!(launch.servers(Some("t"), "dev", None)[0]["env"].as_object().unwrap().len(), 2);
     }
 }
+
+#[cfg(test)]
+#[path = "r14_e3d_launch_tests.rs"]
+mod r14_e3d_launch_tests;

@@ -483,3 +483,63 @@ fn helpers_as_typescript_has_them() {
     assert!(same_context_usage(Some(&json!({ "used": 5 })), Some(&json!({ "used": 5 }))));
     assert!(!same_context_usage(Some(&json!({ "used": 5 })), Some(&json!({ "used": 5, "window": 9 }))));
 }
+
+/// ACH-543: contextUsage.test.ts manager hook sequence and new-session clearing.
+#[test]
+fn r14_e3d_context_readings_and_new_session() {
+    let mut world = World {
+        agent: json!({"id":A,"name":"Ada","engine":"claude","status":"idle","sessionId":"s"})
+            .as_object()
+            .unwrap()
+            .clone(),
+    };
+    let mut fake = Fake {
+        now: 1_796_600_000_000,
+        uuids: 0,
+        calls: vec![],
+        busy: false,
+        accepting: true,
+        queued_user_tasks: 0.0,
+        mail_pending: 0.0,
+        mail_stopped: false,
+        urgent: vec![],
+        super_id: None,
+        user_work: false,
+        cwd_fails: false,
+        has_runner: true,
+        messages: vec![],
+        claim_suggested: vec![],
+        side_tokens: vec![],
+        user_wakes_sent: vec![],
+        switching: false,
+        shutting_down: false,
+        names: vec![],
+    };
+
+    let mut glue = Glue::new(300_000);
+    glue.context(&mut fake, &mut world, A, &json!({"used":40000}));
+    glue.context(&mut fake, &mut world, A, &json!({"window":200000}));
+    let broadcasts = |fake: &Fake| {
+        fake.calls
+            .iter()
+            .filter(|c| c[0] == "hub.broadcast" && c[1]["type"] == "agent")
+            .count()
+    };
+    let before = broadcasts(&fake);
+    assert!(before > 0, "the initial readings really were broadcast");
+    glue.context(&mut fake, &mut world, A, &json!({"used":40000}));
+    assert_eq!(
+        broadcasts(&fake),
+        before,
+        "unchanged reading is not broadcast"
+    );
+    assert_eq!(
+        world.agent["context"],
+        json!({"used":40000,"window":200000})
+    );
+    fake.names.push("newSession");
+    world.agent.insert("context".into(), json!({"used":40000}));
+    glue.new_session(&mut fake, &mut world, A, 0);
+    glue.new_session_settled(&mut fake, &mut world, A);
+    assert!(!world.agent.contains_key("context"));
+}
