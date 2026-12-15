@@ -193,10 +193,10 @@ impl Loop {
     // ---- whether PodCode may start a claim turn ----------------------------------------------------
 
     /// manager.ts podcodeTurnHeld (userWork false): why PodCode would not start a turn of its own now.
-    fn podcode_turn_held(&self, store: &Store, agent: &Value) -> Option<&'static str> {
+    pub(super) fn podcode_turn_held(&self, store: &Store, agent: &Value) -> Option<&'static str> {
         let id = s(agent, "id");
         let stopped = self.comms.as_ref().is_some_and(|c| c.mail_stopped(id)) || agent.get("stoppedByUser") == Some(&json!(true));
-        let facts = TurnFacts { stopped_by_user: stopped, status: s(agent, "status").to_string(), on_paired_mail: false };
+        let facts = TurnFacts { stopped_by_user: stopped, status: s(agent, "status").to_string(), on_paired_mail: self.st.paired_turns.contains(id) };
         let queued = || {
             self.rt.scoped.get(id).is_some_and(ScopedRunner::busy) || num(agent.get("queued")) > 0.0
                 || store.messages().iter().any(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued"))
@@ -462,7 +462,7 @@ impl Loop {
         let Some(dev_id) = issue.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str).map(str::to_string) else { return };
         let Some(dev) = store.agent(&dev_id).cloned() else { return };
         let stopped = self.comms.as_ref().is_some_and(|c| c.mail_stopped(&dev_id)) || dev.get("stoppedByUser") == Some(&json!(true));
-        if self.core.shutting_down() || stopped { return; }
+        if self.core.shutting_down() || stopped || self.st.paired_turns.contains(&dev_id) { return; }
         if !self.can_start_turn(&dev_id) {
             // afterSwitch: the switch's end retries it.
             if self.st.switching.contains(&dev_id) {

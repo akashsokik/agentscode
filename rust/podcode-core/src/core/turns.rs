@@ -159,6 +159,7 @@ struct AgentView {
     accepting: bool,
     queued_user: usize,
     user_turn: bool,
+    paired_mail: bool,
     /// manager.ts turnActivityAt: when its turn last showed a sign of life (claim clock ms), kept after
     /// the turn as TypeScript keeps it; with `tools_running`, claimWorking's stuck rule (ACH-465).
     activity_at: Option<i64>,
@@ -401,8 +402,7 @@ impl super::wakeups::WakeTurns for Seams {
         !view.switching.contains(agent) && view.agents.get(agent).is_none_or(|a| !a.runner || a.accepting)
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
-    /// Paired-machine mail turns are ACH-389's: none here yet.
-    fn on_paired_mail(&self, _agent: &str) -> bool { false }
+    fn on_paired_mail(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.paired_mail) }
     fn podcode_in_flight(&self) -> usize { self.view().claim_turns }
     fn start_wake(&self, turn: crate::wakeups::WakeTurn) {
         self.mark_busy(&turn.agent_id);
@@ -645,6 +645,9 @@ struct Shared {
     urgent: Option<Vec<Value>>,
     /// manager.ts claimTurns: PodCode's own turns in flight (ACH-344's wake-ups count them).
     claim_turns: HashSet<String>,
+    /// ACH-D145: a paired message cannot arrange local work, even after it finishes.
+    /// Only the start of a new, local turn lifts this hold (manager.ts pairedTurn).
+    paired_turns: HashSet<String>,
     /// The claim upkeep's memory (ACH-388).
     upkeep: claim_upkeep::Upkeep,
     /// turnActivityAt: each agent's last sign of life in its turn (claimWorking's quiet limit).
@@ -803,7 +806,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -895,6 +898,7 @@ impl Loop {
                 accepting: runner.is_none_or(ScopedRunner::accepting),
                 queued_user: runner.map(ScopedRunner::queued_user_tasks).unwrap_or(0),
                 user_turn,
+                paired_mail: self.st.paired_turns.contains(id),
                 activity_at: self.st.turn_activity_at.get(id).copied(),
                 tools_running: self.glue.tools_in_flight(id).is_some_and(|t| !t.is_empty()),
             })
@@ -1988,7 +1992,10 @@ impl GlueHost for GHost<'_> {
     fn runners_delete(&mut self, id: &str) { self.push(Work::RunnersDelete(id.into())); }
     fn tokens_delete(&mut self, id: &str) { self.st.tokens.remove(id); }
     fn side_tokens_delete(&mut self, token: &str) { self.st.side_tokens.retain(|(t, _)| t != token); }
-    fn paired_turn(&mut self, _id: &str, _paired: bool) {}
+    fn paired_turn(&mut self, id: &str, paired: bool) {
+        if paired { self.st.paired_turns.insert(id.into()); }
+        else { self.st.paired_turns.remove(id); }
+    }
     fn switching_add(&mut self, id: &str) { self.st.switching.insert(id.into()); }
     fn finish_switch(&mut self, id: &str) {
         let next = self.st.switch_over(id);

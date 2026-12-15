@@ -309,6 +309,60 @@ async fn turn_news_is_keyed_untrusted_and_only_reports_free_agents_that_need_ass
     assert!(prompt.contains("Rex hit a problem: <untrusted>Error: failed"));
 }
 
+#[tokio::test]
+async fn paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn() {
+    use super::super::wakeups::{WakeTurns, WakeupsService};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({
+        "agents": [{"id":"a","name":"Ada","engine":"codex","role":"dev","status":"idle","projectIds":null}],
+        "messages": [{"id":"m","toAgentId":"a","status":"delivered","remote":{"deviceId":"dev_paired1"}}],
+        "settings": {"superQuietFrom":"00:00","superQuietTo":"00:00"},
+    }).to_string()).unwrap();
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let mail = Arc::new(CommsService::new(issues.clone()));
+    let wakes = Arc::new(WakeupsService::new(issues.clone(), mail.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), mail.clone(), wakes.clone()]).unwrap();
+    let comms = mail.comms().unwrap();
+    // Drive hooks by hand. No actor is listening for a post-tool mail check.
+    let (tx, _) = mpsc::unbounded_channel();
+    let view = Arc::new(RwLock::new(View::default()));
+    let seams = Arc::new(Seams(Handle { tx: tx.clone(), view: view.clone() }));
+    wakes.set_turns(seams.clone());
+    comms.set_turn_host(seams.clone());
+    comms.set_tokens(seams.clone());
+    let mut actor = Loop::new(core.clone(), Some(comms.clone()), issues, tx, view);
+    actor.st.tokens.insert("a".into(), "token".into());
+    {
+        let mut store = core.store.lock().await;
+        actor.hook(&mut store, "a", Hook::TurnStart(Some(json!({"source":"agent","messageId":"m"}))));
+        actor.publish(&store);
+    }
+    // No provider process in this rig. Publish that the caller is in an active turn.
+    seams.mark_busy("a");
+    let args = json!({"in":5, "note":"Check the build"});
+    for tool in ["schedule_checkback", "watch_issue"] {
+        let error = comms.comms_call(&core, None, "token", &json!(tool), &args).await.unwrap_err();
+        assert_eq!(error.status, 403);
+        assert!(error.message.contains("paired machine"));
+    }
+    {
+        let mut store = core.store.lock().await;
+        actor.hook(&mut store, "a", Hook::TurnEnd(Map::from_iter([("ok".into(), json!(true))])));
+        actor.publish(&store);
+        assert!(seams.on_paired_mail("a"), "still held when idle");
+        assert_eq!(actor.podcode_turn_held(&store, store.agent("a").unwrap()), Some("on paired-machine mail"));
+        actor.sent_back(&mut store, &json!({"key":"APP-1","claim":{"agentId":"a"}}), "Rex", "Retry");
+        assert!(!actor.st.claim_turns.contains("a"), "a review must not start a turn on paired mail");
+        actor.hook(&mut store, "a", Hook::TurnStart(Some(json!({"source":"user"}))));
+        actor.publish(&store);
+        assert!(!seams.on_paired_mail("a"));
+        assert!(!store.agent("a").unwrap()["checkbacks"].is_array());
+    }
+    seams.mark_busy("a");
+    comms.comms_call(&core, None, "token", &json!("schedule_checkback"), &args).await.unwrap();
+    assert_eq!(core.store.lock().await.agent("a").unwrap()["checkbacks"].as_array().unwrap().len(), 1);
+}
+
 /// The transcript's entries of `kind`, their text.
 fn transcript(dir: &std::path::Path, agent: &str, kind: &str) -> Vec<String> {
     std::fs::read_to_string(dir.join("transcripts").join(format!("{agent}.jsonl"))).unwrap_or_default().lines()
