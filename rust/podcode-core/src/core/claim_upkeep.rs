@@ -212,8 +212,8 @@ impl Loop {
     }
 
     /// manager.ts noticeHeld: the same holds as a claim prompt.
-    fn notice_held(&self, store: &Store, dev: &Value) -> bool {
-        self.core.shutting_down() || !self.can_start_turn(s(dev, "id")) || self.st.claim_turns.len() >= CLAIM_PROMPTS_IN_FLIGHT || self.podcode_turn_held(store, dev).is_some()
+    fn notice_held(&mut self, store: &Store, dev: &Value) -> bool {
+        self.core.shutting_down() || !self.can_start_turn(s(dev, "id")) || self.claim_turns_in_flight() >= CLAIM_PROMPTS_IN_FLIGHT || self.podcode_turn_held(store, dev).is_some()
     }
 
     /// A claim turn: the system line, then the prompt as a PodCode task (CLAIM_PROMPT_SUMMARY).
@@ -513,7 +513,7 @@ impl Loop {
     pub(super) fn prompt_to_claim(&mut self, store: &mut Store, id: &str) -> bool {
         let Some(desk) = self.desk() else { return false };
         let Some(agent) = store.agent(id).cloned() else { return false };
-        if self.core.shutting_down() || !self.can_start_turn(id) || self.st.claim_turns.len() >= CLAIM_PROMPTS_IN_FLIGHT || self.claim_prompt_held(store, &desk, &agent).is_some() { return false; }
+        if self.core.shutting_down() || !self.can_start_turn(id) || self.claim_turns_in_flight() >= CLAIM_PROMPTS_IN_FLIGHT || self.claim_prompt_held(store, &desk, &agent).is_some() { return false; }
         // ACH-204: don't reserve a suggestion for an engine that cannot take the turn.
         if let (Some(board), Some(engines)) = (self.comms.as_ref().and_then(|c| c.usage.get()), self.engines.as_ref()) {
             if board.at_limit(engines, s(&agent, "engine"), agent["machine"]["id"].as_str()) { return false; }
@@ -587,7 +587,7 @@ impl Loop {
         let ids: Vec<String> = store.agents().map(|a| s(a, "id").to_string()).collect();
         let mut started = 0;
         for id in ids {
-            if started >= max || self.st.claim_turns.len() >= CLAIM_PROMPTS_IN_FLIGHT { return; }
+            if started >= max || self.claim_turns_in_flight() >= CLAIM_PROMPTS_IN_FLIGHT { return; }
             if self.prompt_to_claim(store, &id) { started += 1; }
         }
     }

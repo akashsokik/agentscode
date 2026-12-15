@@ -882,8 +882,16 @@ impl Loop {
         }
     }
 
+    // ACH-440: a dropped prompt may never reach turn_end. Prune the actual set
+    // so the scheduler and the wake-up snapshot agree, even after the runner goes.
+    fn claim_turns_in_flight(&mut self) -> usize {
+        self.st.claim_turns.retain(|id| self.rt.scoped.get(id).is_some_and(ScopedRunner::busy));
+        self.st.claim_turns.len()
+    }
+
     /// The snapshot mail reads (see the module notes), as the Store and the runners are now.
-    fn publish(&self, store: &Store) {
+    fn publish(&mut self, store: &Store) {
+        let in_flight = self.claim_turns_in_flight();
         let mut view = self.view.write().unwrap_or_else(|e| e.into_inner());
         view.agents = store.agents().map(|agent| {
             let id = str_of(agent, "id");
@@ -908,9 +916,7 @@ impl Loop {
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
         view.approvals = self.glue.approvals();
-        // ACH-440: a slot counts only while its agent has a turn running or waiting; one whose prompt
-        // never ran (dropped with its session) would otherwise hold it for good and stop every wake.
-        view.claim_turns = self.st.claim_turns.iter().filter(|id| self.rt.scoped.get(*id).is_some_and(ScopedRunner::busy)).count();
+        view.claim_turns = in_flight;
     }
 
     /// Runs `f` on the glue with the Store's agents and the host beside them.
@@ -1822,7 +1828,11 @@ impl Loop {
                 // runnerFor's cancelled: closing for a restart keeps the prompt; else it is cancelled.
                 let entry_id = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str);
                 if self.core.shutting_down() && self.st.queues.has(agent, entry_id) { return; }
-                if let Some(entry) = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str) { self.st.queues.cancelled(agent, entry); }
+                use podcode_core::turns::glue::{CLAIM_PROMPT_SUMMARY, MIDTURN_FOLLOWUP_SUMMARY, WAKE_SUMMARY};
+                let dropped = task.as_ref().is_some_and(|t| t["source"] == "system"
+                    && matches!(str_of(t, "summary"), CLAIM_PROMPT_SUMMARY | WAKE_SUMMARY | MIDTURN_FOLLOWUP_SUMMARY));
+                if dropped && self.glue.podcode_turn(agent).is_none() { self.st.claim_turns.remove(agent); }
+                if let Some(entry) = entry_id { self.st.queues.cancelled(agent, entry); }
                 self.add_entry(store, agent, json!({ "id": uuid(), "kind": "system", "text": format!("Queued message cancelled: {reason}") }));
                 self.st.work.push_back(Work::Channels(Chan::Cancelled(agent.into(), task, reason)));
             }

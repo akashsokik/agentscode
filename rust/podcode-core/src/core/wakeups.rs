@@ -244,6 +244,11 @@ impl WakeupsService {
         *self.turns.write().unwrap() = turns;
     }
 
+    #[cfg(test)]
+    pub(super) async fn tick_once(&self, core: &Arc<Runtime>) {
+        self.ticker().tick(core).await;
+    }
+
     fn ticker(&self) -> Ticker {
         Ticker { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), stuck: self.stuck.clone(), ticking: self.ticking.clone(), env: self.env.clone() }
     }

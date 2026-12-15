@@ -494,19 +494,24 @@ async fn a_gone_reviewers_sandbox_results_are_dropped() {
 /// agent's due wake still starts.
 #[tokio::test(flavor = "multi_thread")]
 async fn stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight() {
-    use super::super::wakeups::WakeTurns;
+    use super::super::wakeups::{Env, WakeTurns, WakeupsService};
     let dir = std::env::temp_dir().join(format!("turns-inflight-{}-{}", std::process::id(), uuid()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("state.json"), serde_json::to_string(&json!({
+        "settings": { "superQuietFrom": "00:00", "superQuietTo": "00:00" },
         "agents": [
             { "id": "a", "name": "Ada", "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
             { "id": "b", "name": "Bo", "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
-            { "id": "c", "name": "Cy", "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
+            { "id": "c", "name": "Cy", "checkbacks": [{"id":"cb1","at":1799999400000i64,"dueAt":1800000000000i64,"note":"Recheck the soak."}], "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
         ],
     })).unwrap()).unwrap();
     let issues = Arc::new(super::super::issues::IssuesService::default());
-    let core = Runtime::boot(&dir, vec![issues.clone()]).unwrap();
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let wakeups = WakeupsService::with_env(issues.clone(), comms.clone(), Env {
+        now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), ..Env::default()
+    });
+    let core = Runtime::boot(&dir, vec![issues.clone(), comms]).unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
     let view = Arc::new(RwLock::new(View::default()));
     let mut actor = Loop::new(core.clone(), None, issues, tx.clone(), view.clone());
     let store = core.store.lock().await;
@@ -516,10 +521,20 @@ async fn stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight() {
     assert!(!actor.rt.scoped.values().any(ScopedRunner::busy));
     actor.publish(&store);
     let seams = Seams(Handle { tx, view });
+    assert!(actor.st.claim_turns.is_empty(), "the claim scheduler must see the same free slots as wakeups");
     assert_eq!(seams.podcode_in_flight(), 0, "stale slots of idle agents are not turns in flight");
     // wakeups.rs PODCODE_TURNS_IN_FLIGHT (manager.ts CLAIM_PROMPTS_IN_FLIGHT) is 2: room for Cy's wake.
     assert!(seams.podcode_in_flight() < 2, "so Cy's due wake may start");
     drop(store);
+    wakeups.set_turns(Arc::new(seams));
+    wakeups.tick_once(&core).await;
+    let mut wakes = Vec::new();
+    while let Ok(cmd) = rx.try_recv() {
+        if let Cmd::Wake { agent, prompt, .. } = cmd { wakes.push((agent, prompt)); }
+    }
+    assert_eq!(wakes.len(), 1, "Cy's check-back starts on the first tick");
+    assert_eq!(wakes[0].0, "c");
+    assert!(wakes[0].1.contains("Recheck the soak."));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -612,4 +627,27 @@ async fn mid_turn_control_reads_the_current_project_directories() {
     assert_eq!(directories(&store), [api.canonicalize().unwrap().to_string_lossy()]);
     store.agent_mut("cy").unwrap()["projectIds"] = json!(["web"]);
     assert!(directories(&store).is_empty());
+}
+
+#[tokio::test]
+async fn cancelled_claim_slots_are_returned_without_releasing_a_running_wake() {
+    use podcode_core::turns::glue::{CLAIM_PROMPT_SUMMARY, MIDTURN_FOLLOWUP_SUMMARY, WAKE_SUMMARY};
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    let cancel = |source: &str, summary: &str| {
+        Hook::Cancelled(Some(json!({"source":source, "summary":summary})), "session closed".into())
+    };
+    for summary in [CLAIM_PROMPT_SUMMARY, WAKE_SUMMARY, MIDTURN_FOLLOWUP_SUMMARY] {
+        actor.st.claim_turns.insert("r".into());
+        actor.hook(&mut store, "r", cancel("user", summary));
+        assert!(actor.st.claim_turns.contains("r"), "a user prompt with the same title has no slot");
+        actor.hook(&mut store, "r", cancel("system", summary));
+        assert!(actor.st.claim_turns.is_empty(), "the dropped {summary} prompt returns its slot");
+    }
+    actor.st.claim_turns.insert("r".into());
+    actor.hook(&mut store, "r", Hook::TurnStart(Some(json!({"source":"system","summary":WAKE_SUMMARY}))));
+    actor.hook(&mut store, "r", cancel("system", CLAIM_PROMPT_SUMMARY));
+    assert!(actor.st.claim_turns.contains("r"), "a running wake still owns this slot");
+    actor.hook(&mut store, "r", Hook::TurnEnd(Map::from_iter([("ok".into(), json!(true))])));
+    assert!(actor.st.claim_turns.is_empty());
 }
