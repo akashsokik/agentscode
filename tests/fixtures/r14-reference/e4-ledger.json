@@ -447,9 +447,7 @@
    ]
   },
   "tests/userProfile.test.ts": {
-   "serverImportsLeft": [
-    "errors.ts and the helpers.ts harness: the three kept reference tests"
-   ],
+   "serverImportsLeft": [],
    "tests": [
     {
      "title": "user.md round-trips: tags, from, why, and text that looks like markup",
@@ -493,9 +491,8 @@
     },
     {
      "title": "a hand edit of user.md reaches the agents and the app",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference for the app's 'profile' event (runtimeGaps); the agents' half also runs natively as 'a hand edit of user.md reaches the agents on the native core'",
-     "kept": "ACH-544 is in review, outside this branch. Keep the reference assertion for the app event after a manual edit until the fix and its regression tests land."
+     "disposition": "native",
+     "where": "Same test on startRust in tests/userProfile.test.ts"
     },
     {
      "title": "a dream adds what the user said outright, proposes what it inferred, and refuses what a peer said",
@@ -514,15 +511,13 @@
     },
     {
      "title": "what two agents both remember is proposed for the profile; accepting moves it out of their memory",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference: the native core never offers a promotion (runtimeGaps). The finder is rust/podcode-core/tests/r14_e4_parity.rs user_profile_what_two_agents_both_remember_is_proposed_once; accepting is native in 'accepting a promotion on the native core adds it for both agents and moves it out of their memory'",
-     "kept": "ACH-544 is in review, outside this branch. Keep the reference assertion for offering shared memories after a dream until the fix and its regression tests land."
+     "disposition": "rust",
+     "where": "rust/podcode-core/src/core/dreams_tests.rs a_dream_that_changed_memory_offers_what_two_agents_both_remember"
     },
     {
      "title": "a rejected promotion is not offered again, and agents with dreaming off take no part",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference for the same gap; the rejected-not-offered-again half is in the Rust finder test, the 400 for an unknown action in the native accept test",
-     "kept": "ACH-544 is in review, outside this branch. Keep the reference assertion for rejection and exclusion of agents with dreaming off until the fix and its regression tests land."
+     "disposition": "rust",
+     "where": "rust/podcode-core/src/core/dreams_tests.rs a_rejected_promotion_stays_rejected_and_only_applied_memory_ops_trigger_a_scan"
     },
     {
      "title": "the app reads, adds, edits and deletes the profile and decides proposals over HTTP",
@@ -690,9 +685,7 @@
    ]
   },
   "tests/storageCleanup.test.ts": {
-   "serverImportsLeft": [
-    "storageCleanup.ts for the symlink beside a real output (ACH-545)"
-   ],
+   "serverImportsLeft": [],
    "tests": [
     {
      "title": "lists recognised outputs only in an assigned workspace with adjacent package.json or clean Git repo",
@@ -801,9 +794,8 @@
     },
     {
      "title": "a configured symlink data root works but links below it remain excluded",
-     "disposition": "kept",
-     "where": "kept on the TypeScript reference for the link beside the output (runtimeGaps); the alias half is native as 'a configured symlink data root works on the native core'",
-     "kept": "ACH-545 remains unresolved on this branch. Rust omits the real output as well as its symlink."
+     "disposition": "native",
+     "where": "Same test on startRust in tests/storageCleanup.test.ts"
     },
     {
      "title": "a refused Git removal records a skipped manifest outcome and keeps the worktree",
@@ -884,18 +876,6 @@
   }
  ],
  "runtimeGaps": [
-  {
-   "found in": "tests/userProfile.test.ts 'what two agents both remember is proposed for the profile ...' and 'a rejected promotion is not offered again ...'",
-   "gap": "The native core never offers a promotion: nothing calls dreams::profile::find_promotions (manager.ts promote() runs after a dream that applied a memory op, manager.ts:553). Deciding one works natively (core/dreams.rs decide_profile)."
-  },
-  {
-   "found in": "tests/userProfile.test.ts 'a hand edit of user.md reaches the agents and the app'",
-   "gap": "The native core sends no 'profile' event when user.md changed outside the app: manager.ts readProfile() broadcasts when the entries differ from the last it saw; core/dreams.rs broadcasts only from its own writes. Agents do get the edit on their next turn."
-  },
-  {
-   "found in": "tests/storageCleanup.test.ts 'a configured symlink data root works but links below it remain excluded'",
-   "gap": "With a symlink in the workspace that points at a build output (workspace/dist -> workspace/node_modules, any link name), GET /api/storage/cleanup/candidates on the native core lists nothing, where TypeScript still lists the real output (1 candidate) and only leaves the link out. Same on a plain and on an aliased data folder. rust/podcode-core/src/storage/cleanup.rs discover/build_output_check. It errs on the safe side (lists less), so nothing is removed wrongly."
-  },
   {
    "found in": "tests/orcacode.test.ts '--add-dir support comes from what orcacode --help lists, asked once per binary'",
    "gap": "TypeScript asks an orcacode binary for --help again once the file changed (config.ts orcacodeAddDir keys its answer on the file), so an `orcacode update` is seen without a restart. The native core probes the engines once per start (rust/podcode-core/src/core/routes.rs engines OnceCell; core/models.rs engines()), so engines.orcacode.addDir stays as it was until PodCode restarts; POST /api/models/refresh does not ask again."

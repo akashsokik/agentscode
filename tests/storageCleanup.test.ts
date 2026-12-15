@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { gitEnv } from './isolate.ts';
-import { cleanupStorage, emptyStorageBackups, listStorageCleanupCandidates, type StorageCleanupDeps } from '../server/storageCleanup.ts';
 import { startRust, type Target } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
@@ -19,7 +18,6 @@ await ensureRustTestBinaries();
 // the cleanup and the emptying are HTTP calls. runFrom restarts with the desktop executable path.
 // tests/fixtures/r14-reference/e4-ledger.json maps every case.
 
-type ReferenceOwner = ReturnType<StorageCleanupDeps['agents']> extends Iterable<infer T> ? T : never;
 interface Worktree { path: string; cwd: string; branch: string; base: string; baseCommit: string; repoRoot: string; gitDir: string }
 interface Owner { id: string; name: string; home: string; worktree: Worktree | null; status: 'done' | 'working' | 'waiting' }
 interface Candidate { id: string; agentId: string; kind: 'build-output' | 'worktree'; label: string; relPath: string; bytes: number; reason: string }
@@ -459,16 +457,17 @@ test('worktree removal never executes clean or process filters from config and a
   assert.equal(fs.existsSync(target), false);
 });
 
-// The alias half runs natively; with the link beside the output the native core lists nothing, where
-// TypeScript still lists the output (a runtime gap, e4-ledger.json runtimeGaps), so the whole case
-// also stays on the reference below.
-test('a configured symlink data root works on the native core', async t => {
+test('a configured symlink data root works but links below it remain excluded', async t => {
   const f = await fixture(t, { aliasData: true }), agent = f.owner();
-  f.output(f.workspace(agent));
+  const output = f.output(f.workspace(agent));
+  const link = path.join(f.workspace(agent), 'dist');
+  fs.symlinkSync(output, link, 'dir');
   assert.ok(fs.lstatSync(f.core.home).isSymbolicLink() && f.core.home !== f.dataDir, 'the core was given an alias of its data folder');
   const candidates = await f.list();
   assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].relPath, 'agents/idle/workspace/node_modules');
   const result = await f.cleanup([candidates[0].id]);
+  assert.equal(fs.readlinkSync(link), output);
   assert.equal(result.removed.length, 1);
   assert.ok(result.backupDir?.startsWith(fs.realpathSync(f.dataDir)));
   assert.ok((await f.empty()).freedBytes > 0);
@@ -642,52 +641,4 @@ test('invalid recorded build roots keep the packaged-app fallback active', { ski
     const result = await f.cleanup([selected.id]);
     assert.match(result.skipped[0].reason, /location is unknown.*packaged app/);
   }
-});
-
-// ACH-545: the Rust discovery pass still excludes the real output beside the link.
-// Keep the complete reference case until that fix lands. Move races and both route
-// failure paths are exercised in the Rust cleanup and storage family tests (ACH-546).
-
-function referenceFixture(t: TestContext) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-cleanup-')));
-  const dataDir = path.join(base, '.podcode');
-  fs.mkdirSync(dataDir);
-  const previous = process.env.PODCODE_HOME;
-  process.env.PODCODE_HOME = dataDir;
-  t.after(() => {
-    if (previous === undefined) delete process.env.PODCODE_HOME;
-    else process.env.PODCODE_HOME = previous;
-    fs.rmSync(base, { recursive: true, force: true });
-  });
-  const agents: ReferenceOwner[] = [];
-  const projects: { path: string }[] = [];
-  const deps: StorageCleanupDeps = { dataDir, agents: () => agents, projects: () => projects };
-  const owner = (id = 'idle'): ReferenceOwner => {
-    const home = path.join(dataDir, 'agents', id);
-    fs.mkdirSync(path.join(home, 'workspace'), { recursive: true });
-    const agent: ReferenceOwner = { id, name: id, home, worktree: null, status: 'done' };
-    agents.push(agent);
-    return agent;
-  };
-  const workspace = (agent: ReferenceOwner) => path.join(agent.home, 'workspace');
-  const output = (dir: string, name = 'node_modules') => {
-    write(path.join(dir, 'package.json'), '{}');
-    write(path.join(dir, name, 'file.txt'));
-    return path.join(dir, name);
-  };
-  return { base, dataDir, deps, owner, workspace, output };
-}
-
-test('a configured symlink data root works but links below it remain excluded', async t => {
-  const f = referenceFixture(t), agent = f.owner(), output = f.output(f.workspace(agent));
-  const alias = path.join(f.base, 'data-alias'); fs.symlinkSync(f.dataDir, alias, 'dir');
-  const aliasAgent = { ...agent, home: path.join(alias, 'agents', agent.id) };
-  const deps: StorageCleanupDeps = { ...f.deps, dataDir: alias, agents: () => [aliasAgent] };
-  fs.symlinkSync(output, path.join(f.workspace(agent), 'dist'), 'dir');
-  const candidates = await listStorageCleanupCandidates(deps);
-  assert.equal(candidates.length, 1);
-  const result = await cleanupStorage([candidates[0].id], deps);
-  assert.equal(result.removed.length, 1);
-  assert.ok(result.backupDir?.startsWith(fs.realpathSync(f.dataDir)));
-  assert.ok((await emptyStorageBackups(deps)).freedBytes > 0);
 });

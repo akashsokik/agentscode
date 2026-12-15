@@ -3,11 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { MemoryEntry, ProfileEntry, UserProfile } from '../shared/types.ts';
-import { HttpError } from '../server/errors.ts';
 import { profileCountsText, undoState } from '../web/dreams.ts';
 import { ContractHttpError, startRust, type Target } from './contract/target.ts';
 import { renderProfile } from './contract/reference/formats.ts';
-import { harness, projectDir, settle } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
@@ -18,10 +16,6 @@ await ensureRustTestBinaries();
 // edit guard and the dream cases are Rust tests now (rust/podcode-core/tests/r14_e4_parity.rs,
 // user_profile_*); tests/fixtures/r14-reference/e4-ledger.json maps each one.
 
-function status(error: unknown): number {
-  assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`);
-  return error.status;
-}
 /** The status a native call was refused with. */
 const refused = (code: number, message?: RegExp) => (error: unknown) => {
   assert.ok(error instanceof ContractHttpError, `expected a refused call, got ${String(error)}`);
@@ -134,25 +128,16 @@ test('an agent forgets only the profile entries it saved; scope keeps profile an
   }
 });
 
-// The native core gives the agents a hand edit, but tells the app nothing (no "profile" event when
-// it finds user.md changed; manager.ts does that where it reads the profile for a prompt). Reported
-// as a runtime gap (e4-ledger.json runtimeGaps), so the whole case stays on the TypeScript reference
-// and the agents' half also runs natively.
 test('a hand edit of user.md reaches the agents and the app', async () => {
-  const t = await referenceTeam();
-  t.manager.profileView();
-  fs.writeFileSync(t.userMd, renderProfile([{ id: 'abcd1234', text: 'Prefers British spelling.', createdAt: Date.parse('2026-11-09T10:00:00Z') }]));
-  const next = t.novaRunner.ctx.preparePrompt!('Next.');
-  assert.ok(next.includes('- [abcd1234] Prefers British spelling.'));
-  assert.ok(t.events.some(e => e.type === 'profile' && e.profile.entries.some(p => p.id === 'abcd1234')));
-});
-
-test('a hand edit of user.md reaches the agents on the native core', async () => {
   const s = await team();
   try {
     await s.profile();
+    const events = await s.t.ws();
     fs.writeFileSync(s.userMd, renderProfile([{ id: 'abcd1234', text: 'Prefers British spelling.', createdAt: Date.parse('2026-11-09T10:00:00Z') }]));
     assert.ok((await s.prompt(s.nova.id, 'Next.')).includes('- [abcd1234] Prefers British spelling.'));
+    const event = await events.next(e => e.type === 'profile' && e.profile.entries.some((entry: ProfileEntry) => entry.id === 'abcd1234'), 'hand-edited profile');
+    assert.deepEqual(event.profile.entries, (await s.profile()).entries);
+    await events.close();
     assert.deepEqual((await s.profile()).entries.map(e => e.id), ['abcd1234'], 'and the app reads it when it asks');
   } finally {
     await s.t.stop();
@@ -171,69 +156,8 @@ test('a hand edit of user.md reaches the agents on the native core', async () =>
 
 // ---- promotion -----------------------------------------------------------------------------------
 //
-// Kept on the TypeScript reference: the native core never offers a promotion (nothing there calls
-// find_promotions, where manager.ts promotes after a dream that changed memory). Reported as a
-// runtime gap (e4-ledger.json runtimeGaps). The finder itself is a Rust test
-// (user_profile_what_two_agents_both_remember_is_proposed_once), and accepting a promotion is native
-// below.
-
-async function referenceTeam() {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const nova = await h.manager.create({ name: 'Nova', engine: 'codex', projectId: null });
-  h.manager.send(ada.id, 'Go.');
-  h.manager.send(nova.id, 'Go.');
-  await settle();
-  const adaRunner = h.runner(ada.id);
-  const novaRunner = h.runner(nova.id);
-  adaRunner.ctx.instructions!();
-  novaRunner.ctx.instructions!();
-  const call = (runner: typeof adaRunner, tool: string, args: Record<string, unknown>) => h.manager.commsTool(runner.ctx.commsToken!, tool, args);
-  return { ...h, ada, nova, adaRunner, novaRunner, call, userMd: path.join(h.store.dataDir, 'user.md') };
-}
-
-test('what two agents both remember is proposed for the profile; accepting moves it out of their memory', async () => {
-  const t = await referenceTeam();
-  await t.call(t.adaRunner, 'remember', { text: 'Never use emojis in any reply.' });
-  await t.call(t.adaRunner, 'remember', { text: 'The web app builds with vite.' });
-  await t.call(t.novaRunner, 'remember', { text: 'The user wants no emojis in replies.' });
-  await t.call(t.novaRunner, 'remember', { text: 'Releases go out on Fridays.' });
-  t.manager.promote();
-  const [proposal, ...rest] = t.manager.profileView().proposals;
-  assert.equal(rest.length, 0, 'only the shared fact');
-  assert.equal(proposal.kind, 'promotion');
-  assert.equal(proposal.text, 'Never use emojis in any reply.', 'worded as the shortest source');
-  assert.deepEqual(proposal.sources?.map(s => s.agentName), ['Ada', 'Nova']);
-  t.manager.promote();
-  assert.equal(t.manager.profileView().proposals.length, 1, 'offered once');
-
-  const view: UserProfile = t.manager.decideProfile(proposal.id, 'accept');
-  assert.deepEqual(view.entries.map(e => e.text), ['Never use emojis in any reply.']);
-  assert.equal(view.entries[0].from, 'Ada, Nova');
-  assert.deepEqual(t.manager.memory(t.ada.id).map(e => e.text), ['The web app builds with vite.']);
-  assert.deepEqual(t.manager.memory(t.nova.id).map(e => e.text), ['Releases go out on Fridays.']);
-  assert.ok(t.events.some(e => e.type === 'memory' && e.agentId === t.ada.id && e.entries.length === 1));
-});
-
-test('a rejected promotion is not offered again, and agents with dreaming off take no part', async () => {
-  const t = await referenceTeam();
-  await t.call(t.adaRunner, 'remember', { text: 'Diagrams use only the theme greys.' });
-  await t.call(t.novaRunner, 'remember', { text: 'Diagrams must use the theme greys only.' });
-  t.manager.promote();
-  const [proposal] = t.manager.profileView().proposals;
-  t.manager.decideProfile(proposal.id, 'reject');
-  t.manager.promote();
-  assert.equal(t.manager.profileView().proposals.length, 0);
-  assert.equal(t.manager.memory(t.ada.id).length, 1, 'rejecting leaves memory alone');
-  assert.throws(() => t.manager.decideProfile(proposal.id, 'maybe'), e => status(e) === 400);
-
-  await t.call(t.adaRunner, 'remember', { text: 'Prefers pnpm over npm.' });
-  await t.call(t.novaRunner, 'remember', { text: 'The user prefers pnpm over npm.' });
-  await t.manager.update(t.nova.id, { dreaming: false });
-  t.manager.promote();
-  assert.equal(t.manager.profileView().proposals.length, 0);
-});
+// ACH-544 exercises offers, repeated dreams, rejection and opted-out agents in
+// core/dreams_tests.rs. Here the public routes decide a persisted proposal.
 
 test('accepting a promotion on the native core adds it for both agents and moves it out of their memory', async () => {
   const s = await team();
