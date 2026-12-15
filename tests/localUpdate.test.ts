@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { RestartCheckName, RestartSlotOptions, RestartState } from '../server/restartSlot.ts';
 import type { SuperStore } from '../server/superAgent.ts';
 import { DEV_SIGNER, isLocalUpdateActive, localUpdateFromSlot, localUpdateLabel, nameList } from '../shared/updates.ts';
-import { gitEnv, harness, settle } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { gitEnv, harness } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-239 (ACH-D195): "Update to X" on a local build (signed PodCode Dev, ACH-D139) has the restart slot
 // build and install the newest local main, which keeps the build's signature and grants. The row shows
@@ -132,18 +137,56 @@ test('a failed run shows its reason (and the row offers the download); the next 
   }
 });
 
+/** A native core whose installed build is `installed` (dist/build.json), with PodCode's own source as a project. */
+async function nativeWithSource(dir: string, repo: string, installed: () => string) {
+  const assets = { dist: path.join(dir, 'dist'), public: path.join(dir, 'public'), demos: path.join(dir, 'demos') };
+  for (const folder of Object.values(assets)) fs.mkdirSync(folder, { recursive: true });
+  const setInstalled = () => fs.writeFileSync(path.join(assets.dist, 'build.json'), JSON.stringify({ version: '0.4.2', commit: installed(), date: '2026-12-11T00:00:00Z' }));
+  setInstalled();
+  const t = await startRust({ assets });
+  await t.api.addProject({ path: repo });
+  const update = async (version: string) => (await t.http('POST', '/api/update/local', { version })).json as { phase: string; detail: string };
+  const log = () => { try { return fs.readFileSync(path.join(t.home, 'logs', 'updater.log'), 'utf8'); } catch { return ''; } };
+  return { t, update, log, setInstalled };
+}
+
+// R14-E4 (ACH-531): on the native core over HTTP. The slot is never reached: nothing may start.
 test('a build that already includes the release says so and builds nothing', async () => {
-  const t = await setup();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-update-current-'));
+  const fixture = podcodeRepo(dir);
+  fixture.commit('the build that is installed');
+  const release = fixture.commit('chore(release): 0.4.3');
+  fixture.git('tag', 'v0.4.3', release);
+  let installed = release;
+  const n = await nativeWithSource(dir, fixture.repo, () => installed);
   try {
-    t.setInstalled(t.release.slice(0, 7));
-    assert.deepEqual(await t.manager.localUpdate('0.4.3'), { phase: 'current', detail: 'This build already includes 0.4.3.' });
-    t.setInstalled(t.commit('a later local commit').slice(0, 7));
-    assert.equal((await t.manager.localUpdate('0.4.3')).phase, 'current', 'past it counts too');
-    assert.equal(t.slot.starts.length, 0);
-    assert.match(t.log(), /already includes it/);
-  } finally {
-    await t.manager.shutdown();
-  }
+    assert.deepEqual(await n.update('0.4.3'), { phase: 'current', detail: 'This build already includes 0.4.3.' });
+    installed = fixture.commit('a later local commit');
+    n.setInstalled();
+    assert.equal((await n.update('0.4.3')).phase, 'current', 'past it counts too');
+    assert.equal(fs.existsSync(path.join(n.t.home, 'restart-slot')), false, 'no slot was started');
+    assert.deepEqual((await n.t.api.superView()).log, []);
+    assert.match(n.log(), /already includes it/);
+  } finally { await n.t.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// R14-E4 (ACH-531): the two refusals of the next test that need no stand-in slot, on the native core.
+test('on the native core: a main without the release, and a host with no restart slot, refuse and say why', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-update-refuse-'));
+  const fixture = podcodeRepo(dir);
+  const old = fixture.commit('the build that is installed');
+  const release = fixture.commit('chore(release): 0.4.3');
+  fixture.git('tag', 'v0.4.3', release);
+  fixture.git('checkout', '-q', '-b', 'side');
+  fixture.git('tag', 'v0.4.4', fixture.commit('released from another branch'));
+  fixture.git('checkout', '-q', 'main');
+  const n = await nativeWithSource(dir, fixture.repo, () => old);
+  try {
+    assert.deepEqual(await n.update('0.4.4'), { phase: 'failed', detail: 'Your local main does not include 0.4.4 yet. Pull main first, or download the release.' });
+    assert.deepEqual(await n.update('0.4.3'), { phase: 'failed', detail: 'The restart slot runs only in the PodCode app; it is not set up here.' });
+    assert.equal(fs.existsSync(path.join(n.t.home, 'restart-slot')), false);
+    assert.match(n.log(), /warn: local update to 0\.4\.4 not started: Your local main does not include 0\.4\.4 yet/);
+  } finally { await n.t.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the update does not start, and says why, when it cannot do what was asked', async () => {
@@ -171,14 +214,11 @@ test('the update does not start, and says why, when it cannot do what was asked'
 });
 
 test('without PodCode\'s own source among the projects there is nothing to build', async () => {
-  const h = harness();
+  const t = await startRust();
   try {
-    h.manager.restartSlotStart = () => { throw new Error('unused'); };
-    assert.deepEqual(await h.manager.localUpdate('0.4.3'), { phase: 'failed', detail: 'PodCode\'s own source is not one of the projects here, so it cannot build the update.' });
-    assert.deepEqual(h.manager.localUpdateStatus('0.4.3'), { phase: 'none', detail: '' });
-  } finally {
-    await h.manager.shutdown();
-  }
+    assert.deepEqual((await t.http('POST', '/api/update/local', { version: '0.4.3' })).json, { phase: 'failed', detail: 'PodCode\'s own source is not one of the projects here, so it cannot build the update.' });
+    assert.deepEqual((await t.http('GET', '/api/update/local?version=0.4.3')).json, { phase: 'none', detail: '' });
+  } finally { await t.stop(); }
 });
 
 test('the row sends a local build\'s click to the restart slot and shows its phase inline; a release build installs', () => {
@@ -188,8 +228,7 @@ test('the row sends a local build\'s click to the restart slot and shows its pha
   assert.match(row, /setStatus\(await api\.localUpdate\(version\)\.catch\(/);
   assert.match(row, /<p className="text-\[11px\] leading-snug text-content\/55">\{status\.detail\}<\/p>\s*\{status\.phase === 'failed' \? \(\s*<SecondaryButton onClick=\{\(\) => window\.open\(downloadUrl\(version\), '_blank'\)\}>/);
   assert.match(row, /\{busy \? <StatusMark state="pending"/, 'the dots-engine mark while it goes');
-  assert.match(read('server/app.ts'), /app\.post\('\/api\/update\/local', async \(req, res\) => \{\s*res\.json\(await manager\.localUpdate\(req\.body\?\.version\)\);/);
-  assert.match(read('server/index.ts'), /manager\.buildInfo = \(\) => readBuildInfo\(contract\?\.assets\?\.dist \?\? DIST_DIR\);/);
+  // The route and the installed build's commit (dist/build.json) are the native core's: the two cases
+  // above and tests/contract/localUpdate.test.ts, where this read server/app.ts and server/index.ts.
   assert.equal(DEV_SIGNER, 'PodCode Dev');
-  void settle;
 });

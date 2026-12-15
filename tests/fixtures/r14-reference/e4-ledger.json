@@ -1,0 +1,928 @@
+{
+ "issue": "ACH-531 (R14-E4)",
+ "source": "165b4a70",
+ "about": "Per-assertion audit of nine backend-heavy mixed tests. disposition: ui (kept as it was: UI, shared or shell code only), native (the same assertion, now against the native Rust core over HTTP), rust (ported to a Rust test), covered (already asserted by the named Rust or contract test), kept (still on the TypeScript reference, with the reason). The original bodies: git show <source>:<file>.",
+ "files": {
+  "tests/issuesRename.test.ts": {
+   "serverImportsLeft": [],
+   "tests": [
+    {
+     "title": "the old goal commands map to the issue commands, goal_id read as issue_id; others pass through",
+     "disposition": "native + rust",
+     "where": "same test (alias map and currentToolName stay shared; canonicalTool through a SuperAgent's calls on the native core); rust/podcode-core/tests/r14_e4_parity.rs issues_rename_the_old_goal_commands_map_to_the_issue_commands",
+     "notes": "canonicalTool('send_message', {goal_id}) passing through is asserted as: update_issue with only goal_id is refused (400) and changes nothing."
+    },
+    {
+     "title": "a SuperAgent session from before the rename can still call add_goal and update_goal; they run as issues",
+     "disposition": "native",
+     "where": "same test"
+    },
+    {
+     "title": "super.json written before the rename: goals read as issues, goal undo records as issue ones; the next write keeps only the new names, once",
+     "disposition": "native",
+     "where": "same test (seeded super.json, GET /api/super, the file after an update, a restart; storedIssues' three cases as three seeded homes; migrateAction's untouched action as a seeded log line)"
+    },
+    {
+     "title": "the saved Goals tab opens as Issues; what was seen on it carries over; old transcripts read with the new names",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "GitHub issues are named as such wherever the backlog could be confused with them",
+     "disposition": "native",
+     "where": "same test (reads rust/podcode-mcp/tools.json, the native MCP catalog, where it read server/comms/tools.ts; shared/roles.ts as before)"
+    },
+    {
+     "title": "the SuperAgent's engine allows the old goal names (they are not refused before the IDE maps them)",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs issues_rename_the_superagents_engine_allows_the_old_goal_names"
+    },
+    {
+     "title": "old log lines: only the server's fixed goal wording becomes Issue, only for goal commands, never the text itself",
+     "disposition": "native",
+     "where": "same test (seeded log lines read back through GET /api/super)"
+    }
+   ]
+  },
+  "tests/localUpdate.test.ts": {
+   "serverImportsLeft": [
+    "restartSlot.ts (types)",
+    "superAgent.ts (type)",
+    "tests/helpers.ts harness (three kept tests)"
+   ],
+   "tests": [
+    {
+     "title": "the row says each phase of a local update plainly, naming whom it waits for",
+     "disposition": "ui",
+     "where": "same test (shared/updates.ts)"
+    },
+    {
+     "title": "a local build behind the release: the click arms the restart slot once and the row follows it to the end",
+     "disposition": "covered + kept",
+     "where": "rust local_update.rs the_update_arms_through_the_desk_which_follows_it_to_one_report (arms once, a second click follows, done, one entry) and typescript_update_rows_and_journal_are_byte_identical (waiting on Ada, restarting, done rows from tests/fixtures/local-update/golden.json)",
+     "kept": "the start's repo, the entry's 'why' wording and the two updater.log lines have no native assertion yet; needs a stand-in restart slot, which only an in-crate Rust test can give (rust/podcode-core/src/core/local_update.rs tests' Stand): not a file this issue owns"
+    },
+    {
+     "title": "a failed run shows its reason (and the row offers the download); the next click starts a new run",
+     "disposition": "covered + kept",
+     "where": "rust local_update.rs typescript_update_rows_and_journal_are_byte_identical (the failed row); the_update_arms... (a new run after a finished one, there after 'complete')",
+     "kept": "a new run after a failed one has no native assertion yet; needs a stand-in restart slot, which only an in-crate Rust test can give (rust/podcode-core/src/core/local_update.rs tests' Stand): not a file this issue owns"
+    },
+    {
+     "title": "a build that already includes the release says so and builds nothing",
+     "disposition": "native",
+     "where": "same test (native core with dist/build.json and the source repository; the updater.log line; no restart-slot folder, an empty log)"
+    },
+    {
+     "title": "the update does not start, and says why, when it cannot do what was asked",
+     "disposition": "native + kept",
+     "where": "new test 'on the native core: a main without the release, and a host with no restart slot, refuse and say why' (both refusals and the warn line); also tests/contract/localUpdate.test.ts",
+     "kept": "the original stays for its third refusal, no Node outside the app ('The restart slot did not start: ...'); needs a stand-in restart slot, which only an in-crate Rust test can give (rust/podcode-core/src/core/local_update.rs tests' Stand): not a file this issue owns"
+    },
+    {
+     "title": "without PodCode's own source among the projects there is nothing to build",
+     "disposition": "native",
+     "where": "same test; also rust local_update.rs no_source_refuses_without_ever_invoking_the_worker and tests/contract/localUpdate.test.ts"
+    },
+    {
+     "title": "the row sends a local build's click to the restart slot and shows its phase inline; a release build installs",
+     "disposition": "ui + covered",
+     "where": "same test for web/sidebar/SidebarUpdate.tsx; its two reads of server/app.ts and server/index.ts (the route, build.json) are the native cases above and tests/contract/localUpdate.test.ts"
+    }
+   ]
+  },
+  "tests/workGraphCalm.test.ts": {
+   "serverImportsLeft": [
+    "workOwners.ts (two kept unit tests)",
+    "tests/helpers.ts tempDir"
+   ],
+   "tests": [
+    {
+     "title": "stale: over a day idle or 40+ behind folds; working, in review or uncommitted changes never do, approved only when far behind",
+     "disposition": "ui",
+     "where": "same test (shared/work.ts, web/work/graphRows.ts)"
+    },
+    {
+     "title": "labels only on open tips: merged, main, stale and tags get none; a branch and its remote copy count once",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "a merge row reads \"Merged <branch>\": our record first, else git's own subject; other rows keep their subject",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "row owners: up to three, ids only when aligned, and nothing at all when nobody was recorded (no \"?\")",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "main's reflog: merges with the main before them; commits, pulls of a remote and main itself are not branch work",
+     "disposition": "covered + kept",
+     "where": "rust/podcode-core/src/work/tests.rs reads_merges_from_the_reflog_as_capture_merges_does (which reflog lines are merges: not main, a remote, a pull or a commit); the native Work cases below (a fast-forward and a merge commit read from a real reflog)",
+     "kept": "each merge's 'before', fastForward and time, and ownableBranch's four cases, have no native unit assertion; the work module is inside the podcode-core binary, not its library, so only an in-crate Rust test can call it; those files are not this issue's"
+    },
+    {
+     "title": "owner records: a commit keeps its first owner, a reused branch name is not credited for an earlier merge, and they persist",
+     "disposition": "covered + kept",
+     "where": "rust/podcode-core/src/core/work_writer_tests.rs the_work_files_are_written_as_typescripts_stores_write_them (121 recorded WorkOwners and MergeRecords steps: noteBranch with times, noteCommits, commitOwner, branchOwner, markSeen, save, reload)",
+     "kept": "this test's own sequence (the owner of a name at an earlier time, main never owned, the store with no folder) is not one of the recorded steps; the work module is inside the podcode-core binary, not its library, so only an in-crate Rust test can call it; those files are not this issue's"
+    },
+    {
+     "title": "owners show for real: a fast-forward and a merge credit the agent whose folder had the branch, even after the branch is gone",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1",
+     "notes": "The test called WorkService.noteBranch for a hand-made folder. Over HTTP neither core notes a branch from a tool call in such a folder (checked on both), so Cy's branch is the one PodCode makes for its own worktree, noted when the agent is created; Ada's turn writes in that folder. The expectations are the same, with the agents' real ids."
+    },
+    {
+     "title": "a stale open branch takes no rows or lane in the graph but is still listed in progress",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1"
+    },
+    {
+     "title": "stacked branches: commits a lower branch still has are never credited to the one on top, whatever the order",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1"
+    },
+    {
+     "title": "a merge first read after a new branch was made from main still credits its owner",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1",
+     "notes": "Without the direct noteBranch call: the read itself credits the open folder's owner, and the expectation holds."
+    },
+    {
+     "title": "stacked, lower branch merged first: the lower owner keeps its commits while open and after its merge",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1"
+    },
+    {
+     "title": "stacked, lower branch merged before any Work read: the merge still credits the lower owner, never the upper one",
+     "disposition": "native",
+     "where": "same test: a native core with the repository as its project and Fen, Cy and Ada as agents, worktrees under their homes, read through GET /api/work?fresh=1",
+     "notes": "Without the direct noteBranch call, as above."
+    }
+   ]
+  },
+  "tests/multiProject.test.ts": {
+   "serverImportsLeft": [
+    "errors.ts, github.ts (type), tests/helpers.ts harness: the one kept test"
+   ],
+   "tests": [
+    {
+     "title": "project choices: null is every project, the first is the start folder, overlap decides sharing",
+     "disposition": "ui",
+     "where": "same test (shared/agentProjects.ts)"
+    },
+    {
+     "title": "stored agents with the old projectId load as projectIds; save writes both, consistent",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP (seeded state.json, GET /api/state, the state.json it then saves)"
+    },
+    {
+     "title": "an unreadable project choice narrows to the old project if it exists, else to none, never to every project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP (seeded state.json, the saved file, a restart)",
+     "notes": "NO_PROJECT_LEGACY is the literal 'no-project' here, an expected value of its own."
+    },
+    {
+     "title": "an agent with no projects works only in its own folder, reaches no project, and is asked to get some",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP",
+     "notes": "The test emptied the agent's projects in the Store by hand; here the stored choice is empty at start. The folder, the added folders and the instructions are read off the stand-in engine's process and first prompt (Antigravity, whose prompt carries the instructions)."
+    },
+    {
+     "title": "an agent on two projects runs in the first, reaches the other, and is told both",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP",
+     "notes": "cwd and --add-dir from a Claude session's process; the instruction lines from an Antigravity agent on the same two projects."
+    },
+    {
+     "title": "a Codex agent on two projects writes only in its start folder, and is told so",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "visibility on Same project is any shared project; agents on every project see everyone",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "notes and decisions: an agent on two projects is given both indexes and ALL, not others",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "GitHub and checks: an agent on two projects looks at both, and only those",
+     "disposition": "kept",
+     "where": "same test, unchanged, on the TypeScript reference",
+     "kept": "runtime gap: the native core has no handler for gh_prs or gh_runs (POST /api/comms answers 503 'gh_prs is not live in the Rust core yet.', rust/podcode-core/src/core/comms_tools.rs other_tool). Reported to the SuperAgent."
+    },
+    {
+     "title": "changing projects: the same start goes on; a new start begins a fresh session there; a worktree keeps its start",
+     "disposition": "native + kept",
+     "where": "same test on startRust for the restart rules and the next session's folder; the mid-turn assertion (the running session's folders read again from the live agent, and the 409 for a moved start) stays on the TypeScript reference as 'changing projects, mid-turn: an added project is read again from the live agent'"
+    },
+    {
+     "title": "removing a project: refused while it is someone's start folder, dropped from the others' lists",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "the SuperAgent creates an agent on several projects, by name, and the log names them",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "a lesson from an agent on two projects goes to its start folder's project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "the Projects picker: tick, make start, remove, All and back, and what it sends",
+     "disposition": "ui",
+     "where": "same test"
+    },
+    {
+     "title": "All projects from the picker (projectIds null) makes an agent on every project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    },
+    {
+     "title": "note_add and decision_add default to the start folder's project; an agent on every project names one",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP"
+    }
+   ]
+  },
+  "tests/notesTab.test.ts": {
+   "serverImportsLeft": [],
+   "tests": [
+    {
+     "title": "findRefIds finds known ids in prose, with their positions",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "findRefIds ignores unknown ids and longer ids that start like a known one",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "findRefIds does not match lower case, code, URLs, paths or anchors",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "ids, links and source lines",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "mentions count chats, messages, handoffs and channel posts, and not tool output",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "a rewritten entry replaces what it cited, and new lines are read incrementally",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "Store.appendEntry became a line appended to the agent's transcript file in the core's home, between reads."
+    },
+    {
+     "title": "a citation is counted once: channel prompts, peer copies and channel replies",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "a transcript that was rewritten smaller is read again from the start",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "deleteTranscript became removing the file."
+    },
+    {
+     "title": "the index lists projects and entries with state, replaces and mention counts",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "get returns the whole entry with its links split and its citations",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "The two throws are the routes' 404 and 400 with the same messages."
+    },
+    {
+     "title": "search matches titles and text, gives the source line, and searches every project",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search",
+     "notes": "'Not a project code' is the route's 400."
+    },
+    {
+     "title": "the HTTP routes read the notes and never change them",
+     "disposition": "native",
+     "where": "same test, on a native core over HTTP: a home seeded with the same notes, transcripts, messages and channel posts, read through GET /api/refs, /api/refs/:id and /api/refs/search"
+    },
+    {
+     "title": "rehypeRefChips turns known ids in prose into chips, never in code or links",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "word fading keeps a chip whole, as one word",
+     "disposition": "ui",
+     "where": "same test (shared/refs.ts, web/ui)"
+    },
+    {
+     "title": "every way a note is added tells the app to read the notes again: note_add, decision_add and a lesson",
+     "disposition": "native",
+     "where": "same test, on a native core: the 'refs' events on the app's socket (/ws) after each tool call with real turn tokens"
+    }
+   ]
+  },
+  "tests/prPage.test.ts": {
+   "serverImportsLeft": [
+    "github.ts, githubPrs.ts: the two kept service tests and agentForBranch"
+   ],
+   "tests": [
+    {
+     "title": "issue keys: code-hyphen-number, never a decision or note id, and only known codes when given",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the matcher agrees with shared/issueKeys.ts: ACH-0 is none, project codes may hold digits (Ivy M1)",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "checks: check runs and status contexts become success, failure, pending or skipped",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "reviews: each reviewer once, their latest verdict; a later comment does not undo an approval",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "a PR is normalised: state, draft, checks, the issue key and the agent behind the branch",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the agent behind a branch: its worktree branch, or agent/<name>",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference (same test): the native corpus (rust/podcode-core/src/prs/normalize.rs matches_typescript_normalization_corpus, tests/fixtures/prs-normalization.json) has a worktree branch and agents/<NAME>/..., but no singular agent/<name> branch (followUps)"
+    },
+    {
+     "title": "views: Open, Needs review, Checks failing and Merged, with counts and newest first",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the service reads open and merged PRs per repo, once per shared repo, and lists projects not on GitHub",
+     "disposition": "native",
+     "where": "same test, on a native core with a run-local gh stand-in and real project folders with their git remotes, read through GET /api/github/prs; also tests/contract/prs.test.ts 'PR list mapping, same-repo deduplication and concurrent/immediate refresh caches'",
+     "notes": "The project codes are the ones the core derived (ACH for agent-comms-harness is asserted)."
+    },
+    {
+     "title": "the service caches for a minute, shares a read in flight, and reads again on refresh",
+     "disposition": "covered",
+     "where": "rust/podcode-core/src/prs/cache.rs cache_ttl_refresh_floor_and_first_insertion_eviction_match_ts (60 s, the 10 s refresh floor) and overlapping_reads_share_one_result; tests/contract/prs.test.ts 'PR list mapping, same-repo deduplication and concurrent/immediate refresh caches'"
+    },
+    {
+     "title": "gh missing or logged out is one error for the page; a repo that fails is skipped with its reason",
+     "disposition": "kept",
+     "where": "same test, unchanged, on the TypeScript reference; tests/contract/prs.test.ts 'gh authentication failures keep their public wording and are cached' covers the logged-out error natively",
+     "kept": "'gh is not installed' cannot be staged over HTTP without taking gh off the core's PATH, which on a developer's machine would let the real gh run; the wording is in rust/podcode-core/src/prs/gh.rs with no test, and a failing repo's skip has no native assertion either. Both need an in-crate test."
+    },
+    {
+     "title": "a merged PR carries its merge commit and body; the service tells onRead about fresh reads only",
+     "disposition": "kept",
+     "where": "same test, unchanged, on the TypeScript reference (its first half is shared/prs.ts); tests/contract/prs.test.ts 'merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes' touches the same hook",
+     "kept": "onRead told of fresh reads only, a throwing listener never failing the read, and nothing told when GitHub could not be read have no native assertion (Runtime::github_merges); they need an in-crate test."
+    },
+    {
+     "title": "only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "ghArgs.prsPage asks only for what the page shows, through a read-only command",
+     "disposition": "covered",
+     "where": "rust/podcode-core/src/prs/gh.rs repo_parsing_and_arguments_match_typescript (the list arguments and their fields constant, bad remotes refused); tests/contract/github.test.ts 'GET /api/github/prs/detail: a dotted repo is 400 before gh is asked'"
+    },
+    {
+     "title": "GET /api/github/prs serves the page data; ?refresh=1 is honoured, past the 10 s floor",
+     "disposition": "native",
+     "where": "same test, on a native core with the gh stand-in"
+    },
+    {
+     "title": "a GitHub App author reads as the app (dependabot), and is a bot",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "navigation: one Pull requests tab, whichever PR is selected",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "ALL is among the codes a PR key may name, so issues with no project link too",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "only http and https links from GitHub data become hrefs",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "polling: every 5 minutes with the page open, every 30 for the sidebar count, never with nothing showing",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "a saved tab of a kind this build does not know is dropped on load, and its pane shows nothing",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "a PR's detail: files with their counts, commits oldest first, capped with totals",
+     "disposition": "ui",
+     "where": "same test (shared/prs.ts, shared/issueKeys.ts, web)"
+    },
+    {
+     "title": "the detail is read read-only, only for a PR the list holds, cached and shared",
+     "disposition": "covered",
+     "where": "tests/contract/prs.test.ts 'PR details require a listed PR, preserve fields, and share concurrent reads and refresh cache' and 'a listed PR detail command failure is an error, not a lost-list 404'; rust prs/gh.rs repo_parsing_and_arguments_match_typescript (detail_args); prs/cache.rs for the floor"
+    }
+   ]
+  },
+  "tests/userProfile.test.ts": {
+   "serverImportsLeft": [
+    "errors.ts and the helpers.ts harness: the three kept reference tests"
+   ],
+   "tests": [
+    {
+     "title": "user.md round-trips: tags, from, why, and text that looks like markup",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_user_md_round_trips"
+    },
+    {
+     "title": "every agent is given the oldest part of user.md, up to its limit",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_every_agent_is_given_the_oldest_part_up_to_the_limit"
+    },
+    {
+     "title": "sameFact matches the same fact in other words, and not facts that only share a word",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_same_fact"
+    },
+    {
+     "title": "the store: duplicates, secrets and the cap; proposals are checked against entries, waiting ones and rejections",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_the_store"
+    },
+    {
+     "title": "agents' edit tools may not write user.md or its proposals; it changes only through remember and forget",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_edit_tools_may_not_write_user_md"
+    },
+    {
+     "title": "an empty profile adds nothing to the prompt and sends no refresh, even to a session from before it existed",
+     "disposition": "native",
+     "where": "same test, on startRust (tests/userProfile.test.ts)"
+    },
+    {
+     "title": "remember scope \"user\" writes user.md; every other agent gets it on its next turn, the writer already knows",
+     "disposition": "native",
+     "where": "same test, on startRust (tests/userProfile.test.ts); 'a new session starts with it' reads a third Codex agent's first prompt"
+    },
+    {
+     "title": "an agent forgets only the profile entries it saved; scope keeps profile and memory ids apart",
+     "disposition": "native",
+     "where": "same test, on startRust (tests/userProfile.test.ts)"
+    },
+    {
+     "title": "a hand edit of user.md reaches the agents and the app",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference for the app's 'profile' event (runtimeGaps); the agents' half also runs natively as 'a hand edit of user.md reaches the agents on the native core'"
+    },
+    {
+     "title": "a dream adds what the user said outright, proposes what it inferred, and refuses what a peer said",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_a_dream_adds_proposes_and_refuses"
+    },
+    {
+     "title": "a reversal the user says outright is added, not refused as what the profile already says",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_a_reversal_said_outright_is_added"
+    },
+    {
+     "title": "undoing a dream removes what it added about the user and its proposals, but keeps what the user edited or added since",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs user_profile_undoing_a_dream_keeps_what_the_user_edited_or_added_since"
+    },
+    {
+     "title": "what two agents both remember is proposed for the profile; accepting moves it out of their memory",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: the native core never offers a promotion (runtimeGaps). The finder is rust/podcode-core/tests/r14_e4_parity.rs user_profile_what_two_agents_both_remember_is_proposed_once; accepting is native in 'accepting a promotion on the native core adds it for both agents and moves it out of their memory'"
+    },
+    {
+     "title": "a rejected promotion is not offered again, and agents with dreaming off take no part",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference for the same gap; the rejected-not-offered-again half is in the Rust finder test, the 400 for an unknown action in the native accept test"
+    },
+    {
+     "title": "the app reads, adds, edits and deletes the profile and decides proposals over HTTP",
+     "disposition": "covered",
+     "where": "tests/contract/userProfile.test.ts (same title); its last check is native as 'an edit of the profile in the app reaches agents on their next turn'"
+    },
+    {
+     "title": "the memory tools carry the scope, and the guidance says when to use it",
+     "disposition": "native",
+     "where": "same test, on startRust (tests/userProfile.test.ts); the instructions are read off Nova's (Codex) first prompt"
+    },
+    {
+     "title": "the app offers Undo for a dream that only changed the profile, and counts what it learned",
+     "disposition": "ui",
+     "where": "same test (web/dreams.ts)"
+    },
+    {
+     "title": "remember scope \"user\" is refused for what the user rejected or the profile already says, and resolves a matching proposal",
+     "disposition": "native",
+     "where": "same test, on startRust (tests/userProfile.test.ts); user.proposals.json is seeded as ProfileStore writes it"
+    }
+   ]
+  },
+  "tests/orcacode.test.ts": {
+   "serverImportsLeft": [
+    "agents/orcacode.ts (normalizeTool, orcacodeUsage) and config.ts (helpListsAddDir, orcacodeAddDir): the three kept reference tests"
+   ],
+   "tests": [
+    {
+     "title": "orcacode args read the prompt and MCP config from files and map autonomy to modes",
+     "disposition": "native + covered",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the arguments the stand-in was started with, one agent per autonomy; no --mcp-config without a file is rust/engine-host/src/orcacode.rs args_as_orcacode_ts_builds_them"
+    },
+    {
+     "title": "orcacode resume, model, effort and images are passed as separate arguments",
+     "disposition": "native + covered",
+     "where": "'orcacode resume, model and effort are passed as separate arguments' on startRust; --image is rust/engine-host/src/orcacode.rs args_as_orcacode_ts_builds_them"
+    },
+    {
+     "title": "the comms server goes to orcacode as one --mcp-config entry with the token in env",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the mcp.json the stand-in was given; the command is the native podcode-mcp, with no script argument"
+    },
+    {
+     "title": "orcacode usage maps cacheCreateTokens to cache writes and ignores junk",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference (same test): rust/engine-host/src/orcacode.rs tools_usage_and_errors has junk values only, not a missing usage (followUps). A real turn's usage is also asserted natively in 'the OrcaCode runner runs a turn ...'"
+    },
+    {
+     "title": "orcacode tools are shown under the names the transcript describes",
+     "disposition": "kept + native",
+     "where": "kept on the TypeScript reference (same test) for the renamed inputs as whole objects; names and transcript summaries also run natively as '... on the native core'. engine-host tools_usage_and_errors has shell, multi_edit and the MCP pass-through only (followUps)"
+    },
+    {
+     "title": "orcacode --list-models lines become model ids with context windows",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_list_models_lines_become_model_ids_with_context_windows"
+    },
+    {
+     "title": "orcacode skills come from its own roots",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_skills_come_from_its_own_roots"
+    },
+    {
+     "title": "the OrcaCode runner runs a turn: session, tools, approval over stdin, usage, then resumes",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the SuperAgent on OrcaCode never runs a shell command: it is refused without asking the user",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "a denied approval is written as deny, and a turn that runs out of steps says so",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "full autonomy runs with --yolo and keeps stdin closed",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the manager creates OrcaCode agents and names the engine in errors",
+     "disposition": "native + rust",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts) (unknown engine, too old, made, All projects refused without --add-dir); 'not installed' is rust/podcode-core/tests/r14_e4_parity.rs orcacode_the_engine_is_named_in_errors, as a core here always finds an orcacode"
+    },
+    {
+     "title": "engine versions compare numerically and only OrcaCode has a minimum",
+     "disposition": "ui",
+     "where": "same test (shared/engines.ts)"
+    },
+    {
+     "title": "an orcacode too old for the headless flags fails with an update hint, not its help text",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "an OrcaCode model value carries its provider; ids keep their slashes and colons",
+     "disposition": "ui + native",
+     "where": "same test for shared/engines.ts; --provider and --model as arguments in 'orcacode resume, model and effort ...' (native) and rust/engine-host/src/orcacode.rs tools_usage_and_errors (split_model)"
+    },
+    {
+     "title": "OrcaCode provider and model JSON become grouped picker options",
+     "disposition": "rust",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_provider_and_model_json_become_grouped_picker_options"
+    },
+    {
+     "title": "discovery lists every set-up provider's models, skips one that fails, and names the rest",
+     "disposition": "native + rust",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts): the model list the core serves, and the listed context window on an agent that ran on the model; listingProblem is rust/podcode-core/tests/r14_e4_parity.rs orcacode_a_failed_listing_is_named"
+    },
+    {
+     "title": "discovery falls back to the 0.10 text list when OrcaCode cannot list providers",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the model search matches every word against name, id and provider",
+     "disposition": "ui",
+     "where": "same test (web/mono/filter.ts)"
+    },
+    {
+     "title": "Codex tiers come from its catalog and go to codex exec as service_tier",
+     "disposition": "rust + native",
+     "where": "rust/podcode-core/tests/r14_e4_parity.rs orcacode_codex_tiers_come_from_its_catalog; the argument in 'a Codex service tier goes to codex exec as service_tier, and none without one' (the codex the core started)"
+    },
+    {
+     "title": "the manager keeps a service tier only while the model offers it",
+     "disposition": "native",
+     "where": "same test on startRust, with a codex that lists a tiered catalog for `codex debug models`"
+    },
+    {
+     "title": "a new agent takes a service tier its model offers, checked before it is made (ACH-92)",
+     "disposition": "native",
+     "where": "same test on startRust; 'before the model list is known' is a core whose codex lists nothing"
+    },
+    {
+     "title": "--add-dir support comes from what orcacode --help lists, asked once per binary",
+     "disposition": "kept + native",
+     "where": "kept on the TypeScript reference (same test): it asks a rewritten binary again without a restart, which the native core does not do (runtimeGaps). The help-text rule runs natively as '--add-dir support on the native core comes from what orcacode --help lists, asked once per start'"
+    },
+    {
+     "title": "an All-projects OrcaCode agent is blocked without --add-dir and allowed with it",
+     "disposition": "ui + native",
+     "where": "engineProblem stays (shared/engines.ts); the folders are the --add-dir arguments of two native turns"
+    },
+    {
+     "title": "orcacode args carry one --add-dir per folder, on a resumed turn too",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "the runner passes every project folder that exists, read again each turn",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    },
+    {
+     "title": "an orcacode that rejects --add-dir ends the turn with the All-projects message, not a crash",
+     "disposition": "native",
+     "where": "same test, on startRust with the file's stand-in orcacode (tests/orcacode.test.ts)"
+    }
+   ]
+  },
+  "tests/storageCleanup.test.ts": {
+   "serverImportsLeft": [
+    "storageCleanup.ts, storageAppProtection.ts (and storageCleanupRoutes.ts in the child script): the kept reference tests"
+   ],
+   "tests": [
+    {
+     "title": "lists recognised outputs only in an assigned workspace with adjacent package.json or clean Git repo",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "excludes working/waiting owners, original projects, forged homes and symlink paths",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "merged clean linked worktrees qualify; dirty, ignored, untracked, unmerged, main and unassigned roots do not",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "build outputs in a dirty repo or containing tracked files are excluded",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "only selected outputs move; bytes are retained in backups until explicitly emptied; links never reach outside",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "POST rechecks working, reassigned, replaced, symlinked, dirty and changed contexts",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "worktree removal creates a backup ref and a manifest before using Git removal; existing backup refs are kept",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a stale worktree selection cannot remove new changes or an unmerged commit",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "existing backup refs at another commit are preserved and a distinct backup is created",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "registered original folders added after GET, including folders nested in an output, are protected",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "cross-agent busy use of the same attributed worktree excludes its idle owner too",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "forged worktree attribution cannot name an original checkout or an external worktree",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a symlink .git, including a dangling marker, is not followed even with package.json",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "build-* folders that are repositories, or outputs containing repositories, are not disposable",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a symlink backups root blocks moving outputs, and malformed ids cannot name arbitrary paths",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "routes require an explicit selection and true confirmation before emptying backups",
+     "disposition": "native",
+     "where": "same test, as HTTP calls: the 400s and their words, and { freedBytes: 0 }"
+    },
+    {
+     "title": "route invalidation runs after cleanup and backup emptying, never on reads or refused confirmation",
+     "disposition": "native",
+     "where": "same test: what the routes invalidate is the storage source's generation (GET /api/internal/storage/source), unchanged by a read or a refused confirmation and moved on by a cleanup and by an emptying"
+    },
+    {
+     "title": "candidate reads never execute a repository-configured fsmonitor",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "candidate status never executes clean or process filters from config and attributes",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "backup refs and worktree removal never execute repository hooks",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "worktree removal never executes clean or process filters from config and attributes",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a configured symlink data root works but links below it remain excluded",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference for the link beside the output (runtimeGaps); the alias half is native as 'a configured symlink data root works on the native core'"
+    },
+    {
+     "title": "a refused Git removal records a skipped manifest outcome and keeps the worktree",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "a raced directory replacement is rolled back after the move and never reported removed",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: the test changes the folder inside one fs.renameSync call of the cleanup, which cannot be done from outside a native core. The native code has the same two outcomes (storage/cleanup.rs 'the move was rolled back', 'retained in the backup for manual inspection', manifest outcome quarantined) with no test yet (followUps)"
+    },
+    {
+     "title": "a replacement that cannot be restored stays quarantined and empty-backups leaves it intact",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: the test changes the folder inside one fs.renameSync call of the cleanup, which cannot be done from outside a native core. The native code has the same two outcomes (storage/cleanup.rs 'the move was rolled back', 'retained in the backup for manual inspection', manifest outcome quarantined) with no test yet (followUps)"
+    },
+    {
+     "title": "original projects declared through aliases, including a restored backup, stay protected",
+     "disposition": "native",
+     "where": "same test, through the native routes (tests/storageCleanup.test.ts fixture: a core on its own data folder, agents and projects from its state.json, busy owners in held turns)"
+    },
+    {
+     "title": "both POST routes invalidate after a partial filesystem change followed by a service rejection",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it replaces the service module with one that fails part way, to see the route still invalidates. Natively the route invalidates after any cleanup that began (families/storage.rs cleanup_route, \"as the route's finally\"); a native test needs a failing service (followUps)"
+    },
+    {
+     "title": "a running build protects its entire worktree and rejects a previously listed worktree id",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "the running bundle protects candidate ancestors, descendants and sibling build outputs",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "unknown build source protects outputs beside packaged apps even when the bundle is inside another output",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "an installed copy protects the recorded source after the packaged output is gone",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "Electron dependencies stay eligible in a workspace and a merged worktree (headless | installed without provenance)",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "Electron run from a project's node_modules protects that whole project, .git or not; another project stays eligible (ACH-71)",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "a nested checkout hosting the running app leaves its sibling eligible",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    },
+    {
+     "title": "invalid recorded build roots keep the packaged-app fallback active",
+     "disposition": "kept",
+     "where": "kept on the TypeScript reference: it sets the running app's executable, which the native core takes as its desktop runtime argument and startRust cannot pass. Rust replays the reference for it: rust/podcode-core/src/storage/cleanup_tests.rs replays_typescripts_storage_cleanup (scenario 'the running app: its folder, and a workspace that may hold a packaged app, are protected') and testdata/storage_protection"
+    }
+   ]
+  }
+ },
+ "followUps": [
+  {
+   "file": "tests/localUpdate.test.ts",
+   "needs": "in-crate Rust tests in rust/podcode-core/src/core/local_update.rs (its Stand slot): the start options' repo, the Decisions entry's why ('clicked \"Update to X\" on a local build'), the updater.log lines for armed and for following, a new run after needs_attention, and the no-Node refusal. Then the three kept TypeScript tests can go."
+  },
+  {
+   "file": "tests/workGraphCalm.test.ts",
+   "needs": "in-crate Rust tests: work/merges.rs for a reflog merge's before, fastForward and time; work/worktrees.rs ownable for main, backup/, a detached hash and a branch; core/work_writer.rs for an owner of a reused branch name at an earlier time and main never owned. Then the two kept TypeScript unit tests can go."
+  },
+  {
+   "file": "tests/prPage.test.ts",
+   "needs": "in-crate Rust tests in rust/podcode-core/src/prs.rs: 'The GitHub CLI (gh) is not installed' as the page's one error, a failing repo skipped with its reason, and the fresh-read hook (github_merges) called once per fresh read, never for a cached or failed one. Then the two kept TypeScript tests can go. Also a corpus row (or in-crate test in prs/normalize.rs) for a singular agent/<name>/... branch and a bare agents/<Name>, so the kept agentForBranch test can go."
+  },
+  {
+   "file": "tests/orcacode.test.ts",
+   "needs": "in-crate Rust tests in rust/engine-host/src/orcacode.rs (the crate has no lib, so r14_e4_parity.rs cannot reach it): normalize_tool's inputs as whole values for read_file, edit_file (old_string, new_string), grep and an MCP tool, and orcacode_usage(None) == None. Then the two kept reference tests can go; the third goes with the --add-dir runtime gap."
+  },
+  {
+   "file": "tests/storageCleanup.test.ts",
+   "needs": "(1) a startRust option for the core's desktop runtime argument, so the nine running-app cases can run natively; (2) in-crate Rust tests in storage/cleanup_tests.rs for a folder replaced during the move (rolled back; quarantined when it cannot be restored, and empty-backups leaving it) and for the route invalidating after a cleanup that failed part way. Then the kept TypeScript tests can go."
+  }
+ ],
+ "runtimeGaps": [
+  {
+   "found in": "tests/multiProject.test.ts 'GitHub and checks: ...'",
+   "gap": "POST /api/comms gh_prs answers 503 on the native core: no handler is registered (comms_tools.rs comms_tool sends EYES_TOOLS to other_tool; nothing calls register_tool for gh_prs, gh_pr, gh_runs, gh_run, gh_issues or app_screenshot)."
+  },
+  {
+   "found in": "tests/userProfile.test.ts 'what two agents both remember is proposed for the profile ...' and 'a rejected promotion is not offered again ...'",
+   "gap": "The native core never offers a promotion: nothing calls dreams::profile::find_promotions (manager.ts promote() runs after a dream that applied a memory op, manager.ts:553). Deciding one works natively (core/dreams.rs decide_profile)."
+  },
+  {
+   "found in": "tests/userProfile.test.ts 'a hand edit of user.md reaches the agents and the app'",
+   "gap": "The native core sends no 'profile' event when user.md changed outside the app: manager.ts readProfile() broadcasts when the entries differ from the last it saw; core/dreams.rs broadcasts only from its own writes. Agents do get the edit on their next turn."
+  },
+  {
+   "found in": "tests/storageCleanup.test.ts 'a configured symlink data root works but links below it remain excluded'",
+   "gap": "With a symlink in the workspace that points at a build output (workspace/dist -> workspace/node_modules, any link name), GET /api/storage/cleanup/candidates on the native core lists nothing, where TypeScript still lists the real output (1 candidate) and only leaves the link out. Same on a plain and on an aliased data folder. rust/podcode-core/src/storage/cleanup.rs discover/build_output_check. It errs on the safe side (lists less), so nothing is removed wrongly."
+  },
+  {
+   "found in": "tests/orcacode.test.ts '--add-dir support comes from what orcacode --help lists, asked once per binary'",
+   "gap": "TypeScript asks an orcacode binary for --help again once the file changed (config.ts orcacodeAddDir keys its answer on the file), so an `orcacode update` is seen without a restart. The native core probes the engines once per start (rust/podcode-core/src/core/routes.rs engines OnceCell; core/models.rs engines()), so engines.orcacode.addDir stays as it was until PodCode restarts; POST /api/models/refresh does not ask again."
+  }
+ ]
+}

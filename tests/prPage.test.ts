@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import type { Agent, Project } from '../shared/types.ts';
 import type { Exec } from '../server/github.ts';
 import { GhError, ghAllowed, ghArgs } from '../server/github.ts';
-import { agentForBranch, PRS_CACHE_MS, PRS_REFRESH_FLOOR_MS, PullRequests } from '../server/githubPrs.ts';
-import { createApp } from '../server/app.ts';
+import { agentForBranch, PRS_CACHE_MS, PullRequests } from '../server/githubPrs.ts';
 import { checksLabel, normalizePrDetail, PR_DETAIL_FILES, findIssueKeys, firstIssueKey, inView, isHttpUrl, latestReviews, normalizeCheck, normalizePr, prsInView, viewCounts, type PullRequest } from '../shared/prs.ts';
-import { harness, projectDir } from './helpers.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ---- issue keys -------------------------------------------------------------------------------
 
@@ -82,6 +86,9 @@ test('a PR is normalised: state, draft, checks, the issue key and the agent behi
   assert.equal(normalizePr(raw({ headRefName: 'main', title: 'Bump UTF-8 lib' }), 'o/r', { codes: ['ACH'] }).issueKey, undefined);
 });
 
+// Kept on the TypeScript reference: the native normaliser's corpus (prs/normalize.rs
+// matches_typescript_normalization_corpus) has a worktree branch and agents/<NAME>/..., but no
+// singular agent/<name> branch, so it does not stand in for this case yet (e4-ledger.json followUps).
 test('the agent behind a branch: its worktree branch, or agent/<name>', () => {
   const agents = [
     { id: 'a1', name: 'Fen', worktree: { branch: 'feat/ACH-25-x' } },
@@ -133,42 +140,68 @@ function service(opts: { repos: Record<string, string | null>; gh: (args: string
   return { prs, calls };
 }
 
+/**
+ * R14-E4 (ACH-531): a native core whose gh is a stand-in of this run's own (never the real one): it
+ * answers each `pr list --repo <repo> --state <state>` from `answers`, fails where told to, and logs
+ * its arguments.
+ */
+async function nativeWithGh(answers: Record<string, unknown>) {
+  let log = '';
+  const t = await startRust({ seed: (_home, run) => {
+    log = path.join(run, 'gh-calls.jsonl');
+    const file = path.join(run, 'gh-answers.json');
+    fs.writeFileSync(file, JSON.stringify(answers));
+    fs.rmSync(path.join(run, 'bin', 'gh'), { force: true });
+    fs.writeFileSync(path.join(run, 'bin', 'gh'), `#!${process.execPath}\n` + [
+      "const fs = require('node:fs');",
+      'const args = process.argv.slice(2);',
+      "if (!(args[0] === 'pr' && args[1] === 'list' && args[2] === '--repo' && args[4] === '--state')) { process.stderr.write('refused unexpected gh arguments'); process.exit(64); }",
+      `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');`,
+      `const answer = JSON.parse(fs.readFileSync(${JSON.stringify(file)}, 'utf8'))[args[3] + ':' + args[5]] ?? [];`,
+      "if (answer && answer.fail) { process.stderr.write(answer.fail); process.exit(1); }",
+      'process.stdout.write(JSON.stringify(answer));',
+    ].join('\n'), { mode: 0o755 });
+  } });
+  const calls = () => { try { return fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as string[]); } catch { return []; } };
+  /** A project folder that is a git repository, with its GitHub remote when given. */
+  const addProject = async (name: string, repo: string | null) => {
+    const dir = t.dir(name);
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    if (repo) execFileSync('git', ['remote', 'add', 'origin', `git@github.com:${repo}.git`], { cwd: dir });
+    return t.api.addProject({ path: dir }) as Promise<{ id: string; name: string; code: string; path: string }>;
+  };
+  return { t, calls, addProject };
+}
+
 test('the service reads open and merged PRs per repo, once per shared repo, and lists projects not on GitHub', async () => {
-  const projects = [project('p1', 'agent-comms-harness', 'ACH'), project('p1b', 'harness-copy', 'HCO'), project('p2', 'orca-site', 'OSI'), project('p3', 'orcabox', 'OBX'), project('p4', 'gone', 'GON', { exists: false })];
-  const { prs, calls } = service({
-    projects,
-    repos: { 'agent-comms-harness': 'o/agentscode', 'harness-copy': 'o/agentscode', 'orca-site': 'o/site', orcabox: null },
-    gh: async args => JSON.stringify(args.includes('merged') ? [raw({ number: 3, state: 'MERGED', mergedAt: '2026-11-11T00:00:00Z' })] : [raw({ number: args[3] === 'o/site' ? 9 : 57, title: 'Fixes OSI-1' })]),
+  const h = await nativeWithGh({
+    'o/agentscode:open': [raw({ number: 57, title: 'Fixes OSI-1' })], 'o/agentscode:merged': [raw({ number: 3, state: 'MERGED', mergedAt: '2026-11-11T00:00:00Z' })],
+    'o/site:open': [raw({ number: 9, title: 'Fixes OSI-1' })], 'o/site:merged': [raw({ number: 3, state: 'MERGED', mergedAt: '2026-11-11T00:00:00Z' })],
   });
-  const data = await prs.list();
-  assert.equal(calls.length, 4, 'two repos, open and merged each');
-  assert.deepEqual(calls[0].slice(0, 6), ['pr', 'list', '--repo', calls[0][3], '--state', calls[0][5]]);
-  assert.equal(data.pullRequests.length, 4);
-  const ach = data.pullRequests.find(p => p.id === 'o/agentscode#57')!;
-  assert.deepEqual(ach.projects.map(p => p.code), ['ACH', 'HCO'], 'both checkouts of the repo own it');
-  assert.equal(ach.issueKey, 'ACH-25', 'the branch key wins over the title');
-  assert.deepEqual(data.skipped, [{ project: 'gone', reason: 'The folder is missing.' }, { project: 'orcabox', reason: 'No GitHub remote.' }]);
-  assert.equal(data.error, undefined);
+  try {
+    const first = await h.addProject('agent-comms-harness', 'o/agentscode');
+    const copy = await h.addProject('harness-copy', 'o/agentscode');
+    await h.addProject('orca-site', 'o/site');
+    await h.addProject('orcabox', null);
+    const gone = await h.addProject('gone', 'o/gone');
+    fs.rmSync(gone.path, { recursive: true, force: true });
+    const data = (await h.t.http('GET', '/api/github/prs')).json as { pullRequests: PullRequest[]; skipped: { project: string; reason: string }[]; error?: string };
+    const calls = h.calls();
+    assert.equal(calls.length, 4, 'two repos, open and merged each');
+    assert.deepEqual(calls[0].slice(0, 6), ['pr', 'list', '--repo', calls[0][3], '--state', calls[0][5]]);
+    assert.equal(data.pullRequests.length, 4);
+    const ach = data.pullRequests.find(pr => pr.id === 'o/agentscode#57')!;
+    assert.deepEqual(ach.projects.map(project => project.code), [first.code, copy.code], 'both checkouts of the repo own it');
+    assert.equal(first.code, 'ACH');
+    assert.equal(ach.issueKey, 'ACH-25', 'the branch key wins over the title');
+    assert.deepEqual(data.skipped, [{ project: 'gone', reason: 'The folder is missing.' }, { project: 'orcabox', reason: 'No GitHub remote.' }]);
+    assert.equal(data.error, undefined);
+  } finally { await h.t.stop(); }
 });
 
-test('the service caches for a minute, shares a read in flight, and reads again on refresh', async () => {
-  let clock = 1_000_000;
-  const { prs, calls } = service({ repos: { 'agent-comms-harness': 'o/r' }, projects: [project('p1', 'agent-comms-harness', 'ACH')], gh: async () => '[]', now: () => clock });
-  await Promise.all([prs.list(), prs.list()]);
-  assert.equal(calls.length, 2, 'one read (open and merged) for two callers at once');
-  await prs.list();
-  assert.equal(calls.length, 2, 'cached');
-  clock += PRS_CACHE_MS + 1;
-  await prs.list();
-  assert.equal(calls.length, 4, 'stale after a minute');
-  await prs.list(true);
-  assert.equal(calls.length, 4, 'a refresh right after a read gets that read');
-  for (let i = 0; i < 5; i++) await prs.list(true);
-  assert.equal(calls.length, 4, 'repeated refreshes never stack up gh calls');
-  clock += PRS_REFRESH_FLOOR_MS;
-  await prs.list(true);
-  assert.equal(calls.length, 6, 'a refresh after the floor reads again');
-});
+// 'the service caches for a minute, shares a read in flight, and reads again on refresh' is the native
+// cache's now: rust/podcode-core/src/prs/cache.rs cache_ttl_refresh_floor_and_first_insertion_eviction_match_ts
+// and overlapping_reads_share_one_result, and tests/contract/prs.test.ts (e4-ledger.json).
 
 test('gh missing or logged out is one error for the page; a repo that fails is skipped with its reason', async () => {
   const missing = service({ repos: { 'agent-comms-harness': 'o/r', 'orca-site': 'o/s' }, gh: async () => { throw new GhError('The GitHub CLI (gh) is not installed on this machine.'); } });
@@ -228,38 +261,23 @@ test('only a merged PR carries a merge commit, whatever GitHub sends (Ivy L1)', 
   assert.equal(normalizePr(raw({ state: 'MERGED', mergedAt: '2026-11-12T00:00:00Z', mergeCommit: { oid: 'abc123' } }), 'o/r').mergeCommit, 'abc123');
 });
 
-test('ghArgs.prsPage asks only for what the page shows, through a read-only command', () => {
-  const open = ghArgs.prsPage('o/r', 'open');
-  assert.ok(ghAllowed(open));
-  assert.deepEqual(open.slice(0, 6), ['pr', 'list', '--repo', 'o/r', '--state', 'open']);
-  assert.match(open.at(-1)!, /statusCheckRollup/);
-  assert.match(open.at(-1)!, /reviews/);
-  assert.throws(() => ghArgs.prsPage('not a repo; rm', 'merged'), GhError);
-});
+// 'ghArgs.prsPage asks only for what the page shows, through a read-only command' is the native
+// arguments' now: rust/podcode-core/src/prs/gh.rs repo_parsing_and_arguments_match_typescript (e4-ledger.json).
 
 // ---- the route --------------------------------------------------------------------------------
 
 test('GET /api/github/prs serves the page data; ?refresh=1 is honoured, past the 10 s floor', async () => {
-  const h = harness();
-  h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const calls: string[][] = [];
-  const manager = h.manager as unknown as { ghExec: Exec; gitRemote: (dir: string) => Promise<string | null> };
-  manager.ghExec = async (_bin, args) => { calls.push(args); return { stdout: JSON.stringify(args.includes('merged') ? [] : [raw()]), stderr: '' }; };
-  manager.gitRemote = async () => 'git@github.com:me/web.git';
-  const server = createApp(h.manager, undefined, undefined, OPEN_AUTH).listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
+  const h = await nativeWithGh({ 'me/web:open': [raw()], 'me/web:merged': [] });
   try {
-    const { port } = server.address() as { port: number };
-    const first = await (await fetch(`http://127.0.0.1:${port}/api/github/prs`)).json() as { pullRequests: PullRequest[] };
+    await h.addProject('web', 'me/web');
+    const first = (await h.t.http('GET', '/api/github/prs')).json as { pullRequests: PullRequest[] };
     assert.equal(first.pullRequests[0].id, 'me/web#57');
     assert.equal(first.pullRequests[0].projects[0].name, 'web');
-    await fetch(`http://127.0.0.1:${port}/api/github/prs`);
-    assert.equal(calls.length, 2, 'the second call is cached');
-    await fetch(`http://127.0.0.1:${port}/api/github/prs?refresh=1`);
-    assert.equal(calls.length, 2, 'a refresh within 10 s of the last read gets that read (the floor is tested on the service)');
-  } finally {
-    server.close();
-  }
+    await h.t.http('GET', '/api/github/prs');
+    assert.equal(h.calls().length, 2, 'the second call is cached');
+    await h.t.http('GET', '/api/github/prs?refresh=1');
+    assert.equal(h.calls().length, 2, 'a refresh within 10 s of the last read gets that read (the floor is the native cache test\'s)');
+  } finally { await h.t.stop(); }
 });
 
 test('a GitHub App author reads as the app (dependabot), and is a bot', () => {
@@ -333,26 +351,6 @@ test('a PR\'s detail: files with their counts, commits oldest first, capped with
   assert.deepEqual(normalizePrDetail({}, 'o/r', 1, 0).files, [], 'nothing from gh is nothing shown');
 });
 
-test('the detail is read read-only, only for a PR the list holds, cached and shared', async () => {
-  const args = ghArgs.prDetail('o/r', 57);
-  assert.ok(ghAllowed(args));
-  assert.deepEqual(args.slice(0, 5), ['pr', 'view', '57', '--repo', 'o/r']);
-  assert.throws(() => ghArgs.prDetail('not a repo; rm', 1), GhError);
-  let clock = 1_000_000;
-  const { prs, calls } = service({
-    repos: { 'agent-comms-harness': 'o/r' }, projects: [project('p1', 'agent-comms-harness', 'ACH')], now: () => clock,
-    gh: async a => a[1] === 'view' ? JSON.stringify({ files: [{ path: 'x.ts', additions: 1, deletions: 0 }], commits: [] }) : JSON.stringify(a.includes('merged') ? [] : [raw()]),
-  });
-  await assert.rejects(prs.detail('o/r', 57), /No such pull request/, 'not before the list has it');
-  await prs.list();
-  await assert.rejects(prs.detail('someone/else', 1), /No such pull request/, 'never a repo outside your projects');
-  const [a, b] = await Promise.all([prs.detail('o/r', 57), prs.detail('o/r', 57)]);
-  assert.equal(a, b);
-  const views = () => calls.filter(c => c[1] === 'view').length;
-  assert.equal(views(), 1, 'two at once share one read');
-  await prs.detail('o/r', 57, true);
-  assert.equal(views(), 1, 'a refresh inside the 10 s floor gets the cached read');
-  clock += PRS_REFRESH_FLOOR_MS;
-  await prs.detail('o/r', 57, true);
-  assert.equal(views(), 2);
-});
+// 'the detail is read read-only, only for a PR the list holds, cached and shared' is native now:
+// tests/contract/prs.test.ts 'PR details require a listed PR, preserve fields, and share concurrent reads
+// and refresh cache', and rust/podcode-core/src/prs/gh.rs and cache.rs (e4-ledger.json).
