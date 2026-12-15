@@ -56,6 +56,7 @@ pub trait WorkNotes: Send + Sync {
 }
 
 pub trait DreamsControl: Send + Sync {
+    fn invalidate_produced(&self, agent_id: &str);
     /// A turn ended: the agent's .dream.json counts it (turnsSince).
     fn turn_ended(&self, agent: &Value);
     /// A trigger fired ("session-end", "idle"): dream in the background if the gate allows.

@@ -824,6 +824,10 @@ impl Inner {
 struct Control(Arc<Inner>);
 
 impl super::runtime::DreamsControl for Control {
+    fn invalidate_produced(&self, agent_id: &str) {
+        self.0.produced.invalidate(agent_id);
+    }
+
     fn turn_ended(&self, record: &Value) {
         let id = record["id"].as_str().unwrap_or("").to_string();
         self.0.refresh(&id, Some(record));

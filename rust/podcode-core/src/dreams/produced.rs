@@ -5,7 +5,7 @@ use serde_json::json;
 use std::{
     collections::{HashMap, HashSet},
     io::Read,
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 pub const PRODUCED_MAX: usize = 10;
 pub const PRODUCED_TTL_MS: i64 = 60_000;
@@ -269,9 +269,11 @@ fn git_part(git: &dyn Git, p: &Place) -> Value {
     };
     json!({"where":{"folder":p.folder,"branch":branch,"own":p.own},"commits":commits,"uncommitted":uncommitted(git,&p.folder)})
 }
+type Slot = Arc<Mutex<Option<(String, i64, Value)>>>;
+
 #[derive(Default)]
 pub struct ProducedCache {
-    entries: Mutex<HashMap<String, (String, i64, Value)>>,
+    entries: Mutex<HashMap<String, Slot>>,
 }
 impl ProducedCache {
     pub fn invalidate(&self, id: &str) {
@@ -285,17 +287,34 @@ impl ProducedCache {
         fresh: bool,
         read: impl FnOnce() -> Value,
     ) -> Value {
-        let mut entries = self.entries.lock().unwrap();
-        if let Some((old, at, value)) = entries.get(id) {
+        // Never hold the map lock across Git. A turn can detach its slot immediately,
+        // and a slow read can only populate the old slot after invalidation.
+        let slot = self.entries.lock().unwrap().entry(id.into()).or_default().clone();
+        let mut entry = slot.lock().unwrap();
+        if let Some((old, at, value)) = entry.as_ref() {
             if old == &key && !fresh && now - *at < PRODUCED_TTL_MS {
                 return value.clone();
             }
         }
         let mut value = read();
         value["at"] = json!(now);
-        entries.insert(id.into(), (key, now, value.clone()));
+        *entry = Some((key, now, value.clone()));
         value
     }
+}
+
+#[test]
+fn invalidating_during_a_git_read_detaches_only_the_old_result() {
+    let cache = ProducedCache::default();
+    cache.get("b", "key".into(), 1, false, || json!({}));
+    let old = cache.get("a", "key".into(), 1, false, || {
+        cache.invalidate("a");
+        cache.get("a", "key".into(), 2, false, || json!({"branch":"new"}));
+        json!({"branch":"old"})
+    });
+    assert_eq!(old["branch"], "old");
+    assert_eq!(cache.get("a", "key".into(), 3, false, || unreachable!())["branch"], "new");
+    assert_eq!(cache.get("b", "key".into(), 3, false, || unreachable!())["at"], 1);
 }
 pub struct Input<'a> {
     pub agent: &'a Value,

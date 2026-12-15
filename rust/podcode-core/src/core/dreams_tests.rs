@@ -41,6 +41,19 @@ fn ada() -> Agent {
     Agent { id: "a1".into(), name: "Ada".into(), instructions: "Build it.".into() }
 }
 
+#[tokio::test]
+async fn turn_invalidation_refreshes_recent_work_before_the_cache_expires() {
+    let (dir, core, inner) = booted("produced");
+    let root = dir.join("workspace");
+    core.store.lock().await.agent_mut("a1").unwrap()["workingIn"] = json!({"root":root});
+    assert!(inner.produced("a1", false).await.unwrap()["where"].is_null());
+    std::fs::create_dir(&root).unwrap();
+    assert!(inner.produced("a1", false).await.unwrap()["where"].is_null());
+    core.dreams().unwrap().invalidate_produced("a1");
+    assert_eq!(inner.produced("a1", false).await.unwrap()["where"]["folder"], json!(root));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn the_tools_remember_and_forget_in_the_agents_memory() {
     let (dir, _core, inner) = booted("tools");

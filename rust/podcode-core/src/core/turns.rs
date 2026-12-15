@@ -2014,7 +2014,9 @@ impl GlueHost for GHost<'_> {
     fn tracker_end_turn(&mut self, _id: &str) {}
     fn tracker_process_started(&mut self, _id: &str, _pid: &Value, _long_lived: &Value) {}
 
-    fn produced_invalidate(&mut self, _id: &str) {}
+    fn produced_invalidate(&mut self, id: &str) {
+        if let Some(dreams) = self.core.dreams() { dreams.invalidate_produced(id); }
+    }
     fn queues_started(&mut self, id: &str, entry: &str) { self.st.queues.started(id, entry); }
     fn queues_ended(&mut self, id: &str) { self.st.queues.ended(id); }
     fn dreamer_turn_ended(&mut self, id: &str) { self.push(Work::Dream { agent: id.into(), reason: None }); }
