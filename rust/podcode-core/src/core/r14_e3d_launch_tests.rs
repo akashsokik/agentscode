@@ -30,6 +30,7 @@ fn worktree_git_directory_and_token_reach_the_codex_adapter() {
     let (back, _back_rx) = mpsc::unbounded_channel();
     let mut provider = Provider::new("a1", 1, "/w", None, "codex");
     provider.host = Some(HostProc {
+        pid: None,
         id: 7,
         stdin: tx,
         stderr: Default::default(),

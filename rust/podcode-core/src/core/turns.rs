@@ -18,11 +18,7 @@
 //! ([`View`]) and never wait on the actor; a peer turn they start is queued to it, and the agent
 //! counts as busy at once, so a second delivery cannot slip in before it runs.
 //!
-//! Not live yet, each with its issue: OrcaCode's control policy, engine switches, the leads line and
-//! the SuperAgent's autonomy text in the instructions, side answers and the idle close's test
-//! (ACH-405); the SuperAgent's own comms commands (ACH-411); claims and their upkeep (ACH-363,
-//! ACH-388); the process tracker's turn bookkeeping, which runs in the engine host (ACH-284). Each is
-//! a named no-op or refusal below.
+//! Process tracking runs in order per runner, off the Store lock (ACH-284, ACH-279).
 
 use super::comms::{emit, Comms, CommsService, CommsTokens, TurnHost};
 use super::router::{CoreRequest, CoreRouter, Handler};
@@ -639,6 +635,7 @@ struct Shared {
     taken: Taken,
     /// Each agent's runner's identity (manager.ts compares runners by object).
     runner_ids: HashMap<String, u64>,
+    processes: HashMap<String, turn_processes::TurnProcesses>,
     /// Which glue approval id an engine request became, by the request's handle.
     approval_of: HashMap<u64, String>,
     /// Side answers running, by query id: the agent, the message they answer, and their comms token.
@@ -810,7 +807,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), processes: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -1018,6 +1015,7 @@ impl Loop {
             Work::RunnersDelete(agent) => {
                 self.rt.scoped.remove(&agent);
                 self.st.runner_ids.remove(&agent);
+                self.st.processes.remove(&agent);
             }
             Work::RunnerFor(agent) => self.runner_for(&agent),
             Work::AfterSwitch(agent) => self.glue_call(store, |g, h, a| g.run_after_switch(h, a, &agent)),
@@ -1413,6 +1411,7 @@ impl Loop {
         self.st.tokens.remove(agent);
         self.rt.scoped.remove(agent);
         self.st.runner_ids.remove(agent);
+        self.st.processes.remove(agent);
         let Some(record) = store.agent(agent).cloned() else {
             self.st.switching.remove(agent);
             self.st.batch_waits.remove(agent);
@@ -1883,6 +1882,9 @@ fn claude_result(agent: &str, id: &str, result: Result<Value, String>) -> Value 
     }
 }
 
+#[path = "turn_processes.rs"]
+mod turn_processes;
+
 /// The claim upkeep (ACH-388): settleClaims, warnLapsing, promptToClaim, the claim hooks.
 #[path = "claim_upkeep.rs"]
 mod claim_upkeep;
@@ -2009,10 +2011,20 @@ impl GlueHost for GHost<'_> {
     }
     fn after_switch(&mut self, id: &str) { self.st.after_switch.insert(id.into()); }
 
-    // The process tracker's bookkeeping runs in the engine host (ACH-284).
-    fn tracker_begin_turn(&mut self, _id: &str) {}
-    fn tracker_end_turn(&mut self, _id: &str) {}
-    fn tracker_process_started(&mut self, _id: &str, _pid: &Value, _long_lived: &Value) {}
+    fn tracker_begin_turn(&mut self, id: &str) {
+        self.st.processes.entry(id.into()).or_default().begin();
+    }
+    fn tracker_end_turn(&mut self, id: &str) {
+        if let Some(processes) = self.st.processes.get_mut(id) { processes.end(); }
+    }
+    fn tracker_process_started(&mut self, id: &str, pid: &Value, long_lived: &Value) {
+        let Some(generation) = self.rt.scoped.get(id).and_then(ScopedRunner::child) else { return };
+        let Some(host) = self.rt.providers.get(&(id.into(), generation)).and_then(Provider::host_pid) else { return };
+        let Some(pid) = pid.as_u64().and_then(|p| u32::try_from(p).ok()) else { return };
+        if let Some(processes) = self.st.processes.get_mut(id) {
+            processes.started(host, pid, long_lived == true);
+        }
+    }
 
     fn produced_invalidate(&mut self, id: &str) {
         if let Some(dreams) = self.core.dreams() { dreams.invalidate_produced(id); }

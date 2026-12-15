@@ -152,6 +152,7 @@ pub enum Event {
 
 /// One podcode-engines process.
 struct HostProc {
+    pid: Option<u32>,
     id: u64,
     stdin: mpsc::UnboundedSender<String>,
     stderr: Arc<Mutex<String>>,
@@ -222,6 +223,8 @@ impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
         Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default(), agy: engine == "antigravity", awaiting_ready: false, ready_wait: 0 }
     }
+
+    pub fn host_pid(&self) -> Option<u32> { self.host.as_ref()?.pid }
 
     pub fn busy(&self) -> bool { self.running }
 
@@ -424,7 +427,7 @@ impl Provider {
             let stderr = tail.lock().unwrap().clone();
             let _ = back.send(super::turns::Cmd::Exited { agent, generation, process: id, code, stderr });
         });
-        self.host = Some(HostProc { id, stdin: tx, stderr: stderr_tail });
+        self.host = Some(HostProc { pid, id, stdin: tx, stderr: stderr_tail });
         self.write(&json!({ "t": "hello", "protocol": PROTOCOL }));
         true
     }
@@ -820,7 +823,7 @@ mod tests {
     #[test]
     fn an_antigravity_turn_is_ready_only_once_its_process_closed() {
         let (tx, _rx) = mpsc::unbounded_channel();
-        let host = || HostProc { id: 7, stdin: tx.clone(), stderr: Default::default() };
+        let host = || HostProc { pid: None, id: 7, stdin: tx.clone(), stderr: Default::default() };
         let end = json!({ "t": "turnEnd", "result": { "ok": true, "summary": "Done." } });
         let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
         agy.host = Some(host());
@@ -858,7 +861,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let end = json!({ "t": "turnEnd", "result": { "ok": true, "summary": "Done." } });
         let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
-        agy.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
+        agy.host = Some(HostProc { pid: None, id: 7, stdin: tx, stderr: Default::default() });
         assert_eq!(agy.ready_wait(), None);
         agy.running = true;
         let mut out = Vec::new();
@@ -894,7 +897,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let (back, _back_rx) = mpsc::unbounded_channel();
         let mut agy = Provider::new("a1", 1, "/tmp", None, "antigravity");
-        agy.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
+        agy.host = Some(HostProc { pid: None, id: 7, stdin: tx, stderr: Default::default() });
         let mcp = McpLaunch { command: String::new(), args: Vec::new(), env: Vec::new(), tools_url: String::new(), unavailable: None };
         let cx = TurnContext { agent: json!({ "id": "a1", "engine": "antigravity" }), bin: None, cwd: "/tmp".into(), env: Vec::new(), token: None, mcp, instructions: String::new(), prepared: "Hi.".into(), directories: Vec::new(), orcacode_windows: json!({}), claude: None };
         let mut out = Vec::new();
@@ -933,7 +936,7 @@ mod tests {
     fn a_side_answer_is_a_read_only_fork_of_the_running_session() {
         let mut p = claude_session(false, true);
         let (tx, mut rx) = mpsc::unbounded_channel();
-        p.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
+        p.host = Some(HostProc { pid: None, id: 7, stdin: tx, stderr: Default::default() });
         p.started = Some(json!({ "engine": "claude", "cwd": "/w", "model": "old", "mcpServers": [{ "name": "podcode" }], "claude": { "permissionMode": "default", "hooks": { "PreToolUse": [] }, "allowedTools": ["mcp__podcode__reply"], "settings": { "fastMode": true } } }));
         let agent = json!({ "sessionId": "s1", "model": "new", "effort": "high", "serviceTier": "" });
         let allowed = vec!["Read".to_string(), "mcp__podcode__reply".to_string()];

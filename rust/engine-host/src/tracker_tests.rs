@@ -97,7 +97,10 @@ async fn a_cli_started_for_one_turn_gets_no_startup_window_its_early_leftover_is
 #[test]
 fn only_claude_says_its_cli_is_long_lived_the_per_turn_engines_do_not() {
     // The host reports each engine process with processStarted; only Claude's lives across turns.
-    assert!(include_str!("codex.rs").contains(r#"json!({ "pid": child.id().unwrap_or(0), "longLived": false })"#));
+    assert!(include_str!("claude.rs").contains(r#"self.hook("processStarted", json!({ "pid": pid, "longLived": true }))"#));
+    for adapter in [include_str!("codex.rs"), include_str!("orcacode.rs"), include_str!("agy.rs")] {
+        assert!(adapter.contains(r#"out.hook("processStarted", &runner, json!({ "pid": child.id().unwrap_or(0), "longLived": false }))"#));
+    }
 }
 
 #[tokio::test]
@@ -139,6 +142,9 @@ async fn approved_restart_jobs_podcode_itself_and_the_comms_mcp_are_never_signal
         p(104, 101, r"PodCode.exe C:\Program Files\PodCode\PodCode.exe"),
         p(105, 101, r"node.exe C:\PodCode\server\comms\mcp.js"),
         p(106, 101, "node leftover.js"),
+        p(107, 101, "/opt/PodCode/bin/podcode-core --native"),
+        p(108, 101, r#""C:\Program Files\PodCode\podcode-engines.exe" --protocol"#),
+        p(109, 101, "podcode-mcp"),
     ]);
     assert_eq!(tracker.end_turn().await, Ok(vec![106]), "only the ordinary leftover");
 }
@@ -489,7 +495,7 @@ wait"#);
     let wrapper = cli.pid_of("wrapper");
     wait_for(|| child_of(wrapper) > 0, "the service behind the wrapper", 5000).await;
     let service = child_of(wrapper);
-    tracker.process_started(cli.pid(), false);
+    tracker.process_started_by(cli.pid(), false, Some(std::process::id()));
     tracker.begin_turn().await;
     cli.say("start").await;
     wait_for(|| cli.pid_of("leftover") > 0 && cli.pid_of("shell") > 0, "the turn's tool process", 5000).await;
@@ -509,7 +515,7 @@ async fn real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_
     let tracker = Tracker::new(Options { grace_ms: 150, sample_ms: 50, log: Arc::new(|_| {}), ..Options::default() });
     tracker.begin_turn().await;
     let cli = Cli::start("sleep 1; sh -c 'sleep 301; true' & echo wrapper:$!; sleep 300");
-    tracker.process_started(cli.pid(), false);
+    tracker.process_started_by(cli.pid(), false, Some(std::process::id()));
     wait_for(|| cli.pid_of("wrapper") > 0, "the tool process", 5000).await;
     let wrapper = cli.pid_of("wrapper");
     wait_for(|| child_of(wrapper) > 0, "the leftover behind sh -c", 5000).await;
@@ -540,7 +546,7 @@ wait"#, out = output.display()));
     let logs = Arc::new(Mutex::new(Vec::<String>::new()));
     let l = logs.clone();
     let tracker = Tracker::new(Options { grace_ms: 150, sample_ms: 20, startup_ms: 0, watch_ms: 50, log: Arc::new(move |m| l.lock().unwrap().push(m)), ..Options::default() });
-    tracker.process_started(cli.pid(), true);
+    tracker.process_started_by(cli.pid(), true, Some(std::process::id()));
     tracker.begin_turn().await;
     cli.say("start").await;
     let bg_child = || std::fs::read_to_string(&output).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("bgchild:").and_then(|p| p.trim().parse::<u32>().ok()))).unwrap_or(0);
@@ -562,4 +568,38 @@ wait"#, out = output.display()));
     wait_for(|| logs.lock().unwrap().iter().any(|m| m.starts_with("stopped 2 processes of background tasks: their CLI exited")), "the stop logged", 5000).await;
     cli.end().await;
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_reused_cli_pid_cannot_lend_its_new_descendants_to_a_turn() {
+    let (f, options) = fake(vec![p(100, 90, "original cli")]);
+    let tracker = Tracker::new(options);
+    tracker.begin_turn().await;
+    tracker.process_started_by(100, true, Some(90));
+    settle_on(&tracker).await;
+    f.set(vec![p(100, 90, "different cli"), p(101, 100, "wrapper"), p(102, 101, "unrelated")]);
+    settle_on(&tracker).await;
+    assert_eq!(tracker.end_turn().await, Ok(vec![]));
+    assert!(f.signals().is_empty());
+}
+
+#[tokio::test]
+async fn a_missing_baseline_spares_existing_services_then_recovers() {
+    let (f, options) = fake(vec![p(100, 90, "cli"), p(101, 100, "wrapper"), p(102, 101, "service")]);
+    let read = options.read.clone();
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let tracker = Tracker::new(Options {
+        read: Arc::new(move || {
+            if first.swap(false, Ordering::SeqCst) { async { Err("ps failed".to_string()) }.boxed() }
+            else { read() }
+        }),
+        ..options
+    });
+    tracker.process_started_by(100, true, Some(90));
+    tracker.begin_turn().await;
+    assert_eq!(tracker.end_turn().await, Ok(vec![]));
+    tracker.begin_turn().await;
+    f.add(&[p(103, 101, "turn tool")]);
+    assert_eq!(tracker.end_turn().await, Ok(vec![103]));
+    assert_eq!(f.signals(), vec![(103, Sig::Term)]);
 }

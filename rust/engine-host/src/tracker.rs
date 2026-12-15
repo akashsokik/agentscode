@@ -13,8 +13,6 @@
 //! platform half (reading, signalling, the clock, waiting, logging) is injectable, so the tests run the
 //! TypeScript tests' cases on a fake table as well as on real processes.
 
-#![allow(dead_code)] // the manager's Rust side (R11 on) drives it; today its tests do
-
 use futures::future::{BoxFuture, FutureExt, Shared};
 use regex::Regex;
 use std::{
@@ -149,6 +147,9 @@ struct Background {
 #[derive(Default)]
 struct State {
     root: Option<u32>,
+    host: Option<u32>,
+    root_identity: Option<String>,
+    baseline_missing: bool,
     observed: HashMap<u32, Descendant>,
     baseline: HashMap<u32, String>,
     started_at: i64,
@@ -158,6 +159,16 @@ struct State {
     watching: bool,
     /// Samples recorded so far: tests wait on it rather than on time.
     samples: u64,
+}
+
+impl State {
+    // Only discover new descendants under the engine host's own CLI. Already sampled
+    // orphans still have to match their individual identities at cleanup.
+    fn owns_root(&mut self, live: &[Proc], root: u32) -> bool {
+        let Some(host) = self.host else { return true };
+        let Some(cli) = live.iter().find(|p| p.pid == root && p.ppid == host) else { return false };
+        self.root_identity.get_or_insert_with(|| cli.identity()) == &cli.identity()
+    }
 }
 
 type Ending = Shared<Fut<Result<Vec<u32>, String>>>;
@@ -192,14 +203,25 @@ impl Tracker {
 
     /// The engine CLI of this agent's session. `long_lived`: it lives across turns (Claude's).
     pub fn process_started(&self, pid: u32, long_lived: bool) {
-        if pid == 0 { return; }
+        self.process_started_by(pid, long_lived, None);
+    }
+
+    /// The native manager knows which podcode-engines child reported this CLI.
+    pub fn process_started_by(&self, pid: u32, long_lived: bool, host: Option<u32>) {
+        if pid <= 1 || pid > i32::MAX as u32 { return; }
         let now = (self.0.options.now)();
         let mut s = self.0.state.lock().unwrap();
         // A new CLI: what the last one left in the baseline is gone with it.
-        if Some(pid) != s.root { s.baseline.clear(); }
+        if Some(pid) != s.root || s.host != host { s.baseline.clear(); }
         s.root = Some(pid);
+        s.host = host;
+        s.root_identity = None;
+        s.baseline_missing = false;
         s.long_lived = long_lived;
         s.started_at = if long_lived { now } else { i64::MIN };
+        let active = s.turn_active;
+        drop(s);
+        if active { sampler::activate(self, self.0.options.sample_ms); }
     }
 
     /// Waits for the last turn's cleanup, then takes this turn's baseline. Never fails.
@@ -212,16 +234,25 @@ impl Tracker {
             s.observed.clear();
             s.root
         };
-        sampler::activate(self, self.0.options.sample_ms);
-        // Everything under the CLI now was started before this turn (ACH-216, Rhea B1).
+        // A fresh CLI will start the sampler in process_started_by. A reused
+        // session needs a baseline first, or its existing services could be stopped.
         let Some(root) = root else { return };
-        match (self.0.options.read)().await {
-            Ok(live) => {
-                let mut s = self.0.state.lock().unwrap();
-                if !s.turn_active || s.root.is_none() { return; }
+        let live = (self.0.options.read)().await;
+        let mut s = self.0.state.lock().unwrap();
+        if !s.turn_active || s.root != Some(root) { return; }
+        match live {
+            Ok(live) if s.owns_root(&live, root) => {
+                s.baseline_missing = false;
                 for (pid, d) in descendants(&live, root) { s.baseline.insert(pid, d.identity); }
+                drop(s);
+                sampler::activate(self, self.0.options.sample_ms);
             }
-            Err(error) => self.report_read_error(&error),
+            result => {
+                // Skip this turn's cleanup and try the baseline again next turn.
+                s.baseline_missing = true;
+                drop(s);
+                if let Err(error) = result { self.report_read_error(&error); }
+            }
         }
     }
 
@@ -269,8 +300,10 @@ impl Tracker {
         let live = (self.0.options.read)().await?;
         let (leftovers, long_lived) = {
             let mut s = self.0.state.lock().unwrap();
-            for (pid, d) in descendants(&live, root) {
-                if d.depth > 1 && !self.own_service(&mut s, pid, &d) { observed_at_end.insert(pid, d); }
+            if !s.baseline_missing && s.owns_root(&live, root) {
+                for (pid, d) in descendants(&live, root) {
+                    if d.depth > 1 && !self.own_service(&mut s, pid, &d) { observed_at_end.insert(pid, d); }
+                }
             }
             let by_pid: HashMap<u32, &Proc> = live.iter().map(|p| (p.pid, p)).collect();
             let mut leftovers: Vec<Target> = observed_at_end.iter().filter(|(pid, d)| {
@@ -432,6 +465,7 @@ impl Tracker {
         let mut s = self.0.state.lock().unwrap();
         s.samples += 1;
         let (true, Some(root)) = (s.turn_active, s.root) else { return };
+        if s.baseline_missing || !s.owns_root(processes, root) { return; }
         for (pid, d) in descendants(processes, root) {
             if d.depth > 1 && !self.own_service(&mut s, pid, &d) { s.observed.insert(pid, d); }
         }
@@ -559,11 +593,13 @@ pub fn is_shell(command: &str) -> bool {
 pub fn protected_process(command: &str, comms_entry: Option<&str>) -> bool {
     static RESTART: OnceLock<Regex> = OnceLock::new();
     static MCP: OnceLock<Regex> = OnceLock::new();
+    static NATIVE: OnceLock<Regex> = OnceLock::new();
     static APP: OnceLock<Regex> = OnceLock::new();
     if RESTART.get_or_init(|| Regex::new(r"(?i)com\.podcode\.restart\.\S*").unwrap()).is_match(command) { return true; }
     let normalized = command.replace('\\', "/").to_lowercase();
     comms_entry.map(|e| normalized.contains(&e.replace('\\', "/").to_lowercase())).unwrap_or(false)
         || MCP.get_or_init(|| Regex::new(r"(?:^|/)server/comms/mcp\.(?:js|ts)(?:\s|$)").unwrap()).is_match(&normalized)
+        || NATIVE.get_or_init(|| Regex::new(r#"(?:^|[\s/"])podcode-(?:core|engines|mcp)(?:\.exe)?(?:["\s]|$)"#).unwrap()).is_match(&normalized)
         || APP.get_or_init(|| Regex::new(r"(?i)(?:^|[\s/])podcode(?:\.exe|\.app(?:/contents/macos/\S+)?)(?:\s|$)").unwrap()).is_match(command)
 }
 
