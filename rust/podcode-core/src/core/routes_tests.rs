@@ -96,3 +96,6 @@ fn every_route_is_the_cores_typescripts_or_has_a_named_owner() {
         assert!(!owner.as_str().unwrap_or_default().is_empty());
     }
 }
+
+#[path = "r14_e3r2_routes.rs"]
+mod r14_e3r2_routes;

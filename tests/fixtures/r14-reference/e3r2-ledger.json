@@ -1,0 +1,458 @@
+{
+  "issue": "ACH-552",
+  "batch": 2,
+  "source": "bc1ac8ef14459bf280ef169087f9a382d249a367",
+  "previousBatch": "d04140f6d65158747370fd46a170cdb77a3870ea",
+  "scope": "Port the route and event policy checks and compare local and device snapshots against the Rust core. The archive route classification is native. Keep the original paired archive listing test executable until the Rust listing exists (ACH-D128, ACH-D130, ACH-D206).",
+  "assertionConvention": "Each row names one original assertion site including every loop input. The paths in the original route helper are strings in the frozen inventories. The Rust router registers an explicit HEAD for GET /api/update/local, which the device matcher handles as GET. Internal core and contract paths must be unreachable by devices. Additional archive authentication checks do not count twice.",
+  "routeReference": {
+    "file": "tests/fixtures/r14-reference/e3r2-routes.json",
+    "sha256": "c9ac83dae3be3d21cc71e636801fc763dbfcb7c5a052f98171f8cd1f20f7fd9a",
+    "method": "Run boot and routesOf from the original remoteRoutes.test.ts with control and machines enabled. Subtract tests/contract/routes.json from the local registrations and tests/contract/reference/remote-routes.json from the paired registrations after verifying both are subsets. Store the sorted differences. No native output was used."
+  },
+  "validationRequired": [
+    "cargo test --locked --workspace",
+    "all-target workspace clippy -D warnings",
+    "npm test without git identity",
+    "npm run typecheck",
+    "Rust-only contracts server=none",
+    "r14_e3r2_routes native tests and tests/remoteRoutes.test.ts in copied trees with server/ absent. The original archive listing still requires server/."
+  ],
+  "counts": {
+    "ported-native": 33,
+    "retained-TS-pending": 10,
+    "ported-native-http": 7,
+    "retained-shared": 2
+  },
+  "entries": [
+    {
+      "file": "tests/remoteArchive.test.ts",
+      "originalSha256": "025d5105241683738e048d7477b8c725698c5b6a678775e29f7326062e554208",
+      "originalGitBlob": "7c1b8b0dd7b1c0f6c6b72bc1300ab40bd2254893",
+      "action": "partially-retained-TS",
+      "assertions": [
+        {
+          "line": 40,
+          "source": "assert.ok(REMOTE_ROUTES.includes('GET /api/archive/agents'));",
+          "test": "test('the archive list is remote and the machine route local (ACH-94)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::archive_is_remote_but_the_machine_proxy_is_local"
+        },
+        {
+          "line": 41,
+          "source": "assert.equal(LOCAL_ONLY_ROUTES['GET /api/archive/agents'], undefined);",
+          "test": "test('the archive list is remote and the machine route local (ACH-94)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::archive_is_remote_but_the_machine_proxy_is_local"
+        },
+        {
+          "line": 42,
+          "source": "assert.ok(LOCAL_ONLY_ROUTES['GET /api/machines/:id/archive']);",
+          "test": "test('the archive list is remote and the machine route local (ACH-94)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::archive_is_remote_but_the_machine_proxy_is_local"
+        },
+        {
+          "line": 59,
+          "source": "assert.deepEqual(h.manager.archivedAgents().map(a => a.name).sort(), ['Ada', sup.name].sort(), 'both are archived here');",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
+        },
+        {
+          "line": 63,
+          "source": "assert.ok(paired.ok);",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
+          "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
+        },
+        {
+          "line": 65,
+          "source": "assert.equal(listed.status, 200);",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
+        },
+        {
+          "line": 67,
+          "source": "assert.deepEqual(entries.map(a => a.id), [ada.id], 'the SuperAgent\\'s entry stays here');",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
+        },
+        {
+          "line": 68,
+          "source": "assert.equal(entries[0].projectId, project.id);",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
+        },
+        {
+          "line": 69,
+          "source": "assert.equal(entries[0].role, 'dev');",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
+        },
+        {
+          "line": 72,
+          "source": "assert.equal((await get(port, '/api/archive/agents')).status, 401, 'no token');",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
+          "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
+        },
+        {
+          "line": 73,
+          "source": "assert.equal((await get(port, '/api/archive/agents', flipped)).status, 401, 'a wrong token');",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
+          "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
+        },
+        {
+          "line": 74,
+          "source": "assert.equal(access.revoke(paired.device.id), true);",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
+          "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
+        },
+        {
+          "line": 75,
+          "source": "assert.equal((await get(port, '/api/archive/agents', paired.token)).status, 401, 'a revoked token');",
+          "test": "test('a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401', async () => {",
+          "disposition": "retained-TS-pending",
+          "target": "tests/remoteArchive.test.ts::a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401",
+          "alsoCheckedBy": "tests/remoteRoutes.test.ts::archive requests reject missing, incorrect and revoked device tokens"
+        }
+      ]
+    },
+    {
+      "file": "tests/remoteRoutes.test.ts",
+      "originalSha256": "406286ff1e9b537db84005ed780a25209d36ff2aee2ce6ed7a83eccbb56178e0",
+      "originalGitBlob": "acd8e25a90a8bf3f8ce6a2e1f04bdced2506b6cb",
+      "action": "retained-without-TS-backend",
+      "assertions": [
+        {
+          "line": 46,
+          "source": "assert.equal(typeof p, 'string', 'every route path is a string');",
+          "test": "routesOf helper",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::inventories"
+        },
+        {
+          "line": 56,
+          "source": "assert.ok(routes.length > 90, `found ${routes.length} routes`);",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 60,
+          "source": "assert.deepEqual(unclassified, [], 'add each new route to REMOTE_ROUTES or LOCAL_ONLY_ROUTES in server/remoteRoutes.ts');",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 61,
+          "source": "assert.deepEqual([...remote].filter(r => local.has(r)), [], 'no route is both');",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 62,
+          "source": "assert.deepEqual([...remote, ...local].filter(r => !routes.includes(r)), [], 'no listed route is stale');",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 63,
+          "source": "assert.equal(REMOTE_ROUTES.length, remote.size, 'no duplicates');",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 64,
+          "source": "for (const [route, why] of Object.entries(LOCAL_ONLY_ROUTES)) assert.ok(why.trim(), `${route} says why it is local only`);",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 66,
+          "source": "for (const route of REMOTE_OWN_ROUTES) assert.ok(!routes.includes(route), route);",
+          "test": "test('every route of the local app is classified exactly once, as remote or local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::every_local_route_has_exactly_one_classification"
+        },
+        {
+          "line": 78,
+          "source": "]) assert.ok(local.has(route), route);",
+          "test": "test('what ACH-85 requires to stay local is local only', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::pairing_storage_login_and_agent_credentials_stay_local"
+        },
+        {
+          "line": 86,
+          "source": "assert.deepEqual([...routes].sort(), [...REMOTE_ROUTES, ...REMOTE_OWN_ROUTES].sort());",
+          "test": "test('the remote app registers exactly the remote routes and its own (pair, hello, prove, folders)', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::the_device_matcher_reaches_exactly_the_paired_routes"
+        },
+        {
+          "line": 91,
+          "source": "for (const type of ['super', 'settings', 'profile', 'build', 'snapshot'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 92,
+          "source": "for (const type of ['agent', 'entry', 'message', 'conversation', 'approval', 'terminals'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 94,
+          "source": "for (const type of ['memory', 'dream', 'soulProposal'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 95,
+          "source": "assert.deepEqual(remoteEvent({ type: 'refs' }), { type: 'refs' });",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 96,
+          "source": "assert.equal(remoteEvent({ type: 'snapshot', data: {} as never }), null);",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(remoteEvent({ type: 'settings', settings: DEFAULT_SETTINGS }), null);",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(remoteEvent({ type: 'super', super: {} as never }), null);",
+          "test": "test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::feed_filters_local_events_and_keeps_reference_updates"
+        },
+        {
+          "line": 104,
+          "source": "assert.ok(full.profile && full.super && 'superAutonomy' in full.settings, 'the local snapshot is whole');",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 106,
+          "source": "assert.equal('profile' in remote, false);",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 107,
+          "source": "assert.equal('super' in remote, false);",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 108,
+          "source": "assert.deepEqual(Object.keys(remote.settings as object).filter(k => k.startsWith('super')), []);",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 109,
+          "source": "assert.equal(remote.home, full.home, 'home stays, for showing paths as ~/...');",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 110,
+          "source": "for (const key of ['agents', 'projects', 'approvals', 'messages', 'conversations', 'channels', 'engines', 'models', 'platform']) assert.ok(key in remote, key);",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 111,
+          "source": "assert.ok(!JSON.stringify(remote).includes(full.profile.file), 'no trace of user.md');",
+          "test": "test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {",
+          "disposition": "ported-native-http",
+          "target": "tests/remoteRoutes.test.ts::the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home"
+        },
+        {
+          "line": 119,
+          "source": "assert.ok(REMOTE_ROUTES.includes(route), route);",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 120,
+          "source": "assert.equal(LOCAL_ONLY_ROUTES[route], undefined, route);",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 123,
+          "source": "for (const route of ['GET /api/profile', 'POST /api/profile', 'GET /api/dream-stats']) assert.ok(LOCAL_ONLY_ROUTES[route], route);",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 128,
+          "source": "assert.equal('profile' in remoteDream(dream), false);",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 129,
+          "source": "assert.equal(dream.profile?.length, 1, 'the record itself is not changed');",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 130,
+          "source": "assert.equal('profile' in remoteDreams({ dreams: [dream], stats: {} as never, proposal: null }).dreams[0], false);",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 132,
+          "source": "assert.ok(sent && sent.type === 'dream' && !('profile' in sent.dream));",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 133,
+          "source": "assert.doesNotMatch(JSON.stringify(sent), /London/);",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 134,
+          "source": "assert.deepEqual(remoteEvent({ type: 'memory', agentId: 'a1', entries: [] }), { type: 'memory', agentId: 'a1', entries: [] });",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 135,
+          "source": "assert.deepEqual(remoteEvent({ type: 'soulProposal', agentId: 'a1', proposal: null }), { type: 'soulProposal', agentId: 'a1', proposal: null });",
+          "test": "test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::memory_and_dreams_are_remote_but_profile_evidence_stays_local"
+        },
+        {
+          "line": 140,
+          "source": "assert.ok(REMOTE_ROUTES.includes(route), route);",
+          "test": "test('ACH-93: every local agent setting, project rename and remove, walkthrough delete, cleanup and models refresh are remote; the SuperAgent, profile, settings, pairing and devices stay here', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::device_edits_do_not_extend_to_host_administration"
+        },
+        {
+          "line": 141,
+          "source": "assert.equal(LOCAL_ONLY_ROUTES[route], undefined, route);",
+          "test": "test('ACH-93: every local agent setting, project rename and remove, walkthrough delete, cleanup and models refresh are remote; the SuperAgent, profile, settings, pairing and devices stay here', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::device_edits_do_not_extend_to_host_administration"
+        },
+        {
+          "line": 146,
+          "source": "]) assert.ok(LOCAL_ONLY_ROUTES[route], route);",
+          "test": "test('ACH-93: every local agent setting, project rename and remove, walkthrough delete, cleanup and models refresh are remote; the SuperAgent, profile, settings, pairing and devices stay here', () => {",
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/r14_e3r2_routes.rs::device_edits_do_not_extend_to_host_administration"
+        },
+        {
+          "line": 147,
+          "source": "assert.deepEqual([...REMOTE_AGENT_FIELDS].sort(), ['autonomy', 'avatar', 'dreaming', 'effort', 'engine', 'instructions', 'model', 'name', 'projectIds', 'role', 'serviceTier']);",
+          "test": "test('ACH-93: every local agent setting, project rename and remove, walkthrough delete, cleanup and models refresh are remote; the SuperAgent, profile, settings, pairing and devices stay here', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/remoteRoutes.test.ts::ACH-93: the shared patch fields distinguish agents from the SuperAgent"
+        },
+        {
+          "line": 148,
+          "source": "assert.deepEqual([...REMOTE_SUPER_FIELDS], ['model', 'effort', 'serviceTier']);",
+          "test": "test('ACH-93: every local agent setting, project rename and remove, walkthrough delete, cleanup and models refresh are remote; the SuperAgent, profile, settings, pairing and devices stay here', () => {",
+          "disposition": "retained-shared",
+          "target": "tests/remoteRoutes.test.ts::ACH-93: the shared patch fields distinguish agents from the SuperAgent"
+        }
+      ]
+    }
+  ],
+  "partialFiles": [
+    {
+      "file": "tests/remoteArchive.test.ts",
+      "remainingTests": [
+        "a paired device lists removed agents, never the SuperAgent\\'s; no, a wrong or a revoked token is 401"
+      ],
+      "reason": "GET /api/archive/agents returned 503 (core route not ported) on both local and paired interfaces after removing Ada and the SuperAgent. Keep all ten original assertions together. Rust independently checks pairing, wrong and missing tokens, revocation and the revoked token."
+    }
+  ],
+  "pendingDisposition": "Eight untouched files plus the paired archive listing case remain.",
+  "pending": [
+    {
+      "file": "tests/remoteBrowserStream.test.ts",
+      "sha256": "407b301aa065efb3a55c8faad2f40c5bf5d3508a619a5f4385b23c2a8339d2a5"
+    },
+    {
+      "file": "tests/remoteBrowserTabs.test.ts",
+      "sha256": "92d06e08f0da83db28875e75899a23cfccfe1cc91abdb6b7b2fe1bb5f55c5f01"
+    },
+    {
+      "file": "tests/remoteControl.test.ts",
+      "sha256": "e9690b0a6d0cb2f7cb7fa07d494495c5234c53a9152061072739e81d2222edff"
+    },
+    {
+      "file": "tests/remoteCreate.test.ts",
+      "sha256": "b5ece09670eebe8736b3db63fa61ec6a547e9849b6bad4f70506512498f2e360"
+    },
+    {
+      "file": "tests/remoteHardening.test.ts",
+      "sha256": "edd74d18a8da5a2ba106a89305ca894da6bfa050b42e5a8cefcd919f8d70e278"
+    },
+    {
+      "file": "tests/remoteMessaging.test.ts",
+      "sha256": "0ce1b967572499d2f6aa31741d1c146a095118677b7e3831d7f48b8be9f6d1a3"
+    },
+    {
+      "file": "tests/remotePrsUsage.test.ts",
+      "sha256": "bf44ff927949d9f382a51f99d0e01dcbfeaf9f80557aac7d0896ee3638dc5a7a"
+    },
+    {
+      "file": "tests/remoteServer.test.ts",
+      "sha256": "9b1f4bc1daf24902e937a1b8bafce79fe09e3471c87e409570faf0b23d0421f1"
+    }
+  ]
+}

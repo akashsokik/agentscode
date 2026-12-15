@@ -1,0 +1,34 @@
+{
+  "source": "bc1ac8ef14459bf280ef169087f9a382d249a367:tests/remoteRoutes.test.ts",
+  "additionalLocal": [
+    "DELETE /api/machines/:id",
+    "DELETE /api/remote/devices/:id",
+    "DELETE /api/remote/pairing",
+    "GET /api/machines",
+    "GET /api/machines/:id/archive",
+    "GET /api/machines/:id/folders",
+    "GET /api/machines/:id/prs",
+    "GET /api/machines/:id/prs/detail",
+    "GET /api/machines/:id/usage/:engine",
+    "GET /api/remote",
+    "GET /api/remote/devices",
+    "GET /api/remote/local-network",
+    "GET /browser-auth-sw.js",
+    "GET /login",
+    "PATCH /api/machines/:id",
+    "PATCH /api/remote",
+    "POST /api/machines",
+    "POST /api/machines/:id/reconnect",
+    "POST /api/machines/:id/usage/:engine/refresh",
+    "POST /api/remote/pairing"
+  ],
+  "additionalDevice": [
+    "GET /api/remote/folders",
+    "GET /api/remote/hello",
+    "GET /api/remote/messages/pending",
+    "POST /api/remote/messages",
+    "POST /api/remote/messages/:id/collected",
+    "POST /api/remote/pair",
+    "POST /api/remote/prove"
+  ]
+}

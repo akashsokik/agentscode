@@ -6,7 +6,6 @@ import test from 'node:test';
 import type { ArchivedAgent } from '../shared/archive.ts';
 import { Hub } from '../server/hub.ts';
 import { RemoteAccess } from '../server/remoteAccess.ts';
-import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from '../server/remoteRoutes.ts';
 import { createRemoteServer } from '../server/remoteServer.ts';
 import { Terminals } from '../server/terminals.ts';
 import { harness, projectDir } from './helpers.ts';
@@ -36,12 +35,8 @@ function get(port: number, url: string, token?: string): Promise<{ status: numbe
   });
 }
 
-test('the archive list is remote and the machine route local (ACH-94)', () => {
-  assert.ok(REMOTE_ROUTES.includes('GET /api/archive/agents'));
-  assert.equal(LOCAL_ONLY_ROUTES['GET /api/archive/agents'], undefined);
-  assert.ok(LOCAL_ONLY_ROUTES['GET /api/machines/:id/archive']);
-});
-
+// ACH-552: the route policy is in r14_e3r2_routes.rs. Keep this listing
+// case until the native archive endpoint serves the local and paired views.
 test('a paired device lists removed agents, never the SuperAgent\'s; no, a wrong or a revoked token is 401', async () => {
   const h = harness();
   const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
