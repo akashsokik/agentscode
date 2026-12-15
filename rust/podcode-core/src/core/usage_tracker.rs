@@ -87,6 +87,8 @@ impl UsageTracker {
         Self::new(reader, clock)
     }
 
+    pub(super) fn now(&self) -> i64 { (self.clock)() }
+
     /// Whether usage can be shown for the engine: installed (the core's engine detection) and with a reader.
     pub fn has(&self, engine: &str, engines: &Value) -> bool {
         READERS.contains(&engine) && crate::state::js::truthy(engines.get(engine).and_then(|info| info.get("available")))
@@ -183,6 +185,7 @@ impl UsageTracker {
 
 /// The tracker's routes in the core.
 pub struct UsageService {
+    comms: Option<Arc<super::comms::CommsService>>,
     tracker: Arc<UsageTracker>,
     core: Arc<OnceLock<Weak<Runtime>>>,
     /// The engines, when a test gives them; otherwise the core's detection (the snapshot's `engines`).
@@ -191,14 +194,19 @@ pub struct UsageService {
 
 impl Default for UsageService {
     fn default() -> Self {
-        UsageService { tracker: UsageTracker::reading_here(), core: Arc::new(OnceLock::new()), engines: None }
+        UsageService { comms: None, tracker: UsageTracker::reading_here(), core: Arc::new(OnceLock::new()), engines: None }
     }
 }
 
 impl UsageService {
+    pub fn with_comms(mut self, comms: Arc<super::comms::CommsService>) -> Self {
+        self.comms = Some(comms);
+        self
+    }
+
     /// With its own tracker and engines (tests).
     pub fn with(tracker: Arc<UsageTracker>, engines: Value) -> Self {
-        UsageService { tracker, core: Arc::new(OnceLock::new()), engines: Some(engines) }
+        UsageService { comms: None, tracker, core: Arc::new(OnceLock::new()), engines: Some(engines) }
     }
 
     /// The tracker, for the slices that note limits or show what was read.
@@ -238,6 +246,9 @@ impl Service for UsageService {
 
     fn start(&self, core: Arc<Runtime>) {
         let _ = self.core.set(Arc::downgrade(&core));
+        if let Some(comms) = self.comms.as_ref().and_then(|service| service.comms()) {
+            let _ = comms.usage.set(super::engine_usage::Board::new(self.tracker()));
+        }
     }
 }
 

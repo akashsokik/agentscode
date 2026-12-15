@@ -106,11 +106,11 @@ pub trait CommsHooks: Send + Sync {
     fn send_paired<'a>(&'a self, _machine: &'a str, _body: &'a Value) -> HookFuture<'a, Result<Value, MailError>> {
         Box::pin(async { Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() }) })
     }
-    /// listAgents' `usage` (ACH-203): None while no engine usage is read in the core (the
-    /// TypeScript then writes no `usage` key either).
-    fn usage(&self, _engine: &str, _machine: Option<&str>) -> Option<Value> { None }
-    /// manager.ts recipientEngineNote (ACH-204): the recipient's engine is at its limit.
-    fn engine_note(&self, _to: &str, _from: &str) -> Option<String> { None }
+    /// Connected machines with a usage reader, in display order.
+    fn usage_machines(&self) -> Vec<Value> { Vec::new() }
+    fn read_usage<'a>(&'a self, _machine: &'a str, _engine: &'a str) -> HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async { Err(MailError { status: 503, message: "The paired machines are not running.".into() }) })
+    }
     /// projectRefs codes(): project codes with a notes folder (one may outlive its project).
     fn ref_codes(&self) -> Vec<String> { Vec::new() }
 }
@@ -152,6 +152,7 @@ pub trait CommsTool: Send + Sync {
 
 /// The Mailbox and Channels, beside the core's Store.
 pub struct Comms {
+    pub(super) usage: OnceLock<super::engine_usage::Board>,
     mailbox: Mutex<Mailbox>,
     channels: Mutex<Channels>,
     turns: RwLock<Arc<dyn TurnHost>>,
@@ -194,6 +195,7 @@ impl Comms {
             hooks: RwLock::new(Arc::new(NoHooks)),
             tools: RwLock::new(Default::default()),
             issues: RwLock::new(None),
+            usage: OnceLock::new(),
             issue_desk: OnceLock::new(), super_desk: OnceLock::new(),
         }
     }

@@ -285,7 +285,11 @@ impl Comms {
             "list_channels" => return Ok(Value::Array(Channels::for_agent(&*core.store.lock().await, &id))),
             // manager.ts: `{ guide: openuiGuide() }`, the generated guide (ACH-529).
             "openui_guide" => return Ok(json!({ "guide": podcode_core::core_routes::OPENUI_GUIDE })),
-            "engine_usage" | "ref_get" | "ref_search" => return self.other_tool(core, tool, &caller, &args_value).await,
+            "engine_usage" => {
+                let Some(board) = self.usage.get() else { return fail(503, "Engine usage is not available in this PodCode.") };
+                return board.read(self.hooks().as_ref(), &core.presentation.engines().await, args.get("engine")).await;
+            }
+            "ref_get" | "ref_search" => return self.other_tool(core, tool, &caller, &args_value).await,
             "read_channel" => {
                 let parsed = (|| -> Result<_, ()> { Ok((required(string(&args, "channel", true, 1, 80))?, int(&args, "limit", 1.0, 100.0, 30.0)?, string(&args, "thread", true, 1, 80)?)) })();
                 let Ok((channel, limit, thread)) = parsed else { return fail(400, "Provide a channel id or name, and a limit from 1 to 100.") };
@@ -335,10 +339,14 @@ impl Comms {
     async fn list_agents(&self, core: &Runtime, id: &str) -> Result<Value, MailError> {
         let hooks = self.hooks();
         let pairing = hooks.pairing().await;
+        let engines = if self.usage.get().is_some() { core.presentation.engines().await } else { Value::Null };
         let (paired, projects) = (&pairing.agents, &pairing.projects);
         self.with_mail(core, |mailbox, cx| {
             let usage = |a: &mut Value, machine: Option<&str>| {
-                if let Some(u) = hooks.usage(&field(a, "engine"), machine) { js::set(a, "usage", u); }
+                if let Some(board) = self.usage.get() {
+                    let u = board.field(&engines, &field(a, "engine"), machine);
+                    js::set(a, "usage", u);
+                }
             };
             let mut out: Vec<Value> = mailbox.teammates(cx, id)?.into_iter().map(|mut a| { usage(&mut a, None); a }).collect();
             if paired.is_empty() { return Ok(Value::Array(out)); }
@@ -478,7 +486,18 @@ impl Comms {
             d.record_handoff(core, "delegate_task", &summary, &super_why, gate).await?;
         }
         let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
-        let engine_note = hooks.engine_note(&input.to, &id);
+        let engine_note = if let Some(board) = self.usage.get() {
+            let engines = core.presentation.engines().await;
+            if let Some((machine, _)) = split_remote_id(&input.to) {
+                let pairing = hooks.pairing().await;
+                let store = core.store.lock().await;
+                pairing.agents.iter().find(|a| js::is(a, "id", &input.to))
+                    .and_then(|a| board.note(&engines, &store, a, &id, Some(&machine)))
+            } else {
+                let store = core.store.lock().await;
+                store.agent(&input.to).and_then(|a| board.note(&engines, &store, a, &id, None))
+            }
+        } else { None };
         Ok(noted(receipt, &[("issueNote", issue_note), ("mailNote", mail_note), ("engineNote", engine_note)]))
     }
 

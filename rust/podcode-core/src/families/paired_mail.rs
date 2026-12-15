@@ -22,6 +22,17 @@ use std::sync::{Arc, Weak};
 pub struct MachinesMail(pub Weak<Machines>);
 
 impl CommsHooks for MachinesMail {
+    fn usage_machines(&self) -> Vec<Value> {
+        self.0.upgrade().map(|m| m.usage_machines()).unwrap_or_default()
+    }
+
+    fn read_usage<'a>(&'a self, machine: &'a str, engine: &'a str) -> HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async move {
+            let Some(machines) = self.0.upgrade() else { return Err(MailError { status: 503, message: "The paired machines are not running.".into() }) };
+            machines.usage(machine, engine).await.map_err(|e| MailError { status: e.status, message: e.message })
+        })
+    }
+
     fn pairing(&self) -> HookFuture<'_, Pairing> {
         let pairing = self.0.upgrade().map(|machines| {
             let paired = machines.paired();

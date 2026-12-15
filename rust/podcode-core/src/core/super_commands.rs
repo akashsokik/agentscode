@@ -612,7 +612,16 @@ impl SuperDesk {
         if let Some(a) = approval {
             self.store()?.store.consume_ask(&js::string(a.get("id")), &js::string(entry.get("id")), self.now()).map_err(store_error)?;
         }
-        Ok(json!({ "done": kind, "by": js::string(target.get("name")), "verdict": verdict, "receipt": receipt }))
+        let mut result = json!({ "done": kind, "by": js::string(target.get("name")), "verdict": verdict, "receipt": receipt });
+        // Only costly actions assign work. Operations such as merge and restart remain available.
+        if let ("costly", Some(board)) = (kind, self.comms.usage.get()) {
+            let engines = core.presentation.engines().await;
+            let store = core.store.lock().await;
+            if let Some(note) = board.note(&engines, &store, target, &js::string(caller.get("id")), None) {
+                result["engineNote"] = json!(note);
+            }
+        }
+        Ok(result)
     }
 
     // ---- the backlog -------------------------------------------------------------------------

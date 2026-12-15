@@ -368,3 +368,30 @@ test('take_action checks the SuperAgent role and consumes an exact user approval
     assert.equal(after.log.filter((entry: { tool: string; summary: string }) => entry.tool === 'take_action' && entry.summary === step.summary).length, 1);
   } finally { await t.stop(); }
 });
+
+test('engine_usage validates the filter and list_agents reports cached usage for each teammate', async () => {
+  const t = await start();
+  try {
+    const p = await project(t);
+    const lead = await actor(t, p.id, 'Lead', 'lead');
+    const ada = await actor(t, p.id, 'Ada');
+    await comms(t, lead, 'engine_usage', { engine: 'missing' }, 400);
+    const { engines } = await comms(t, lead, 'engine_usage', { engine: 'orcacode' });
+    assert.deepEqual(engines, [{ engine: 'orcacode', machine: null, state: 'no-reader', windows: [],
+      worstPercent: null, atLimit: false, resetsAt: null, updatedAt: null, error: 'No usage reader for this engine.' }]);
+    const team = await comms(t, lead, 'list_agents');
+    assert.deepEqual(team.find((a: { id: string }) => a.id === ada.id).usage, { state: 'unread' });
+    const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
+    t.engines.usage({ agy: { stdout: { status: 'SUCCESS', command: { data: { groups: [{ name: 'Gemini models',
+      buckets: [{ window: 'weekly', remaining_fraction: 0, reset_time: resetsAt }] }] } } } } });
+    const usage = await comms(t, lead, 'engine_usage', { engine: 'antigravity' });
+    assert.equal(usage.engines[0].atLimit, true);
+    assert.equal(usage.engines[0].resetsAt, resetsAt);
+    const after = await comms(t, lead, 'list_agents');
+    assert.deepEqual(after.find((a: { id: string }) => a.id === ada.id).usage, { percent: 100, atLimit: true, resetsAt });
+    await t.api.setProjectLead(p.id, { leadId: lead.id });
+    const receipt = await comms(t, lead, 'delegate_task', { to_agent_id: ada.id, kind: 'testing',
+      task: 'Check the fixture.', acceptance_criteria: 'Report fixture evidence.' });
+    assert.ok(receipt.engineNote.startsWith(`Ada's engine, Antigravity, is at its Weekly limit until it resets at ${resetsAt}`));
+  } finally { await t.stop(); }
+});

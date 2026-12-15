@@ -123,7 +123,7 @@ fn all_projects(a: &Value) -> bool { matches!(a.get("projectIds"), Some(Value::N
 fn project_ids(a: &Value) -> Vec<String> {
     get(a, "projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default()
 }
-fn shares_project(a: &Value, b: &Value) -> bool {
+pub(crate) fn shares_project(a: &Value, b: &Value) -> bool {
     if all_projects(a) || all_projects(b) { return true; }
     let theirs = project_ids(b);
     project_ids(a).iter().any(|id| theirs.contains(id))
