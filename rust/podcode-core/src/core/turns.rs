@@ -536,6 +536,8 @@ enum Work {
     Hook { agent: String, hook: Hook },
     /// The watcher reads these from superPending on its next eligible tick.
     TurnNews { agent: String, ok: bool, untrusted: String, free: bool },
+    LeadStopped(String),
+    HandOverUpdates(String),
     /// A handle the glue or a ScopedRunner settled.
     Settled { handle: u64, outcome: Result<Value, TurnError> },
     Mail(Mail),
@@ -739,6 +741,8 @@ fn trace(work: &Work) -> String {
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
         Work::Settled { handle, .. } => format!("settled {handle}"),
         Work::TurnNews { agent, .. } => format!("turn news {agent}"),
+        Work::LeadStopped(id) => format!("lead stopped {id}"),
+        Work::HandOverUpdates(id) => format!("hand over updates {id}"),
         Work::Mail(_) => "mail".into(),
         Work::Dream { agent, reason } => format!("dream {agent} {}", reason.as_deref().unwrap_or("turnEnded")),
         Work::Channels(_) => "channels".into(),
@@ -945,6 +949,8 @@ impl Loop {
             Work::Cmd(cmd) => self.command(store, cmd),
             Work::Event { agent, generation, event } => self.event(store, &agent, generation, event),
             Work::Hook { agent, hook } => self.hook(store, &agent, hook),
+            Work::LeadStopped(id) => super::issue_feed::lead_stopped(store, &id),
+            Work::HandOverUpdates(id) => super::issue_feed::hand_over_updates(store, &id),
             Work::TurnNews { agent, ok, untrusted, free } => {
                 let Some(record) = store.agent(&agent) else { return };
                 let name = str_of(record, "name").to_owned();
@@ -1975,8 +1981,8 @@ impl GlueHost for GHost<'_> {
     fn claim_prompted_for_delete(&mut self, id: &str) { self.st.upkeep.claim_prompted_for.remove(id); }
     fn turn_activity_set(&mut self, id: &str, at: i64) { self.st.turn_activity_at.insert(id.into(), at); }
     fn user_wakes_sent_delete(&mut self, id: &str) { self.st.user_wakes_sent.remove(id); }
-    fn leads_stopped(&mut self, _id: &str) {}
-    fn leads_hand_over(&mut self, _id: &str) {}
+    fn leads_stopped(&mut self, id: &str) { self.push(Work::LeadStopped(id.into())); }
+    fn leads_hand_over(&mut self, id: &str) { self.push(Work::HandOverUpdates(id.into())); }
 
     fn whereabouts_note(&mut self, id: &str, paths: &Value) { self.push(Work::Where(Where::Note(id.into(), paths.clone()))); }
     fn whereabouts_seed(&mut self, id: &str) { self.push(Work::Where(Where::Seed(id.into()))); }

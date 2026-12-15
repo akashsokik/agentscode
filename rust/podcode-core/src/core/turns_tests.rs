@@ -363,6 +363,54 @@ async fn paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn() {
     assert_eq!(core.store.lock().await.agent("a").unwrap()["checkbacks"].as_array().unwrap().len(), 1);
 }
 
+#[tokio::test]
+async fn lead_changes_move_only_unread_project_lines_and_survive_reopening_the_store() {
+    use super::super::lifecycle::set_project_lead;
+    let (dir, core, mut actor) = sandbox_rig().await;
+    {
+        let mut store = core.store.lock().await;
+        store.set_agent(json!({"id":"boss","name":"Boss","role":"super","engine":"codex"}));
+        store.set_agent(json!({"id":"b","name":"Bo","role":"dev","engine":"codex","projectIds":null}));
+        for id in ["App", "Site"] {
+            store.set_project(json!({"id":id,"name":id,"path":dir.path().join(id),"leadId":"r"}));
+        }
+        let rex = store.agent_mut("r").unwrap();
+        rex["issueUpdates"] = json!(["Own batch", "App news", "Site news", "Site news"]);
+        rex["ledUpdates"] = json!([{"projectId":"App","text":"App news"},
+            {"projectId":"Site","text":"Site news"}, {"projectId":"Site","text":"Site news"}]);
+    }
+    set_project_lead(&core, "App", Some(&json!("b"))).await.unwrap();
+    {
+        let mut store = core.store.lock().await;
+        assert_eq!(store.agent("b").unwrap()["issueUpdates"], json!(["App news"]));
+        assert_eq!(store.agent("r").unwrap()["issueUpdates"], json!(["Own batch","Site news","Site news"]));
+        for _ in 0..2 {
+            let (reply, _rx) = oneshot::channel();
+            actor.command(&mut store, Cmd::Stop { agent: "r".into(), reply });
+            while let Some(work) = actor.st.work.pop_front() { actor.work(&mut store, work); }
+        }
+        assert_eq!(store.agent("r").unwrap()["issueUpdates"], json!(["Own batch"]));
+        assert!(store.agent("r").unwrap().get("ledUpdates").is_none());
+        assert_eq!(store.project("Site").unwrap()["leadId"], "r");
+        assert_eq!(store.super_pending().len(), 3, "one stop notice and both unread lines");
+        assert!(store.super_pending()[0]["text"].as_str().unwrap().contains("Rex, lead of Site, was stopped"));
+        assert_eq!(store.super_pending()[1]["text"], "Site news");
+        assert_eq!(store.super_pending()[2]["text"], "Site news");
+        assert_ne!(store.super_pending()[1]["key"], store.super_pending()[2]["key"]);
+        store.agent_mut("b").unwrap()["projectIds"] = json!([]);
+        store.save();
+    }
+    core.flush().await.unwrap();
+    let reopened = Runtime::boot(dir.path(), vec![]).unwrap();
+    let store = reopened.store.lock().await;
+    assert_eq!(store.project("Site").unwrap()["leadId"], "r");
+    assert!(store.project("App").unwrap().get("leadId").is_none());
+    assert!(store.agent("b").unwrap().get("issueUpdates").is_none());
+    assert_eq!(store.super_pending().len(), 5);
+    assert_eq!(store.super_pending()[3]["key"], "lead-cleared:App");
+    assert_eq!(store.super_pending()[4]["text"], "App news");
+}
+
 /// The transcript's entries of `kind`, their text.
 fn transcript(dir: &std::path::Path, agent: &str, kind: &str) -> Vec<String> {
     std::fs::read_to_string(dir.join("transcripts").join(format!("{agent}.jsonl"))).unwrap_or_default().lines()

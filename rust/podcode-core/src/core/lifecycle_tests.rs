@@ -2,6 +2,31 @@ use super::*;
 use podcode_core::refs::writer::RefFiles;
 use std::fs;
 
+#[tokio::test]
+async fn removing_a_lead_preserves_unread_updates_and_names_the_former_lead_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    {
+        let mut store = core.store.lock().await;
+        store.set_project(json!({"id":"p","name":"App","path":dir.path().join("app"),"leadId":"dee"}));
+        store.set_agent(json!({"id":"boss","name":"Boss","role":"super","engine":"codex"}));
+        store.set_agent(json!({"id":"dee","name":"Dee","role":"lead","engine":"codex","projectIds":null,
+            "issueUpdates":["Personal","App news"], "ledUpdates":[{"projectId":"p","text":"App news"}]}));
+    }
+    remove_agent(&core, "dee", "keep").await.unwrap();
+    core.flush().await.unwrap();
+    let reopened = Runtime::boot(dir.path(), vec![]).unwrap();
+    let store = reopened.store.lock().await;
+    assert!(store.project("p").unwrap().get("leadId").is_none());
+    assert!(store.agent("dee").is_none());
+    let pending = store.super_pending();
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending[0]["key"], "lead-cleared:p");
+    assert!(pending[0]["text"].as_str().unwrap().starts_with("Dee led App and was removed."));
+    assert!(pending[1]["key"].as_str().unwrap().starts_with("lead-update:dee:"));
+    assert_eq!(pending[1]["text"], "App news");
+}
+
 /// deriveCode against what TypeScript gives (fixtures/core-lifecycle/derive-code.json, written by
 /// tests/deriveCodeGolden.test.ts).
 #[test]

@@ -222,13 +222,14 @@ fn math_random() -> f64 {
 }
 
 /// What manager.ts's constructor and init do to the Store that the core does at boot, since
-/// TypeScript runs neither under core=rust (ACH-355): the looks and the project codes. Run before
+/// TypeScript runs neither under core=rust (ACH-355): looks, project codes and lead reconciliation. Run before
 /// anything reads the Store (and before the issues service keys issues by code); state.json is
 /// written only when something changed (ACH-380).
 pub fn at_boot(store: &mut crate::state::store::Store, data_dir: &Path) {
     let looks = settle_looks(store);
     let codes = assign_project_codes(store, &RefFiles::new(data_dir.join("projects")));
-    if looks || codes {
+    let leads = reconcile_leads(None, store, None);
+    if looks || codes || leads {
         persist(store);
     }
 }
@@ -511,21 +512,30 @@ fn works_on(agent: &Value, project_id: &str) -> bool {
     }
 }
 
-/// manager.ts reconcileLeads: a project whose lead left it (or was removed) has no lead now. The
-/// SuperAgent's note and the hand-over of the lead's updates are the SuperAgent slice's.
-fn reconcile_leads(core: &Runtime, store: &mut crate::state::store::Store) {
+/// At boot the Store has already restored the watcher's notes. There is no hub to notify yet.
+fn reconcile_leads(core: Option<&Runtime>, store: &mut crate::state::store::Store, gone: Option<&Value>) -> bool {
     let ids: Vec<String> = store.projects().filter_map(|p| p["id"].as_str().map(String::from)).collect();
-    let mut changed = false;
+    let mut former = Vec::new();
     for id in ids {
         let Some(lead_id) = store.project(&id).and_then(|p| p["leadId"].as_str()).filter(|l| !l.is_empty()).map(String::from) else { continue };
-        if store.agent(&lead_id).is_some_and(|lead| works_on(lead, &id)) { continue; }
+        let lead = store.agent(&lead_id);
+        if lead.is_some_and(|a| works_on(a, &id)) { continue; }
+        let reason = if lead.is_some() { "no longer works on it" } else { "was removed" };
+        let name = lead.or_else(|| gone.filter(|a| a["id"] == lead_id))
+            .and_then(|a| a["name"].as_str()).unwrap_or("Its lead").to_owned();
         let Some(project) = store.project_mut(&id) else { continue };
         if let Some(map) = project.as_object_mut() { map.shift_remove("leadId"); }
-        let project = project.clone();
-        changed = true;
-        if let Some(e) = event(json!({ "type": "project", "project": project })) { core.hub.broadcast(&e, None, Audience::All); }
+        let title = text(project.get("name"));
+        if let Some(core) = core {
+            if let Some(e) = event(json!({ "type": "project", "project": project })) { core.hub.broadcast(&e, None, Audience::All); }
+        }
+        let notice = format!("{name} led {title} and {reason}. {title} has no lead now, so you stand in: its issue updates come to you. Only the user picks a lead.");
+        super::wakeups::note_for_super(store, "issues", &format!("lead-cleared:{id}"), &notice);
+        if !former.contains(&lead_id) { former.push(lead_id); }
     }
-    if changed { persist(store); }
+    // Clear all invalid picks before routing any lines, even for a lead of several projects.
+    for id in &former { super::issue_feed::hand_over_updates(store, id); }
+    !former.is_empty()
 }
 
 /// manager.ts checkProjectChange: the SuperAgent keeps every project; an OrcaCode without
@@ -672,7 +682,7 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         entry.insert("sessionStart".into(), json!(true));
         add_entry(core, &store, id, entry);
     }
-    if project_ids.is_some() { reconcile_leads(core, &mut store); }
+    if project_ids.is_some() { reconcile_leads(Some(core), &mut store, None); }
     let updated = store.agent(id).cloned().expect("checked above");
     // The running session hears what changed (runner.setAutonomy, setModel, setEffort, setServiceTier).
     if let Some(turns) = core.turns().filter(|_| !switching) {
@@ -707,8 +717,7 @@ pub async fn seen(core: &Arc<Runtime>, id: &str) -> Result<Value, ApiError> {
     Ok(json!({ "ok": true }))
 }
 
-/// manager.ts setProjectLead (PATCH /api/projects/:id/lead), the user's pick. The old lead's unread
-/// updates are handed over by the mail slice (ACH-342) once it runs in the core.
+/// manager.ts setProjectLead (PATCH /api/projects/:id/lead), the user's pick.
 pub async fn set_project_lead(core: &Arc<Runtime>, project_id: &str, raw: Option<&Value>) -> Result<Value, ApiError> {
     let mut store = core.store.lock().await;
     let Some(project) = store.project(project_id).cloned() else { return Err(err(404, "No project with that id.")) };
@@ -740,6 +749,7 @@ pub async fn set_project_lead(core: &Arc<Runtime>, project_id: &str, raw: Option
         None => { if let Some(map) = project.as_object_mut() { map.shift_remove("leadId"); } }
     }
     let project = project.clone();
+    if let Some(old) = current { super::issue_feed::hand_over_updates(&mut store, &old); }
     persist(&mut store);
     if let Some(e) = event(json!({ "type": "project", "project": project })) { core.hub.broadcast(&e, None, Audience::All); }
     Ok(project)
@@ -797,8 +807,11 @@ pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Resul
     // The transcript stays where it is when the archive could not take a copy, or could not be listed.
     let kept = archived.as_ref().is_some_and(|a| !a["transcriptError"].is_null() || !a["metaError"].is_null());
     let mut store = core.store.lock().await;
-    store.remove_agent(id);
-    reconcile_leads(core, &mut store);
+    let gone = store.remove_agent(id);
+    reconcile_leads(Some(core), &mut store, gone.as_ref());
+    if let Some(lines) = gone.as_ref().and_then(|a| a["ledUpdates"].as_array()) {
+        super::issue_feed::route_lead_updates(&mut store, id, lines);
+    }
     // Only once the archive holds a copy.
     if !kept { let _ = std::fs::remove_file(&transcript); }
     persist(&mut store);

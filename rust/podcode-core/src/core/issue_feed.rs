@@ -152,6 +152,45 @@ fn tell_lead(store: &mut Store, lead_id: &str, text: &str, led_project: Option<&
     }
 }
 
+/// A stop keeps the user's pick but transfers responsibility until the next local restart.
+pub(super) fn lead_stopped(store: &mut Store, id: &str) {
+    let projects: Vec<_> = store.projects().filter(|p| s(p, "leadId") == Some(id))
+        .filter_map(|p| s(p, "name")).collect();
+    if projects.is_empty() { return; }
+    let Some(name) = store.agent(id).and_then(|a| s(a, "name")) else { return };
+    let text = format!("{name}, lead of {}, was stopped. You stand in as its lead until the user restarts {name}: its issue updates come to you meanwhile.", projects.join(" and "));
+    let key = format!("lead-stopped:{id}:{}", super::wakeups::now_ms() as i64);
+    super::wakeups::note_for_super(store, "issues", &key, &text);
+}
+
+/// manager.ts handOverUpdates. Remove one occurrence per led line, leaving the
+/// agent's own batch updates alone. Still-led projects route back to this agent.
+pub(super) fn hand_over_updates(store: &mut Store, id: &str) {
+    let Some(agent) = store.agent_mut(id).and_then(Value::as_object_mut) else { return };
+    let Some(Value::Array(moving)) = agent.shift_remove("ledUpdates") else { return };
+    if let Some(own) = agent.get_mut("issueUpdates").and_then(Value::as_array_mut) {
+        for line in &moving {
+            if let Some(i) = own.iter().position(|item| item == &line["text"]) { own.remove(i); }
+        }
+        if own.is_empty() { agent.shift_remove("issueUpdates"); }
+    }
+    route_lead_updates(store, id, &moving);
+    store.save();
+}
+
+pub(super) fn route_lead_updates(store: &mut Store, id: &str, moving: &[Value]) {
+    let at = super::wakeups::now_ms() as i64;
+    for (n, line) in moving.iter().enumerate() {
+        let Some(text) = s(line, "text") else { continue };
+        let project = s(line, "projectId");
+        if let Some(next) = lead_for(store, project) {
+            tell_lead(store, &next, text, project);
+        } else {
+            super::wakeups::note_for_super(store, "issues", &format!("lead-update:{id}:{at}:{n}"), text);
+        }
+    }
+}
+
 /// `localeCompare(…, { numeric: true })` for issue keys: runs of digits by their value.
 fn key_order(a: &str, b: &str) -> std::cmp::Ordering {
     fn chunks(s: &str) -> Vec<(bool, String)> {
