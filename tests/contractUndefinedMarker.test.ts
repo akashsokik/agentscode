@@ -13,6 +13,8 @@ test('the contract harness refuses an answer that carries the core\'s undefined 
   // As serde writes it into JSON: the first character raw, the NUL escaped.
   const leaked = `{"messages":[{"id":"m1","replyTo":${JSON.stringify(marker)}}]}`;
   assert.throws(() => checkNoUndefinedMarker(leaked, 'GET /api/state'), /GET \/api\/state carries the core's undefined marker \(ACH-550\)/);
+  assert.throws(() => checkNoUndefinedMarker(leaked.replace('\u{10FFFF}', '\\udbff\\udfff'), 'A socket frame'), /carries the core's undefined marker/);
+  assert.doesNotThrow(() => checkNoUndefinedMarker(JSON.stringify({ text: '\u{10FFFF} is not the marker' }), 'GET /api/state'));
   assert.doesNotThrow(() => checkNoUndefinedMarker('{"messages":[{"id":"m1","text":"undefined is a word, and \\u0000 a character"}]}', 'GET /api/state'));
   assert.doesNotThrow(() => checkNoUndefinedMarker('', 'an empty answer'));
 });

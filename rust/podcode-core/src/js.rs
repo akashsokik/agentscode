@@ -24,14 +24,13 @@ pub fn is_undefined(value: &Value) -> bool { matches!(value, Value::String(s) if
 /// undefined in an array is null, at any depth. Keys keep their order.
 pub fn strip_undefined(value: &mut Value) {
     match value {
+        Value::String(s) if s == UNDEFINED => *value = Value::Null,
         Value::Object(map) => {
             map.retain(|_, item| !is_undefined(item));
             map.values_mut().for_each(strip_undefined);
         }
         Value::Array(items) => {
-            for item in items {
-                if is_undefined(item) { *item = Value::Null; } else { strip_undefined(item); }
-            }
+            items.iter_mut().for_each(strip_undefined);
         }
         _ => {}
     }

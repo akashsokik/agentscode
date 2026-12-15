@@ -1,6 +1,6 @@
 //! ACH-550: JavaScript's undefined, as the core's Store holds it (js::UNDEFINED), never leaves the
 //! core as JSON: an answer and an event are what JSON.stringify would have sent.
-use podcode_core::core_routes::events::ServerEvent;
+use podcode_core::core_routes::events::{Audience, Hub, ServerEvent};
 use podcode_core::js::{answer_json, is_undefined, stringify, stringify_pretty, strip_undefined, UNDEFINED};
 use serde_json::{json, Value};
 
@@ -26,6 +26,19 @@ fn an_answer_is_serdes_bytes_without_the_marker() {
     let held = json!({ "messages": [{ "id": "m1", "replyTo": marker(), "n": 1.5 }] });
     assert_eq!(answer_json(&held), r#"{"messages":[{"id":"m1","n":1.5}]}"#);
     assert!(!answer_json(&held).contains(UNDEFINED));
+    assert_eq!(answer_json(&marker()), "null");
+}
+
+#[test]
+fn a_remote_projection_cannot_reintroduce_the_marker() {
+    let mut hub = Hub::default();
+    hub.add("remote".into(), true, Some(Box::new(|_| Some(json!({
+        "type": "agent", "agent": { "id": "a1", "error": marker(), "list": [marker()] },
+    })))));
+    let event = ServerEvent::parse(json!({ "type": "agent", "agent": { "id": "a1" } })).unwrap();
+    assert_eq!(hub.broadcast(&event, None, Audience::All), vec![(
+        "remote".into(), r#"{"type":"agent","agent":{"id":"a1","list":[null]}}"#.into(),
+    )]);
 }
 
 #[test]

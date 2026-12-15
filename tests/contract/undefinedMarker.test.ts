@@ -29,8 +29,20 @@ test('a first message has no replyTo, and a mail turn\'s task no channel, in the
     assert.deepEqual(Object.keys(task).filter(key => key.startsWith('channel')), [], JSON.stringify(task));
     const heard = await socket.next(m => m.type === 'message' && m.message.id === sent.json.id, 'the message event');
     assert.equal('replyTo' in heard.message, false, JSON.stringify(heard.message));
+    // A newly connected window receives the populated state in its greeting, not just later events.
+    const joined = await t.ws();
+    try {
+      const greeting = await joined.next(m => m.type === 'snapshot', 'the populated greeting');
+      const greeted = greeting.data.messages.find((m: { id: string }) => m.id === sent.json.id);
+      assert.ok(greeted, 'the message is in the greeting');
+      assert.equal('replyTo' in greeted, false, JSON.stringify(greeted));
+      const greetedTask = greeting.data.agents.find((a: { id: string }) => a.id === peer.id).currentTask;
+      assert.equal(greetedTask.messageId, sent.json.id);
+      assert.deepEqual(Object.keys(greetedTask).filter(key => key.startsWith('channel')), []);
+    } finally {
+      await joined.close();
+    }
   } finally {
-    await socket.close();
-    await t.stop();
+    try { await socket.close(); } finally { await t.stop(); }
   }
 });

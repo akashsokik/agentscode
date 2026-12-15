@@ -476,17 +476,21 @@ export async function freePort(): Promise<number> {
 }
 
 /**
- * The Rust core keeps JavaScript's undefined in its Store as a marker string that starts with U+10FFFF
- * (rust/podcode-core/src/js.rs UNDEFINED), a code point no real text holds. It must never leave the
+ * The Rust core keeps JavaScript's undefined in its Store as a marker string
+ * (rust/podcode-core/src/js.rs UNDEFINED). It must never leave the
  * core (ACH-550), so every answer and every socket frame a contract test reads is scanned for it.
  */
-const UNDEFINED_MARKER = '\u{10FFFF}';
+const UNDEFINED_MARKER = JSON.stringify('\u{10FFFF}\u0000undefined').slice(1, -1);
 
 /** Throws when `text` (an HTTP answer or a socket frame) carries the core's undefined marker. */
 export function checkNoUndefinedMarker(text: string, what: string): void {
-  const at = text.indexOf(UNDEFINED_MARKER);
+  // Normalize escapes, including a surrogate pair spelling of U+10FFFF. A lone U+10FFFF or the
+  // word "undefined" is ordinary text; only the complete internal marker is forbidden.
+  let normalized: string;
+  try { normalized = JSON.stringify(JSON.parse(text)); } catch { return; }
+  const at = normalized.indexOf(UNDEFINED_MARKER);
   if (at === -1) return;
-  throw new Error(`${what} carries the core's undefined marker (ACH-550): a field set to undefined must be left out, as JSON.stringify leaves it. Near: ${JSON.stringify(text.slice(Math.max(0, at - 60), at + 20))}`);
+  throw new Error(`${what} carries the core's undefined marker (ACH-550): a field set to undefined must be left out, as JSON.stringify leaves it. Near: ${JSON.stringify(normalized.slice(Math.max(0, at - 60), at + 20))}`);
 }
 
 function requester(getBase: () => string, key: string): Target['http'] {

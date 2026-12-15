@@ -129,7 +129,7 @@ impl Hub {
                     (Some(view), _) => view(event).filter(|v| !v.is_null()).map(|value| {
                         (
                             id.clone(),
-                            serde_json::to_string(&value).expect("JSON view"),
+                            crate::js::answer_json(&value),
                         )
                     }),
                 }
