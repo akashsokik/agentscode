@@ -494,13 +494,31 @@ fn claude_host_requests_and_replies_match_typescript() {
 /// environment of the test process itself would race the other tests.
 #[test]
 fn scrubbing_removes_the_overrides_from_this_process() {
+    if std::env::var_os("PODCODE_SCRUB_GRANDCHILD").is_some() {
+        for name in boot::script_override_names() {
+            assert!(std::env::var_os(&name).is_none(), "{name} reached the child");
+        }
+        assert_eq!(std::env::var("PODCODE_HOME").unwrap(), "/sandbox/home");
+        assert_eq!(std::env::var("PODCODE_TOKEN").unwrap(), "kept");
+        return;
+    }
     if std::env::var_os("PODCODE_SCRUB_CHILD").is_some() {
         let removed = boot::scrub_process_env();
+        // ACH-279: a real second child must receive the app settings and no path overrides.
+        let next = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["scrubbing_removes_the_overrides_from_this_process", "--test-threads=1"])
+            .env_remove("PODCODE_SCRUB_CHILD")
+            .env("PODCODE_SCRUB_GRANDCHILD", "1")
+            .status().unwrap();
+        assert!(next.success());
         println!("removed={removed:?} prev={:?} build={:?} keep={:?}", std::env::var_os("PODCODE_PREV"), std::env::var_os("AGENTSCODE_NEW_BUILD"), std::env::var_os("KEEP_ME"));
         return;
     }
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["scrubbing_removes_the_overrides_from_this_process", "--nocapture", "--test-threads=1"])
+        .envs(boot::script_override_names().map(|name| (name, "override")))
+        .env("PODCODE_HOME", "/sandbox/home")
+        .env("PODCODE_TOKEN", "kept")
         .env("PODCODE_SCRUB_CHILD", "1")
         .env("PODCODE_PREV", "/the/real/previous.app")
         .env("AGENTSCODE_NEW_BUILD", "/the/real/build")
@@ -509,5 +527,6 @@ fn scrubbing_removes_the_overrides_from_this_process() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{stdout}");
-    assert!(stdout.contains(r#"removed=["PODCODE_PREV", "AGENTSCODE_NEW_BUILD"] prev=None build=None keep=Some("kept")"#), "{stdout}");
+    let expected: Vec<_> = boot::script_override_names().collect();
+    assert!(stdout.contains(&format!(r#"removed={expected:?} prev=None build=None keep=Some("kept")"#)), "{stdout}");
 }

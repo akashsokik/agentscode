@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT_OVERRIDE_NAMES, scrubScriptOverrides, withoutScriptOverrides } from '../shared/envHygiene.ts';
 import { GIT_REPO_ENV, gitEnv, tempDir, withoutGitRepoEnv } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+import { CORE_BINARY } from '../electron/coreSidecar.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -24,19 +26,17 @@ test('the overrides are dropped under both names; the app and comms settings are
   assert.equal('PODCODE_PREV' in own, false);
 });
 
-test('a server started with them set passes none of them to what it starts', () => {
-  const home = tempDir('env-boot');
-  // boot.ts is the server's first import; PODCODE_HOME set means it moves no data folder.
-  const script = `await import(${JSON.stringify(path.join(ROOT, 'server', 'boot.ts'))});
-const { execFileSync } = await import('node:child_process');
-process.stdout.write(execFileSync('/usr/bin/env', { encoding: 'utf8' }));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+test('native startup scrubs every install override and keeps the app settings', async () => {
+  await ensureRustTestBinaries();
+  // --version runs the normal boot scrubber before exiting, without opening a listener.
+  // core_routes/tests.rs also checks what the next child actually inherits.
+  const result = spawnSync(path.join(ROOT, 'rust/target/release', CORE_BINARY), ['--version'], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '', PODCODE_HOME: home, PODCODE_PREV: '/real/PodCode-before.app', AGENTSCODE_NEW_BUILD: '/real/staged.app', PODCODE_INSTALL_DIR: '/Applications', PODCODE_TOKEN: 'kept' },
+    env: { ...Object.fromEntries(SCRIPT_OVERRIDE_NAMES.map(name => [name, 'override'])),
+      PATH: process.env.PATH, PODCODE_HOME: tempDir('env-boot'), PODCODE_TOKEN: 'kept' },
   });
-  const names = out.split('\n').map(line => line.split('=')[0]);
-  assert.deepEqual(names.filter(n => SCRIPT_OVERRIDE_NAMES.includes(n)), [], out);
-  assert.ok(names.includes('PODCODE_HOME') && names.includes('PODCODE_TOKEN'), 'the app\'s own settings stay');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr.trim(), `[env] not passing ${SCRIPT_OVERRIDE_NAMES.join(', ')} on to agents and terminals.`);
 });
 
 test('restart-desktop.sh unsets every override the server drops, so the app it opens never gets them', () => {

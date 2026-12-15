@@ -213,6 +213,14 @@ test('CI requires Rust-only contracts on Linux and macOS (ACH-279)', () => {
   const job = ci.slice(ci.indexOf('\n  contract:\n'));
   assert.match(job, /os: \[ubuntu-latest, macos-latest\]/);
   assert.doesNotMatch(job, /continue-on-error|matrix\.core/);
+  assert.match(job, /sparse-checkout-cone-mode: false[\s\S]*!\/server\//);
+  assert.match(job, /test ! -e server/);
+  assert.match(job, /cargo fetch --locked --manifest-path rust\/Cargo\.toml[\s\S]*npm run build:desktop[\s\S]*test ! -e out\/server/);
+  const ledger = JSON.parse(fs.readFileSync(new URL('./fixtures/r14-reference/e4-ledger.json', import.meta.url), 'utf8'));
+  for (const [file, suite] of Object.entries(ledger.files)) {
+    assert.deepEqual((suite as { serverImportsLeft: string[] }).serverImportsLeft, [], file);
+    assert.ok(job.includes(path.basename(file, '.test.ts')), `CI should exercise ${file} without server/`);
+  }
   assert.match(job, /PODCODE_CONTRACT_TARGET: rust/);
   assert.match(job, /PODCODE_CONTRACT_CORE: rust/);
   assert.match(job, /PODCODE_CONTRACT_TS_SERVER: none/);
