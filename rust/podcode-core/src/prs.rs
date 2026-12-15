@@ -224,7 +224,7 @@ impl Prs {
             .collect();
         let mut codes = HashSet::from(["ALL".to_string()]);
         let mut skipped = Vec::new();
-        let mut lookups = FuturesUnordered::new();
+        let mut lookups = Vec::new();
         for project in projects {
             project["id"].as_str()?;
             project["name"].as_str()?;
@@ -240,7 +240,9 @@ impl Prs {
             }
         }
         let mut repos: IndexMap<String, Vec<&Value>> = IndexMap::new();
-        while let Some((project, repo)) = lookups.next().await {
+        // Resolve remotes concurrently, then group checkouts in the original project order.
+        // A faster git process must not change the first project shown for a shared repo.
+        for (project, repo) in futures_util::future::join_all(lookups).await {
             if let Some(repo) = repo {
                 repos.entry(repo).or_default().push(project);
             } else {
