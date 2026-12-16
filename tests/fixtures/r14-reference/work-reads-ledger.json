@@ -1,0 +1,50 @@
+{
+  "issue": "ACH-279",
+  "source": "35248e50f6fdef2b4735e6b5123488b7c0fc15e2",
+  "base": "rust",
+  "files": {
+    "tests/transcriptResume.test.ts": {
+      "sha256": "dcff081fb0d727eebc98631cdcedf3f6fabd512cbb2f7574a0d3f090c53c09c9",
+      "retainedSharedLines": [
+        29,
+        31,
+        32,
+        38,
+        39,
+        40,
+        44,
+        45,
+        46,
+        47,
+        49,
+        51,
+        64,
+        66,
+        67,
+        68,
+        69,
+        75,
+        76,
+        77,
+        78,
+        79,
+        123
+      ],
+      "coverage": [
+        {
+          "target": "podcode-core/src/core/work_view_tests.rs",
+          "rust": "fresh_reads_during_a_build_wait_for_it_and_share_one_more",
+          "lines": [
+            101,
+            103,
+            104,
+            106,
+            108,
+            109,
+            114
+          ]
+        }
+      ]
+    }
+  }
+}

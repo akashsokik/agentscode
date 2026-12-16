@@ -2,18 +2,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { MergeRecords, WorkService } from '../server/work.ts';
-import type { Entry, Project } from '../shared/types.ts';
-import type { WorkProject } from '../shared/work.ts';
+import type { Entry } from '../shared/types.ts';
 import { mergeResumed, reconnectPlan, RESUME_OVERLAP, resumeAnchor, ShownTranscripts } from '../web/transcriptResume.ts';
-import { tempDir } from './helpers.ts';
 import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
 await ensureRustTestBinaries();
 
 // ACH-238: a reconnecting window resumes the transcripts on screen from an entry it has and forgets
-// the rest, instead of reloading every transcript it ever opened; Work builds one at a time.
+// the rest, instead of reloading every transcript it ever opened. The single-build
+// WorkService scenario runs step for step in work_view_tests.rs (ACH-539).
 
 const entry = (id: string, text = id): Entry => ({ id, agentId: 'a1', kind: 'agent', text, ts: 1 } as Entry);
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -77,45 +75,6 @@ test('the window resumes on reconnect and the views that show a transcript say s
   assert.doesNotMatch(store, /for \(const id of known\) \{\s*if \(event\.data\.agents\.some\(a => a\.id === id\)\) void loadEntries\(id, true\);/, 'no reload of every transcript ever opened');
   assert.match(read('web/panes/AgentPane.tsx'), /const hide = showTranscript\(agentId\);\s*void loadEntries\(agentId\);\s*return hide;/);
   assert.match(read('web/quick/QuickComposer.tsx'), /const hide = showTranscript\(replyId\);\s*void loadEntries\(replyId\);\s*return hide;/);
-});
-
-test('Work builds one at a time per project: fresh reads during a build wait for it and share one more', async () => {
-  const dir = tempDir('work-single-flight');
-  const work = new WorkService(new MergeRecords(path.join(dir, 'work')), { agents: () => [], messages: () => [], agentsDir: path.join(dir, 'agents'), dataDir: dir, knownRef: () => true });
-  const project = { id: 'p1', name: 'p', path: dir } as Project;
-  let active = 0, most = 0, builds = 0;
-  const release: (() => void)[] = [];
-  (work as unknown as { build: (p: Project) => Promise<WorkProject> }).build = async () => {
-    active++; most = Math.max(most, active); const n = ++builds;
-    await new Promise<void>(resolve => release.push(resolve));
-    active--;
-    return { projectId: 'p1', name: `build ${n}` } as WorkProject;
-  };
-  const settle = () => new Promise(resolve => setImmediate(resolve));
-  try {
-    const first = work.project(project);
-    await settle();
-    const fresh = [work.project(project, true), work.project(project, true), work.project(project, true)];
-    const poll = work.project(project);
-    await settle();
-    assert.equal(builds, 1, 'no second build while one runs');
-    release.shift()!();
-    assert.equal((await first).name, 'build 1');
-    assert.equal((await poll).name, 'build 1', 'a poll shares the build under way');
-    await settle();
-    assert.equal(builds, 2, 'one more build for the fresh reads');
-    release.shift()!();
-    assert.deepEqual((await Promise.all(fresh)).map(v => v.name), ['build 2', 'build 2', 'build 2']);
-    assert.equal(most, 1, 'never two at once');
-    // Nothing running: a fresh read builds at once.
-    const later = work.project(project, true);
-    await settle();
-    release.shift()!();
-    assert.equal((await later).name, 'build 3');
-  } finally {
-    for (const r of release) r();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test('the Work view polls at most once a minute (a build is dozens of git calls)', async () => {
