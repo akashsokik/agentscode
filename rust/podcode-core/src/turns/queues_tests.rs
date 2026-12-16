@@ -110,23 +110,36 @@ fn queues(dir: &Path, delay_ms: u64) -> PromptQueues {
     PromptQueues::new(dir.join("queued-prompts.json"), Arc::new(|_: &str| {}), Duration::from_millis(delay_ms), Arc::new(|| 0.0))
 }
 
+fn saved(dir: &Path) -> Vec<(String, String)> {
+    list(&queues(dir, 0).load(), "a").iter().map(|p| (p["entryId"].as_str().unwrap().into(), p["state"].as_str().unwrap().into())).collect()
+}
+
+fn no_temps(dir: &Path) {
+    assert!(files(dir).keys().all(|name| !name.contains(".tmp")));
+}
+
 #[test]
 fn a_change_is_written_after_the_delay_one_write_at_a_time() {
     let dir = temp_dir("debounce");
     let q = queues(&dir, 50);
     q.add("a", prompt("e1"));
     q.add("a", prompt("e2"));
+    q.started("a", "e1");
     assert!(q.pending(), "a write waits");
     assert!(!q.file().exists(), "nothing on disk before the delay");
     q.wait_idle();
     assert!(!q.pending());
-    let text = std::fs::read_to_string(q.file()).unwrap();
-    assert!(text.contains("\"e1\"") && text.contains("\"e2\""), "both changes in the one write: {text}");
+    assert_eq!(saved(&dir), [("e1".into(), "running".into()), ("e2".into(), "queued".into())]);
+    no_temps(&dir);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(q.file()).unwrap().permissions().mode() & 0o777, 0o600);
     }
+    q.ended("a");
+    q.cancelled("a", "e2");
+    q.wait_idle();
+    assert!(queues(&dir, 0).load().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -140,21 +153,32 @@ fn flush_writes_now_and_the_waiting_write_never_lands_after_it() {
     std::fs::write(q.file(), "{\"marker\":true}").unwrap();
     std::thread::sleep(Duration::from_millis(250));
     assert_eq!(std::fs::read_to_string(q.file()).unwrap(), "{\"marker\":true}", "no write after the flush");
-    // A stale write: begun before a flush, it finds a newer generation and leaves no file of its own.
-    q.add("a", prompt("e2"));
-    {
-        let mut s = q.state();
-        s.timer = None;
-        s.generation += 0;
-    }
-    let q2 = q.clone();
-    let stale = std::thread::spawn(move || q2.write_later());
-    q.flush();
-    stale.join().unwrap();
-    let text = std::fs::read_to_string(q.file()).unwrap();
-    assert!(text.contains("\"e2\""), "the newer content stands: {text}");
-    assert!(!dir.join("queued-prompts.json.tmp-async").exists());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn changes_during_a_write_are_saved_in_order_even_when_flushed() {
+    for flush in [false, true] {
+        let dir = temp_dir(if flush { "generation" } else { "single-flight" });
+        let q = queues(&dir, 20);
+        // Drive the first timer ourselves to stop exactly after the snapshot.
+        q.state().timer = Some(0);
+        q.add("a", prompt("e1"));
+        let (text, generation) = q.start_write(0).unwrap();
+        assert!(q.pending());
+        q.add("a", prompt("e2"));
+        assert!(q.state().timer.is_none(), "no parallel writer");
+        let both = [("e1".into(), "queued".into()), ("e2".into(), "queued".into())];
+        if flush {
+            q.flush();
+            assert_eq!(saved(&dir), both);
+        }
+        q.finish_write(&text, generation);
+        q.wait_idle();
+        assert_eq!(saved(&dir), both);
+        no_temps(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[test]
@@ -162,11 +186,16 @@ fn frozen_queues_keep_what_was_there_at_shutdown() {
     let dir = temp_dir("frozen");
     let q = queues(&dir, 10_000);
     q.add("a", prompt("e1"));
+    let timer = q.state().timer.unwrap();
     q.freeze();
+    assert_eq!(saved(&dir), [("e1".into(), "queued".into())]);
+    assert!(q.start_write(timer).is_none(), "a cancelled timer cannot resume");
     let before = std::fs::read_to_string(q.file()).unwrap();
     q.add("a", prompt("e2"));
+    q.started("a", "e1");
     q.clear("a");
     q.flush();
+    q.wait_idle();
     assert_eq!(std::fs::read_to_string(q.file()).unwrap(), before);
     assert!(q.has("a", Some("e1")) && !q.has("a", Some("e2")));
     let _ = std::fs::remove_dir_all(&dir);

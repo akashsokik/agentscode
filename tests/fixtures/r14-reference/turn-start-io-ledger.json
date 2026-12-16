@@ -1,0 +1,57 @@
+{
+  "issue": "ACH-279",
+  "source": "6d755cc91a353bcea7cdb7f7a6a2e0f7648cafb9",
+  "base": "rust",
+  "files": {
+    "tests/turnStartIo.test.ts": {
+      "sha256": "c46a36f60152d83374308994fd8c026653a6c6c25902a1edceb897c85d2c79dd",
+      "coverage": [
+        {
+          "target": "podcode-core/src/pushguard.rs",
+          "rust": "files_are_written_once_and_put_back_when_changed",
+          "lines": [
+            19,
+            22,
+            23,
+            28,
+            29,
+            34,
+            35,
+            37,
+            38,
+            39
+          ]
+        },
+        {
+          "target": "podcode-core/src/turns/queues_tests.rs",
+          "rust": "a_change_is_written_after_the_delay_one_write_at_a_time",
+          "lines": [
+            53,
+            55,
+            56,
+            57,
+            61
+          ]
+        },
+        {
+          "target": "podcode-core/src/turns/queues_tests.rs",
+          "rust": "changes_during_a_write_are_saved_in_order_even_when_flushed",
+          "lines": [
+            74,
+            86,
+            89,
+            90
+          ]
+        },
+        {
+          "target": "podcode-core/src/turns/queues_tests.rs",
+          "rust": "frozen_queues_keep_what_was_there_at_shutdown",
+          "lines": [
+            100,
+            105
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -417,9 +417,36 @@ mod tests {
         guard.install().unwrap();
         assert!(!dir.join("overrides").exists(), "tokens are never files");
         assert_eq!(guard.ensure().unwrap(), Vec::<String>::new(), "nothing changed");
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let ctime = |path: &Path| {
+            let meta = std::fs::metadata(path).unwrap();
+            (meta.ctime(), meta.ctime_nsec())
+        };
+        let before: Vec<_> = [dir.clone(), dir.join("bin"), dir.join("zsh")].iter()
+            .flat_map(|d| std::fs::read_dir(d).unwrap())
+            .map(|e| e.unwrap().path()).filter(|p| p.is_file())
+            .map(|p| (ctime(&p), p)).collect();
+        assert!(before.len() >= 8);
+        for _ in 0..3 {
+            assert!(guard.ensure().unwrap().is_empty());
+        }
+        for (stamp, path) in before {
+            assert_eq!(ctime(&path), stamp, "unexpected write or chmod on {}", path.display());
+        }
+        let hook = dir.join("pre-push");
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(guard.ensure().unwrap(), ["pre-push"]);
+        assert_eq!(std::fs::metadata(&hook).unwrap().mode() & 0o777, 0o755);
+        let env = dir.join("env.sh");
+        let good = std::fs::read(&env).unwrap();
+        for bad in [vec![b'x'; good.len()], b"short".to_vec()] {
+            std::fs::write(&env, bad).unwrap();
+            assert_eq!(guard.ensure().unwrap(), ["env.sh"]);
+            assert_eq!(std::fs::read(&env).unwrap(), good);
+        }
+        assert!(guard.ensure().unwrap().is_empty());
         // A changed pre-push, a chmod on the shim, and a deleted startup file are put back, and named.
         std::fs::write(dir.join("pre-push"), "#!/bin/sh\nexit 0\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(dir.join("bin/git"), std::fs::Permissions::from_mode(0o644)).unwrap();
         std::fs::remove_file(dir.join("zsh/.zshrc")).unwrap();
         assert_eq!(guard.ensure().unwrap(), vec!["pre-push".to_string(), "bin/git".into(), "zsh/.zshrc".into()], "each named, as pushGuard.ts names them");

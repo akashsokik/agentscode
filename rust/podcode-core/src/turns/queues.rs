@@ -152,8 +152,9 @@ impl PromptQueues {
 
     /// PodCode is closing: what is in memory goes to disk now, and nothing changes after.
     pub fn freeze(&self) {
-        self.flush();
-        self.state().frozen = true;
+        let mut s = self.state();
+        s.frozen = true;
+        self.flush_locked(&mut s);
     }
 
     pub fn add(&self, agent_id: &str, prompt: Value) {
@@ -261,32 +262,29 @@ impl PromptQueues {
         let delay = self.shared.delay;
         std::thread::spawn(move || {
             std::thread::sleep(delay);
-            {
-                let mut s = me.state();
-                if s.timer != Some(token) {
-                    return;
-                }
-                s.timer = None;
+            if let Some((text, generation)) = me.start_write(token) {
+                me.finish_write(&text, generation);
             }
-            me.write_later();
         });
     }
 
-    /// The debounced write: one at a time, and again if anything changed meanwhile.
-    fn write_later(&self) {
-        let (text, generation) = {
-            let mut s = self.state();
-            if !s.dirty || s.writing {
-                self.shared.settled.notify_all();
-                return;
-            }
-            s.dirty = false;
-            s.generation += 1;
-            s.writing = true;
-            (body(&s.agents), s.generation)
-        };
+    // Consume the timer and claim the write together. Otherwise wait_idle can
+    // observe neither a timer nor a writer while the snapshot is still dirty.
+    fn start_write(&self, token: u64) -> Option<(String, u64)> {
+        let mut s = self.state();
+        if s.timer != Some(token) {
+            return None;
+        }
+        s.timer = None;
+        s.dirty = false;
+        s.generation += 1;
+        s.writing = true;
+        Some((body(&s.agents), s.generation))
+    }
+
+    fn finish_write(&self, text: &str, generation: u64) {
         let tmp = sibling(&self.shared.file, ".tmp-async");
-        let wrote = self.shared.file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| write_private(&tmp, &text));
+        let wrote = self.shared.file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| write_private(&tmp, text));
         let mut s = self.state();
         match wrote {
             // A flush since this write began wrote newer content: never this older one over it.
@@ -310,8 +308,13 @@ impl PromptQueues {
 
     /// Writes what is in memory now, synchronously (closing, a test, or a caller that must see it on disk).
     pub fn flush(&self) {
-        let mut s = self.state();
-        s.timer = None;
+        self.flush_locked(&mut self.state());
+    }
+
+    fn flush_locked(&self, s: &mut State) {
+        if s.timer.take().is_some() {
+            self.shared.settled.notify_all();
+        }
         if !s.dirty && !s.writing {
             return;
         }
