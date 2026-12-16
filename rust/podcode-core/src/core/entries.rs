@@ -21,7 +21,11 @@ pub(super) fn prepare(agent_id: &str, draft: Value, now: f64) -> Value {
 /// throws before the broadcast); the caller decides whether to log it or pass it on.
 pub fn add_entry(core: &Runtime, store: &Store, agent_id: &str, draft: Value, now: f64) -> std::io::Result<Value> {
     let entry = prepare(agent_id, draft, now);
-    store.append_entry(&entry)?;
+    if entry["kind"] == "peer" {
+        core.store.append_peer(store, &entry)?;
+    } else {
+        store.append_entry(&entry)?;
+    }
     match ServerEvent::parse(json!({ "type": "entry", "entry": entry })) {
         Ok(event) => core.hub.broadcast(&event, None, Audience::All),
         Err(why) => eprintln!("podcode-core: entry event not sent: {why}"),

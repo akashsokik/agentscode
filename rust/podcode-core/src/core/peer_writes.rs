@@ -2,7 +2,10 @@
 //! previous publication. The turn actor, shutdown and all other Store callers
 //! wait for the published prefix before they see the changed records.
 use super::hub::CoreHub;
-use crate::state::store::{append_entry_in, Store};
+use crate::state::store::Store;
+#[cfg(unix)]
+#[path = "peer_files.rs"]
+mod peer_files;
 use podcode_core::core_routes::events::{Audience, ServerEvent};
 use serde_json::Value;
 use std::{
@@ -29,6 +32,20 @@ impl StoreGate {
             slots: Arc::new(Semaphore::new(LIMIT as usize)),
             workers: OnceLock::new(),
         }
+    }
+
+    // Delivery and completion already hold the publication barrier. They can
+    // use the same append handles as queued entries without reordering them.
+    pub(super) fn append_peer(&self, store: &Store, entry: &Value) -> std::io::Result<()> {
+        #[cfg(unix)]
+        if let Some(Some(workers)) = self.workers.get() {
+            let id = entry["agentId"].as_str().unwrap_or_default();
+            let mut files = workers.lane(id).files.lock().unwrap();
+            if !files.is_empty() {
+                return files.append(store.data_dir(), entry);
+            }
+        }
+        store.append_entry(entry)
     }
 
     pub async fn lock(&self) -> MutexGuard<'_, Store> {
@@ -133,26 +150,60 @@ struct Commit {
     _slot: Option<OwnedSemaphorePermit>,
 }
 type WriteJob = (Value, mpsc::Sender<std::io::Result<Value>>);
+struct Lane {
+    tx: mpsc::Sender<WriteJob>,
+    #[cfg(unix)]
+    files: Arc<std::sync::Mutex<peer_files::Files>>,
+}
 struct Workers {
-    lanes: Vec<mpsc::Sender<WriteJob>>,
+    lanes: Vec<Lane>,
     publish: mpsc::Sender<Commit>,
 }
 
 impl Workers {
+    fn lane(&self, id: &str) -> &Lane {
+        let mut hash = DefaultHasher::new();
+        id.hash(&mut hash);
+        &self.lanes[hash.finish() as usize % LANES]
+    }
+
     fn start(dir: PathBuf, hub: Arc<CoreHub>) -> std::io::Result<Self> {
         let mut lanes = Vec::new();
         for i in 0..LANES {
             let (tx, rx) = mpsc::channel::<WriteJob>();
             let root = dir.clone();
+            #[cfg(unix)]
+            let files = Arc::new(std::sync::Mutex::new(peer_files::Files::new()));
+            #[cfg(unix)]
+            let handles = files.clone();
             thread::Builder::new()
                 .name(format!("peer-write-{i}"))
-                .spawn(move || {
-                    for (entry, ack) in rx {
-                        let result = append_entry_in(&root, &entry).map(|()| entry);
-                        let _ = ack.send(result);
-                    }
+                .spawn(move || loop {
+                    let (entry, ack) = match rx.recv_timeout(std::time::Duration::from_secs(2)) {
+                        Ok(job) => job,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            #[cfg(unix)]
+                            handles.lock().unwrap().clear();
+                            // Sleep indefinitely while idle. Only a new queued
+                            // entry reactivates the lane's cache.
+                            match rx.recv() {
+                                Ok(job) => job,
+                                Err(_) => break,
+                            }
+                        }
+                    };
+                    #[cfg(unix)]
+                    let result = handles.lock().unwrap().append(&root, &entry);
+                    #[cfg(not(unix))]
+                    let result = crate::state::store::append_entry_in(&root, &entry);
+                    let _ = ack.send(result.map(|()| entry));
                 })?;
-            lanes.push(tx);
+            lanes.push(Lane {
+                tx,
+                #[cfg(unix)]
+                files,
+            });
         }
         let (publish, rx) = mpsc::channel::<Commit>();
         thread::Builder::new()
@@ -200,11 +251,11 @@ impl Batch<'_> {
     pub fn append(&mut self, id: &str, entry: Value) {
         // The same transcript always goes to the same FIFO, regardless of the
         // direction of the message. Different transcripts can write in parallel.
-        let mut hash = DefaultHasher::new();
-        id.hash(&mut hash);
-        let lane = &self.workers.lanes[hash.finish() as usize % LANES];
+        let lane = self.workers.lane(id);
         let (ack, written) = mpsc::channel();
-        lane.send((entry, ack)).expect("transcript worker stopped");
+        lane.tx
+            .send((entry, ack))
+            .expect("transcript worker stopped");
         self.effects.push(Effect::Entry(written));
     }
 

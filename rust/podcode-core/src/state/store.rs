@@ -74,7 +74,11 @@ pub struct TurnParts<'a> {
 
 /// [`Store::append_entry`] in the data dir `data_dir`.
 pub fn append_entry_in(data_dir: &Path, entry: &Value) -> io::Result<()> {
-    use std::io::Write;
+    let (path, line) = transcript_line(data_dir, entry)?;
+    open_transcript(&path)?.write_all(line.as_bytes())
+}
+
+pub(crate) fn transcript_line(data_dir: &Path, entry: &Value) -> io::Result<(PathBuf, String)> {
     let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
     if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
@@ -82,14 +86,19 @@ pub fn append_entry_in(data_dir: &Path, entry: &Value) -> io::Result<()> {
     let dir = data_dir.join("transcripts");
     let mut line = jsjson::to_string(entry);
     line.push('\n');
+    Ok((dir.join(format!("{agent}.jsonl")), line))
+}
+
+pub(crate) fn open_transcript(path: &Path) -> io::Result<fs::File> {
     // Store::open creates the directory. Recreate it only if it disappeared.
-    let path = dir.join(format!("{agent}.jsonl"));
-    let open = || fs::OpenOptions::new().create(true).append(true).open(&path);
-    let mut file = match open() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => { fs::create_dir_all(&dir)?; open()? }
-        result => result?,
-    };
-    file.write_all(line.as_bytes())
+    let open = || fs::OpenOptions::new().create(true).append(true).open(path);
+    match open() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            fs::create_dir_all(path.parent().expect("transcript directory"))?;
+            open()
+        }
+        result => result,
+    }
 }
 
 pub struct Store {
