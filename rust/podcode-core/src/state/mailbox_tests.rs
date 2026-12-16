@@ -199,3 +199,130 @@ fn replays_the_typescript_mailbox_golden_trace() {
     }
 }
 
+/// ACH-257: exercise the real delivery transitions, including changes the mailbox
+/// did not initiate. A cached count must remain equivalent to the stored queue.
+#[test]
+fn pending_matches_every_recipient_through_delivery_recovery_and_trim() {
+    fn check(m: &Mailbox, cx: &Ctx, step: &str) {
+        let mut counts = HashMap::new();
+        for msg in cx.store.messages().iter().filter(|v| v["status"] == "queued") {
+            *counts.entry(msg["toAgentId"].as_str().unwrap()).or_insert(0) += 1;
+        }
+        for id in ["a", "b", "c", "s"] {
+            assert_eq!(m.pending(cx, id), counts.get(id).copied().unwrap_or(0), "{step}: {id}");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    for (id, role) in [("a", "lead"), ("b", "dev"), ("c", "dev"), ("s", "super")] {
+        store.set_agent(json!({"id":id,"name":id,"role":role,"engine":"claude","projectIds":["p1"],"autonomy":"edits","status":"idle"}));
+    }
+    let mut host = Host {
+        script: json!({"notReady":["c"],"sideFor":["s"]}),
+        trace: vec![],
+        channel_prompt: false,
+        answers_beside: true,
+        sides: vec![],
+    };
+    let new_mailbox = || {
+        let mut n = 0;
+        Mailbox::new(
+            Box::new(|| 100.0),
+            Box::new(move || {
+                n += 1;
+                format!("m{n}")
+            }),
+        )
+    };
+    let mut m = new_mailbox();
+    let mut cx = Ctx { store: &mut store, host: &mut host };
+    check(&m, &cx, "empty");
+    let send = |m: &mut Mailbox, cx: &mut Ctx, from, to, text| m.send(cx, from, to, text, true, Map::new()).unwrap();
+    send(&mut m, &mut cx, "a", "c", "one");
+    send(&mut m, &mut cx, "b", "c", "two");
+    send(&mut m, &mut cx, "a", "b", "three");
+    check(&m, &cx, "before delivery");
+    assert_eq!(m.pending(&cx, "c"), 2);
+    m.run_scheduled(&mut cx);
+    check(&m, &cx, "busy recipient");
+    assert_eq!(m.pending(&cx, "b"), 0);
+    assert_eq!(m.pending(&cx, "c"), 2);
+    host.script["notReady"] = json!(["b"]);
+    let mut cx = Ctx { store: &mut store, host: &mut host };
+    m.finish(&mut cx, "c", true, None);
+    m.drain(&mut cx, "c");
+    check(&m, &cx, "drained");
+    m.finish(&mut cx, "c", true, None);
+    send(&mut m, &mut cx, "a", "c", "batch one");
+    let companion = send(&mut m, &mut cx, "s", "c", "batch two");
+    m.run_scheduled(&mut cx);
+    let batch: Vec<_> = cx
+        .store
+        .messages()
+        .iter()
+        .filter(|v| v["text"].as_str().unwrap().starts_with("batch"))
+        .map(|v| &v["status"])
+        .collect();
+    assert_eq!(batch, ["delivering", "delivering"]);
+    check(&m, &cx, "batched");
+    m.finish(&mut cx, "c", false, Some("boom"));
+    let status = |store: &Store, item: &Value| {
+        store.messages()[store.message_index(item["id"].as_str().unwrap()).unwrap()]["status"].clone()
+    };
+    assert_eq!(status(cx.store, &companion), "queued");
+    check(&m, &cx, "companion restored");
+    assert_eq!(m.pending(&cx, "c"), 1);
+    host.script["notReady"] = json!(["b", "c", "s"]);
+    let mut cx = Ctx { store: &mut store, host: &mut host };
+    let q = send(&mut m, &mut cx, "a", "s", "Can you assign ACH-51 to me?");
+    m.run_scheduled(&mut cx);
+    assert_eq!(status(cx.store, &q), "delivering");
+    check(&m, &cx, "side answer");
+    m.settle_side(
+        &mut cx,
+        "s",
+        q["id"].as_str().unwrap(),
+        SideAnswer { ok: true, text: SIDE_DEFER.into(), error: None },
+    );
+    m.run_scheduled(&mut cx);
+    assert_eq!(status(cx.store, &q), "queued");
+    check(&m, &cx, "side answer deferred");
+    assert_eq!(m.pending(&cx, "s"), 1);
+    m.finish(&mut cx, "b", true, None);
+    send(&mut m, &mut cx, "a", "b", "four");
+    send(&mut m, &mut cx, "c", "b", "five");
+    check(&m, &cx, "before stop");
+    m.stop(&mut cx, "b");
+    check(&m, &cx, "after stop");
+    assert_eq!(m.pending(&cx, "b"), 0);
+    let midway = send(&mut m, &mut cx, "s", "a", "In flight at restart");
+    m.run_scheduled(&mut cx);
+    assert_eq!(status(cx.store, &midway), "delivering");
+    let before = m.pending(&cx, "s");
+    let mut m = new_mailbox();
+    check(&m, &cx, "before recovery");
+    m.recover(&mut cx);
+    check(&m, &cx, "recovered");
+    assert_eq!(status(cx.store, &midway), "queued");
+    assert!(m.pending(&cx, "s") >= before);
+    cx.store.messages_mut().push(json!({"id":"outside","toAgentId":"c","conversationId":"x","ts":1,"status":"queued"}));
+    check(&m, &cx, "insert elsewhere");
+    assert!(m.pending(&cx, "c") >= 1);
+    for i in 0..2100 {
+        cx.store.messages_mut().push(json!({"id":format!("bulk-{i}"),"conversationId":"x","ts":i+2,
+            "toAgentId":if i % 2 == 1 {"b"} else {"c"},"status":if i % 3 == 0 {"queued"} else {"delivered"}}));
+    }
+    check(&m, &cx, "before trim");
+    cx.store.flush().unwrap();
+    assert_eq!(cx.store.messages().len(), 2000);
+    check(&m, &cx, "trimmed");
+    let mut reloaded = Store::open(dir.path()).unwrap();
+    let cx = Ctx { store: &mut reloaded, host: &mut host };
+    check(&m, &cx, "reloaded");
+    let before = m.pending(&cx, "c");
+    let mut queued = cx.store.messages_mut().iter_mut().filter(|v| v["status"] == "queued" && v["toAgentId"] == "c");
+    queued.next().unwrap()["status"] = json!("delivered");
+    queued.next().unwrap()["status"] = json!("cancelled");
+    check(&m, &cx, "changed in place");
+    assert_eq!(m.pending(&cx, "c"), before - 2);
+}

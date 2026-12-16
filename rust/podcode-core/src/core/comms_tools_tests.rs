@@ -172,6 +172,11 @@ impl CommsHooks for Paired {
 /// A home with Ada (lead, every project), Bo (dev on p1), Rex (reviewer) and the SuperAgent, each
 /// with a token `t-<id>` and in a turn; mail waits queued (no turn may start).
 fn home(settings: Value, messages: Value, conversations: Value) -> (tempfile::TempDir, Arc<Runtime>, Comms) {
+    let mut n = 0;
+    home_with_ids(settings, messages, conversations, Box::new(move || { n += 1; format!("n{n}") }))
+}
+
+fn home_with_ids(settings: Value, messages: Value, conversations: Value, ids: Box<dyn FnMut() -> String + Send>) -> (tempfile::TempDir, Arc<Runtime>, Comms) {
     let dir = tempfile::tempdir().unwrap();
     let agent = |id: &str, name: &str, role: &str, projects: Value| json!({ "id": id, "name": name, "role": role, "engine": "claude", "projectIds": projects, "status": "working", "autonomy": "full", "instructions": "" });
     let state = json!({
@@ -181,8 +186,7 @@ fn home(settings: Value, messages: Value, conversations: Value) -> (tempfile::Te
     });
     std::fs::write(dir.path().join("state.json"), state.to_string()).unwrap();
     let core = Runtime::boot(dir.path(), vec![]).unwrap();
-    let mut n = 0;
-    let comms = Comms::with_clock(Box::new(|| T), Box::new(move || { n += 1; format!("n{n}") }));
+    let comms = Comms::with_clock(Box::new(|| T), ids);
     comms.set_tokens(Arc::new(Tokens(["a1", "b2", "rv", "s9"].iter().map(|id| (format!("t-{id}"), id.to_string())).collect())));
     comms.set_turn_host(Arc::new(Turns(["a1", "b2", "rv", "s9"].iter().map(|id| (id.to_string(), (true, false))).collect())));
     (dir, core, comms)
@@ -393,4 +397,205 @@ async fn openui_guide_answers_with_the_guide_as_typescript_does() {
     assert_eq!(answer, json!({ "guide": podcode_core::core_routes::OPENUI_GUIDE }));
     assert!(answer["guide"].as_str().unwrap().contains("```openui-lang"));
     assert_eq!(call(&comms, &core, None, "s9", "openui_guide", json!({ "ignored": 1 })).await.unwrap(), answer, "the SuperAgent too, whatever the arguments");
+}
+
+/// A provider that records deliveries and lets each test end a turn explicitly.
+#[derive(Default)]
+struct MailTurns(std::sync::Mutex<HashMap<String, Value>>);
+impl TurnHost for MailTurns {
+    fn busy(&self, id: &str) -> bool {
+        self.0.lock().unwrap().contains_key(id)
+    }
+    fn ready(&self, id: &str) -> bool {
+        !self.busy(id)
+    }
+    fn send(&self, id: &str, _: &str, task: Value) -> Result<(), String> {
+        assert!(self.0.lock().unwrap().insert(id.to_owned(), task).is_none());
+        Ok(())
+    }
+}
+struct LateMail {
+    _dir: tempfile::TempDir,
+    core: Arc<Runtime>,
+    comms: Arc<Comms>,
+    turns: Arc<MailTurns>,
+}
+impl LateMail {
+    fn new() -> Self {
+        Self::seed(json!([]), json!([]))
+    }
+    fn seed(messages: Value, conversations: Value) -> Self {
+        // Reloaded conversations may already contain ids generated in a previous session.
+        let (dir, core, comms) = home_with_ids(
+            json!({"superQuietFrom":"00:00","superQuietTo":"00:00"}),
+            messages,
+            conversations,
+            Box::new(crate::core_runtime::comms::uuid),
+        );
+        let comms = Arc::new(comms);
+        let desk = crate::core_runtime::super_commands::SuperDesk::new(
+            Arc::new(Issues::new(&core)),
+            comms.clone(),
+            Arc::new(|| T),
+        );
+        desk.attach(&core);
+        desk.register(&comms);
+        let turns = Arc::new(MailTurns::default());
+        comms.set_turn_host(turns.clone());
+        Self { _dir: dir, core, comms, turns }
+    }
+    fn begin(&self, id: &str) {
+        self.turns.send(id, "", json!({"source":"user"})).unwrap();
+    }
+    async fn end(&self, id: &str) {
+        assert!(self.turns.0.lock().unwrap().remove(id).is_some());
+        self.comms.with_mail(&self.core, |m, cx| m.finish(cx, id, true, None)).await;
+    }
+    async fn call(&self, id: &str, tool: &str, args: Value) -> Result<Value, MailError> {
+        call(&self.comms, &self.core, None, id, tool, args).await
+    }
+    async fn delegate(&self, to: &str) -> Value {
+        self.begin("s9");
+        let task = self
+            .call(
+                "s9",
+                "delegate_task",
+                json!({"to_agent_id":to,"kind":"implementation",
+            "task":"Build it.","acceptance_criteria":"Done."}),
+            )
+            .await
+            .unwrap();
+        self.end("s9").await;
+        self.end(to).await;
+        task
+    }
+    async fn ask(&self) -> Value {
+        self.begin("b2");
+        let question = self.call("b2", "send_message", json!({"to_agent_id":"a1","text":"Which file?"})).await.unwrap();
+        self.end("b2").await;
+        question
+    }
+    async fn report(&self, task: &Value, outcome: &str) -> Result<Value, MailError> {
+        self.call(
+            task["toAgentId"].as_str().unwrap(),
+            "report_result",
+            json!({
+                "message_id":task["id"],"outcome":outcome,"summary":"Built it.","evidence":"10 tests passed."
+            }),
+        )
+        .await
+    }
+    async fn state(&self, task: &Value) -> Value {
+        let list = self.call("s9", "list_delegations", json!({})).await.unwrap();
+        list.as_array().unwrap().iter().find(|v| v["messageId"] == task["id"]).unwrap()["state"].clone()
+    }
+}
+
+#[tokio::test]
+async fn late_report_goes_to_the_original_conversation_even_during_other_mail() {
+    for busy in [false, true] {
+        let t = LateMail::new();
+        let task = t.delegate("a1").await;
+        assert_eq!(t.state(&task).await, "awaiting_report");
+        let other = if busy {
+            let q = t.ask().await;
+            assert_eq!(t.turns.0.lock().unwrap()["a1"]["messageId"], q["id"]);
+            Some(q)
+        } else {
+            None
+        };
+        let sent = t.report(&task, "done").await.unwrap();
+        assert_eq!(sent["replyTo"], task["id"]);
+        assert_eq!(sent["conversationId"], task["conversationId"]);
+        assert_eq!(t.state(&task).await, "done");
+        assert_eq!(t.turns.0.lock().unwrap()["s9"]["messageId"], sent["id"]);
+        if let Some(q) = other {
+            assert_ne!(sent["conversationId"], q["conversationId"]);
+            let answer = t.call("a1", "reply", json!({"message_id":q["id"],"text":"theme.css"})).await.unwrap();
+            assert_eq!(answer["conversationId"], q["conversationId"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn late_reply_is_only_for_an_open_question_and_never_starts_other_work() {
+    let t = LateMail::new();
+    let q = t.ask().await;
+    t.end("a1").await;
+    let answer = t.call("a1", "reply", json!({"message_id":q["id"],"text":"theme.css"})).await.unwrap();
+    assert_eq!(answer["conversationId"], q["conversationId"]);
+    assert_eq!(t.turns.0.lock().unwrap()["b2"]["messageId"], answer["id"]);
+    for (tool, args) in [
+        ("reply", json!({"message_id":q["id"],"text":"Again."})),
+        ("send_message", json!({"to_agent_id":"b2","text":"Hello."})),
+        ("delegate_task", json!({"to_agent_id":"b2","kind":"review","task":"x","acceptance_criteria":"y"})),
+        ("post_to_channel", json!({"channel":"none","text":"x"})),
+    ] {
+        refused(t.call("a1", tool, args).await, 409, "active turn");
+    }
+}
+
+#[tokio::test]
+async fn late_report_after_recovery_closes_the_delegation_without_permitting_new_mail() {
+    let t = LateMail::new();
+    let task = t.delegate("a1").await;
+    t.comms.recover(&t.core).await;
+    assert_eq!(t.core.store.lock().await.conversations()[0]["stopped"], false);
+    assert_eq!(t.state(&task).await, "awaiting_report");
+    let sent = t.report(&task, "blocked").await.unwrap();
+    assert_eq!(t.state(&task).await, "blocked");
+    let store = t.core.store.lock().await;
+    assert_ne!(store.messages()[store.message_index(sent["id"].as_str().unwrap()).unwrap()]["status"], "cancelled");
+    drop(store);
+    refused(t.call("a1", "send_message", json!({"to_agent_id":"s9","text":"More."})).await, 409, "active turn");
+}
+
+#[tokio::test]
+async fn late_reports_respect_a_stop_or_exhausted_budget() {
+    for gate in ["conversation", "agent", "budget"] {
+        let t = LateMail::new();
+        if gate == "budget" {
+            t.core.update_settings(json!({"messageLimit":1})).await.unwrap();
+        }
+        let task = t.delegate("a1").await;
+        t.comms
+            .with_mail(&t.core, |m, cx| match gate {
+                "conversation" => {
+                    m.stop_conversation(cx, task["conversationId"].as_str().unwrap()).unwrap();
+                }
+                "agent" => m.stop(cx, "a1"),
+                _ => {}
+            })
+            .await;
+        assert_eq!(t.report(&task, "done").await.unwrap_err().status, 409);
+        if gate == "conversation" {
+            assert_eq!(t.core.store.lock().await.conversations()[0]["stopped"], true);
+        }
+        if gate == "budget" {
+            assert_eq!(t.state(&task).await, "awaiting_report");
+        }
+    }
+}
+
+#[tokio::test]
+async fn late_reports_reopen_only_legacy_restart_stops_without_cancelled_mail() {
+    let t = LateMail::new();
+    let a = t.delegate("a1").await;
+    let b = t.delegate("b2").await;
+    let store = t.core.store.lock().await;
+    let mut conversations = store.conversations().to_vec();
+    for c in &mut conversations {
+        c["stopped"] = json!(true);
+        c.as_object_mut().unwrap().shift_remove("stoppedBy");
+    }
+    let mut messages = store.messages().to_vec();
+    messages.push(json!({"id":"cancelled-1","conversationId":b["conversationId"],"fromAgentId":"s9","toAgentId":"b2","text":"queued when stopped","status":"cancelled"}));
+    drop(store);
+    let t = LateMail::seed(json!(messages), json!(conversations));
+    t.comms.recover(&t.core).await;
+    t.report(&a, "done").await.unwrap();
+    assert_eq!(t.state(&a).await, "done");
+    assert_eq!(t.report(&b, "done").await.unwrap_err().status, 409);
+    let store = t.core.store.lock().await;
+    assert_eq!(store.conversations().iter().find(|c| c["id"] == b["conversationId"]).unwrap()["stopped"], true);
 }

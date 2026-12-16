@@ -38,11 +38,9 @@ tests/issueLinks.test.ts
 tests/issueLinksStall.test.ts
 tests/issueTools.test.ts
 tests/lanRelay.test.ts
-tests/lateReports.test.ts
 tests/machineStore.test.ts
 tests/machines.test.ts
 tests/mailbox.test.ts
-tests/mailboxPendingIndex.test.ts
 tests/manager.test.ts
 tests/mergeIssue.test.ts
 tests/midTurnMail.test.ts

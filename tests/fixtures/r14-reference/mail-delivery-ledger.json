@@ -1,0 +1,96 @@
+{
+  "issue": "ACH-279",
+  "source": "58b6bdb434f531b4c1af433e2d217b347daf69f8",
+  "base": "rust/podcode-core/src",
+  "files": {
+    "tests/lateReports.test.ts": {
+      "sha256": "5407a73c8cb58d45ab2d4a7e833df3d5a5bbdf458a0b946b6eabd7dce994d082",
+      "coverage": [
+        {
+          "target": "core/comms_tools_tests.rs",
+          "rust": "late_report_goes_to_the_original_conversation_even_during_other_mail",
+          "lines": [
+            38,
+            40,
+            41,
+            42,
+            44,
+            58,
+            60,
+            61,
+            62,
+            65
+          ]
+        },
+        {
+          "target": "core/comms_tools_tests.rs",
+          "rust": "late_reply_is_only_for_an_open_question_and_never_starts_other_work",
+          "lines": [
+            78,
+            80,
+            81,
+            82,
+            83
+          ]
+        },
+        {
+          "target": "core/comms_tools_tests.rs",
+          "rust": "late_report_after_recovery_closes_the_delegation_without_permitting_new_mail",
+          "lines": [
+            92,
+            93,
+            95,
+            97,
+            99
+          ]
+        },
+        {
+          "target": "core/comms_tools_tests.rs",
+          "rust": "late_reports_respect_a_stop_or_exhausted_budget",
+          "lines": [
+            109,
+            110,
+            119,
+            120,
+            129
+          ]
+        },
+        {
+          "target": "core/comms_tools_tests.rs",
+          "rust": "late_reports_reopen_only_legacy_restart_stops_without_cancelled_mail",
+          "lines": [
+            153,
+            154,
+            155
+          ]
+        }
+      ]
+    },
+    "tests/mailboxPendingIndex.test.ts": {
+      "sha256": "86fba15bb272067d1de5d76e12e539b4fe6796a2f1573453a7de3f27a2d39b0d",
+      "coverage": [
+        {
+          "target": "state/mailbox_tests.rs",
+          "rust": "pending_matches_every_recipient_through_delivery_recovery_and_trim",
+          "lines": [
+            49,
+            66,
+            69,
+            88,
+            92,
+            94,
+            100,
+            106,
+            108,
+            118,
+            126,
+            127,
+            128,
+            135,
+            143
+          ]
+        }
+      ]
+    }
+  }
+}
