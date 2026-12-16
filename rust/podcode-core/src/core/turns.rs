@@ -75,6 +75,8 @@ pub enum Cmd {
     /// TurnHost::start_user_task: a channel post that names the agent.
     UserTask { agent: String, text: String, prompt: String, task: Value, channel: Value, images: Vec<Value>, mentions: Option<Value> },
     Stop { agent: String, reply: Answer },
+    /// ACH-149: a teammate stop targets one input on one particular runner.
+    Redirect { agent: String, runner: u64, input: u64 },
     NewSession { agent: String, reply: Answer },
     /// POST /api/approvals/:id.
     Approval { id: String, decision: Value, reply: Answer },
@@ -156,6 +158,7 @@ struct AgentView {
     busy: bool,
     accepting: bool,
     queued_user: usize,
+    redirect: Option<(u64, u64)>,
     user_turn: bool,
     paired_mail: bool,
     /// manager.ts turnActivityAt: when its turn last showed a sign of life (claim clock ms), kept after
@@ -445,6 +448,10 @@ impl TurnHost for Seams {
         claim_upkeep::turn_alive(a.activity_at, a.tools_running, now)
     }
     fn in_user_turn(&self, agent: &str) -> bool { self.user_turn(agent) }
+    fn stop_for_redirect(&self, target: &str) -> bool {
+        let Some((runner, input)) = self.view().agents.get(target).and_then(|a| a.redirect) else { return false };
+        self.0.tx.send(Cmd::Redirect { agent: target.into(), runner, input }).is_ok()
+    }
     fn answers_beside(&self) -> bool { true }
     fn side(&self, agent: &str, message: &Value, prompt: &str) -> bool {
         if !self.view().agents.get(agent).is_some_and(|a| a.side) { return false; }
@@ -620,6 +627,7 @@ enum Waiter {
     Reply(Answer),
     /// runner.interrupt() in the glue's stop: then stop_settled.
     Stopped(String),
+    Redirected,
     /// runner.dispose() in the glue's new session: then new_session_settled.
     Disposed(String),
     /// runner.retireIfIdle(): then idle_retired.
@@ -923,6 +931,9 @@ impl Loop {
                 busy,
                 accepting: runner.is_none_or(ScopedRunner::accepting),
                 queued_user: runner.map(ScopedRunner::queued_user_tasks).unwrap_or(0),
+                redirect: if user_turn { None } else {
+                    self.st.runner_ids.get(id).copied().zip(runner.and_then(ScopedRunner::redirectable_input))
+                },
                 user_turn,
                 paired_mail: self.st.paired_turns.contains(id),
                 activity_at: self.st.turn_activity_at.get(id).copied(),
@@ -1223,6 +1234,14 @@ impl Loop {
                 if let Err(e) = self.start_user_task(store, &agent, &text, &prompt, task, Some(channel), images, mentions, None) {
                     eprintln!("podcode-core: the channel post's turn for {agent} did not start: {}", e.message);
                 }
+            }
+            Cmd::Redirect { agent, runner, input } => {
+                // A completion or new session may have reached us ahead of the stop.
+                if self.st.runner_ids.get(&agent) != Some(&runner)
+                    || self.rt.scoped.get(&agent).and_then(ScopedRunner::redirectable_input) != Some(input)
+                    || self.glue.podcode_turn(&agent) == Some("user-wake") { return; }
+                let handle = self.st.handle(Waiter::Redirected);
+                self.scoped_call(store, &agent, |r, h| r.interrupt(h, true, handle));
             }
             Cmd::Stop { agent, reply } => {
                 let handle = self.st.handle(Waiter::Reply(reply));
@@ -1870,6 +1889,9 @@ impl Loop {
         self.st.approval_of.remove(&handle);
         match waiter {
             Waiter::Reply(reply) => { let _ = reply.send(outcome); }
+            Waiter::Redirected => {
+                if let Err(e) = outcome { eprintln!("podcode-core: redirected turn could not stop: {}", e.message); }
+            }
             Waiter::Stopped(agent) => self.glue_call(store, |g, h, a| g.stop_settled(h, a, &agent)),
             Waiter::Disposed(agent) => self.glue_call(store, |g, h, a| g.new_session_settled(h, a, &agent)),
             Waiter::Retired(agent) => {

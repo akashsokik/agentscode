@@ -74,7 +74,8 @@ pub trait TurnHost: Send + Sync {
     fn in_user_turn(&self, _agent: &str) -> bool { false }
     /// manager.ts `stopForRedirect(target, sender)`: a stop from the SuperAgent or a lead ends the
     /// target's running turn (nothing to do when it is not busy).
-    fn stop_for_redirect(&self, _target: &str, _sender: &str) {}
+    /// Return true only if the current turn can be superseded.
+    fn stop_for_redirect(&self, _target: &str) -> bool { false }
     /// manager.ts `midTurnMail(id)`: urgent mail for the caller's running turn, given with a tool's
     /// answer. Only ever asked for a busy agent; none without a turn loop.
     fn mid_turn_mail(&self, _agent: &str) -> Option<String> { None }

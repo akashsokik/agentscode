@@ -1101,3 +1101,146 @@ async fn autonomous_reports_spend_a_wake_even_if_sent_during_a_later_user_turn()
     actor.command(&mut store,cmd);
     assert_eq!(issues.store.wakes_since(now - 3_600_000.0).unwrap(),2);
 }
+
+/// ACH-149: exercise the live TurnHost seam, leaving provider events queued so
+/// the actor owns an active turn without needing a CLI or a listening socket.
+#[tokio::test]
+async fn a_lead_stop_interrupts_only_the_running_peer_turn_and_keeps_user_work() {
+    for engine in ["claude", "codex", "orcacode", "antigravity"] {
+        let (dir, core, mut actor) = sandbox_rig().await;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let seams = Arc::new(Seams(Handle { tx, view: actor.view.clone() }));
+        let comms = actor.comms.clone().unwrap();
+        comms.set_turn_host(seams.clone());
+        comms.set_tokens(seams.clone());
+        {
+            let mut store = core.store.lock().await;
+            store.set_project(json!({"id":"p","name":"App","path":dir.path(),"leadId":"lead"}));
+            store.set_agent(json!({"id":"lead","name":"Lea","engine":"claude","role":"lead","projectIds":["p"]}));
+            let r = store.agent_mut("r").unwrap();
+            r["projectIds"] = json!(["p"]);
+            r["engine"] = json!(engine);
+            actor.st.tokens.insert("lead".into(), "lead-token".into());
+            actor.publish(&store);
+        }
+        seams.mark_busy("lead");
+        let send = |text: &str, stop: bool| json!({"to_agent_id":"r","text":text,"stop":stop,"expects_reply":false});
+        let first = comms.comms_call(&core, None, "lead-token", &json!("send_message"), &send("Run checks", false)).await.unwrap();
+        {
+            let mut store = core.store.lock().await;
+            actor.command(&mut store, rx.try_recv().expect("first message starts a peer turn"));
+            actor.scoped_call(&mut store, "r", |r, host| {
+                r.send(host, Input { text: "user follow-up".into(), task: Some(json!({"source":"user"})), images: None }).unwrap();
+            });
+            actor.publish(&store);
+            assert_eq!(seams.queued_user_tasks("r"), 1);
+        }
+        seams.mark_busy("lead");
+        let stop = comms.comms_call(&core, None, "lead-token", &json!("send_message"), &send("Switch tasks", true)).await.unwrap();
+        let mut store = core.store.lock().await;
+        let status = |msg: &Value| store.messages()[store.message_index(msg["id"].as_str().unwrap()).unwrap()]["status"].clone();
+        assert_eq!(status(&first), "cancelled");
+        assert_eq!(status(&stop), "queued");
+        assert!(!comms.mail_stopped("r"));
+        actor.st.work.clear();
+        actor.command(&mut store, rx.try_recv().expect("the runner must actually be interrupted"));
+        assert!(actor.st.work.iter().any(|w| matches!(w, Work::Hook { hook: Hook::TurnEnd(end), .. }
+            if end["stopped"] == true && end["pending"] == 1)), "{engine}: stopped with user input pending");
+        assert!(actor.st.work.iter().any(|w| matches!(w, Work::Event { event: Event::TurnStart(Some(task)), .. }
+            if task["source"] == "user")), "{engine}: the queued user prompt runs next");
+        assert!(!actor.st.work.iter().any(|w| matches!(w, Work::Hook { hook: Hook::Cancelled(..), .. })));
+    }
+}
+
+#[tokio::test]
+async fn delayed_redirects_cannot_interrupt_a_later_turn_or_replacement_runner() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    let start = |actor: &mut Loop, store: &mut Store| {
+        actor.command(store, Cmd::Peer { agent: "r".into(), text: "Review".into(), task: json!({"source":"agent"}) });
+        actor.publish(store);
+        actor.st.work.clear();
+        actor.view.read().unwrap().agents["r"].redirect.unwrap()
+    };
+    let (runner, input) = start(&mut actor, &mut store);
+    let command = || Cmd::Redirect { agent: "r".into(), runner, input };
+    let generation = actor.rt.scoped["r"].child().unwrap();
+    actor.scoped_call(&mut store, "r", |r, host| {
+        r.turn_end(host, generation, json!({"ok":true}).as_object().unwrap().clone());
+        r.ready(host, generation);
+    });
+    let next = start(&mut actor, &mut store);
+    assert_eq!(next.0, runner);
+    assert_ne!(next.1, input);
+    actor.command(&mut store, command());
+    assert!(actor.st.work.is_empty());
+    actor.work(&mut store, Work::RunnersDelete("r".into()));
+    let replacement = start(&mut actor, &mut store);
+    assert_ne!(replacement.0, runner);
+    assert_eq!(replacement.1, input);
+    actor.command(&mut store, command());
+    assert!(actor.st.work.is_empty());
+}
+
+#[tokio::test]
+async fn the_users_stop_cancels_queued_prompts_on_every_engine() {
+    for engine in ["claude", "codex", "orcacode", "antigravity"] {
+        let (_dir, core, mut actor) = sandbox_rig().await;
+        let mut store = core.store.lock().await;
+        store.agent_mut("r").unwrap()["engine"] = json!(engine);
+        actor.runner_for("r");
+        for prompt in ["Running", "Queued"] {
+            actor.scoped_call(&mut store, "r", |r, host| {
+                r.send(host, Input { text: prompt.into(), task: Some(json!({"source":"user","summary":prompt})), images: None }).unwrap();
+            });
+        }
+        actor.publish(&store);
+        assert!(actor.view.read().unwrap().agents["r"].redirect.is_none());
+        assert_eq!(actor.rt.scoped["r"].queued_user_tasks(), 1);
+        actor.st.work.clear();
+        actor.work(&mut store, Work::Interrupt("r".into()));
+        assert_eq!(actor.rt.scoped["r"].queued_user_tasks(), 0);
+        assert!(actor.st.work.iter().any(|w| matches!(w, Work::Hook { hook: Hook::Cancelled(Some(task), _), .. }
+            if task["summary"] == "Queued")), "{engine}: user stop cancels the queued input");
+        assert!(!actor.rt.scoped["r"].busy());
+    }
+}
+
+#[tokio::test]
+async fn a_lead_stop_never_supersedes_itself_or_a_users_prompt() {
+    for busy in [false, true] {
+        let (dir, core, mut actor) = sandbox_rig().await;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let seams = Arc::new(Seams(Handle { tx, view: actor.view.clone() }));
+        let comms = actor.comms.clone().unwrap();
+        comms.set_turn_host(seams.clone());
+        comms.set_tokens(seams.clone());
+        {
+            let mut store = core.store.lock().await;
+            store.set_project(json!({"id":"p","name":"App","path":dir.path(),"leadId":"lead"}));
+            store.set_agent(json!({"id":"lead","name":"Lea","engine":"claude","role":"lead","projectIds":["p"]}));
+            store.agent_mut("r").unwrap()["projectIds"] = json!(["p"]);
+            actor.st.tokens.insert("lead".into(), "lead-token".into());
+            if busy {
+                let task = json!({"source":"user","summary":"Finish the build"});
+                actor.command(&mut store, Cmd::Peer { agent: "r".into(), text: "Build".into(), task: task.clone() });
+                actor.hook(&mut store, "r", Hook::TurnStart(Some(task)));
+            }
+            actor.publish(&store);
+        }
+        seams.mark_busy("lead");
+        let args = json!({"to_agent_id":"r","text":"Switch tasks","stop":true,"expects_reply":false});
+        let receipt = comms.comms_call(&core, None, "lead-token", &json!("send_message"), &args).await.unwrap();
+        let store = core.store.lock().await;
+        let msg = &store.messages()[store.message_index(receipt["id"].as_str().unwrap()).unwrap()];
+        if busy {
+            assert!(receipt["stopNote"].is_string());
+            assert!(msg.get("stop").is_none());
+            assert_eq!(msg["status"], "queued");
+        } else {
+            assert_eq!(msg["status"], "delivering");
+            assert!(matches!(rx.try_recv(), Ok(Cmd::Peer { task, .. }) if task["messageId"] == receipt["id"]));
+        }
+        assert!(rx.try_recv().is_err(), "no interrupt for a user turn or an idle recipient");
+    }
+}

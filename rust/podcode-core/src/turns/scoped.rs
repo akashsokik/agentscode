@@ -229,6 +229,15 @@ impl ScopedRunner {
         self.current.is_some() || self.preparing || self.draining.is_some() || !self.queue.is_empty()
     }
 
+    /// Identity of the input a lead may interrupt. A queued prompt or an
+    /// outgoing provider that is still draining must never stand in for it.
+    pub fn redirectable_input(&self) -> Option<u64> {
+        if self.closed || self.ended || self.draining.is_some() || self.current_task().is_some_and(|t| t["source"] == "user") {
+            return None;
+        }
+        self.current_id()
+    }
+
     /// User messages waiting behind the current turn.
     pub fn queued_user_tasks(&self) -> usize {
         self.queue.iter().filter(|q| q.input.task.as_ref().and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user")).count()

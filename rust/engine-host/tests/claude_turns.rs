@@ -187,3 +187,36 @@ async fn access_changes_report_the_cli_rejection_then_the_successful_retry() {
     assert!(gone(_pid.unwrap()).await);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// ACH-162: only the first result after a forced stop may belong to the old prompt.
+#[tokio::test]
+async fn a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up() {
+    let mut turn = start_turn("late-stop", "late-stop").await;
+    timeout(Duration::from_secs(10), async {
+        while !turn.recorded().0.contains("Please check the migration.") {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }).await.expect("the first prompt reached the CLI");
+    let start = std::time::Instant::now();
+    turn._stdin.write_all(b"{\"t\":\"interrupt\",\"runner\":\"a1\"}\n").await.unwrap();
+    let seen = turn.until_end().await;
+    assert!(start.elapsed() >= Duration::from_millis(7500));
+    assert_eq!(seen.last().unwrap()["result"], json!({"ok":false,"stopped":true,"summary":""}));
+    for expected in ["Done.", "Long."] {
+        let next = json!({"t":"turn","runner":"a1","turn":{
+            "engine":"claude","bin":FAKE,"cwd":turn.dir,"prompt":"Follow up","autonomy":"edits","claude":{}
+        }});
+        turn._stdin.write_all(format!("{next}\n").as_bytes()).await.unwrap();
+        let seen = turn.until_end().await;
+        let result = &seen.last().unwrap()["result"];
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["summary"], expected);
+    }
+    let (record, _pid) = turn.recorded();
+    assert!(record.lines().filter_map(|s| serde_json::from_str::<Value>(s).ok()).any(|m| m["request"]["subtype"] == "interrupt"));
+    let dir = turn.dir.clone();
+    drop(turn);
+    #[cfg(unix)]
+    assert!(gone(_pid.unwrap()).await);
+    let _ = std::fs::remove_dir_all(dir);
+}

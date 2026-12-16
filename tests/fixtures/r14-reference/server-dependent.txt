@@ -70,7 +70,6 @@ tests/restartSlotWiring.test.ts
 tests/reviewMergeTools.test.ts
 tests/reviewSandbox.test.ts
 tests/routines.test.ts
-tests/runnerKeepQueue.test.ts
 tests/rustMachines.test.ts
 tests/rustMcp.test.ts
 tests/sendId.test.ts

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 /// The turn loop's part as the TypeScript trace had it: who was in a turn, and whose was the user's.
 struct Turns(HashMap<String, (bool, bool)>);
 impl TurnHost for Turns {
+    fn stop_for_redirect(&self, target: &str) -> bool { self.busy(target) && !self.in_user_turn(target) }
     fn busy(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.0) }
     fn in_user_turn(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.1) }
     /// manager.ts servesUser: a turn the user gave it (no conversation started by the user here).

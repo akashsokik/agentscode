@@ -1,0 +1,10 @@
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-1","response":{}}}
+{"$prompt":true}
+{"$readLine":true}
+{"$prompt":true}
+{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[],"duration_ms":30000,"total_cost_usd":0.05}
+{"type":"result","subtype":"success","is_error":false,"result":"Done.","duration_ms":50,"total_cost_usd":0.06}
+{"$prompt":true}
+{"type":"result","subtype":"success","is_error":false,"result":"Long.","duration_ms":600000,"total_cost_usd":0.07}
+{"$hang":true}

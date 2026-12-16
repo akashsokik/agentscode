@@ -27,7 +27,7 @@ use super::refs_tools;
 use super::runtime::Runtime;
 use podcode_core::remote_view::split_remote_id;
 use crate::state::channels::Channels;
-use crate::state::mailbox::{is_remote_id, MailError, Mailbox, Metadata};
+use crate::state::mailbox::{is_remote_id, Ctx, MailError, Mailbox, Metadata};
 use crate::state::store::Store;
 use crate::state::{js, jsjson};
 use serde_json::{json, Map, Value};
@@ -398,19 +398,14 @@ impl Comms {
 
     /// manager.ts stopForRedirect: a stop ends the target's running turn; the message it was handling
     /// is superseded (not failed), and the stop runs next. Nothing to do when it is not in a turn.
-    async fn redirect(&self, core: &Runtime, target: &Value, sender: &Value) {
-        let turns = self.turns();
-        let target_id = field(target, "id");
-        if !turns.busy(&target_id) { return; }
+    /// Decide under the send's Store lock, before the mailbox can start the
+    /// stop itself as a new turn on an idle recipient.
+    fn redirect(&self, core: &Runtime, mailbox: &mut Mailbox, cx: &mut Ctx, target: &str, sender: &Value) {
+        if !self.turns().stop_for_redirect(target) { return; }
         let name = field(sender, "name");
-        let entry_id = self.new_id();
-        let now = self.now();
-        self.with_mail(core, |mailbox, cx| {
-            mailbox.supersede(cx, &target_id, &format!("Superseded: {name} stopped this turn with a new instruction."));
-            let entry = json!({ "id": entry_id, "kind": "system", "text": format!("{name} stopped this turn; its message runs once the work queued before it is done.") });
-            if let Err(err) = add_entry(core, cx.store, &target_id, entry, now) { eprintln!("podcode-core: could not write {target_id}'s transcript: {err}"); }
-        }).await;
-        turns.stop_for_redirect(&target_id, &field(sender, "id"));
+        mailbox.supersede(cx, target, &format!("Superseded: {name} stopped this turn with a new instruction."));
+        let entry = json!({ "id": mailbox.new_id(), "kind": "system", "text": format!("{name} stopped this turn; its message runs once the work queued before it is done.") });
+        if let Err(err) = add_entry(core, cx.store, target, entry, mailbox.now()) { eprintln!("podcode-core: could not write {target}'s transcript: {err}"); }
     }
 
     async fn post_to_channel(&self, core: &Runtime, agent: &Value, is_super: bool, args: &Args) -> Result<Value, MailError> {
@@ -567,20 +562,24 @@ impl Comms {
             _ => {}
         }
         if input.stop { check_stop(&*core.store.lock().await, issues, agent, target.as_ref())?; }
-        // In a turn the user gave it, the stop arrives as mid-turn mail instead (ACH-149).
-        let user_turn = input.stop && target.as_ref().is_some_and(|t| turns.in_user_turn(&field(t, "id")));
-        let stop_now = input.stop && !user_turn;
+        // Recheck the target under the mailbox lock after asynchronous hint lookup.
+        let mut user_turn = false;
         let hint = if remote { String::new() } else { refs_tools::decision_hint(core, &input.to, input.text.clone(), None).await };
         // The hint is extra: a message near the length limit goes without it.
         let text = if !hint.is_empty() && js::len(&input.text) + js::len(&hint) + 2 <= 10_000 { format!("{}\n\n{hint}", input.text) } else { input.text.clone() };
         let receipt = if remote {
             self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: input.expects_reply, reply_to: None, delegation: None }).await?
         } else {
-            let mut metadata = Metadata::new();
-            if stop_now { metadata.insert("stop".into(), json!(true)); }
-            self.with_mail(core, |m, cx| m.send(cx, &id, &input.to, &text, input.expects_reply, metadata)).await?
+            self.with_mail(core, |m, cx| {
+                user_turn = input.stop && turns.in_user_turn(&input.to);
+                let stop_now = input.stop && !user_turn;
+                let mut metadata = Metadata::new();
+                if stop_now { metadata.insert("stop".into(), json!(true)); }
+                let receipt = m.send(cx, &id, &input.to, &text, input.expects_reply, metadata)?;
+                if stop_now { self.redirect(core, m, cx, &input.to, agent); }
+                Ok::<_, MailError>(receipt)
+            }).await?
         };
-        if stop_now { if let Some(target) = &target { self.redirect(core, target, agent).await; } }
         if let (Some(d), Some(gate)) = (&super_desk, &gate) {
             d.record_handoff(core, "send_message", &format!("Messaged {}: {}", field(&receipt, "toName"), js::clip(&js::collapse_spaces(&input.text), 160)), "", gate).await?;
         }
@@ -608,8 +607,7 @@ impl Comms {
             (original, asker, channel_known)
         };
         let turns = self.turns();
-        let user_turn = asker.as_ref().is_some_and(|a| turns.in_user_turn(&field(a, "id")));
-        let stop_target = if user_turn { None } else { asker };
+        let mut user_turn = false;
         let to_me = original.as_ref().is_some_and(|o| js::is(o, "toAgentId", &id));
         let mut text = input.text.clone();
         let lesson = match (&input.lesson, &original) {
@@ -633,12 +631,17 @@ impl Comms {
                 self.send_paired(core, agent, &field(o, "fromAgentId"), PairedSend { text: text.clone(), expects_reply: input.expects_reply, reply_to: Some(o.clone()), delegation: None }).await?
             }
             _ => {
-                let mut metadata = Metadata::new();
-                if stop_target.is_some() { metadata.insert("stop".into(), json!(true)); }
-                self.with_mail(core, |m, cx| m.reply(cx, &id, &input.message_id, &text, input.expects_reply, metadata)).await?
+                self.with_mail(core, |m, cx| {
+                    user_turn = asker.as_ref().is_some_and(|a| turns.in_user_turn(&field(a, "id")));
+                    let stop_target = asker.as_ref().filter(|_| !user_turn);
+                    let mut metadata = Metadata::new();
+                    if stop_target.is_some() { metadata.insert("stop".into(), json!(true)); }
+                    let receipt = m.reply(cx, &id, &input.message_id, &text, input.expects_reply, metadata)?;
+                    if let Some(target) = stop_target { self.redirect(core, m, cx, &field(target, "id"), agent); }
+                    Ok::<_, MailError>(receipt)
+                }).await?
             }
         };
-        if let Some(target) = &stop_target { self.redirect(core, target, agent).await; }
         // A channel answer is a post, not a mail receipt: only mail can be a repeat (ACH-175).
         let mail_note = if sent.get("conversationId").is_some() { self.with_mail(core, |m, _| m.receipt_note(&field(&sent, "id"))).await } else { None };
         let noted = noted(sent, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]);

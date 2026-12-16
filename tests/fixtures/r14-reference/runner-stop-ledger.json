@@ -1,0 +1,53 @@
+{
+  "issue": "ACH-279",
+  "source": "840269edb8d1dce500e38eb2ae10321cf629771d",
+  "base": "rust",
+  "files": {
+    "tests/runnerKeepQueue.test.ts": {
+      "sha256": "b77a3643b1258f65a388c4825e3aa305345809a2a3f04ea57ed93dd2c75e5d05",
+      "coverage": [
+        {
+          "target": "podcode-core/src/core/turns_tests.rs",
+          "rust": "a_lead_stop_interrupts_only_the_running_peer_turn_and_keeps_user_work",
+          "lines": [
+            51,
+            69,
+            73,
+            111
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/turns_tests.rs",
+          "rust": "the_users_stop_cancels_queued_prompts_on_every_engine",
+          "lines": [
+            54,
+            78
+          ]
+        },
+        {
+          "target": "engine-host/tests/agy_redirect.rs",
+          "rust": "consecutive_hung_prompts_are_interrupted_in_separate_processes",
+          "lines": [
+            106,
+            110
+          ]
+        },
+        {
+          "target": "engine-host/tests/claude_turns.rs",
+          "rust": "a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up",
+          "lines": [
+            72,
+            129,
+            130,
+            133,
+            134,
+            137,
+            138,
+            139,
+            144
+          ]
+        }
+      ]
+    }
+  }
+}
