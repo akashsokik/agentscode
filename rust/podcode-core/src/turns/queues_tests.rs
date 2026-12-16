@@ -200,3 +200,56 @@ fn frozen_queues_keep_what_was_there_at_shutdown() {
     assert!(q.has("a", Some("e1")) && !q.has("a", Some("e2")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn corrupt_queues_are_set_aside_without_logging_prompts_and_bad_rows_are_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("queued-prompts.json");
+    let logs = Arc::new(Mutex::new(Vec::new()));
+    let lines = logs.clone();
+    let q = PromptQueues::new(&file, Arc::new(move |msg| lines.lock().unwrap().push(msg.to_string())), Duration::ZERO, Arc::new(|| 123.0));
+    let invalid = r#"my secret plan {"version":1,"agents":{"a1":[{"entryId":"e1""#;
+    std::fs::write(&file, invalid).unwrap();
+    assert!(q.load().is_empty());
+    let log = logs.lock().unwrap().join("\n");
+    assert!(log.contains("could not be read"));
+    assert!(!log.contains("secret") && !log.contains("e1"));
+    assert_eq!(std::fs::read_to_string(dir.path().join("queued-prompts.json.corrupt-123")).unwrap(), invalid);
+    let odd = serde_json::json!({"version":1,"agents":{"a1":[{"entryId":"e1"},prompt("e2")],"a2":"nope"}});
+    std::fs::write(&file, odd.to_string()).unwrap();
+    assert_eq!(Value::Object(q.load()), serde_json::json!({"a1":[prompt("e2")]}));
+}
+
+#[cfg(unix)]
+#[test]
+fn stale_temporaries_and_frozen_queue_snapshots_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    for flush in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let q = queues(dir.path(), if flush { 10_000 } else { 20 });
+        let tmp = sibling(q.file(), if flush { ".tmp" } else { ".tmp-async" });
+        std::fs::write(&tmp, "left over").unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mode = |file: &Path| std::fs::metadata(file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&tmp), 0o644);
+        q.add("a", prompt("e1"));
+        q.add("a", prompt("e2"));
+        if flush { q.flush(); }
+        q.wait_idle();
+        assert_eq!(mode(q.file()), 0o600);
+        no_temps(dir.path());
+        q.started("a", "e1");
+        q.flush();
+        assert_eq!(saved(dir.path()), [("e1".into(), "running".into()), ("e2".into(), "queued".into())]);
+        q.ended("a");
+        q.cancelled("a", "e2");
+        q.flush();
+        assert!(queues(dir.path(), 0).load().is_empty());
+        q.add("a", prompt("e3"));
+        q.freeze();
+        q.started("a", "e3");
+        q.cancelled("a", "e3");
+        q.clear("a");
+        assert_eq!(saved(dir.path()), [("e3".into(), "queued".into())]);
+    }
+}

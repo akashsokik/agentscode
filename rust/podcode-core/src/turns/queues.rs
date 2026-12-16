@@ -75,9 +75,10 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
         use std::io::Write;
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-        f.write_all(text.as_bytes())?;
-        // `mode` applies only when the file is created: a temporary left by a crash keeps its own.
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+        // A stale temporary may be world-readable. Tighten the opened file
+        // before writing any of the user's prompt, including on a partial write.
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        f.write_all(text.as_bytes())
     }
     #[cfg(not(unix))]
     {

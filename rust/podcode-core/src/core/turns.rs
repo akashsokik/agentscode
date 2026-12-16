@@ -663,6 +663,8 @@ struct Shared {
     switching: HashSet<String>,
     after_switch: HashSet<String>,
     queues: PromptQueues,
+    #[cfg(test)]
+    capture_inputs: Option<Vec<Input>>,
     taken: Taken,
     /// Each agent's runner's identity (manager.ts compares runners by object).
     runner_ids: HashMap<String, u64>,
@@ -841,7 +843,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), processes: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
+            st: Shared { #[cfg(test)] capture_inputs: None, work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), processes: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -2451,6 +2453,12 @@ impl ScopedHost for SHost<'_> {
     /// child.send: the turn, with the prompt pieces the manager owns (runner-protocol.md).
     fn send(&mut self, generation: u64, input: &Input) -> Result<(), Failure> {
         let Some(agent) = self.store.agent(self.agent).cloned() else { return Err(Failure::new("No agent with that id.")) };
+        #[cfg(test)]
+        if let Some(sent) = &mut self.st.capture_inputs {
+            sent.push(input.clone());
+            self.turn_start(input.task.as_ref());
+            return Ok(());
+        }
         // ensurePushGuard: a guard file an agent changed is put back before any turn (and logged).
         if self.core.push_guard_dir().is_some() {
             if let Err(err) = self.core.ensure_push_guard() { eprintln!("[push-guard] could not put the guard back: {err}"); }

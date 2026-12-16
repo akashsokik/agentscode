@@ -48,7 +48,6 @@ tests/overviewData.test.ts
 tests/processCore.test.ts
 tests/projectLeads.test.ts
 tests/projectLeadsRestart.test.ts
-tests/promptQueues.test.ts
 tests/providerResources.test.ts
 tests/pushGuard.test.ts
 tests/pushGuardRust.test.ts

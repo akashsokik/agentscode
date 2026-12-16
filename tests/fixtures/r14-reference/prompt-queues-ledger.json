@@ -1,0 +1,85 @@
+{
+  "issue": "ACH-279",
+  "source": "06bdc826bb048ca812e49d10e80cea049ec418da",
+  "base": "rust",
+  "files": {
+    "tests/promptQueues.test.ts": {
+      "sha256": "3408eeb8ecf7a4e430f81ba4fdd911267e1f01de7fcee50d8e05ddf2936fd61e",
+      "coverage": [
+        {
+          "target": "podcode-core/src/turns/queues_tests.rs",
+          "rust": "stale_temporaries_and_frozen_queue_snapshots_are_private",
+          "lines": [
+            54,
+            55,
+            59,
+            64,
+            71,
+            172,
+            177,
+            178
+          ]
+        },
+        {
+          "target": "podcode-core/src/turns/queues_tests.rs",
+          "rust": "corrupt_queues_are_set_aside_without_logging_prompts_and_bad_rows_are_dropped",
+          "lines": [
+            79,
+            80,
+            81,
+            82,
+            83,
+            85
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/queue_recovery_tests.rs",
+          "rust": "corrupt_queue_does_not_prevent_boot",
+          "lines": [
+            92,
+            93
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/queue_recovery_tests.rs",
+          "rust": "two_crashes_skip_running_turns_and_replay_the_rest_once",
+          "lines": [
+            101,
+            102,
+            107,
+            109,
+            110,
+            111,
+            117,
+            119,
+            120,
+            122,
+            124
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/queue_recovery_tests.rs",
+          "rust": "clean_shutdown_preserves_waiting_prompts_without_cancellation",
+          "lines": [
+            132,
+            134,
+            135
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/queue_recovery_tests.rs",
+          "rust": "stopped_finished_and_removed_queues_stay_empty_and_missing_images_are_omitted",
+          "lines": [
+            143,
+            146,
+            153,
+            154,
+            158,
+            159,
+            164
+          ]
+        }
+      ]
+    }
+  }
+}

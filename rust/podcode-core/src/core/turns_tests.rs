@@ -209,19 +209,32 @@ async fn a_batch_ending_mid_switch_wakes_its_lead_once_after_the_switch() {
 
 /// A turn loop on a scratch home with Rex, a reviewer, and the issue tools (the upkeep's desk), as
 /// runtime.rs boots them; the actor is driven by hand. No engine is installed: a turn fails at once.
-async fn sandbox_rig() -> (tempfile::TempDir, Arc<Runtime>, Loop) {
+fn turn_dir() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("state.json"), json!({
         "agents": [{ "id": "r", "name": "Rex", "engine": "antigravity", "role": "reviewer", "autonomy": "full", "projectIds": null, "status": "idle" }],
         "settings": { "superQuietFrom": "00:00", "superQuietTo": "00:00" },
     }).to_string()).unwrap();
+    dir
+}
+
+async fn sandbox_rig() -> (tempfile::TempDir, Arc<Runtime>, Loop) {
+    let dir = turn_dir();
+    let (core, actor) = turn_rig(dir.path());
+    (dir, core, actor)
+}
+
+#[path = "queue_recovery_tests.rs"]
+mod queue_recovery;
+
+fn turn_rig(path: &std::path::Path) -> (Arc<Runtime>, Loop) {
     let issues = Arc::new(super::super::issues::IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
     let tools = Arc::new(super::super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone()));
-    let core = Runtime::boot(dir.path(), vec![issues.clone(), comms.clone(), tools]).unwrap();
+    let core = Runtime::boot(path, vec![issues.clone(), comms.clone(), tools]).unwrap();
     let (tx, _rx) = mpsc::unbounded_channel();
     let actor = Loop::new(core.clone(), comms.comms(), issues, tx, Arc::new(RwLock::new(View::default())));
-    (dir, core, actor)
+    (core, actor)
 }
 
 #[tokio::test]
