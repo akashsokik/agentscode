@@ -1244,3 +1244,61 @@ async fn a_lead_stop_never_supersedes_itself_or_a_users_prompt() {
         assert!(rx.try_recv().is_err(), "no interrupt for a user turn or an idle recipient");
     }
 }
+
+#[tokio::test]
+async fn removal_reserves_the_session_through_archive_and_releases_it_on_error() {
+    let (dir, core, mut actor) = sandbox_rig().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    actor.back = tx;
+    let home = dir.path().join("agents/r");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("soul.md"), "kept").unwrap();
+    let mut store = core.store.lock().await;
+    actor.runner_for("r");
+    actor.st.tokens.insert("r".into(), "test-token".into());
+    actor.st.claim_turns.insert("r".into());
+    actor.st.user_wakes_sent.insert("r".into());
+    let remove = |actor: &mut Loop, store: &mut Store| {
+        let (reply, result) = oneshot::channel();
+        actor.command(store, Cmd::Remove { agent:"r".into(), cleanup:"keep".into(), idle_only:true, reply });
+        while let Some(w) = actor.st.work.pop_front() { actor.work(store, w); }
+        result
+    };
+    // A file where the archive directory should be forces a reversible failure.
+    let obstacle = dir.path().join("archive/agents");
+    std::fs::create_dir_all(obstacle.parent().unwrap()).unwrap();
+    std::fs::write(&obstacle, "blocked").unwrap();
+    let first = remove(&mut actor, &mut store);
+    assert!(actor.st.switching.contains("r"));
+    assert!(!actor.rt.scoped.contains_key("r"));
+    assert!(!actor.st.tokens.contains_key("r"));
+    assert_eq!(remove(&mut actor, &mut store).await.unwrap().unwrap_err().0,409);
+    assert_eq!(actor.send(&mut store,"r",&json!({"text":"Too late"}),"local").unwrap_err().status,409);
+    let done = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+    actor.command(&mut store, done);
+    assert!(first.await.unwrap().is_err());
+    assert!(store.has_agent("r") && home.exists());
+    assert!(!actor.st.switching.contains("r"));
+    std::fs::remove_file(obstacle).unwrap();
+    let retry = remove(&mut actor, &mut store);
+    let done = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+    actor.command(&mut store, done);
+    retry.await.unwrap().unwrap();
+    assert!(!store.has_agent("r") && !home.exists());
+    assert!(!actor.st.claim_turns.contains("r"));
+    assert!(!actor.st.user_wakes_sent.contains("r"));
+    assert!(!actor.st.switching.contains("r"));
+}
+
+#[tokio::test]
+async fn removal_rechecks_busy_at_dispatch_before_cancelling_anything() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    actor.command(&mut store, Cmd::Peer { agent:"r".into(), text:"Review".into(), task:json!({"source":"agent"}) });
+    let (reply, result) = oneshot::channel();
+    actor.command(&mut store, Cmd::Remove { agent:"r".into(), cleanup:"keep".into(), idle_only:true, reply });
+    assert_eq!(result.await.unwrap().unwrap_err(),(409,"Rex is working. Stop it first.".into()));
+    assert!(actor.rt.scoped["r"].busy());
+    assert!(store.has_agent("r"));
+    assert!(!actor.st.switching.contains("r"));
+}

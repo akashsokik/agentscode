@@ -35,6 +35,8 @@ pub trait TurnsControl: Send + Sync {
     fn busy(&self, agent: &str) -> bool;
     /// manager.ts switchEngine: `change` is `{to, model, effort, tier}`; Err is the status and words.
     fn switch_engine(&self, agent: &str, change: Value) -> Switching;
+    /// Dispose the session before archiving. SuperAgent removals must still be idle at dispatch.
+    fn remove_agent(&self, agent: &str, cleanup: &str, idle_only: bool) -> Switching;
     /// Access is committed only once the running provider accepts it.
     fn set_autonomy(&self, agent: &str, value: &str) -> Switching;
     /// Model, effort and service tier are one-way updates to the live session.

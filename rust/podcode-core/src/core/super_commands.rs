@@ -447,7 +447,12 @@ impl SuperDesk {
             }
         }
         let target = teammate(&*core.store.lock().await, &input.agent)?;
-        let subject = js::trim(input.target.as_deref().or(input.branch.as_deref()).unwrap_or(&js::string(target.get("name")))).to_string();
+        // An approval to remove one teammate cannot be redirected by supplying a different agent.
+        let subject = if kind == "remove_user_agent" {
+            js::string(target.get("name"))
+        } else {
+            js::trim(input.target.as_deref().or(input.branch.as_deref()).unwrap_or(&js::string(target.get("name")))).to_string()
+        };
         // Its own new agents (made on its own) it may remove at any level; agents you made, it asks first.
         let own_agent = kind == "remove_user_agent" && js::is(&target, "createdBy", "super");
         let verdict = if own_agent { "act" } else { action_verdict(kind, &level, &ask_first) };
@@ -485,7 +490,9 @@ impl SuperDesk {
             }
             // Reserved now, before anything waits, so two calls cannot both use it; given back if this one fails.
             let id = js::string(found.as_ref().and_then(|a| a.get("id")));
-            self.reserved.lock().unwrap().insert(id);
+            if !self.reserved.lock().unwrap().insert(id) {
+                return fail(409, "That approval was used already.");
+            }
             approval = found;
         }
         let result = self.take_approved(core, caller, &input, verdict, for_user, &target, approval.as_ref(), &level).await;
@@ -583,7 +590,12 @@ impl SuperDesk {
             // commit, checked in a pinned worktree before main moves; the result comes back as an update.
             merge.start(&self.runtime()?, caller, issue, project, input.branch.as_deref().unwrap_or(""), tip).await?
         } else if kind == "remove_user_agent" {
-            return fail(503, "take_action remove_user_agent is not live in the Rust core yet: removing an agent through the turn loop is ACH-411's follow-up.");
+            if self.comms.turns().busy(&target_id) {
+                return fail(409, format!("{} is working. Stop it first.", js::string(target.get("name"))));
+            }
+            super::lifecycle::remove_idle_agent(&self.runtime()?, &target_id).await
+                .map_err(|e| MailError { status: e.status, message: e.error })?;
+            json!({ "removed": { "id": target_id, "name": target["name"] } })
         } else {
             let Some(task) = input.task.as_deref() else { return fail(400, "Give the task: what the agent should do, step by step.") };
             // A force-push the user approved: one token, good for one push, which PodCode's push check
@@ -608,7 +620,10 @@ impl SuperDesk {
         action.insert("summary".into(), json!(js::clip(&input.summary, 300)));
         if for_user { action.insert("forUser".into(), json!(true)); }
         if verdict == "act" { action.insert("autonomy".into(), json!(level)); }
-        if let Some(undo) = &input.undo {
+        if kind == "remove_user_agent" {
+            let reason = input.no_undo.as_deref().filter(|_| input.undo.is_none()).unwrap_or("The agent is removed (its files are kept).");
+            action.insert("noUndo".into(), json!(reason));
+        } else if let Some(undo) = &input.undo {
             action.insert("undo".into(), json!({ "kind": "reverse", "how": undo, "agentId": target_id }));
         } else if let Some(no_undo) = &input.no_undo {
             action.insert("noUndo".into(), json!(no_undo));

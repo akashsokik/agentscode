@@ -970,6 +970,14 @@ impl Glue {
 
     // ---- stop and new session ----
 
+    /// Session state that must not survive removal, even when the runner was already idle.
+    pub fn removing(&mut self, host: &mut dyn GlueHost, agents: &mut dyn Agents, id: &str) {
+        self.cancel_approvals(host, agents, id, "The agent was removed.");
+        self.tools_in_flight.remove(id);
+        self.idle.remove(id);
+        self.podcode.remove(id);
+    }
+
     /// The user's Stop; `handle` settles once the runner stopped.
     pub fn stop(&mut self, host: &mut dyn GlueHost, agents: &mut dyn Agents, id: &str, handle: u64) {
         if agents.get_mut(id).is_none() {

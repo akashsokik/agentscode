@@ -783,7 +783,27 @@ pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Resul
     if !["keep", "remove", "discard"].contains(&cleanup) {
         return Err(bad("Unknown worktree option."));
     }
+    remove(core, id, cleanup, false).await
+}
+
+pub async fn remove_idle_agent(core: &Arc<Runtime>, id: &str) -> Result<(), ApiError> {
+    remove(core, id, "keep", true).await
+}
+
+async fn remove(core: &Arc<Runtime>, id: &str, cleanup: &str, idle_only: bool) -> Result<(), ApiError> {
+    if let Some(turns) = core.turns() {
+        return turns.remove_agent(id, cleanup, idle_only).await.map_err(|(status, message)| err(status, message));
+    }
+    // The lifecycle also runs without a turn service in isolated hosts.
     let agent = core.store.lock().await.agent(id).cloned().ok_or_else(|| err(404, "No agent with that id."))?;
+    let kept = archive_agent(core, &agent, cleanup)?;
+    finish_removal(core, &mut *core.store.lock().await, id, kept);
+    Ok(())
+}
+
+/// Filesystem and git portion of removeUnlocked. No store lock is held while archiving.
+pub(super) fn archive_agent(core: &Runtime, agent: &Value, cleanup: &str) -> Result<bool, ApiError> {
+    let id = agent["id"].as_str().ok_or_else(|| bad("Missing agent id."))?;
     // manager.ts removeUnlocked: a dream it has running stops before its home is archived (ACH-361).
     if let Some(dreams) = core.dreams() { dreams.removed(id); }
     // If removing the worktree fails (uncommitted changes without "discard"), the agent stays.
@@ -791,9 +811,7 @@ pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Resul
         if let Ok(worktree) = serde_json::from_value::<WorktreeRecord>(agent["worktree"].clone()) {
             let worktree = worktree.into_worktree();
             let force = cleanup == "discard";
-            tokio::task::spawn_blocking(move || podcode_core::turns::worktrees::remove_worktree(&worktree, force))
-                .await
-                .map_err(|e| err(500, e.to_string()))?
+            podcode_core::turns::worktrees::remove_worktree(&worktree, force)
                 .map_err(|e| err(e.status, e.message))?;
         }
     }
@@ -801,7 +819,7 @@ pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Resul
     let home = homes.path(id).map_err(|e| err(e.status, e.message))?;
     let transcript = core.data_dir.join("transcripts").join(format!("{id}.jsonl"));
     let extras = [podcode_core::dreams::archive::Extra { from: core.data_dir.join("attachments").join(id), name: "attachments".into() }];
-    let meta = json!({ "id": id, "name": agent["name"], "role": agent["role"], "engine": agent["engine"], "projectId": start_project_id(&agent) });
+    let meta = json!({ "id": id, "name": agent["name"], "role": agent["role"], "engine": agent["engine"], "projectId": start_project_id(agent) });
     let archived = podcode_core::dreams::archive::archive(&podcode_core::dreams::archive::Input {
         home: &home,
         archive_root: &homes.archive_root(),
@@ -815,19 +833,22 @@ pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Resul
     .map_err(|e| err(e.status, e.message))?;
     // The transcript stays where it is when the archive could not take a copy, or could not be listed.
     let kept = archived.as_ref().is_some_and(|a| !a["transcriptError"].is_null() || !a["metaError"].is_null());
-    let mut store = core.store.lock().await;
+    Ok(kept)
+}
+
+pub(super) fn finish_removal(core: &Runtime, store: &mut crate::state::store::Store, id: &str, kept: bool) {
+    let transcript = core.data_dir.join("transcripts").join(format!("{id}.jsonl"));
     let gone = store.remove_agent(id);
-    reconcile_leads(Some(core), &mut store, gone.as_ref());
+    reconcile_leads(Some(core), store, gone.as_ref());
     if let Some(lines) = gone.as_ref().and_then(|a| a["ledUpdates"].as_array()) {
-        super::issue_feed::route_lead_updates(&mut store, id, lines);
+        super::issue_feed::route_lead_updates(store, id, lines);
     }
     // Only once the archive holds a copy.
     if !kept { let _ = std::fs::remove_file(&transcript); }
-    persist(&mut store);
+    persist(store);
     if let Some(e) = event(json!({ "type": "agentRemoved", "id": id })) { core.hub.broadcast(&e, None, Audience::All); }
     // manager.ts remove: main closes its browser tabs (ACH-445).
     core.browser.agent_removed(id);
-    Ok(())
 }
 
 /// An agent's worktree as state.json holds it.

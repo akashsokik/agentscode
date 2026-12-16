@@ -63,6 +63,7 @@ fn idle_process_ms() -> i64 {
 /// manager.idleProcessMs (config.ts IDLE_PROCESS_MS).
 const IDLE_PROCESS_MS: i64 = 2 * 60 * 1000;
 
+type RemovalReply = oneshot::Sender<Result<(), (u16, String)>>;
 type Answer = oneshot::Sender<Result<Value, TurnError>>;
 
 /// What the actor takes, one at a time.
@@ -103,6 +104,8 @@ pub enum Cmd {
     SetAutonomy { agent: String, value: String, reply: engine::AccessReply },
     /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
     SwitchEngine { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
+    Remove { agent: String, cleanup: String, idle_only: bool, reply: RemovalReply },
+    Archived { agent: String, result: Result<bool, (u16, String)>, reply: RemovalReply },
     /// POST /api/conversations/:id/stop (manager.ts stopConversation).
     StopConversation { id: String, reply: Answer },
     /// GET /__contract/idle (ACH-417): after every command before it, the prompt queues and the
@@ -528,6 +531,11 @@ impl super::runtime::TurnsControl for Seams {
             }
         })
     }
+    fn remove_agent(&self, agent: &str, cleanup: &str, idle_only: bool) -> super::runtime::Switching {
+        let (reply, rx) = oneshot::channel();
+        let _ = self.0.tx.send(Cmd::Remove { agent: agent.into(), cleanup: cleanup.into(), idle_only, reply });
+        Box::pin(async move { rx.await.unwrap_or_else(|_| Err((503, "The turn loop stopped.".into()))) })
+    }
     fn switch_engine(&self, agent: &str, change: Value) -> super::runtime::Switching {
         let (tx, rx) = oneshot::channel();
         let sent = self.0.tx.send(Cmd::SwitchEngine { agent: agent.into(), change, reply: tx }).is_ok();
@@ -636,6 +644,7 @@ enum Waiter {
     HostApproval { agent: String, generation: u64, id: String },
     /// agy's session/request_permission, as `control`: answered with control.result `{kind}`.
     AgyControl { agent: String, generation: u64, id: String, readonly: bool },
+    Removing { agent: String, cleanup: String, reply: RemovalReply },
     /// runner.dispose() in an engine switch: then the rest of the switch, and the route's answer.
     Switched { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     /// OrcaCode's approval_request, as `control`: answered with control.result `{decision}`.
@@ -748,6 +757,8 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Exited { agent, generation, code, .. }) => format!("exited {agent} g{generation} {code:?}"),
         Work::Cmd(Cmd::Tick) => "tick".into(),
         Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
+        Work::Cmd(Cmd::Remove { agent, .. }) => format!("remove {agent}"),
+        Work::Cmd(Cmd::Archived { agent, .. }) => format!("archived {agent}"),
         Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
         Work::Cmd(Cmd::SetAutonomy { agent, .. }) => format!("setAutonomy {agent}"),
         Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
@@ -841,6 +852,7 @@ impl Loop {
     async fn idle(&mut self) -> Vec<String> {
         self.st.queues.flush();
         let mut pending = Vec::new();
+        if !self.st.switching.is_empty() { pending.push("a session closing or switching".to_string()); }
         if self.st.queues.pending() { pending.push("a prompt-queue write".to_string()); }
         // An Antigravity turn that ended but whose process is still closing keeps its runner busy
         // (ACH-434); in TypeScript that close is all but immediate, here it comes back through the
@@ -854,12 +866,13 @@ impl Loop {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         while let Some(cmd) = rx.recv().await {
             // Closing: nothing new starts, and an engine host ended with the app is not a turn's end.
-            if self.core.shutting_down() {
+            // Once an archive has moved, finish its store update even if closing began in the meantime.
+            if self.core.shutting_down() && !matches!(&cmd, Cmd::Archived { .. }) {
                 match cmd {
                     Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } | Cmd::StopConversation { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
                     Cmd::MidTurnMail { reply, .. } => { let _ = reply.send(None); }
                     Cmd::Commands { reply, .. } => { let _ = reply.send(None); }
-                    Cmd::SwitchEngine { reply, .. } => { let _ = reply.send(Err((503, "PodCode is closing.".into()))); }
+                    Cmd::Remove { reply, .. } | Cmd::SwitchEngine { reply, .. } => { let _ = reply.send(Err((503, "PodCode is closing.".into()))); }
                     _ => {}
                 }
                 continue;
@@ -1325,6 +1338,62 @@ impl Loop {
                     provider.set(&key, &value);
                 }
             }
+            Cmd::Remove { agent, cleanup, idle_only, reply } => {
+                let Some(record) = store.agent(&agent) else {
+                    let _ = reply.send(Err((404, "No agent with that id.".into())));
+                    return;
+                };
+                if self.st.switching.contains(&agent) {
+                    let _ = reply.send(Err((409, "The agent session is closing or switching. Try again in a moment.".into())));
+                    return;
+                }
+                if idle_only && self.rt.scoped.get(&agent).is_some_and(ScopedRunner::busy) {
+                    let _ = reply.send(Err((409, format!("{} is working. Stop it first.", str_of(record, "name")))));
+                    return;
+                }
+                self.st.switching.insert(agent.clone());
+                self.st.queues.clear(&agent);
+                self.mail(store, Mail::Stop(agent.clone()));
+                self.st.tokens.remove(&agent);
+                self.st.side_tokens.retain(|(_, id)| *id != agent);
+                self.glue_call(store, |g,h,a| g.removing(h,a,&agent));
+                if self.rt.scoped.contains_key(&agent) {
+                    let handle = self.st.handle(Waiter::Removing { agent: agent.clone(), cleanup, reply });
+                    self.scoped_call(store, &agent, |r,h| r.dispose(h,handle));
+                } else {
+                    self.archive(store, agent, cleanup, reply);
+                }
+            }
+            Cmd::Archived { agent, result, reply } => {
+                let kept = match result {
+                    Ok(kept) => kept,
+                    Err(e) => {
+                        let next = self.st.switch_over(&agent);
+                        self.st.work.extend(next);
+                        let _ = reply.send(Err(e));
+                        return;
+                    }
+                };
+                if let Some(comms) = &self.comms {
+                    if let Err(e) = comms.with_channels_in(&self.core, store, |ch,cx| ch.agent_removed(cx,&agent)) {
+                        eprintln!("podcode-core: could not post agent removal: {}", e.message);
+                    }
+                    comms.with_mail_in(&self.core, store, |mb,cx| mb.forget(cx,&agent));
+                }
+                self.free_claims_of(store, &agent, "removed");
+                self.st.claim_turns.remove(&agent);
+                self.st.paired_turns.remove(&agent);
+                self.st.turn_activity_at.remove(&agent);
+                self.st.user_wakes_sent.remove(&agent);
+                self.st.upkeep.claim_prompted_for.remove(&agent);
+                self.st.upkeep.claim_suggested.retain(|_,(id,_)| *id != agent);
+                self.st.upkeep.sandbox_pending.retain(|(id,_)| *id != agent);
+                self.st.upkeep.lapse_warn_turns.remove(&agent);
+                super::lifecycle::finish_removal(&self.core, store, &agent, kept);
+                // Clear held wakes without scheduling new work for an agent that no longer exists.
+                self.st.switch_over(&agent);
+                let _ = reply.send(Ok(()));
+            }
             Cmd::SwitchEngine { agent, change, reply } => {
                 // manager.ts update: the switch is reserved before anything waits, so a new task cannot
                 // slip in; the runner goes, then the agent moves to the new engine.
@@ -1447,6 +1516,24 @@ impl Loop {
         let inputs = SendInputs { agent_id: id, engine, agents: &agents, projects: &projects, issues: &issues, paired: paired.is_some().then_some((&paired_agents[..], &paired_projects[..])), attachments: &attachments, skills: &skills };
         let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: origin.into() };
         prepare_send(&inputs, &raw)
+    }
+
+    /// Keep the switch reservation through the move, without holding the actor or store during git I/O.
+    fn archive(&mut self, store: &Store, agent: String, cleanup: String, reply: RemovalReply) {
+        self.rt.scoped.remove(&agent);
+        self.st.runner_ids.remove(&agent);
+        self.st.processes.remove(&agent);
+        let Some(record) = store.agent(&agent).cloned() else {
+            self.st.switch_over(&agent);
+            let _ = reply.send(Err((404, "No agent with that id.".into())));
+            return;
+        };
+        let (core, back) = (self.core.clone(), self.back.clone());
+        tokio::spawn(async move {
+            let result = tokio::task::spawn_blocking(move || super::lifecycle::archive_agent(&core, &record, &cleanup))
+                .await.map_err(|e| (500, e.to_string())).and_then(|r| r.map_err(|e| (e.status, e.error)));
+            let _ = back.send(Cmd::Archived { agent, result, reply });
+        });
     }
 
     /// manager.ts switchEngine after the runner is gone: the agent on its new engine with a fresh
@@ -1909,6 +1996,7 @@ impl Loop {
                 let kind = if !allow { "reject_once" } else if always && !readonly { "allow_always" } else { "allow_once" };
                 self.answer(&agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "response": { "kind": kind } }));
             }
+            Waiter::Removing { agent, cleanup, reply } => self.archive(store, agent, cleanup, reply),
             Waiter::Switched { agent, change, reply } => self.switch_rest(store, &agent, &change, reply),
             Waiter::OrcaControl { agent, generation, id, read_only_shell } => {
                 let decision = outcome.unwrap_or_else(|_| json!({ "allow": false }));

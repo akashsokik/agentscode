@@ -286,3 +286,58 @@ async fn costly_work_checks_daily_spend_only_for_autonomous_tasks() {
         }
     }
 }
+
+#[tokio::test]
+async fn agent_removal_requires_the_right_approval_and_keeps_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let issues = Arc::new(crate::core_runtime::issues::IssuesService::default());
+    let mail = Arc::new(crate::core_runtime::comms::CommsService::new(issues.clone()));
+    let turns = Arc::new(crate::core_runtime::turns::TurnsService::new(mail.clone(), issues.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), mail.clone(), turns]).unwrap();
+    let comms = mail.comms().unwrap();
+    let desk = SuperDesk::new(issues.issues().unwrap(), comms.clone(), Arc::new(|| 5000.0));
+    desk.attach(&core);
+    let caller = json!({"id":"s","role":"super","name":"Boss","currentTask":{"source":"system"}});
+    {
+        let mut store = core.store.lock().await;
+        let mut settings = store.settings().clone();
+        settings.insert("superAskFirst".into(), json!({"removeUserAgents":true}));
+        store.replace_settings(settings);
+        store.set_agent(caller.clone());
+        for (id, name, creator) in [("a","Ada","user"),("b","Bo","user"),("i","Ivy","super")] {
+            store.set_agent(json!({"id":id,"name":name,"role":"tester","engine":"claude","createdBy":creator}));
+        }
+    }
+    let home = dir.path().join("agents/i");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("soul.md"), "kept").unwrap();
+    let remove = |name: &str| json!({"kind":"remove_user_agent","agent":name,"summary":format!("Remove {name}"),"why":"Testing done."});
+    let mut ada = remove("Ada");
+    assert_eq!(desk.take_action(&core, &caller, ada.as_object().unwrap()).await.unwrap_err().status, 409);
+    let ivy = remove("Ivy");
+    let actual = comms.turns();
+    comms.set_turn_host(Arc::new(Turns(HashMap::from([("i".into(), (true, false))]), Arc::default())));
+    assert_eq!(desk.take_action(&core, &caller, ivy.as_object().unwrap()).await.unwrap_err().status, 409);
+    assert!(home.exists());
+    comms.set_turn_host(actual);
+    let removed = desk.take_action(&core, &caller, ivy.as_object().unwrap()).await.unwrap();
+    assert_eq!(removed["verdict"], "act");
+    assert_eq!(removed["receipt"], json!({"removed":{"id":"i","name":"Ivy"}}));
+    assert!(core.store.lock().await.agent("i").is_none());
+    let archive = std::fs::read_dir(dir.path().join("archive/agents")).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(std::fs::read_to_string(archive.join("soul.md")).unwrap(), "kept");
+    let view = desk.issues.store.view(Some("s")).unwrap();
+    assert_eq!(view["log"][0]["noUndo"], "The agent is removed (its files are kept).");
+    let question = json!({"question":"Remove Ada?","options":["Yes","No"],"for_action":{"kind":"remove_user_agent","target":"Ada"}});
+    let ask = desk.ask_user(&core,&caller,question.as_object().unwrap()).await.unwrap()["asked"].clone();
+    desk.issues.store.answer(ask["id"].as_str().unwrap(), ask["options"][0].as_str(), 5000.0).unwrap();
+    ada["approved_ask_id"] = ask["id"].clone();
+    let mut wrong = ada.clone();
+    wrong["agent"] = json!("Bo");
+    wrong["target"] = json!("Ada");
+    assert_eq!(desk.take_action(&core,&caller,wrong.as_object().unwrap()).await.unwrap_err().status, 409);
+    assert!(core.store.lock().await.agent("b").is_some());
+    assert_eq!(desk.take_action(&core,&caller,ada.as_object().unwrap()).await.unwrap()["verdict"], "ask");
+    assert!(core.store.lock().await.agent("a").is_none());
+    assert!(desk.issues.store.view(Some("s")).unwrap()["asks"][0]["consumedAt"].is_number());
+}

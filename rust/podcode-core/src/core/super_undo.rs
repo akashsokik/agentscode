@@ -125,7 +125,7 @@ pub(crate) async fn undo(core: &Arc<Runtime>, issues: &Issues, comms: &Comms, wa
             if let Some(agent) = agent {
                 let id = js::string(agent.get("id"));
                 if comms.turns().busy(&id) { return refuse(409, format!("{} is working. Stop it first, then undo.", js::string(agent.get("name")))); }
-                super::lifecycle::remove_agent(core, &id, "keep").await?;
+                super::lifecycle::remove_idle_agent(core, &id).await?;
             }
         }
         "removeChannel" => {
