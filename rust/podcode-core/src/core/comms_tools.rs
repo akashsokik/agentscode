@@ -235,7 +235,7 @@ impl Comms {
     /// mail through its own hook, so only other engines get it with a tool's answer.
     async fn with_turn_mail(&self, core: &Runtime, token: &str, result: Value) -> Value {
         let Some((id, false)) = (!token.is_empty()).then(|| self.tokens().agent_for(token)).flatten() else { return result };
-        let claude = core.store.lock().await.agent(&id).is_some_and(|a| js::is(a, "engine", "claude"));
+        let claude = core.store.routing(|s| s.agent(&id).is_some_and(|a| js::is(a, "engine", "claude"))).await;
         let turns = self.turns();
         if claude || !turns.busy(&id) { return result; }
         let mail = match turns.mid_turn_mail_later(&id) {
@@ -267,7 +267,8 @@ impl Comms {
         if !known_tool(tool) { return fail(400, "Unknown comms tool."); }
         let args_value = Value::Object(args.clone());
         if side && !SUPER_SIDE_COMMS.contains(&tool) { return fail(403, "A side answer can only read. Leave this to the main session."); }
-        let caller = agent_of(&*core.store.lock().await, &id)?;
+        let direct = matches!(tool, "send_message" | "reply") && args.get("stop") != Some(&Value::Bool(true));
+        let caller = if direct { core.store.routing(|s| agent_of(s, &id)).await? } else { agent_of(&*core.store.lock().await, &id)? };
         let is_super = js::is(&caller, "role", "super");
         if SUPER_TOOLS.contains(&tool) && !is_super { return fail(403, "Only the SuperAgent can run that command."); }
         if is_super && BROWSER_TOOLS.contains(&tool) && !SUPER_BROWSER_TOOLS.contains(&tool) {
@@ -307,7 +308,7 @@ impl Comms {
             };
             if answer.is_none() { return fail(409, "Messages can only be sent during an active turn. Outside one you can only report_result or reply to an open request addressed to you."); }
         }
-        let agent = agent_of(&*core.store.lock().await, &id)?;
+        let agent = if direct { core.store.routing(|s| agent_of(s, &id)).await? } else { agent_of(&*core.store.lock().await, &id)? };
         if tool == "set_task_summary" { return self.set_task_summary(core, &id, &args).await; }
         // Notes and decisions describe work, so plan-only agents may add them too (ACH-383).
         if tool == "note_add" || tool == "decision_add" { return refs_tools::add(core, self.hooks().as_ref(), &agent, tool, &args).await; }
@@ -482,7 +483,7 @@ impl Comms {
             let summary = format!("Delegated {kind}{on} to {}: {super_task}", field(&receipt, "toName"));
             d.record_handoff(core, "delegate_task", &summary, &super_why, gate).await?;
         }
-        let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
+        let mail_note = self.receipt_note(&field(&receipt, "id"));
         let engine_note = if let Some(board) = self.usage.get() {
             let engines = core.presentation.engines().await;
             if let Some((machine, _)) = split_remote_id(&input.to) {
@@ -551,7 +552,7 @@ impl Comms {
         let turns = self.turns();
         let id = field(agent, "id");
         let remote = is_remote_id(&input.to);
-        let target = if remote { None } else { core.store.lock().await.agent(&input.to).cloned() };
+        let target = if remote { None } else { core.store.routing(|store| store.agent(&input.to).cloned()).await };
         // An agent the user stopped: the SuperAgent reaches it only with the user's yes (ACH-120).
         let stopped = target.as_ref().is_some_and(|t| self.mail_stopped(&field(t, "id")));
         match (&input.approved_ask_id, &super_desk) {
@@ -572,7 +573,7 @@ impl Comms {
         let receipt = if remote {
             self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: input.expects_reply, reply_to: None, delegation: None }).await?
         } else {
-            self.with_mail(core, |m, cx| {
+            self.direct_mail(core, (!input.stop && !is_super).then_some(input.to.as_str()), |m, cx| {
                 user_turn = input.stop && turns.in_user_turn(&input.to);
                 let stop_now = input.stop && !user_turn;
                 let mut metadata = Metadata::new();
@@ -585,7 +586,7 @@ impl Comms {
         if let (Some(d), Some(gate)) = (&super_desk, &gate) {
             d.record_handoff(core, "send_message", &format!("Messaged {}: {}", field(&receipt, "toName"), js::clip(&js::collapse_spaces(&input.text), 160)), "", gate).await?;
         }
-        let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
+        let mail_note = self.receipt_note(&field(&receipt, "id"));
         Ok(noted(receipt, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]))
     }
 
@@ -597,17 +598,16 @@ impl Comms {
             desk.handoff_gate(core, agent, &input.text, input.expects_reply).await?;
         }
         let id = field(agent, "id");
-        let (original, asker, channel_known) = {
-            let store = core.store.lock().await;
+        let (original, asker, channel_known) = core.store.routing(|store| {
             let original = store.message_index(&input.message_id).map(|i| store.messages()[i].clone());
             // A stop in a reply goes to the asker, by plain mail only: not into a channel or to another Mac.
             let asker = original.as_ref()
                 .filter(|o| input.stop && js::is(o, "toAgentId", &id) && !js::has(o, "channelId") && !is_remote_id(&field(o, "fromAgentId")))
                 .and_then(|o| store.agent(&field(o, "fromAgentId")).cloned());
             let channel_known = original.as_ref().is_some_and(|o| js::has(o, "channelId") && store.channel(&field(o, "channelId")).is_some());
-            if input.stop { check_stop(&store, issues, agent, asker.as_ref())?; }
-            (original, asker, channel_known)
-        };
+            if input.stop { check_stop(store, issues, agent, asker.as_ref())?; }
+            Ok::<_, MailError>((original, asker, channel_known))
+        }).await?;
         let turns = self.turns();
         let mut user_turn = false;
         let to_me = original.as_ref().is_some_and(|o| js::is(o, "toAgentId", &id));
@@ -633,7 +633,9 @@ impl Comms {
                 self.send_paired(core, agent, &field(o, "fromAgentId"), PairedSend { text: text.clone(), expects_reply: input.expects_reply, reply_to: Some(o.clone()), delegation: None }).await?
             }
             _ => {
-                self.with_mail(core, |m, cx| {
+                let recipient = original.as_ref().filter(|o| !input.stop && !is_super && !js::has(o, "channelId"))
+                    .and_then(|o| o["fromAgentId"].as_str());
+                self.direct_mail(core, recipient, |m, cx| {
                     user_turn = asker.as_ref().is_some_and(|a| turns.in_user_turn(&field(a, "id")));
                     let stop_target = asker.as_ref().filter(|_| !user_turn);
                     let mut metadata = Metadata::new();
@@ -645,7 +647,7 @@ impl Comms {
             }
         };
         // A channel answer is a post, not a mail receipt: only mail can be a repeat (ACH-175).
-        let mail_note = if sent.get("conversationId").is_some() { self.with_mail(core, |m, _| m.receipt_note(&field(&sent, "id"))).await } else { None };
+        let mail_note = if sent.get("conversationId").is_some() { self.receipt_note(&field(&sent, "id")) } else { None };
         let noted = noted(sent, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]);
         let Some(note) = lesson else { return Ok(noted) };
         let id = note.id.clone();

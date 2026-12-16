@@ -18,6 +18,7 @@ pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
+mod peer_writes;
 pub mod comms;
 pub mod comms_tools;
 pub mod paired_mail;

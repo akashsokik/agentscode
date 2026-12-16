@@ -80,10 +80,16 @@ pub fn append_entry_in(data_dir: &Path, entry: &Value) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
     }
     let dir = data_dir.join("transcripts");
-    fs::create_dir_all(&dir)?;
     let mut line = jsjson::to_string(entry);
     line.push('\n');
-    fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?.write_all(line.as_bytes())
+    // Store::open creates the directory. Recreate it only if it disappeared.
+    let path = dir.join(format!("{agent}.jsonl"));
+    let open = || fs::OpenOptions::new().create(true).append(true).open(&path);
+    let mut file = match open() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => { fs::create_dir_all(&dir)?; open()? }
+        result => result?,
+    };
+    file.write_all(line.as_bytes())
 }
 
 pub struct Store {
@@ -113,10 +119,12 @@ struct MailIndex {
     by_id: HashMap<String, usize>,
     counts: HashMap<String, usize>,
     recipients: HashMap<String, Vec<usize>>,
+    timestamps: Vec<f64>,
 }
 
 impl MailIndex {
     fn append(&mut self, index: usize, message: &Value) {
+        self.timestamps.push(message.get("ts").and_then(Value::as_f64).unwrap_or(f64::INFINITY));
         if let Some(id) = id_of(message) {
             // Preserve the old first-match lookup even for a malformed file with duplicate ids.
             self.by_id.entry(id).or_insert(index);
@@ -133,6 +141,7 @@ impl MailIndex {
         self.by_id.clear();
         self.counts.clear();
         self.recipients.clear();
+        self.timestamps.clear();
         for (index, message) in messages.iter().enumerate() {
             self.append(index, message);
         }
@@ -467,6 +476,13 @@ impl Store {
     pub(super) fn queued_indices(&self, id: &str) -> impl Iterator<Item = usize> + '_ {
         self.mail_index.recipients.get(id).into_iter().flatten().copied()
             .filter(|&i| super::js::is(&self.messages[i], "status", "queued"))
+    }
+
+    /// The old reverse scan stops at the first expired message, even when it is
+    /// for someone else (or the clock jumped). Preserve that global cutoff.
+    pub(super) fn recent_for(&self, id: &str, since: f64) -> impl Iterator<Item = usize> + '_ {
+        let first = self.mail_index.timestamps.iter().rposition(|&t| t < since).map_or(0, |i| i + 1);
+        self.mail_index.recipients.get(id).into_iter().flatten().rev().copied().take_while(move |&i| i >= first)
     }
 
     pub fn pending_mail(&self, id: &str) -> usize { self.queued_indices(id).count() }

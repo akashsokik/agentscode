@@ -518,9 +518,8 @@ impl Mailbox {
         if !plain_mail(metadata) { return None; }
         let since = (self.now)() - texts::REPEAT_WINDOW_MS;
         let messages = cx.store.messages();
-        for i in (0..messages.len()).rev() {
+        for i in cx.store.recent_for(to, since) {
             let m = &messages[i];
-            if get(m, "ts").and_then(Value::as_f64).map(|ts| ts < since).unwrap_or(false) { break; }
             if is(m, "fromAgentId", from) && is(m, "toAgentId", to) && str_of(m, "replyTo") == reply_to && get(m, "replyTo").map(|v| v.is_string()).unwrap_or(true)
                 && is(m, "text", text) && get(m, "expectsReply") == Some(&json!(expects_reply))
                 && plain_mail(m) && !status_is(m, "failed") && !status_is(m, "cancelled") { return Some(i); }
@@ -884,9 +883,10 @@ impl Mailbox {
 
     fn drain_side(&mut self, cx: &mut Ctx, id: &str) {
         if !cx.host.answers_beside() { return; }
-        for i in 0..cx.store.messages().len() {
+        let queued: Vec<_> = cx.store.queued_indices(id).collect();
+        for i in queued {
             let candidate = &cx.store.messages()[i];
-            if !is(candidate, "toAgentId", id) || !status_is(candidate, "queued") { continue; }
+            if !status_is(candidate, "queued") { continue; }
             if !has(candidate, "expectsReply") || ["delegation", "report", "channelId", "stop"].iter().any(|k| has(candidate, k))
                 || is_remote_id(&field(candidate, "fromAgentId")) || self.side_tried.contains(&id_of(candidate)) { continue; }
             let Some(conversation) = Self::conversation(cx, str_of(candidate, "conversationId")) else { continue };

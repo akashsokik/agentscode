@@ -1,0 +1,223 @@
+//! Ordered persistence for ordinary agent-to-agent mail. Only mail can overlap a
+//! previous publication. The turn actor, shutdown and all other Store callers
+//! wait for the published prefix before they see the changed records.
+use super::hub::CoreHub;
+use crate::state::store::{append_entry_in, Store};
+use podcode_core::core_routes::events::{Audience, ServerEvent};
+use serde_json::Value;
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    path::PathBuf,
+    sync::{mpsc, Arc, OnceLock},
+    thread,
+};
+use tokio::sync::{oneshot, Mutex, MutexGuard, OwnedSemaphorePermit, Semaphore};
+
+const LIMIT: u32 = 64;
+const LANES: usize = 4;
+
+pub struct StoreGate {
+    state: Mutex<Store>,
+    slots: Arc<Semaphore>,
+    workers: OnceLock<Option<Workers>>,
+}
+
+impl StoreGate {
+    pub fn new(store: Store) -> Self {
+        Self {
+            state: Mutex::new(store),
+            slots: Arc::new(Semaphore::new(LIMIT as usize)),
+            workers: OnceLock::new(),
+        }
+    }
+
+    pub async fn lock(&self) -> MutexGuard<'_, Store> {
+        let state = self.state.lock().await;
+        // Hold admission closed as we wait. Workers never need the Store.
+        self.settled().await;
+        state
+    }
+
+    pub fn blocking_lock(&self) -> MutexGuard<'_, Store> {
+        let state = self.state.blocking_lock();
+        if self.slots.available_permits() != LIMIT as usize {
+            let workers = self
+                .workers
+                .get()
+                .and_then(Option::as_ref)
+                .expect("pending mail has workers");
+            let (done, rx) = oneshot::channel();
+            workers
+                .publish
+                .send(Commit {
+                    effects: Vec::new(),
+                    done,
+                    _slot: None,
+                })
+                .expect("mail publisher stopped");
+            rx.blocking_recv().expect("mail publisher stopped");
+        }
+        state
+    }
+
+    pub fn try_lock(&self) -> Result<MutexGuard<'_, Store>, &'static str> {
+        let state = self.state.try_lock().map_err(|_| "store busy")?;
+        if self.slots.available_permits() != LIMIT as usize {
+            return Err("publishing mail");
+        }
+        Ok(state)
+    }
+
+    async fn settled(&self) {
+        if self.slots.available_permits() != LIMIT as usize {
+            drop(
+                self.slots
+                    .acquire_many(LIMIT)
+                    .await
+                    .expect("mail permits never close"),
+            );
+        }
+    }
+
+    // Only immutable routing facts may be read ahead of the publication barrier.
+    pub(super) async fn routing<T>(&self, read: impl FnOnce(&Store) -> T) -> T {
+        let state = self.state.lock().await;
+        read(&state)
+    }
+
+    pub(super) async fn admit(
+        &self,
+        hub: &Arc<CoreHub>,
+        eligible: impl FnOnce(&Store) -> bool,
+    ) -> (MutexGuard<'_, Store>, Option<Batch<'_>>) {
+        let state = self.state.lock().await;
+        if !eligible(&state) {
+            self.settled().await;
+            return (state, None);
+        }
+        let workers = self.workers.get_or_init(|| {
+            Workers::start(state.data_dir().to_owned(), hub.clone())
+                .map_err(|e| {
+                    eprintln!("podcode-core: using inline mail writes: {e}");
+                })
+                .ok()
+        });
+        let Some(workers) = workers else {
+            return (state, None);
+        };
+        let slot = self
+            .slots
+            .clone()
+            .acquire_owned()
+            .await
+            .expect("mail permits never close");
+        (
+            state,
+            Some(Batch {
+                workers,
+                slot,
+                effects: Vec::new(),
+            }),
+        )
+    }
+}
+
+type Written = mpsc::Receiver<std::io::Result<Value>>;
+enum Effect {
+    Entry(Written),
+    Event(Value),
+}
+struct Commit {
+    effects: Vec<Effect>,
+    done: oneshot::Sender<()>,
+    _slot: Option<OwnedSemaphorePermit>,
+}
+type WriteJob = (Value, mpsc::Sender<std::io::Result<Value>>);
+struct Workers {
+    lanes: Vec<mpsc::Sender<WriteJob>>,
+    publish: mpsc::Sender<Commit>,
+}
+
+impl Workers {
+    fn start(dir: PathBuf, hub: Arc<CoreHub>) -> std::io::Result<Self> {
+        let mut lanes = Vec::new();
+        for i in 0..LANES {
+            let (tx, rx) = mpsc::channel::<WriteJob>();
+            let root = dir.clone();
+            thread::Builder::new()
+                .name(format!("peer-write-{i}"))
+                .spawn(move || {
+                    for (entry, ack) in rx {
+                        let result = append_entry_in(&root, &entry).map(|()| entry);
+                        let _ = ack.send(result);
+                    }
+                })?;
+            lanes.push(tx);
+        }
+        let (publish, rx) = mpsc::channel::<Commit>();
+        thread::Builder::new()
+            .name("peer-publish".into())
+            .spawn(move || {
+                for job in rx {
+                    for effect in job.effects {
+                        let frame = match effect {
+                            Effect::Event(frame) => frame,
+                            Effect::Entry(result) => match result
+                                .recv()
+                                .expect("transcript worker stopped")
+                            {
+                                Ok(entry) => serde_json::json!({"type":"entry", "entry":entry}),
+                                Err(e) => {
+                                    eprintln!("podcode-core: could not write peer transcript: {e}");
+                                    continue;
+                                }
+                            },
+                        };
+                        match ServerEvent::parse(frame) {
+                            Ok(event) => hub.broadcast(&event, None, Audience::All),
+                            Err(e) => eprintln!("podcode-core: comms event not sent: {e}"),
+                        }
+                    }
+                    drop(job._slot);
+                    let _ = job.done.send(());
+                }
+            })?;
+        Ok(Self { lanes, publish })
+    }
+}
+
+pub(super) struct Batch<'a> {
+    workers: &'a Workers,
+    slot: OwnedSemaphorePermit,
+    effects: Vec<Effect>,
+}
+
+impl Batch<'_> {
+    pub fn event(&mut self, frame: Value) {
+        self.effects.push(Effect::Event(frame));
+    }
+
+    pub fn append(&mut self, id: &str, entry: Value) {
+        // The same transcript always goes to the same FIFO, regardless of the
+        // direction of the message. Different transcripts can write in parallel.
+        let mut hash = DefaultHasher::new();
+        id.hash(&mut hash);
+        let lane = &self.workers.lanes[hash.finish() as usize % LANES];
+        let (ack, written) = mpsc::channel();
+        lane.send((entry, ack)).expect("transcript worker stopped");
+        self.effects.push(Effect::Entry(written));
+    }
+
+    pub fn submit(self) -> oneshot::Receiver<()> {
+        let (done, rx) = oneshot::channel();
+        self.workers
+            .publish
+            .send(Commit {
+                effects: self.effects,
+                done,
+                _slot: Some(self.slot),
+            })
+            .expect("mail publisher stopped");
+        rx
+    }
+}

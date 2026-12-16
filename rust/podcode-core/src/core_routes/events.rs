@@ -113,6 +113,7 @@ impl Hub {
         for_local: Option<&ServerEvent>,
         audience: Audience,
     ) -> Vec<(String, String)> {
+        if self.clients.is_empty() { return Vec::new(); }
         let payload = event.json();
         let local = for_local
             .map(ServerEvent::json)

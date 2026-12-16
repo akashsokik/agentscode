@@ -160,7 +160,7 @@ pub const FLUSH_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
 pub struct Runtime {
     pub data_dir: PathBuf,
     /// state.json and the channel posts; one writer, this process (R11a).
-    pub store: tokio::sync::Mutex<Store>,
+    pub store: super::peer_writes::StoreGate,
     pub hub: Arc<CoreHub>,
     pub router: CoreRouter,
     /// What the snapshot shows beyond the Store: engines, models, the other slices' views (ACH-345).
@@ -235,7 +235,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: super::peer_writes::StoreGate::new(store), hub: Arc::new(CoreHub::default()), router, presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }

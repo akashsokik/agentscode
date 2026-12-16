@@ -218,6 +218,12 @@ impl Comms {
         mention_records(&issues.store)
     }
     /// mailbox.stopped(id), for the turn loop's glue.
+    /// A receipt consumes a private note only. It need not wait for unrelated
+    /// messages admitted after its own publication.
+    pub(super) fn receipt_note(&self, id: &str) -> Option<String> {
+        self.mailbox.lock().unwrap().receipt_note(id)
+    }
+
     pub fn mail_stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
     /// mailbox.userTask(id): the user (or their yes) gave this agent work; lift a stop.
     pub fn mail_user_task(&self, id: &str) { self.mailbox.lock().unwrap().user_task(id) }
@@ -258,7 +264,7 @@ impl Comms {
     pub async fn with_mail<T>(&self, core: &Runtime, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup: None };
+        let mut host = CoreHost { core, batch: None, turns, issues: self.issues_now(), queued: Vec::new(), lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store: &mut store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
@@ -267,10 +273,33 @@ impl Comms {
         out
     }
 
+    /// Only ordinary local mail for a busy recipient can pipeline. A new turn,
+    /// stop, side answer or channel must still observe every preceding event.
+    pub(super) async fn direct_mail<T>(&self, core: &Runtime, recipient: Option<&str>, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
+        let Some(id) = recipient else { return self.with_mail(core, f).await };
+        let (out, done) = {
+            let turns = self.turns();
+            let (mut store, batch) = core.store.admit(&core.hub, |store| {
+                !turns.ready(id) && turns.busy(id) && store.agent(id).is_some_and(|a| !js::is(a, "role", "super"))
+            }).await;
+            if batch.is_none() { return self.with_mail_in(core, &mut store, f); }
+            let mut host = CoreHost { core, turns, batch, issues: self.issues_now(), queued: Vec::new(), lookup: None };
+            let mut mailbox = self.mailbox.lock().unwrap();
+            let mut cx = Ctx { store: &mut store, host: &mut host };
+            let out = f(&mut mailbox, &mut cx);
+            mailbox.run_scheduled(&mut cx);
+            self.reserve_reviews(&store, &mut host);
+            (out, host.batch.take().map(|b| b.submit()))
+        };
+        // Cancellation drops only the caller's receipt, never the ordered commit.
+        if let Some(done) = done { done.await.expect("peer publication stopped"); }
+        out
+    }
+
     /// [`Comms::with_mail`] for a caller that already holds the Store (the turn loop, ACH-346).
     pub fn with_mail_in<T>(&self, core: &Runtime, store: &mut Store, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup: None };
+        let mut host = CoreHost { core, batch: None, turns, issues: self.issues_now(), queued: Vec::new(), lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
@@ -283,7 +312,7 @@ impl Comms {
     pub fn with_channels_in<T>(&self, core: &Runtime, store: &mut Store, f: impl FnOnce(&mut Channels, &mut ChannelsCtx) -> T) -> T {
         let turns = self.turns.read().unwrap().clone();
         let lookup = Some(Lookup::of(store));
-        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup };
+        let mut host = CoreHost { core, batch: None, turns, issues: self.issues_now(), queued: Vec::new(), lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -311,7 +340,7 @@ impl Comms {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
         let lookup = Some(Lookup::of(&store));
-        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup };
+        let mut host = CoreHost { core, batch: None, turns, issues: self.issues_now(), queued: Vec::new(), lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -496,6 +525,7 @@ impl Comms {
 
 /// manager.ts as the Mailbox's and Channels' host, under core=rust.
 pub struct CoreHost<'a> {
+    batch: Option<super::peer_writes::Batch<'a>>,
     core: &'a Runtime,
     turns: Arc<dyn TurnHost>,
     issues: Option<Arc<Issues>>,
@@ -563,7 +593,9 @@ pub fn emit(core: &Runtime, value: Value) {
 }
 
 impl CoreHost<'_> {
-    fn emit(&self, value: Value) { emit(self.core, value) }
+    fn emit(&mut self, value: Value) {
+        if let Some(batch) = &mut self.batch { batch.event(value); } else { emit(self.core, value); }
+    }
 
     /// manager.ts publishMessage: the message on its channel post, a `peer` entry for each party (only
     /// the recipient for channel mail), their queued counts and the recipient's unread mark, then the
@@ -575,7 +607,9 @@ impl CoreHost<'_> {
         for id in parties {
             if store.agent(&id).is_none() { continue; }
             let draft = json!({ "id": format!("peer:{}", js::string(jsjson::get(message, "id"))), "kind": "peer", "text": message.get("text").cloned().unwrap_or(Value::Null), "peer": message, "ts": message.get("ts").cloned().unwrap_or(Value::Null) });
-            if let Err(err) = super::entries::add_entry(self.core, store, &id, draft, super::entries::now()) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
+            if let Some(batch) = &mut self.batch {
+                batch.append(&id, super::entries::prepare(&id, draft, super::entries::now()));
+            } else if let Err(err) = super::entries::add_entry(self.core, store, &id, draft, super::entries::now()) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
             let queued = self.turns.queued_user_tasks(&id) + store.pending_mail(&id);
             let unread = id == to && js::is(message, "status", "queued");
             if let Some(agent) = store.agent_mut(&id) {
