@@ -440,7 +440,12 @@ impl SuperDesk {
             let asks = rewrite.map(|r| format!("That asks for {r}. ")).unwrap_or_default();
             return fail(403, format!("{asks}Rewriting or force-pushing shared history (main, tags, a pushed branch) is never allowed, at any Autonomy level. Find another way, such as a revert commit."));
         }
-        // Costly work stays within the daily budget (ALL-D2): no spend is counted under core=rust yet.
+        if kind == "costly" && !for_user {
+            let gate = crate::wakeups::gate::GateSettings::from_json(&Value::Object(core.store.lock().await.settings().clone()));
+            if super::wakeups::daily_limit_reached(&gate, Some(&self.issues), None, self.now()) {
+                return fail(409, "Today's budget is used. Costly work you start on your own waits for tomorrow: say so in one line, do not ask (ALL-D15). The user can raise the budget in Settings.");
+            }
+        }
         let target = teammate(&*core.store.lock().await, &input.agent)?;
         let subject = js::trim(input.target.as_deref().or(input.branch.as_deref()).unwrap_or(&js::string(target.get("name")))).to_string();
         // Its own new agents (made on its own) it may remove at any level; agents you made, it asks first.

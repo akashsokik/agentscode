@@ -54,7 +54,6 @@ tests/promptQueues.test.ts
 tests/providerResources.test.ts
 tests/pushGuard.test.ts
 tests/pushGuardRust.test.ts
-tests/quietHoursUserWork.test.ts
 tests/refsGuidance.test.ts
 tests/remoteBrowserStream.test.ts
 tests/remoteBrowserTabs.test.ts
@@ -99,6 +98,5 @@ tests/usage.test.ts
 tests/usageContract.test.ts
 tests/usageRust.test.ts
 tests/userAuth.test.ts
-tests/userWorkWakeBudget.test.ts
 tests/wakeups.test.ts
 tests/work.test.ts

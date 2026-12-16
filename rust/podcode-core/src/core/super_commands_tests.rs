@@ -257,3 +257,32 @@ async fn the_users_answer_comes_back_to_the_super_agent_as_its_task() {
     assert!(js::len(task["summary"].as_str().unwrap()) <= 283 && task["summary"].as_str().unwrap().ends_with("..."), "a long answer's summary is clipped");
     assert_eq!(channel, &Value::Null, "not from a channel");
 }
+
+#[tokio::test]
+async fn costly_work_checks_daily_spend_only_for_autonomous_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let issues = Arc::new(crate::core_runtime::issues::IssuesService::default());
+    let mail = Arc::new(crate::core_runtime::comms::CommsService::new(issues.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), mail.clone()]).unwrap();
+    let at = chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone());
+    let now = at.timestamp_millis() as f64;
+    let desk = SuperDesk::new(issues.issues().unwrap(), mail.comms().unwrap(), Arc::new(move || now));
+    let mut store = core.store.lock().await;
+    let mut settings = store.settings().clone();
+    settings.insert("superDailyBudgetUsd".into(), json!(1));
+    store.replace_settings(settings);
+    drop(store);
+    desk.issues.store.add_autonomous_cost(1.0, &at).unwrap();
+    // No matching target: operations that clear the budget gate must still check the agent.
+    for (kind, source, blocked) in [("costly", "system", true), ("costly", "user", false), ("merge", "system", false)] {
+        let args = json!({"kind":kind,"summary":"Run the checks","agent":"Missing","why":"Verify this","task":"Test."});
+        let caller = json!({"id":"s","role":"super","currentTask":{"source":source}});
+        let err = desk.take_action(&core, &caller, args.as_object().unwrap()).await.unwrap_err();
+        if blocked {
+            assert_eq!(err.status, 409);
+            assert!(err.message.starts_with("Today's budget is used."));
+        } else {
+            assert_eq!(err.status, 404, "{}",err.message);
+        }
+    }
+}

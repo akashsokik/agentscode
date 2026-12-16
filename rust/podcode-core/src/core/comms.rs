@@ -575,14 +575,17 @@ impl CoreHost<'_> {
 /// Only autonomous SuperAgent conversations can be held. User work always goes through.
 pub(super) fn held_mail(store: &Store, issues: Option<&Issues>) -> Option<(usize, &'static str)> {
     let id = store.agents().find(|a| a["role"] == "super")?["id"].as_str()?;
-    let mut pending = store.messages().iter().filter(|m| m["status"] == "queued" && m["toAgentId"] == id);
-    let first = pending.next()?;
+    if !store.messages().iter().any(|m| m["status"] == "queued" && m["toAgentId"] == id) { return None; }
     let reason = super::wakeups::mail_hold(store, issues)?;
+    let count = autonomous_pending(store, id);
+    (count > 0).then_some((count, reason))
+}
+
+pub(super) fn autonomous_pending(store: &Store, id: &str) -> usize {
     let user_started: std::collections::HashSet<_> = store.conversations().iter()
         .filter(|c| c["userStarted"] == true).filter_map(|c| c["id"].as_str()).collect();
-    let count = std::iter::once(first).chain(pending)
-        .filter(|m| !m["conversationId"].as_str().is_some_and(|c| user_started.contains(c))).count();
-    (count > 0).then_some((count, reason))
+    store.messages().iter().filter(|m| m["status"] == "queued" && m["toAgentId"] == id)
+        .filter(|m| !m["conversationId"].as_str().is_some_and(|c| user_started.contains(c))).count()
 }
 
 impl Delivery for CoreHost<'_> {

@@ -382,13 +382,23 @@ impl Ticker {
 /// before a runner exists (in particular, just after a restart).
 pub(super) fn mail_hold(store: &Store, issues: Option<&Issues>) -> Option<&'static str> {
     let gate = GateSettings::from_json(&Value::Object(store.settings().clone()));
-    let now = now_ms();
-    crate::wakeups::gate::watcher_held(&gate, minute_of_day(None, now),
+    mail_hold_at(&gate, issues, None, now_ms())
+}
+
+fn spent_today(issues: Option<&Issues>, zone: Option<Tz>, now: f64) -> f64 {
+    let at = chrono::DateTime::from_timestamp_millis(now as i64).unwrap_or_default()
+        .with_timezone(&zone.unwrap_or_else(localtime::process_zone));
+    issues.and_then(|i| i.store.spent_today(&at).ok()).unwrap_or(0.0)
+}
+
+pub(super) fn daily_limit_reached(gate: &GateSettings, issues: Option<&Issues>, zone: Option<Tz>, now: f64) -> bool {
+    crate::wakeups::gate::daily_held(gate, || spent_today(issues, zone, now)).is_some()
+}
+
+fn mail_hold_at(gate: &GateSettings, issues: Option<&Issues>, zone: Option<Tz>, now: f64) -> Option<&'static str> {
+    crate::wakeups::gate::watcher_held(gate, minute_of_day(zone, now),
         || issues.and_then(|i| i.store.wakes_since(now - 3_600_000.0).ok()).unwrap_or(0) as f64,
-        || {
-            let at = chrono::DateTime::from_timestamp_millis(now as i64).unwrap_or_default().with_timezone(&localtime::process_zone());
-            issues.and_then(|i| i.store.spent_today(&at).ok()).unwrap_or(0.0)
-        })
+        || spent_today(issues, zone, now))
 }
 
 /// The tick's host on the Store, held for the whole tick (the async steps ran before it).
@@ -444,11 +454,21 @@ impl WakeHost for Planner<'_, '_> {
         }
         let stopped = self.host.comms.is_some_and(|c| c.stopped(agent_id)) || js::truthy(agent.get("stoppedByUser"));
         let facts = TurnFacts { stopped_by_user: stopped, status: js::string(agent.get("status")), on_paired_mail: turns.on_paired_mail(agent_id) };
+        let zone = self.host.env.zone;
+        let issues = self.host.issues.issues();
         let queued = || {
-            turns.busy(agent_id) || agent.get("queued").and_then(Value::as_f64).is_some_and(|q| q > 0.0) || self.host.comms.is_some_and(|c| c.pending(self.host.store, agent_id) > 0)
+            if turns.busy(agent_id) { return true; }
+            let pending = self.host.comms.map_or(0, |c| c.pending(self.host.store, agent_id));
+            // ACH-245: queued is a cached total including mail. Held reports must
+            // neither mask a user check-back nor let it overtake a queued prompt.
+            let held = if for_user && pending > 0 && agent["role"] == "super"
+                && mail_hold_at(&self.settings, issues.as_deref(), zone, self.now).is_some() {
+                super::comms::autonomous_pending(self.host.store, agent_id)
+            } else { 0 };
+            pending > held || agent["queued"].as_f64().unwrap_or_default() > held as f64
         };
-        // The daily budget is the SuperAgent's watcher's; under core=rust no spend is counted yet.
-        podcode_held(&facts, queued, for_user, &self.settings, minute_of_day(self.host.env.zone, self.now), || false).is_none()
+        podcode_held(&facts, queued, for_user, &self.settings, minute_of_day(zone, self.now),
+            || daily_limit_reached(&self.settings, issues.as_deref(), zone, self.now)).is_none()
     }
 
     fn time_of(&self, at: f64) -> String {
@@ -620,8 +640,7 @@ impl WatcherHost for Watch<'_> {
         self.issues.as_ref().and_then(|i| i.store.wakes_since(since).ok()).unwrap_or(0) as f64
     }
     fn spent_today(&self, now: f64) -> f64 {
-        let at = self.zoned(now);
-        self.issues.as_ref().and_then(|i| i.store.spent_today(&at).ok()).unwrap_or(0.0)
+        spent_today(self.issues.as_deref(), self.env.zone, now)
     }
     fn note_wake(&mut self, at: f64) {
         if let Some(issues) = &self.issues {

@@ -202,8 +202,9 @@ impl Loop {
                 || store.messages().iter().any(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued"))
         };
         let settings = GateSettings::from_json(&Value::Object(store.settings().clone()));
-        // The daily budget is the watcher's; under core=rust no spend is counted yet (as the wake-ups).
-        podcode_held(&facts, queued, false, &settings, super::super::wakeups::minute_of_day(None, Self::claim_clock()), || false)
+        let now = Self::claim_clock();
+        podcode_held(&facts, queued, false, &settings, super::super::wakeups::minute_of_day(None, now),
+            || super::super::wakeups::daily_limit_reached(&settings, self.issues.issues().as_deref(), None, now))
     }
 
     /// manager.ts canStartTurn.
@@ -478,8 +479,10 @@ impl Loop {
             return;
         }
         let settings = GateSettings::from_json(&Value::Object(store.settings().clone()));
-        let minute = super::super::wakeups::minute_of_day(None, Self::claim_clock());
-        if settings.paused || crate::wakeups::in_quiet_hours(&settings.quiet_from, &settings.quiet_to, minute) { return; }
+        let now = Self::claim_clock();
+        let minute = super::super::wakeups::minute_of_day(None, now);
+        if settings.paused || crate::wakeups::in_quiet_hours(&settings.quiet_from, &settings.quiet_to, minute)
+            || super::super::wakeups::daily_limit_reached(&settings, self.issues.issues().as_deref(), None, now) { return; }
         let key = s(issue, "key");
         if let Some(a) = store.agent_mut(&dev_id) { js::set(a, "lastActiveAt", json!(now_ms())); }
         if self.core.push_guard_dir().is_some() {

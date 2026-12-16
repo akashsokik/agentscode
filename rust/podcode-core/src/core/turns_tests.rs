@@ -922,3 +922,182 @@ async fn idle_access_change_is_available_to_the_first_turn_without_a_provider() 
     });
     assert_eq!(store.agent("r").unwrap()["autonomy"], "edits");
 }
+
+/// ACH-245: a user's wake can start user mail, but cannot renew itself as another user wake.
+#[tokio::test]
+async fn user_checkback_mail_crosses_quiet_hours_without_renewing_the_exception() {
+    use super::super::{issues::IssuesService, wakeups::{WakeupsService, TEST_CLOCK, clock_time}};
+    let _clock = TEST_CLOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let now = super::super::wakeups::now_ms();
+    std::fs::write(dir.path().join("state.json"), json!({
+        "agents":[
+            {"id":"s","name":"SuperAgent","role":"super","engine":"claude","status":"idle","autonomy":"full","projectIds":null,
+             "checkbacks":[{"id":"check","at":now-120000.0,"dueAt":now-60000.0,"note":"Get ACH-241 reviewed.","forUser":true}]},
+            {"id":"r","name":"Kai","role":"reviewer","engine":"claude","status":"idle","autonomy":"full","projectIds":null}
+        ],
+        "settings":{"superWake":true,"superQuietFrom":clock_time(now-3600000.0),"superQuietTo":clock_time(now+3600000.0)}
+    }).to_string()).unwrap();
+    let issues = Arc::new(IssuesService::default());
+    let mail = Arc::new(CommsService::new(issues.clone()));
+    let wakes = Arc::new(WakeupsService::new(issues.clone(), mail.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), mail.clone(), wakes.clone()]).unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let seams = Arc::new(Seams(Handle { tx: tx.clone(), view: Default::default() }));
+    let comms = mail.comms().unwrap();
+    comms.set_turn_host(seams.clone());
+    comms.set_tokens(seams.clone());
+    wakes.set_turns(seams.clone());
+    let mut actor = Loop::new(core.clone(), Some(comms.clone()), issues.clone(), tx, seams.0.view.clone());
+    wakes.tick_once(&core).await;
+    let mut starts = std::iter::from_fn(|| rx.try_recv().ok()).filter(|cmd| matches!(cmd, Cmd::Wake { .. }));
+    let start = starts.next().expect("one check-back");
+    assert!(matches!(&start, Cmd::Wake { agent, for_user:true, .. } if agent == "s"));
+    assert!(starts.next().is_none());
+    {
+        let mut store = core.store.lock().await;
+        assert_eq!(super::super::wakeups::mail_hold(&store, issues.issues().as_deref()), Some("quiet hours"));
+        actor.command(&mut store, start);
+        actor.hook(&mut store, "s", Hook::TurnStart(Some(json!({"source":"system","summary":"Wake-up from PodCode"}))));
+        actor.publish(&store);
+        // This fixture drives hooks directly, without starting an engine.
+        assert_eq!(actor.glue.podcode_turn("s"), Some("user-wake"));
+        assert!(seams.view().agents["s"].user_turn);
+    }
+    comms.comms_call(&core, None, &actor.st.tokens["s"], &json!("schedule_checkback"), &json!({"in":1,"note":"Again."})).await.unwrap();
+    let mut store = core.store.lock().await;
+    let check = &store.agent("s").unwrap()["checkbacks"][0];
+    assert_eq!(check["note"], "Again.");
+    assert!(check.get("forUser").is_none());
+    let request = comms.with_mail_in(&core, &mut store, |m,cx| m.send(cx,"s","r","Review ACH-241",false,Map::new()).unwrap());
+    assert_eq!(store.conversations()[0]["userStarted"], true);
+    comms.with_mail_in(&core, &mut store, |m,cx| m.finish(cx,"s",true,None));
+    seams.0.view.write().unwrap().agents.remove("s");
+    let reply = comms.with_mail_in(&core, &mut store, |m,cx| m.reply(cx,"r",request["id"].as_str().unwrap(),"PASS",false,Map::new()).unwrap());
+    assert_eq!(store.messages()[store.message_index(reply["id"].as_str().unwrap()).unwrap()]["status"], "delivering");
+    assert_eq!(super::super::comms::held_mail(&store, issues.issues().as_deref()), None);
+}
+
+/// ACH-25. Dispatch every SuperAgent delivery through the turn loop so its wake
+/// accounting runs. The stub provider finishes each turn without executing it.
+#[tokio::test]
+async fn user_work_chains_bypass_limits_for_reviews_fixes_and_lead_delegations() {
+    let _clock = super::super::wakeups::TEST_CLOCK.lock().await;
+    for lead in [false, true] {
+        let (_dir, core, mut actor) = sandbox_rig().await;
+        let comms = actor.comms.clone().unwrap();
+        let issues = actor.issues.issues().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let turns = Arc::new(Seams(Handle { tx, view: Default::default() }));
+        comms.set_turn_host(turns.clone());
+        let mut store = core.store.lock().await;
+        let now = super::super::wakeups::now_ms();
+        let at = chrono::DateTime::from_timestamp_millis(now as i64).unwrap().with_timezone(&podcode_core::localtime::process_zone());
+        issues.store.note_wake(now).unwrap();
+        issues.store.add_autonomous_cost(5.0, &at).unwrap();
+        let mut settings = store.settings().clone();
+        settings.insert("superMaxWakesPerHour".into(), json!(1));
+        settings.insert("superWake".into(), json!(lead));
+        settings.insert("superDailyBudgetUsd".into(), json!(if lead {0} else {1}));
+        store.replace_settings(settings);
+        for (id,role) in [("s","super"),("d",if lead {"lead"} else {"dev"})] {
+            store.set_agent(json!({"id":id,"name":id,"role":role,"engine":"antigravity","autonomy":"full","status":"idle","projectIds":null}));
+        }
+        let begin = |id: &str| {
+            turns.mark_busy(id);
+            turns.0.view.write().unwrap().agents.get_mut(id).unwrap().user_turn = true;
+        };
+        let finish = |store: &mut Store, id: &str| {
+            turns.0.view.write().unwrap().agents.remove(id);
+            comms.with_mail_in(&core, store, |m,cx| {m.finish(cx,id,true,None); m.drain(cx,id);});
+        };
+        let mut receive = |store: &mut Store, agent: &str, message: &Value| {
+            let cmd = rx.try_recv().unwrap();
+            assert!(matches!(&cmd, Cmd::Peer {agent:id,task,..} if id == agent && task["messageId"] == message["id"]));
+            assert_eq!(store.messages()[store.message_index(message["id"].as_str().unwrap()).unwrap()]["status"], "delivering");
+            if agent == "s" {
+                actor.command(store,cmd);
+                assert_eq!(issues.store.wakes_since(now - 3_600_000.0).unwrap(), 1);
+                assert!(super::super::comms::held_mail(store,Some(&issues)).is_none());
+            }
+        };
+        begin("d");
+        let request = comms.with_mail_in(&core, &mut store, |m,cx| if lead {
+            m.delegate(cx,"d","s",json!({"kind":"implementation","task":"Coordinate this.","acceptanceCriteria":"Done."}),"").unwrap()
+        } else { m.send(cx,"d","s","Please coordinate the review.",false,Map::new()).unwrap() });
+        finish(&mut store,"d");
+        assert_eq!(store.conversations()[0]["userStarted"],true);
+        receive(&mut store,"s",&request);
+        if lead { continue; }
+        let reply = comms.with_mail_in(&core, &mut store, |m,cx| m.reply(cx,"s",request["id"].as_str().unwrap(),"Starting the review.",false,Map::new()).unwrap());
+        assert_eq!(reply["conversationId"],request["conversationId"]);
+        receive(&mut store,"d",&reply);
+        for (id,kind) in [("r","review"),("d","implementation")] {
+            let task = comms.with_mail_in(&core,&mut store,|m,cx| m.delegate(cx,"s",id,
+                json!({"kind":kind,"task":"Review or fix.","acceptanceCriteria":"Finished."}),"").unwrap());
+            assert_eq!(task["conversationId"],request["conversationId"]);
+            finish(&mut store,"s");
+            if id == "d" { finish(&mut store,"d"); }
+            receive(&mut store,id,&task);
+            let report = comms.with_mail_in(&core,&mut store,|m,cx| m.report(cx,id,task["id"].as_str().unwrap(),
+                json!({"outcome":"done","summary":"Finished.","evidence":"Read the change."})).unwrap());
+            finish(&mut store,id);
+            receive(&mut store,"s",&report);
+        }
+    }
+}
+
+#[tokio::test]
+async fn autonomous_reports_spend_a_wake_even_if_sent_during_a_later_user_turn() {
+    let _clock = super::super::wakeups::TEST_CLOCK.lock().await;
+    use super::super::{issues::IssuesService, wakeups::WakeupsService};
+    let dir = tempfile::tempdir().unwrap();
+    let service = Arc::new(IssuesService::default());
+    let mail = Arc::new(CommsService::new(service.clone()));
+    let wakes = WakeupsService::new(service.clone(), mail.clone());
+    let core = Runtime::boot(dir.path(), vec![service.clone(), mail.clone()]).unwrap();
+    let issues = service.issues().unwrap();
+    let comms = mail.comms().unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let turns = Arc::new(Seams(Handle { tx:tx.clone(), view: Default::default() }));
+    comms.set_turn_host(turns.clone());
+    wakes.set_turns(turns.clone());
+    let mut actor = Loop::new(core.clone(), Some(comms.clone()), service, tx, Default::default());
+    let mut store = core.store.lock().await;
+    for (id,role) in [("s","super"),("r","dev")] {
+        store.set_agent(json!({"id":id,"name":id,"role":role,"engine":"antigravity","status":"idle","autonomy":"full","projectIds":null}));
+    }
+    let mut settings = store.settings().clone();
+    settings.insert("superMaxWakesPerHour".into(),json!(1));
+    settings.insert("superWake".into(),json!(true));
+    settings.insert("superQuietFrom".into(),json!("00:00"));
+    settings.insert("superQuietTo".into(),json!("00:00"));
+    store.replace_settings(settings.clone());
+    drop(store);
+    let now = super::super::wakeups::now_ms();
+    wakes.note(&core, "r", "free", "Dev is free.").await;
+    wakes.tick_once(&core).await;
+    assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|c| matches!(c, Cmd::Update { agent, .. } if agent == "s")));
+    let mut store = core.store.lock().await;
+    let task = comms.with_mail_in(&core,&mut store,|m,cx| m.delegate(cx,"s","r",
+        json!({"kind":"implementation","task":"Tidy the docs.","acceptanceCriteria":"Tidy."}),"").unwrap());
+    assert!(store.conversations()[0].get("userStarted").is_none());
+    assert!(matches!(rx.try_recv().unwrap(), Cmd::Peer {agent,..} if agent == "r"));
+    comms.with_mail_in(&core,&mut store,|m,cx| m.finish(cx,"r",true,None));
+    turns.0.view.write().unwrap().agents.remove("s");
+    turns.0.view.write().unwrap().agents.get_mut("r").unwrap().user_turn = true;
+    let report = comms.with_mail_in(&core,&mut store,|m,cx| m.report(cx,"r",task["id"].as_str().unwrap(),
+        json!({"outcome":"done","summary":"Finished.","evidence":"Read the change."})).unwrap());
+    let i = store.message_index(report["id"].as_str().unwrap()).unwrap();
+    assert_eq!(store.messages()[i]["status"],"queued");
+    assert_eq!(issues.store.wakes_since(now - 3_600_000.0).unwrap(),1);
+    assert_eq!(super::super::comms::held_mail(&store,Some(&issues)),Some((1,"the hourly wake budget is used")));
+    settings.insert("superMaxWakesPerHour".into(),json!(2));
+    store.replace_settings(settings);
+    comms.with_mail_in(&core,&mut store,|m,cx| m.drain(cx,"s"));
+    assert_eq!(store.messages()[i]["status"],"delivering");
+    let cmd = rx.try_recv().unwrap();
+    assert!(matches!(&cmd, Cmd::Peer {agent,task,..} if agent == "s" && task["messageId"] == report["id"]));
+    actor.command(&mut store,cmd);
+    assert_eq!(issues.store.wakes_since(now - 3_600_000.0).unwrap(),2);
+}

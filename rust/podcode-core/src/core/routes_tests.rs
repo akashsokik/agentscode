@@ -99,3 +99,26 @@ fn every_route_is_the_cores_typescripts_or_has_a_named_owner() {
 
 #[path = "r14_e3r2_routes.rs"]
 mod r14_e3r2_routes;
+
+#[tokio::test]
+async fn limits_stay_off_across_unrelated_settings_changes_and_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = runtime(dir.path()).await;
+    core.update_settings(json!({"superQuietFrom":"00:00","superQuietTo":"00:00",
+        "superMaxWakesPerHour":0,"superDailyBudgetUsd":0,"superWake":true})).await.unwrap();
+    core.update_settings(json!({"superNotify":false})).await.unwrap();
+    drop(core);
+    let core = runtime(dir.path()).await;
+    let store = core.store.lock().await;
+    let settings = store.settings();
+    assert_eq!(settings["superQuietFrom"], "00:00");
+    assert_eq!(settings["superQuietTo"], "00:00");
+    assert_eq!(settings["superMaxWakesPerHour"], 0);
+    assert_eq!(settings["superDailyBudgetUsd"], 0);
+    assert_eq!(settings["superWake"], true);
+    let gate = crate::wakeups::gate::GateSettings::from_json(&json!(settings));
+    for hour in 0..24 {
+        assert!(!crate::wakeups::in_quiet_hours(&gate.quiet_from, &gate.quiet_to, hour * 60 + 30));
+    }
+    assert_ne!(gate.quiet_to, "08:00");
+}

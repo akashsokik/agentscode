@@ -276,3 +276,18 @@ fn a_turn_is_alive_while_heard_from_within_the_quiet_limit_or_the_age_rule_with_
     assert!(super::turn_alive(at(31.0), true, now), "a tool call still running: the 45-minute age rule");
     assert!(!super::turn_alive(at(46.0), true, now));
 }
+
+#[tokio::test]
+async fn daily_spend_blocks_autonomous_claim_warnings() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
+    let rig = rig(json!({"superDailyBudgetUsd":1})).await;
+    let at = chrono::DateTime::from_timestamp_millis(now() as i64).unwrap().with_timezone(&podcode_core::localtime::process_zone());
+    rig.desk().store.add_autonomous_cost(1.0, &at).unwrap();
+    let key = is(&rig.add("Wait for tomorrow", None), "key").to_string();
+    rig.claim(&key, "a1", now() - 26.0 * MINUTE);
+    rig.send(Cmd::ClaimTick { warn: true, max: None }).await;
+    assert_eq!(rig.told("a1", "lapses in about"), 0);
+    let issue = rig.desk().store.issue_by_ref(&key).unwrap();
+    rig.send(Cmd::SentBack { issue: Value::Object(issue), reviewer: "Kai".into(), findings: "Please fix".into() }).await;
+    assert!(rig.lines("a1").is_empty(), "an exhausted budget also holds failed-review turns");
+}

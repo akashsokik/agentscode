@@ -1,0 +1,85 @@
+{
+  "issue": "ACH-279",
+  "source": "1c0e788b691b73a9c157eca9f8be9ee74e5c14b9",
+  "base": "rust/podcode-core/src/core",
+  "files": {
+    "tests/quietHoursUserWork.test.ts": {
+      "sha256": "6a2ba69c5391cfa8f62041dcbadc510e8d3f52acc516d62333ba4666232b3c1c",
+      "coverage": [
+        {
+          "target": "turns_tests.rs",
+          "rust": "user_checkback_mail_crosses_quiet_hours_without_renewing_the_exception",
+          "lines": [
+            57,
+            62,
+            68,
+            69,
+            84,
+            86
+          ]
+        },
+        {
+          "target": "wakeups_tests.rs",
+          "rust": "held_autonomous_mail_yields_only_to_the_superagents_user_checkback",
+          "lines": [
+            102,
+            103,
+            107,
+            108,
+            109,
+            124
+          ]
+        },
+        {
+          "target": "routes_tests.rs",
+          "rust": "limits_stay_off_across_unrelated_settings_changes_and_reload",
+          "lines": [
+            139,
+            140,
+            141,
+            142,
+            143,
+            144,
+            146
+          ]
+        }
+      ]
+    },
+    "tests/userWorkWakeBudget.test.ts": {
+      "sha256": "a12b491c5ea0b0119cca0d8766bc576d2619f195e69deb5044ba9166b96bfc00",
+      "coverage": [
+        {
+          "target": "turns_tests.rs",
+          "rust": "user_work_chains_bypass_limits_for_reviews_fixes_and_lead_delegations",
+          "lines": [
+            34,
+            35,
+            37,
+            41,
+            46,
+            53,
+            54,
+            55,
+            56,
+            71,
+            72,
+            73
+          ]
+        },
+        {
+          "target": "turns_tests.rs",
+          "rust": "autonomous_reports_spend_a_wake_even_if_sent_during_a_later_user_turn",
+          "lines": [
+            82,
+            85,
+            95,
+            96,
+            97,
+            100,
+            101
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -344,3 +344,71 @@ async fn quiet_hours_hold_the_super_agent_s_own_check_back_and_off_lets_it_go_on
 fn checkback_ids_of(store: &Store, id: &str) -> Vec<String> {
     store.agent(id).and_then(|a| a.get("checkbacks")).and_then(Value::as_array).map(|c| c.iter().map(|c| js::string(c.get("id"))).collect()).unwrap_or_default()
 }
+
+/// ACH-245. Only mail the watcher's limits hold may yield to a user's check-back.
+#[tokio::test]
+async fn held_autonomous_mail_yields_only_to_the_superagents_user_checkback() {
+    for (role, user_mail, quiet, queued, expected) in [
+        ("super", false, true, 0, 1),
+        ("super", false, true, 1, 1),
+        ("super", false, true, 2, 0),
+        ("super", true, true, 1, 0),
+        ("super", false, false, 1, 0),
+        ("dev", false, true, 1, 0),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("state.json"), json!({
+            "settings":{"superQuietFrom":"01:00","superQuietTo":if quiet {"23:00"} else {"01:00"},"superWake":true},
+            "agents":[{"id":"a","name":"Ada","role":role,"status":"idle","engine":"claude","projectIds":null,
+                "checkbacks":[{"id":"cb","at":100,"dueAt":200,"note":"Check that ACH-244 merged.","forUser":true}]}],
+            "conversations":[{"id":"c","userStarted":user_mail}],
+            "messages":[{"id":"held","conversationId":"c","fromAgentId":"b","toAgentId":"a","status":"queued","text":"Report","ts":1}]
+        }).to_string()).unwrap();
+        let issues = Arc::new(IssuesService::default());
+        let comms = Arc::new(CommsService::new(issues.clone()));
+        let wakes = WakeupsService::with_env(issues.clone(), comms.clone(), Env {
+            now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()),
+        });
+        let core = Runtime::boot(dir.path(), vec![issues.clone(), comms.clone()]).unwrap();
+        let mut store = core.store.lock().await;
+        store.agent_mut("a").unwrap()["queued"] = json!(queued);
+        let mail = comms.comms().unwrap();
+        if role == "super" && !user_mail { assert_eq!(super::super::comms::autonomous_pending(&store, "a"), 1); }
+        let mut host = Host { core: &core, store: &mut store, issues, comms: Some(&mail), turns: Arc::new(FakeTurns::default()),
+            env: wakes.ticker().env, started: vec![], changed: vec![], update: None };
+        assert_eq!(host.deliver_wakes(1), expected, "{role}, user mail {user_mail}, quiet {quiet}");
+        if expected == 1 {
+            assert!(host.started[0].for_user);
+            assert!(host.started[0].prompt.contains("Check that ACH-244 merged."));
+        }
+        assert_eq!(host.store.messages()[0]["status"], "queued");
+        assert_eq!(checkback_ids_of(host.store, "a").len(), 1 - expected);
+    }
+}
+
+#[tokio::test]
+async fn daily_spend_blocks_automatic_checkbacks_but_never_user_work() {
+    for for_user in [false, true] {
+        let (root, core, wakes) = ada_with_checkbacks("daily", json!({
+            "superQuietFrom":"00:00","superQuietTo":"00:00","superDailyBudgetUsd":1
+        }), for_user);
+        let ticker = wakes.ticker();
+        let at = chrono::DateTime::from_timestamp_millis((ticker.env.now)() as i64).unwrap();
+        ticker.issues.issues().unwrap().store.add_autonomous_cost(1.0, &at).unwrap();
+        let turns = Arc::new(FakeTurns::default());
+        wakes.set_turns(turns.clone());
+        ticker.tick(&core).await;
+        assert_eq!(turns.started.lock().unwrap().len(), usize::from(for_user));
+        if !for_user {
+            assert_eq!(checkback_ids(&*core.store.lock().await), ["cb-due","cb-later"]);
+            let mut store = core.store.lock().await;
+            let mut settings = store.settings().clone();
+            settings.insert("superDailyBudgetUsd".into(), json!(0));
+            store.replace_settings(settings);
+            drop(store);
+            ticker.tick(&core).await;
+            assert_eq!(turns.started.lock().unwrap().len(), 1);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
