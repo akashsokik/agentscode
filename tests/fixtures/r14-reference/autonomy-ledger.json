@@ -1,0 +1,32 @@
+{
+  "issue": "ACH-279",
+  "source": "b5b656feaa0969b420be21583942cf64ecc55245",
+  "file": "tests/autonomy.test.ts",
+  "sha256": "8596276d06ada984c5d10aee794000f86f49507656d83b47db96cd72ad0bb130",
+  "coverage": [
+    {
+      "lines": [
+        18,
+        20,
+        21,
+        31,
+        34,
+        35,
+        42,
+        48,
+        49
+      ],
+      "rust": "live_access_change_waits_for_acceptance_and_can_retry_a_rejection"
+    },
+    {
+      "lines": [
+        61
+      ],
+      "rust": "idle_access_change_is_available_to_the_first_turn_without_a_provider"
+    }
+  ],
+  "additionalChecks": [
+    "access_reply_requires_the_current_process_and_request_and_permits_retry",
+    "access_changes_report_the_cli_rejection_then_the_successful_retry"
+  ]
+}

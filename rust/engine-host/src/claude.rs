@@ -445,12 +445,23 @@ impl Session {
     }
 
     async fn set(&mut self, change: Value) {
-        if self.proc.is_none() { return; } // the next start reads the new value
+        if self.proc.is_none() {
+            if let Some(id) = change.get("id") { self.hook("set.result", json!({"id":id,"error":"Claude session closed."})); }
+            return;
+        }
         if let Some(model) = change.get("model").and_then(Value::as_str) {
             self.control(if model.is_empty() { json!({ "subtype": "set_model" }) } else { json!({ "subtype": "set_model", "model": model }) }).await;
         }
         if let Some(autonomy) = change.get("autonomy").and_then(Value::as_str) {
-            self.control(json!({ "subtype": "set_permission_mode", "mode": permission_mode(autonomy) })).await;
+            let request = json!({ "subtype": "set_permission_mode", "mode": permission_mode(autonomy) });
+            if let Some(id) = change.get("id").and_then(Value::as_str) {
+                let line = json!({"request_id":format!("access-{id}"),"type":"control_request","request":request});
+                if !write_line(&mut self.proc.as_mut().unwrap().stdin, &line.to_string()).await {
+                    self.hook("set.result", json!({"id":id,"error":"Claude session closed."}));
+                }
+            } else {
+                self.control(request).await;
+            }
         }
         if let Some(effort) = change.get("effort").and_then(Value::as_str) {
             self.control(json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": if effort.is_empty() { Value::Null } else { json!(effort) } } })).await;
@@ -519,6 +530,15 @@ impl Session {
     async fn control_response(&mut self, message: &Value) {
         let response = message.get("response").cloned().unwrap_or(Value::Null);
         let id = response.get("request_id").and_then(Value::as_str).unwrap_or("");
+        if let Some(request) = id.strip_prefix("access-") {
+            let result = if response["subtype"] == "success" {
+                json!({"id":request,"ok":true})
+            } else {
+                json!({"id":request,"error":response["error"].as_str().unwrap_or("Claude rejected the permission change.")})
+            };
+            self.hook("set.result", result);
+            return;
+        }
         if self.init_pending.as_deref() == Some(id) {
             self.init_pending = None;
             if let Some(commands) = response.get("response").and_then(|r| r.get("commands")) { self.commands = Some(commands.clone()); }

@@ -10,6 +10,7 @@
 //!   {"$exit": <code>}          exit with that code (default 0 at the end)
 //!   {"$hang": true}            wait until killed (to test interrupts), or until its parent is gone
 //!                              (ACH-491: a host killed outright never leaves its fake behind)
+//!   {"$readLine": true}        wait for one request before sending its recorded reply
 //!   {"$prompt": true}          read stdin's lines up to the turn's prompt (`"type": "user"`) and keep its
 //!                              `uuid`: later lines write it wherever they say $PROMPT_UUID (ACH-450)
 //! It records its argv, stdin and pid to $FAKE_ENGINE_RECORD (JSON) when set. With $FAKE_ENGINE_VERSION set,
@@ -48,6 +49,10 @@ fn main() {
         match directive {
             Some(d) if d.get("$stdin").is_some() => {
                 let _ = std::io::stdin().read_to_string(&mut stdin_text);
+                record(&stdin_text);
+            }
+            Some(d) if d.get("$readLine").is_some() => {
+                if std::io::stdin().read_line(&mut stdin_text).unwrap() == 0 { return; }
                 record(&stdin_text);
             }
             Some(d) if d.get("$prompt").is_some() => {

@@ -26,6 +26,8 @@ pub enum Inbound {
     Set {
         runner: String,
         #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
         autonomy: Option<String>,
         #[serde(default)]
         model: Option<String>,

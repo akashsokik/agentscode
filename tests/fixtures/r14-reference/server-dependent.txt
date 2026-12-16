@@ -3,7 +3,6 @@ tests/agentHome.test.ts
 tests/antigravity.test.ts
 tests/askUserGuard.test.ts
 tests/attachments.test.ts
-tests/autonomy.test.ts
 tests/batchedMail.test.ts
 tests/browserBridge.test.ts
 tests/channels.test.ts

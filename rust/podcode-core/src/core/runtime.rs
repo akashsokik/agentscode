@@ -35,8 +35,9 @@ pub trait TurnsControl: Send + Sync {
     fn busy(&self, agent: &str) -> bool;
     /// manager.ts switchEngine: `change` is `{to, model, effort, tier}`; Err is the status and words.
     fn switch_engine(&self, agent: &str, change: Value) -> Switching;
-    /// runner.setAutonomy, setModel, setEffort and setServiceTier: a live change for the running
-    /// session (`key` is autonomy, model, effort or serviceTier); nothing when the agent has none.
+    /// Access is committed only once the running provider accepts it.
+    fn set_autonomy(&self, agent: &str, value: &str) -> Switching;
+    /// Model, effort and service tier are one-way updates to the live session.
     fn set_live(&self, agent: &str, key: &str, value: &str);
     /// runner.commands(): what the running Claude session can run, without its built-ins.
     fn commands(&self, agent: &str) -> LiveCommands;

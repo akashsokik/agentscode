@@ -60,7 +60,7 @@ round trip over stdio stalls a turn or deadlocks. Instead:
 | `interrupt` | `runner` | End the running turn. The host stops the engine (Codex: SIGINT, then SIGKILL after 4 s) and reports `turnEnd` with `stopped: true`. |
 | `approval.result` | `runner`, `id`, `decision` (`ApprovalDecision`) | The answer to an `approval.request`. One for an id that is already gone is ignored. |
 | `mail` | `runner`, `text` | Urgent mail for the running turn (ACH-149), attached to the next tool result. |
-| `set` | `runner`, any of `autonomy`, `model`, `effort`, `serviceTier` | A live change. Engines that read these per turn (Codex) ignore it, since the next `turn` carries them. |
+| `set` | `runner`, optional `id` for an acknowledged access change, any of `autonomy`, `model`, `effort`, `serviceTier` | A live change. Engines that read these per turn (Codex) ignore it, since the next `turn` carries them. |
 | `control.result` | `runner`, `id`, `response` or `error` | The answer to a `control` (below). |
 | `commands` | `runner`, `id` | The running session's commands (Claude: from `initialize`, then `commands_changed`); answered with `commands.result`. |
 | `query` | `id`, `query` (a query spec) | A one-shot engine run beside the runners: a side answer, a dream, or a model listing (below). Answered with `query.result`. |
@@ -118,6 +118,7 @@ These are `RunnerHooks`, one message per call, in the order the engine produced 
 | `closed` | `runner`, `error?` | `closed(error)`: the engine's long-lived process went away (Claude) |
 | `control` | `runner`, `id`, `request` | Not a hook: one of the engine's own control requests that PodCode's policy answers (Claude: `can_use_tool`, `hook_callback`), passed as the CLI sent it. The manager answers `control.result`; nothing blocks meanwhile. |
 | `control.cancel` | `runner`, `id` | The engine withdrew that request (Claude: `control_cancel_request`); the manager aborts its work and may skip the answer. |
+| `set.result` | `runner`, `id`, `ok: true` or `error` | Claude accepted or rejected a live access change. The core waits for this response before saving the mode. Legacy requests without an id get no reply. |
 | `commands.result` | `runner`, `id`, `commands` | The answer to `commands`: the engine's list as it sent it, or null when there is no session. |
 | `query.result` | `id`, `ok`, `text?`, `error?`, `models?`, `usage?`, `costUsd?` | The answer to `query`. |
 | `log` | `level`, `text` | Not a hook: diagnostics, which the manager may print |

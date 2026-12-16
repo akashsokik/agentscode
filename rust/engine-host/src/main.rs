@@ -139,13 +139,17 @@ async fn main() {
                 if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::Close); }
             }
             // Codex reads its settings per turn; Claude's session takes them live.
-            Inbound::Set { runner, autonomy, model, effort, service_tier } => {
+            Inbound::Set { runner, id, autonomy, model, effort, service_tier } => {
                 if let Some(s) = sessions.get(&runner) {
                     let mut change = serde_json::Map::new();
                     for (key, value) in [("autonomy", autonomy), ("model", model), ("effort", effort), ("serviceTier", service_tier)] {
                         if let Some(value) = value { change.insert(key.into(), json!(value)); }
                     }
-                    let _ = s.send(claude::Cmd::Set(serde_json::Value::Object(change)));
+                    if let Some(id) = &id { change.insert("id".into(), json!(id)); }
+                    if s.send(claude::Cmd::Set(serde_json::Value::Object(change))).is_ok() { continue; }
+                }
+                if let Some(id) = id {
+                    out.hook("set.result", &runner, json!({"id":id,"error":"Claude session closed."}));
                 }
             }
             Inbound::ControlResult { runner, id, response, error } => {

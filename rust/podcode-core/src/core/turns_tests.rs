@@ -863,3 +863,62 @@ async fn user_started_mail_bypasses_a_paused_superagent_without_releasing_other_
     assert!(!text.contains("Autonomous work"));
     assert_eq!(core.queue_counts(&store), (0, 1));
 }
+
+#[tokio::test]
+async fn live_access_change_waits_for_acceptance_and_can_retry_a_rejection() {
+    use super::super::lifecycle::update_agent;
+    let (_dir, core, actor) = sandbox_rig().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    core.set_turns(Arc::new(Seams(Handle { tx, view: actor.view.clone() })));
+    let (client, mut events) = core.hub.join(None);
+    {
+        let mut store = core.store.lock().await;
+        let agent = store.agent_mut("r").unwrap();
+        agent["engine"] = json!("claude");
+        agent["autonomy"] = json!("ask");
+        agent["status"] = json!("working");
+    }
+    for ok in [false, true] {
+        let patch = json!({"autonomy":"edits"});
+        let provider = async {
+            let Cmd::SetAutonomy { agent, value, reply } = rx.recv().await.unwrap() else { panic!("expected an access change") };
+            assert_eq!(agent, "r");
+            assert_eq!(value, "edits");
+            assert_eq!(core.store.lock().await.agent("r").unwrap()["autonomy"], "ask");
+            assert!(events.try_recv().is_err());
+            reply.send(if ok { Ok(()) } else { Err((502, "Claude rejected the permission change.".into())) }).unwrap();
+        };
+        let (result, _) = tokio::join!(update_agent(&core, "r", &patch), provider);
+        if ok {
+            assert_eq!(result.unwrap()["autonomy"], "edits");
+            let event: Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();
+            assert_eq!(event["agent"]["autonomy"], "edits");
+        } else {
+            assert_eq!(result.unwrap_err().error, "Claude rejected the permission change.");
+            assert!(events.try_recv().is_err());
+        }
+        assert_eq!(core.store.lock().await.agent("r").unwrap()["autonomy"], if ok { "edits" } else { "ask" });
+    }
+    core.hub.leave(&client);
+}
+
+#[tokio::test]
+async fn idle_access_change_is_available_to_the_first_turn_without_a_provider() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    core.set_turns(Arc::new(Seams(Handle { tx, view: actor.view.clone() })));
+    core.store.lock().await.agent_mut("r").unwrap()["autonomy"] = json!("ask");
+    let patch = json!({"autonomy":"edits"});
+    let (result, _) = tokio::join!(super::super::lifecycle::update_agent(&core, "r", &patch), async {
+        let cmd = rx.recv().await.unwrap();
+        actor.command(&mut *core.store.lock().await, cmd);
+    });
+    assert_eq!(result.unwrap()["autonomy"], "edits");
+    let mut store = core.store.lock().await;
+    assert!(!actor.rt.scoped.contains_key("r"));
+    actor.runner_for("r");
+    actor.scoped_call(&mut store, "r", |runner, host| {
+        runner.send(host, Input {text:"Edit the app".into(),task:Some(json!({"source":"user"})),images:None}).unwrap();
+    });
+    assert_eq!(store.agent("r").unwrap()["autonomy"], "edits");
+}

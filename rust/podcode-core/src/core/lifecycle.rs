@@ -561,9 +561,7 @@ fn check_project_change(store: &crate::state::store::Store, agent: &Value, raw: 
     Ok(next)
 }
 
-/// manager.ts update (PATCH /api/agents/:id). An engine switch is the turn loop's (ACH-346): until it
-/// runs in the core, a patch that changes the engine answers 503 before anything changes. Nothing
-/// runs an engine in the core yet, so there is no runner to tell of a new autonomy, model or effort.
+/// manager.ts update (PATCH /api/agents/:id). Provider changes run outside the Store lock.
 pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Result<Value, ApiError> {
     let engines = core.presentation.engines().await;
     let models = core.presentation.models();
@@ -628,6 +626,17 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         let folders = project_ids.clone().unwrap_or_else(|| agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(String::from)).collect()));
         if let Some(problem) = rules::engine_problem(&target, engines.get(&target), folders.as_ref().is_none_or(|f| f.len() > 1)) { return Err(bad(problem)); }
     }
+    if let (Some(value), Some(turns)) = (given("autonomy").filter(|a| **a != agent["autonomy"]), core.turns()) {
+        // The turn loop needs the Store to process the provider's reply. Do not
+        // publish a speculative permission or make retries look like no-ops.
+        drop(store);
+        turns.set_autonomy(id, value.as_str().unwrap()).await.map_err(|(status, message)| err(status, message))?;
+        store = core.store.lock().await;
+        let Some(current) = store.agent(id) else { return Err(err(404, "No agent with that id.")) };
+        if ["autonomy", "engine", "role"].iter().any(|key| current[*key] != agent[*key]) {
+            return Err(err(409, "The agent changed during the access update. Refresh and try again."));
+        }
+    }
     // Every check passed: the changes, in TypeScript's order.
     let instructions = match given("instructions") {
         None => None,
@@ -684,9 +693,9 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
     }
     if project_ids.is_some() { reconcile_leads(Some(core), &mut store, None); }
     let updated = store.agent(id).cloned().expect("checked above");
-    // The running session hears what changed (runner.setAutonomy, setModel, setEffort, setServiceTier).
+    // Other live settings need no provider acknowledgment.
     if let Some(turns) = core.turns().filter(|_| !switching) {
-        for key in ["autonomy", "model", "effort", "serviceTier"] {
+        for key in ["model", "effort", "serviceTier"] {
             let (before, after) = (agent[key].as_str().unwrap_or_default(), updated[key].as_str().unwrap_or_default());
             if before != after { turns.set_live(id, key, after); }
         }

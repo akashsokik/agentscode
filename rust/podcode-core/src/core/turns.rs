@@ -98,6 +98,7 @@ pub enum Cmd {
     Commands { agent: String, reply: oneshot::Sender<Option<Value>> },
     /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
     SetLive { agent: String, key: String, value: String },
+    SetAutonomy { agent: String, value: String, reply: engine::AccessReply },
     /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
     SwitchEngine { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     /// POST /api/conversations/:id/stop (manager.ts stopConversation).
@@ -478,6 +479,17 @@ impl TurnHost for Seams {
 
 impl super::runtime::TurnsControl for Seams {
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    fn set_autonomy(&self, agent: &str, value: &str) -> super::runtime::Switching {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.0.tx.send(Cmd::SetAutonomy { agent: agent.into(), value: value.into(), reply: tx });
+        Box::pin(async move {
+            match tokio::time::timeout(std::time::Duration::from_secs(10), rx).await {
+                Ok(Ok(result)) => result,
+                Ok(Err(_)) => Err((503, "The session closed before accepting the access change.".into())),
+                Err(_) => Err((504, "Timed out waiting for the access change.".into())),
+            }
+        })
+    }
     fn set_live(&self, agent: &str, key: &str, value: &str) {
         let _ = self.0.tx.send(Cmd::SetLive { agent: agent.into(), key: key.into(), value: value.into() });
     }
@@ -729,6 +741,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Tick) => "tick".into(),
         Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
         Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
+        Work::Cmd(Cmd::SetAutonomy { agent, .. }) => format!("setAutonomy {agent}"),
         Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
         Work::Cmd(Cmd::Branch { agent, .. }) => format!("branch {agent}"),
         Work::Cmd(Cmd::Commands { agent, .. }) => format!("commands {agent}"),
@@ -1276,17 +1289,21 @@ impl Loop {
                     }
                 }
             }
-            Cmd::SetLive { agent, key, value } => {
-                // ScopedRunner.setAutonomy: full needs a new provider, so it retires before the next
-                // turn; anything else goes to the live provider, if there is one.
-                let role = store.agent(&agent).map(|a| str_of(a, "role").to_string()).unwrap_or_default();
-                let child = match self.rt.scoped.get_mut(&agent) {
-                    Some(runner) if key == "autonomy" => runner.set_autonomy(&value),
-                    Some(runner) => runner.child(),
-                    None => None,
-                };
+            Cmd::SetAutonomy { agent, value, reply } => {
+                if reply.is_closed() { return; }
+                let child = self.rt.scoped.get_mut(&agent).and_then(|r| r.set_autonomy(&value));
                 if let Some(provider) = child.and_then(|g| self.rt.providers.get_mut(&(agent.clone(), g))) {
-                    if key == "autonomy" { provider.set_autonomy(&value, &role); } else { provider.set(&key, &value); }
+                    let role = store.agent(&agent).map(|a| str_of(a, "role")).unwrap_or_default();
+                    provider.set_autonomy(&value, role, reply);
+                } else {
+                    // No live session (including a pending full-access restart).
+                    let _ = reply.send(Ok(()));
+                }
+            }
+            Cmd::SetLive { agent, key, value } => {
+                let child = self.rt.scoped.get(&agent).and_then(ScopedRunner::child);
+                if let Some(provider) = child.and_then(|g| self.rt.providers.get_mut(&(agent.clone(), g))) {
+                    provider.set(&key, &value);
                 }
             }
             Cmd::SwitchEngine { agent, change, reply } => {

@@ -148,3 +148,42 @@ async fn a_claude_turn_ends_on_the_result_that_echoes_its_prompts_uuid() {
     let uuid = prompt["uuid"].as_str().unwrap_or("");
     assert_eq!(uuid.len(), 36, "the prompt is stamped: {prompt}");
 }
+
+#[tokio::test]
+async fn access_changes_report_the_cli_rejection_then_the_successful_retry() {
+    let mut turn = start_turn("access", "mode").await;
+    let seen = turn.until_end().await;
+    assert_eq!(seen.last().unwrap()["result"]["ok"], true);
+    for id in ["first", "retry"] {
+        let change = json!({"t":"set","runner":"a1","id":id,"autonomy":"edits"});
+        turn._stdin.write_all(format!("{change}\n").as_bytes()).await.unwrap();
+        let reply = timeout(Duration::from_secs(10), async {
+            while let Some(line) = turn.lines.next_line().await.unwrap() {
+                let message: Value = serde_json::from_str(&line).unwrap();
+                if message["t"] == "set.result" { return message; }
+            }
+            panic!("engine host exited before the access reply");
+        }).await.unwrap();
+        assert_eq!(reply["runner"], "a1");
+        assert_eq!(reply["id"], id);
+        if id == "first" {
+            assert_eq!(reply["error"], "Permission update failed.");
+            assert!(reply.get("ok").is_none());
+        } else {
+            assert_eq!(reply["ok"], true);
+        }
+    }
+    let (record, _pid) = turn.recorded();
+    let changes: Vec<Value> = record.lines().map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|m| m["request"]["subtype"] == "set_permission_mode").collect();
+    assert_eq!(changes.len(), 2);
+    for (message, id) in changes.iter().zip(["access-first", "access-retry"]) {
+        assert_eq!(message["request_id"], id);
+        assert_eq!(message["request"]["mode"], "acceptEdits");
+    }
+    let dir = turn.dir.clone();
+    drop(turn);
+    #[cfg(unix)]
+    assert!(gone(_pid.unwrap()).await);
+    let _ = std::fs::remove_dir_all(dir);
+}

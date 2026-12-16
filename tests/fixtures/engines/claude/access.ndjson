@@ -1,0 +1,9 @@
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-1","response":{}}}
+{"$prompt":true}
+{"type":"result","subtype":"success","is_error":false,"result":"Ready.","total_cost_usd":0}
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"error","request_id":"access-first","error":"Permission update failed."}}
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"access-retry","response":{}}}
+{"$hang":true}
