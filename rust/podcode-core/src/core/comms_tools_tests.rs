@@ -651,3 +651,75 @@ async fn paired_transcripts_use_known_ids_or_unique_names_and_keep_local_precede
     refused(read("Offline").await,409,"Mini is offline.");
     refused(t.call("a1","read_transcript",json!({"agent_id":"Fen"})).await,403,"Only the SuperAgent");
 }
+
+#[tokio::test]
+async fn concurrent_busy_mail_preserves_both_transcripts_and_local_events() {
+    let (dir, core, comms) = home(json!({"messageLimit":2000}), json!([]), json!([]));
+    let (_, mut frames) = core.hub.join_with_events(None, Vec::new());
+    let comms = Arc::new(comms);
+    let mut tasks = Vec::new();
+    for n in 0..128 {
+        let (core, comms) = (core.clone(), comms.clone());
+        tasks.push(tokio::spawn(async move {
+            call(&comms, &core, None, "a1", "send_message",
+                json!({"to_agent_id":"b2", "text":format!("update {n}")})).await.unwrap()
+        }));
+    }
+    let mut receipts = std::collections::HashSet::new();
+    for task in tasks {
+        assert!(receipts.insert(task.await.unwrap()["id"].as_str().unwrap().to_owned()));
+    }
+    let messages = core.store.lock().await.messages().to_vec();
+    assert_eq!(messages.len(), 128);
+    let mut events = Vec::new();
+    while let Ok(line) = frames.try_recv() {
+        let frame: Value = serde_json::from_str(&line).unwrap();
+        if frame["type"] == "message" { events.push(frame["message"].clone()); }
+    }
+    assert_eq!(events.len(), messages.len());
+    for (event, message) in events.iter().zip(&messages) {
+        assert_eq!(event["id"], message["id"]);
+        assert!(receipts.remove(message["id"].as_str().unwrap()));
+    }
+    for agent in ["a1", "b2"] {
+        let log = std::fs::read_to_string(dir.path().join(format!("transcripts/{agent}.jsonl"))).unwrap();
+        assert_eq!(log.lines().count(), messages.len());
+        for (line, message) in log.lines().zip(&messages) {
+            let entry: Value = serde_json::from_str(line).unwrap();
+            assert_eq!(entry["peer"]["id"], message["id"]);
+            assert_eq!(entry["agentId"], agent);
+        }
+    }
+}
+
+#[tokio::test]
+async fn failed_peer_append_suppresses_only_that_entry_and_releases_the_store() {
+    let (dir, core, comms) = home(json!({}), json!([]), json!([]));
+    let (_, mut frames) = core.hub.join_with_events(None, Vec::new());
+    std::fs::create_dir_all(dir.path().join("transcripts/b2.jsonl")).unwrap();
+    let receipt = call(&comms, &core, None, "a1", "send_message",
+        json!({"to_agent_id":"b2","text":"hello"})).await.unwrap();
+    let mut entries = Vec::new();
+    while let Ok(line) = frames.try_recv() {
+        let frame: Value = serde_json::from_str(&line).unwrap();
+        if frame["type"] == "entry" { entries.push(frame["entry"]["agentId"].clone()); }
+    }
+    assert_eq!(entries, [json!("a1")]);
+    core.flush().await.unwrap();
+    assert_eq!(core.store.lock().await.messages()[0]["id"], receipt["id"]);
+}
+
+#[tokio::test]
+async fn each_concurrent_repeat_gets_its_own_note() {
+    let (_dir, core, comms) = home(json!({}), json!([]), json!([]));
+    let send = || call(&comms, &core, None, "a1", "send_message",
+        json!({"to_agent_id":"b2","text":"same message"}));
+    let (first, second, third) = tokio::join!(biased; send(), send(), send());
+    let first = first.unwrap();
+    assert!(first.get("mailNote").is_none());
+    for repeat in [second.unwrap(), third.unwrap()] {
+        assert_eq!(repeat["id"], first["id"]);
+        assert!(repeat["mailNote"].as_str().unwrap().contains("Identical"));
+    }
+    assert_eq!(message_count(&core).await, 1);
+}

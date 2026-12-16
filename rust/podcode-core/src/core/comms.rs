@@ -217,13 +217,13 @@ impl Comms {
         let Some(issues) = self.issues_now() else { return Vec::new() };
         mention_records(&issues.store)
     }
-    /// mailbox.stopped(id), for the turn loop's glue.
     /// A receipt consumes a private note only. It need not wait for unrelated
     /// messages admitted after its own publication.
     pub(super) fn receipt_note(&self, id: &str) -> Option<String> {
         self.mailbox.lock().unwrap().receipt_note(id)
     }
 
+    /// mailbox.stopped(id), for the turn loop's glue.
     pub fn mail_stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
     /// mailbox.userTask(id): the user (or their yes) gave this agent work; lift a stop.
     pub fn mail_user_task(&self, id: &str) { self.mailbox.lock().unwrap().user_task(id) }

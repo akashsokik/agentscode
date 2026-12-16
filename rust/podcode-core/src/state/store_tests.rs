@@ -284,3 +284,25 @@ fn channel_windows_keep_legacy_roots_and_reject_cycles_and_cross_channel_links()
     assert_eq!(window.iter().filter_map(id_of).collect::<Vec<_>>(), ["root", "leaf", "cycle", "foreign"]);
     assert_eq!(with_thread_roots(&posts, 0), posts);
 }
+
+#[test]
+fn indexed_recent_mail_respects_global_cutoff_and_missing_timestamps() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    for message in [
+        json!({"toAgentId":"a","ts":100}), json!({"toAgentId":"b","ts":0}),
+        json!({"toAgentId":"a","ts":50}), json!({"toAgentId":"a"}),
+    ] { store.push_message(message); }
+    assert_eq!(store.recent_for("a", 50.).collect::<Vec<_>>(), [3, 2]);
+    assert_eq!(store.recent_for("a", 0.).collect::<Vec<_>>(), [3, 2, 0]);
+}
+
+#[test]
+fn append_recreates_a_missing_transcript_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    fs::rename(dir.path().join("transcripts"), dir.path().join("original")).unwrap();
+    store.append_entry(&json!({"agentId":"a","text":"hello"})).unwrap();
+    let line = fs::read_to_string(dir.path().join("transcripts/a.jsonl")).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["text"], "hello");
+}

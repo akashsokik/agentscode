@@ -79,11 +79,12 @@ pub async fn decision_hint(
     let mut codes = if let Some(project) = project {
         vec![project.to_owned()]
     } else {
-        let store = core.store.lock().await;
-        let Some(agent) = store.agent(to) else {
+        let Some(codes) = core.store.routing(|store| {
+            store.agent(to).map(|agent| agent_codes(store, agent))
+        }).await else {
             return String::new();
         };
-        agent_codes(&store, agent)
+        codes
     };
     tokio::task::spawn_blocking(move || {
         if codes.is_empty() {

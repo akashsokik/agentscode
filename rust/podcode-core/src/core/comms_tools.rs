@@ -545,6 +545,11 @@ impl Comms {
         Ok(noted(sent, &[("lessonError", note.commit(core))]))
     }
 
+    fn paired_receipt(&self, receipt: Value) -> (Value, Option<String>) {
+        let note = self.receipt_note(&field(&receipt, "id"));
+        (receipt, note)
+    }
+
     async fn send_message(&self, core: &Runtime, agent: &Value, is_super: bool, issues: &[Map<String, Value>], args: &Args) -> Result<Value, MailError> {
         let Ok(input) = send_input(args) else { return fail(400, "Provide a recipient ID and 1 to 10,000 characters of text.") };
         let super_desk = if is_super { Some(self.super_desk().ok_or(MailError { status: 503, message: "The SuperAgent's messages are not live in the Rust core yet (its handoff gate, ACH-411).".into() })?) } else { None };
@@ -570,8 +575,9 @@ impl Comms {
         let hint = if remote { String::new() } else { refs_tools::decision_hint(core, &input.to, input.text.clone(), None).await };
         // The hint is extra: a message near the length limit goes without it.
         let text = if !hint.is_empty() && js::len(&input.text) + js::len(&hint) + 2 <= 10_000 { format!("{}\n\n{hint}", input.text) } else { input.text.clone() };
-        let receipt = if remote {
-            self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: input.expects_reply, reply_to: None, delegation: None }).await?
+        let (receipt, mail_note) = if remote {
+            let receipt = self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: input.expects_reply, reply_to: None, delegation: None }).await?;
+            self.paired_receipt(receipt)
         } else {
             self.direct_mail(core, (!input.stop && !is_super).then_some(input.to.as_str()), |m, cx| {
                 user_turn = input.stop && turns.in_user_turn(&input.to);
@@ -579,14 +585,14 @@ impl Comms {
                 let mut metadata = Metadata::new();
                 if stop_now { metadata.insert("stop".into(), json!(true)); }
                 let receipt = m.send(cx, &id, &input.to, &text, input.expects_reply, metadata)?;
+                let note = m.receipt_note(&field(&receipt, "id"));
                 if stop_now { self.redirect(core, m, cx, &input.to, agent); }
-                Ok::<_, MailError>(receipt)
+                Ok::<_, MailError>((receipt, note))
             }).await?
         };
         if let (Some(d), Some(gate)) = (&super_desk, &gate) {
             d.record_handoff(core, "send_message", &format!("Messaged {}: {}", field(&receipt, "toName"), js::clip(&js::collapse_spaces(&input.text), 160)), "", gate).await?;
         }
-        let mail_note = self.receipt_note(&field(&receipt, "id"));
         Ok(noted(receipt, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]))
     }
 
@@ -625,12 +631,13 @@ impl Comms {
             }
             _ => return fail(403, "You can only reply to messages addressed to you."),
         };
-        let sent = match &original {
+        let (sent, mail_note) = match &original {
             // Replying to a channel mention answers in the channel, where the user follows along.
-            Some(o) if to_me && channel_known => self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &text, input.expects_reply)).await?,
+            Some(o) if to_me && channel_known => (self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &text, input.expects_reply)).await?, None),
             // An answer from a paired Mac's agent is answered there (ACH-112).
             Some(o) if to_me && is_remote_id(&field(o, "fromAgentId")) => {
-                self.send_paired(core, agent, &field(o, "fromAgentId"), PairedSend { text: text.clone(), expects_reply: input.expects_reply, reply_to: Some(o.clone()), delegation: None }).await?
+                let receipt = self.send_paired(core, agent, &field(o, "fromAgentId"), PairedSend { text: text.clone(), expects_reply: input.expects_reply, reply_to: Some(o.clone()), delegation: None }).await?;
+                self.paired_receipt(receipt)
             }
             _ => {
                 let recipient = original.as_ref().filter(|o| !input.stop && !is_super && !js::has(o, "channelId"))
@@ -641,13 +648,12 @@ impl Comms {
                     let mut metadata = Metadata::new();
                     if stop_target.is_some() { metadata.insert("stop".into(), json!(true)); }
                     let receipt = m.reply(cx, &id, &input.message_id, &text, input.expects_reply, metadata)?;
+                    let note = m.receipt_note(&field(&receipt, "id"));
                     if let Some(target) = stop_target { self.redirect(core, m, cx, &field(target, "id"), agent); }
-                    Ok::<_, MailError>(receipt)
+                    Ok::<_, MailError>((receipt, note))
                 }).await?
             }
         };
-        // A channel answer is a post, not a mail receipt: only mail can be a repeat (ACH-175).
-        let mail_note = if sent.get("conversationId").is_some() { self.receipt_note(&field(&sent, "id")) } else { None };
         let noted = noted(sent, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]);
         let Some(note) = lesson else { return Ok(noted) };
         let id = note.id.clone();

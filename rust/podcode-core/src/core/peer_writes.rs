@@ -221,3 +221,49 @@ impl Batch<'_> {
         rx
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn cancelled_receipt_still_orders_events_and_store_readers() {
+        let home = tempfile::tempdir().unwrap();
+        let gate = Arc::new(StoreGate::new(Store::open(home.path()).unwrap()));
+        let hub = Arc::new(CoreHub::default());
+        let (_, mut frames) = hub.join_with_events(None, Vec::new());
+        // Stand in for a writer so the ordering assertions never depend on disk speed.
+        let (release, stalled) = mpsc::channel();
+        let (lock, first) = gate.admit(&hub, |_| true).await;
+        let mut first = first.unwrap();
+        first.effects.push(Effect::Entry(stalled));
+        first.event(json!({"type":"message","message":{"id":"first"}}));
+        drop(first.submit());
+        drop(lock);
+
+        let (lock, second) = gate.admit(&hub, |_| true).await;
+        let mut second = second.unwrap();
+        second.event(json!({"type":"message","message":{"id":"second"}}));
+        let mut done = second.submit();
+        drop(lock);
+        assert!(gate.try_lock().is_err());
+        assert!(futures_util::poll!(std::pin::pin!(gate.lock())).is_pending());
+        assert!(done.try_recv().is_err());
+        assert!(frames.try_recv().is_err());
+
+        let reader = gate.clone();
+        let blocking = tokio::task::spawn_blocking(move || drop(reader.blocking_lock()));
+        release
+            .send(Err(std::io::Error::other("failed append")))
+            .unwrap();
+        done.await.unwrap();
+        blocking.await.unwrap();
+        assert!(gate.try_lock().is_ok());
+        for id in ["first", "second"] {
+            let frame: Value = serde_json::from_str(&frames.try_recv().unwrap()).unwrap();
+            assert_eq!(frame["message"]["id"], id);
+        }
+        assert!(frames.try_recv().is_err());
+    }
+}
