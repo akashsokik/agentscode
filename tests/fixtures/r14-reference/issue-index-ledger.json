@@ -1,0 +1,35 @@
+{
+  "issue": "ACH-279",
+  "source": "0335a6f072cc5c4de2bfefa6cb3997182523ff8d",
+  "base": "rust",
+  "files": {
+    "tests/issueLinksStall.test.ts": {
+      "sha256": "074b993f23a865a1966ad049d84a55cfd6c0a907d104d68e8b630e067a0ed92e",
+      "coverage": [
+        {
+          "target": "podcode-core/src/core/issue_index_tests.rs",
+          "rust": "fresh_index_scans_one_snapshot_with_branch_keys_first",
+          "lines": [
+            75,
+            76,
+            77,
+            79,
+            80
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/issue_index_tests.rs",
+          "rust": "all_325_ranges_survive_until_a_branch_moves_or_leaves",
+          "lines": [
+            100,
+            102,
+            103,
+            108,
+            109,
+            112
+          ]
+        }
+      ]
+    }
+  }
+}

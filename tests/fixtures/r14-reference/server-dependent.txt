@@ -34,7 +34,6 @@ tests/issueClaimHardening.test.ts
 tests/issueClaimPrompts.test.ts
 tests/issueClaims.test.ts
 tests/issueLinks.test.ts
-tests/issueLinksStall.test.ts
 tests/issueTools.test.ts
 tests/lanRelay.test.ts
 tests/machineStore.test.ts

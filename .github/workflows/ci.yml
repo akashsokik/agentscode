@@ -111,6 +111,12 @@ jobs:
       - name: build native core, engine host and MCP
         run: cargo build --locked --release --workspace --bins
         working-directory: rust
+      # The lookup latency budgets apply to optimized code. Run the workloads
+      # one at a time so they do not compete with each other for CPU.
+      - name: check issue and decision lookup latency
+        run: |
+          cargo test --locked --release -p podcode-core --bin podcode-core -- core_runtime::issue_links::issue_index_tests:: core_runtime::issue_links::decision_issues_tests:: --test-threads=1
+        working-directory: rust
       - name: build and check the desktop app without the old backend
         run: |
           cargo fetch --locked --manifest-path rust/Cargo.toml

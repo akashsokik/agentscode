@@ -76,12 +76,12 @@ impl IssueLinks {
 
     /// codes(): ALL, the projects' codes and the codes of the issues' keys.
     fn codes(projects: &[LinkProject], issues: &[Value]) -> Vec<String> {
-        let mut codes = vec!["ALL".to_string()];
-        codes.extend(projects.iter().filter_map(|p| p.code.clone()).filter(|c| !c.is_empty()));
-        for issue in issues {
-            if let Some(key) = s(issue, "key") { codes.push(key[..key.rfind('-').unwrap_or(0)].to_string()); }
-        }
-        codes
+        // issue_keys_in normalizes every supplied code for every commit. Keep just one
+        // copy per code even when thousands of issues belong to the same project.
+        let mut codes = indexmap::IndexSet::from(["ALL"]);
+        codes.extend(projects.iter().filter_map(|p| p.code.as_deref()).filter(|c| !c.is_empty()));
+        codes.extend(issues.iter().filter_map(|i| s(i, "key")?.rsplit_once('-').map(|(code, _)| code)));
+        codes.into_iter().map(str::to_owned).collect()
     }
 
     /// index(projectId): each project (all, or the one given) that has an issue, its branch commits.
@@ -92,18 +92,24 @@ impl IssueLinks {
             .collect();
         for project in chosen {
             if let Some(default) = default_branch(Path::new(&project.path)).await {
-                self.index_commits(project, &default, projects, issues).await;
+                self.index_commits(project, &default, projects, issues, git::read).await;
             }
         }
     }
 
     /// indexCommits: the commits on each keyed branch past the default branch, at most 500 a branch.
-    async fn index_commits(&mut self, project: &LinkProject, default_branch: &str, projects: &[LinkProject], all: &[Value]) {
+    async fn index_commits(
+        &mut self, project: &LinkProject, default_branch: &str, projects: &[LinkProject], all: &[Value],
+        mut read: impl AsyncFnMut(&[&str], &Path) -> Result<git::GitResult, git::Abort>,
+    ) {
         let codes = Self::codes(projects, all);
         let keys_of = |text: &str| issue_keys_in(text, Some(&codes));
-        let issues: Vec<&Value> = all.iter().filter(|i| s(i, "projectId") == Some(project.id.as_str())).collect();
+        let issues: Vec<_> = all.iter()
+            .filter(|i| s(i, "projectId") == Some(project.id.as_str()))
+            .map(|i| (s(i, "branch"), s(i, "key")))
+            .collect();
         let cwd = Path::new(&project.path);
-        let Ok(heads) = git::read(&["for-each-ref", "--format=%(refname:strip=2)%1f%(objectname)", "refs/heads/"], cwd).await else { return };
+        let Ok(heads) = read(&["for-each-ref", "--format=%(refname:strip=2)%1f%(objectname)", "refs/heads/"], cwd).await else { return };
         if !heads.ok { return; }
         let mut tips: indexmap::IndexMap<String, String> = indexmap::IndexMap::new();
         for line in heads.out.split('\n') {
@@ -112,7 +118,7 @@ impl IssueLinks {
             if !name.is_empty() && hex40(hash) { tips.insert(name.to_string(), hash.to_string()); }
         }
         let mut selected: Vec<String> = Vec::new();
-        for branch in tips.keys().cloned().chain(issues.iter().filter_map(|i| s(i, "branch").filter(|b| !b.is_empty()).map(str::to_string))) {
+        for branch in tips.keys().cloned().chain(issues.iter().filter_map(|(branch, _)| branch.filter(|b| !b.is_empty()).map(str::to_string))) {
             if !selected.contains(&branch) { selected.push(branch); }
         }
         let mut commits: indexmap::IndexMap<String, RefCommit> = indexmap::IndexMap::new();
@@ -122,8 +128,10 @@ impl IssueLinks {
             let named = keys_of(branch);
             issues
                 .iter()
-                .filter(|i| s(i, "branch") == Some(branch) || s(i, "key").is_some_and(|k| named.iter().any(|b| b == k)))
-                .filter_map(|i| s(i, "key").map(str::to_string))
+                .filter_map(|&(assigned, key)| {
+                    let key = key?;
+                    (assigned == Some(branch) || named.iter().any(|b| b == key)).then(|| key.to_owned())
+                })
                 .collect()
         };
         // Each keyed branch past the default branch, then each of Work's merge records, tip past its
@@ -148,7 +156,7 @@ impl IssueLinks {
             used.insert(range.clone());
             if !self.commit_cache.contains_key(&range) {
                 self.git_logs += 1;
-                let Ok(log) = git::read(&["log", "-500", "--format=%H%x1f%ct%x1f%an%x1f%B%x1e", tip, "--not", base], cwd).await else { continue };
+                let Ok(log) = read(&["log", "-500", "--format=%H%x1f%ct%x1f%an%x1f%B%x1e", tip, "--not", base], cwd).await else { continue };
                 // A failed read is never cached.
                 if !log.ok { continue; }
                 let mut rows: Rows = Vec::new();
@@ -291,6 +299,14 @@ async fn gather(core: &Runtime) -> (Sources, Vec<LinkProject>, Vec<Value>) {
     (sources, projects, live)
 }
 
+/// Materialize the issue file once per route. Neither the branch nor the commit
+/// loop can re-read the store, even when a request spans several projects.
+fn issue_snapshot(
+    read: impl FnOnce() -> Result<Vec<podcode_core::superstore::Issue>, podcode_core::superstore::StoreError>,
+) -> Result<Vec<Value>, (u16, String)> {
+    read().map(|rows| rows.into_iter().map(Value::Object).collect()).map_err(|e| (e.status, e.message))
+}
+
 type Route = fn(Arc<tokio::sync::Mutex<Option<IssueLinks>>>, Arc<Runtime>, Vec<Value>, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Answer> + Send>>;
 
 impl IssueLinksService {
@@ -300,9 +316,9 @@ impl IssueLinksService {
             let (core, issues, links) = (core.clone(), issues.clone(), links.clone());
             Box::pin(async move {
                 let (Some(core), Some(store)) = (core.get().cloned(), issues.issues()) else { return super::router::not_ported() };
-                let list = match store.store.issues() {
-                    Ok(list) => list.into_iter().map(Value::Object).collect(),
-                    Err(e) => return json_answer(Err((e.status, e.message))),
+                let list = match issue_snapshot(|| store.store.issues()) {
+                    Ok(list) => list,
+                    Err(e) => return json_answer(Err(e)),
                 };
                 let id = r.params.get(param).cloned().unwrap_or_default();
                 json_answer(op(links, core, list, id).await)
@@ -450,3 +466,7 @@ mod tests;
 #[cfg(test)]
 #[path = "decision_issues_tests.rs"]
 mod decision_issues_tests;
+
+#[cfg(test)]
+#[path = "issue_index_tests.rs"]
+mod issue_index_tests;

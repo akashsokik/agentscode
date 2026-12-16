@@ -355,6 +355,11 @@ impl RefMentions {
         Some((key, Cited { ids: found, issue_keys: issue_keys(src, &text), reply_to: None, ts: post.get("ts").cloned().unwrap_or(Value::Null), author, hash: hash_text(&text), citation: c, message_id: None }))
     }
 
+    #[cfg(test)]
+    pub(super) fn indexed_commits(&self, project: &str) -> &[RefCommit] {
+        &self.commits[project]
+    }
+
     /// Replace one project's commit sources after a successful fresh branch scan.
     pub fn set_commits(&mut self, project_id: &str, commits: Vec<RefCommit>) {
         self.commits.insert(project_id.to_string(), commits.into_iter().filter(|c| c.project_id == project_id).collect());
