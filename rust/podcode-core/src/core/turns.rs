@@ -101,7 +101,8 @@ pub enum Cmd {
     Commands { agent: String, reply: oneshot::Sender<Option<Value>> },
     /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
     SetLive { agent: String, key: String, value: String },
-    SetAutonomy { agent: String, value: String, reply: engine::AccessReply },
+    SetAutonomy { agent: String, value: String, id: String, reply: engine::AccessReply },
+    FinishAutonomy { agent: String, id: String, committed: bool },
     /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
     SwitchEngine { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     Remove { agent: String, cleanup: String, idle_only: bool, reply: RemovalReply },
@@ -487,14 +488,37 @@ impl TurnHost for Seams {
     }
 }
 
+/// The provider's acknowledgement is provisional until the PATCH commits. A
+/// cancelled request (including a timeout) must also retire an unconfirmed mode.
+#[must_use]
+pub struct AccessChange {
+    back: engine::Back,
+    agent: String,
+    id: String,
+    committed: bool,
+}
+
+impl AccessChange {
+    pub fn commit(mut self) { self.committed = true; }
+}
+
+impl Drop for AccessChange {
+    fn drop(&mut self) {
+        let _ = self.back.send(Cmd::FinishAutonomy {
+            agent: self.agent.clone(), id: self.id.clone(), committed: self.committed,
+        });
+    }
+}
+
 impl super::runtime::TurnsControl for Seams {
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
-    fn set_autonomy(&self, agent: &str, value: &str) -> super::runtime::Switching {
+    fn set_autonomy(&self, agent: &str, value: &str) -> super::runtime::Switching<AccessChange> {
         let (tx, rx) = oneshot::channel();
-        let _ = self.0.tx.send(Cmd::SetAutonomy { agent: agent.into(), value: value.into(), reply: tx });
+        let change = AccessChange { back: self.0.tx.clone(), agent: agent.into(), id: uuid(), committed: false };
+        let _ = change.back.send(Cmd::SetAutonomy { agent: agent.into(), value: value.into(), id: change.id.clone(), reply: tx });
         Box::pin(async move {
             match tokio::time::timeout(std::time::Duration::from_secs(10), rx).await {
-                Ok(Ok(result)) => result,
+                Ok(Ok(result)) => result.map(|()| change),
                 Ok(Err(_)) => Err((503, "The session closed before accepting the access change.".into())),
                 Err(_) => Err((504, "Timed out waiting for the access change.".into())),
             }
@@ -763,6 +787,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Archived { agent, .. }) => format!("archived {agent}"),
         Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
         Work::Cmd(Cmd::SetAutonomy { agent, .. }) => format!("setAutonomy {agent}"),
+        Work::Cmd(Cmd::FinishAutonomy { agent, .. }) => format!("finishAutonomy {agent}"),
         Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
         Work::Cmd(Cmd::Branch { agent, .. }) => format!("branch {agent}"),
         Work::Cmd(Cmd::Commands { agent, .. }) => format!("commands {agent}"),
@@ -1323,15 +1348,24 @@ impl Loop {
                     }
                 }
             }
-            Cmd::SetAutonomy { agent, value, reply } => {
+            Cmd::SetAutonomy { agent, value, id, reply } => {
                 if reply.is_closed() { return; }
                 let child = self.rt.scoped.get_mut(&agent).and_then(|r| r.set_autonomy(&value));
                 if let Some(provider) = child.and_then(|g| self.rt.providers.get_mut(&(agent.clone(), g))) {
                     let role = store.agent(&agent).map(|a| str_of(a, "role")).unwrap_or_default();
-                    provider.set_autonomy(&value, role, reply);
+                    provider.set_autonomy(&value, role, id, reply);
                 } else {
                     // No live session (including a pending full-access restart).
                     let _ = reply.send(Ok(()));
+                }
+            }
+            Cmd::FinishAutonomy { agent, id, committed } => {
+                if let Some(generation) = self.rt.scoped.get(&agent).and_then(ScopedRunner::child) {
+                    if let Some(provider) = self.rt.providers.get_mut(&(agent.clone(), generation)) {
+                        let mut out = Vec::new();
+                        provider.finish_access(&id, committed, &mut out);
+                        self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
+                    }
                 }
             }
             Cmd::SetLive { agent, key, value } => {

@@ -626,24 +626,29 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         let folders = project_ids.clone().unwrap_or_else(|| agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(String::from)).collect()));
         if let Some(problem) = rules::engine_problem(&target, engines.get(&target), folders.as_ref().is_none_or(|f| f.len() > 1)) { return Err(bad(problem)); }
     }
-    if let (Some(value), Some(turns)) = (given("autonomy").filter(|a| **a != agent["autonomy"]), core.turns()) {
-        // The turn loop needs the Store to process the provider's reply. Do not
-        // publish a speculative permission or make retries look like no-ops.
+    let live_change = given("autonomy").filter(|a| **a != agent["autonomy"]).zip(core.turns());
+    let home_agent = || podcode_core::dreams::Agent {
+        id: id.into(), name: agent["name"].as_str().unwrap_or_default().into(),
+        instructions: agent["instructions"].as_str().unwrap_or_default().into(),
+    };
+    let mut access = None;
+    let instructions = if let Some((value, turns)) = live_change {
+        let staged = given("instructions").map(|text| homes(core).prepare_soul(&home_agent(), &js_string(text)))
+            .transpose().map_err(|e| err(e.status, e.message))?;
+        // The turn loop needs the Store to process the provider's reply. The
+        // guard retires the changed session on any uncommitted exit below.
         drop(store);
-        turns.set_autonomy(id, value.as_str().unwrap()).await.map_err(|(status, message)| err(status, message))?;
+        access = Some(turns.set_autonomy(id, value.as_str().unwrap()).await.map_err(|(status, message)| err(status, message))?);
         store = core.store.lock().await;
         let Some(current) = store.agent(id) else { return Err(err(404, "No agent with that id.")) };
-        if ["autonomy", "engine", "role"].iter().any(|key| current[*key] != agent[*key]) {
+        if ["autonomy", "engine", "role"].iter().any(|key| current[*key] != agent[*key])
+            || (staged.is_some() && current["instructions"] != agent["instructions"]) {
             return Err(err(409, "The agent changed during the access update. Refresh and try again."));
         }
-    }
-    // Every check passed: the changes, in TypeScript's order.
-    let instructions = match given("instructions") {
-        None => None,
-        Some(text) => {
-            let home_agent = podcode_core::dreams::Agent { id: id.into(), name: agent["name"].as_str().unwrap_or_default().into(), instructions: agent["instructions"].as_str().unwrap_or_default().into() };
-            Some(homes(core).write_soul(&home_agent, &js_string(text)).map_err(|e| err(e.status, e.message))?)
-        }
+        staged.map(|soul| soul.commit()).transpose().map_err(|e| err(e.status, e.message))?
+    } else {
+        given("instructions").map(|text| homes(core).write_soul(&home_agent(), &js_string(text)))
+            .transpose().map_err(|e| err(e.status, e.message))?
     };
     let started = {
         let a = store.agent_mut(id).expect("checked above");
@@ -702,6 +707,7 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
     }
     let agent = updated;
     persist(&mut store);
+    if let Some(change) = access { change.commit(); }
     if !switching {
         emit_agent(core, &agent);
         return Ok(agent);

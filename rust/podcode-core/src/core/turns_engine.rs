@@ -163,7 +163,8 @@ pub type Back = mpsc::UnboundedSender<super::turns::Cmd>;
 
 /// ExternalRunner for one agent and one generation.
 pub struct Provider {
-    access: Option<(String, AccessReply)>,
+    // Keep the request ID after acceptance until the store commits or aborts.
+    access: Option<PendingAccess>,
     pub agent: String,
     pub generation: u64,
     pub cwd: String,
@@ -221,6 +222,11 @@ fn env_object(env: &[(String, String)]) -> Value {
 fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str).unwrap_or("") }
 
 pub type AccessReply = tokio::sync::oneshot::Sender<Result<(), (u16, String)>>;
+
+struct PendingAccess {
+    id: String,
+    reply: Option<AccessReply>,
+}
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
@@ -448,12 +454,12 @@ impl Provider {
     /// ExternalRunner.setAutonomy: Claude reads it live, except that full needs bypass from the start,
     /// so its CLI is retired (now, or when the running turn ends) and the session resumes. Codex and
     /// the one-shot engines read it from the next turn's spec.
-    pub fn set_autonomy(&mut self, autonomy: &str, role: &str, reply: AccessReply) {
+    pub fn set_autonomy(&mut self, autonomy: &str, role: &str, id: String, reply: AccessReply) {
         if !self.claude || !self.session_open || role == "super" {
             let _ = reply.send(Ok(()));
             return;
         }
-        if self.access.as_ref().is_some_and(|(_, old)| !old.is_closed()) {
+        if self.access.is_some() {
             let _ = reply.send(Err((409, "An access change is already in progress.".into())));
             return;
         }
@@ -462,12 +468,23 @@ impl Provider {
             let _ = reply.send(Ok(()));
             return;
         }
-        let id = super::turns::uuid();
         let request = json!({ "t": "set", "runner": self.agent, "autonomy": autonomy, "id": id });
         if self.host.as_ref().is_some_and(|host| host.stdin.send(format!("{request}\n")).is_ok()) {
-            self.access = Some((id, reply));
+            self.access = Some(PendingAccess { id, reply: Some(reply) });
         } else {
             let _ = reply.send(Err((503, "Claude session closed.".into())));
+        }
+    }
+
+    /// A failed commit leaves the live CLI in an untrusted permission mode.
+    /// Close only the matching session. Claude closes silently, so finish any
+    /// active turn here and let the next turn resume from the stored settings.
+    pub fn finish_access(&mut self, id: &str, committed: bool, out: &mut Vec<Event>) {
+        if self.access.as_ref().is_none_or(|a| a.id != id) { return; }
+        self.access = None;
+        if !committed {
+            self.retire_session();
+            self.finish(failed("The access change could not be saved. The session was closed."), out);
         }
     }
 
@@ -542,6 +559,7 @@ impl Provider {
             return false;
         }
         if self.claude {
+            self.access = None;
             self.running = false;
             self.session_open = false;
             self.write(&json!({ "t": "close", "runner": self.agent }));
@@ -572,12 +590,13 @@ impl Provider {
         if self.host.as_ref().map(|h| h.id) != Some(process) { return; }
         match s(m, "t") {
             "set.result" => {
-                if self.access.as_ref().is_some_and(|(id, _)| id == s(m, "id")) {
-                    let (_, reply) = self.access.take().unwrap();
-                    let result = if m["ok"] == true { Ok(()) } else {
-                        Err((502, m["error"].as_str().unwrap_or("Claude rejected the permission change.").into()))
-                    };
-                    let _ = reply.send(result);
+                let Some(change) = self.access.as_mut().filter(|a| a.id == s(m, "id")) else { return };
+                let Some(reply) = change.reply.take() else { return };
+                if m["ok"] == true {
+                    let _ = reply.send(Ok(()));
+                } else {
+                    self.access = None;
+                    let _ = reply.send(Err((502, m["error"].as_str().unwrap_or("Claude rejected the permission change.").into())));
                 }
             }
             "processStarted" => out.push(Event::ProcessStarted(m.get("pid").cloned().unwrap_or(json!(0)), json!(m.get("longLived") == Some(&json!(true))))),
@@ -828,7 +847,7 @@ mod tests {
         let mut out = Vec::new();
         for accepted in [false, true] {
             let (tx, mut reply) = tokio::sync::oneshot::channel();
-            provider.set_autonomy("edits", "dev", tx);
+            provider.set_autonomy("edits", "dev", super::super::turns::uuid(), tx);
             let sent: Value = serde_json::from_str(&wire.try_recv().unwrap()).unwrap();
             assert_eq!(sent["autonomy"], "edits");
             assert!(sent["id"].is_string());
@@ -838,11 +857,46 @@ mod tests {
             assert!(matches!(reply.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty)));
             provider.dispatch(7, &answer, &mut out);
             assert_eq!(reply.try_recv().unwrap(), if accepted { Ok(()) } else { Err((502, "Denied".into())) });
+            if accepted { provider.finish_access(sent["id"].as_str().unwrap(), true, &mut out); }
         }
         let (tx, mut reply) = tokio::sync::oneshot::channel();
-        provider.set_autonomy("ask", "dev", tx);
+        provider.set_autonomy("ask", "dev", super::super::turns::uuid(), tx);
         provider.dispatch(7, &json!({"t":"closed"}), &mut out);
         assert!(matches!(reply.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Closed)));
+    }
+
+    #[test]
+    fn live_access_abort_only_closes_the_matching_session_and_finishes_its_turn() {
+        for running in [false, true] {
+            let mut provider = claude_session(false, running);
+            let (stdin, mut wire) = mpsc::unbounded_channel();
+            provider.host = Some(HostProc { pid: None, id: 7, stdin, stderr: Default::default() });
+            let mut out = Vec::new();
+            let (tx, mut rx) = tokio::sync::oneshot::channel();
+            provider.set_autonomy("edits", "dev", "update".into(), tx);
+            let request: Value = serde_json::from_str(&wire.try_recv().unwrap()).unwrap();
+            assert_eq!(request["id"], "update");
+            provider.dispatch(7, &json!({"t":"set.result","id":"update","ok":true}), &mut out);
+            assert_eq!(rx.try_recv().unwrap(), Ok(()));
+
+            // An overlapping PATCH cannot steal the pending acknowledgement.
+            let (tx, mut rx) = tokio::sync::oneshot::channel();
+            provider.set_autonomy("ask", "dev", "other".into(), tx);
+            assert_eq!(rx.try_recv().unwrap().unwrap_err().0, 409);
+            provider.finish_access("other", false, &mut out);
+            assert!(wire.try_recv().is_err() && provider.session_open);
+            provider.finish_access("update", false, &mut out);
+            let close: Value = serde_json::from_str(&wire.try_recv().unwrap()).unwrap();
+            assert_eq!(close, json!({"t":"close","runner":"a1"}));
+            assert!(!provider.session_open && !provider.running && provider.access.is_none());
+            if running {
+                assert!(matches!(out.as_slice(), [Event::TurnEnd(end), Event::Ready] if end["ok"] == false));
+            } else {
+                assert!(out.is_empty());
+            }
+            provider.finish_access("update", false, &mut out);
+            assert!(wire.try_recv().is_err());
+        }
     }
 
     /// ExternalRunner.setAutonomy: full needs bypass from the start, so the CLI is retired (now, or
@@ -850,24 +904,24 @@ mod tests {
     #[test]
     fn full_autonomy_restarts_a_claude_session_without_bypass() {
         let mut idle = claude_session(false, false);
-        idle.set_autonomy("full", "dev", tokio::sync::oneshot::channel().0);
+        idle.set_autonomy("full", "dev", super::super::turns::uuid(), tokio::sync::oneshot::channel().0);
         assert!(!idle.session_open, "retired at once");
         let mut busy = claude_session(false, true);
-        busy.set_autonomy("full", "dev", tokio::sync::oneshot::channel().0);
+        busy.set_autonomy("full", "dev", super::super::turns::uuid(), tokio::sync::oneshot::channel().0);
         assert!(busy.session_open && busy.restart_when_idle, "retired when the turn ends");
         let mut out = Vec::new();
         busy.finish(Map::new(), &mut out);
         assert!(!busy.session_open && !busy.restart_when_idle);
         assert_eq!(out.last(), Some(&Event::Ready));
         let mut bypassed = claude_session(true, false);
-        bypassed.set_autonomy("full", "dev", tokio::sync::oneshot::channel().0);
+        bypassed.set_autonomy("full", "dev", super::super::turns::uuid(), tokio::sync::oneshot::channel().0);
         assert!(bypassed.session_open, "already bypassing: a live set");
         let mut sup = claude_session(false, false);
-        sup.set_autonomy("full", "super", tokio::sync::oneshot::channel().0);
+        sup.set_autonomy("full", "super", super::super::turns::uuid(), tokio::sync::oneshot::channel().0);
         assert!(sup.session_open, "the SuperAgent's mode never changes");
         let mut codex = Provider::new("a1", 1, "/tmp", None, "codex");
         codex.session_open = true;
-        codex.set_autonomy("full", "dev", tokio::sync::oneshot::channel().0);
+        codex.set_autonomy("full", "dev", super::super::turns::uuid(), tokio::sync::oneshot::channel().0);
         assert!(codex.session_open, "Codex reads it from the next turn");
     }
 

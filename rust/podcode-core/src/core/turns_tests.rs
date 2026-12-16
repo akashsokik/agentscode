@@ -878,6 +878,120 @@ async fn user_started_mail_bypasses_a_paused_superagent_without_releasing_other_
 }
 
 #[tokio::test]
+async fn live_access_failure_after_ack_does_not_publish_or_keep_the_change() {
+    use super::super::lifecycle::update_agent;
+    for conflict in [false, true] {
+        let (dir, core, actor) = sandbox_rig().await;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        core.set_turns(Arc::new(Seams(Handle { tx, view: actor.view.clone() })));
+        let (client, mut events) = core.hub.join(None);
+        let home = dir.path().join("agents/r");
+        std::fs::create_dir_all(&home).unwrap();
+        let soul = home.join("soul.md");
+        std::fs::write(&soul, "original\n").unwrap();
+        {
+            let mut store = core.store.lock().await;
+            let agent = store.agent_mut("r").unwrap();
+            agent["engine"] = json!("claude");
+            agent["autonomy"] = json!("ask");
+            agent["instructions"] = json!("original");
+        }
+        let patch = json!({"autonomy":"edits","instructions":"replacement"});
+        let provider = async {
+            let Cmd::SetAutonomy { id, value, reply, .. } = rx.recv().await.unwrap() else { panic!() };
+            assert_eq!(value, "edits");
+            assert_eq!(std::fs::read_to_string(&soul).unwrap(), "original\n");
+            // The update still has to reacquire the Store after the acknowledgement.
+            let mut store = core.store.lock().await;
+            reply.send(Ok(())).unwrap();
+            if conflict {
+                store.agent_mut("r").unwrap()["role"] = json!("dev");
+            } else {
+                std::fs::rename(&soul, home.join("saved.md")).unwrap();
+                std::fs::create_dir(&soul).unwrap();
+            }
+            id
+        };
+        let (result, request) = tokio::join!(update_agent(&core, "r", &patch), provider);
+        assert_eq!(result.unwrap_err().status, if conflict { 409 } else { 500 });
+        assert!(matches!(rx.try_recv(), Ok(Cmd::FinishAutonomy { agent, id, committed: false }) if agent == "r" && id == request),
+            "an acknowledged live change must be revoked");
+        let store = core.store.lock().await;
+        assert_eq!(store.agent("r").unwrap()["autonomy"], "ask");
+        assert_eq!(store.agent("r").unwrap()["instructions"], "original");
+        let original = if conflict { soul.clone() } else { home.join("saved.md") };
+        assert_eq!(std::fs::read_to_string(original).unwrap(), "original\n");
+        assert!(events.try_recv().is_err());
+        core.hub.leave(&client);
+    }
+}
+
+#[tokio::test]
+async fn live_access_stages_instructions_before_contacting_the_provider() {
+    use super::super::lifecycle::update_agent;
+    let (dir, core, actor) = sandbox_rig().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    core.set_turns(Arc::new(Seams(Handle { tx, view: actor.view.clone() })));
+    core.store.lock().await.agent_mut("r").unwrap()["autonomy"] = json!("ask");
+    let home = dir.path().join("agents/r");
+    let soul = home.join("soul.md");
+    std::fs::create_dir_all(&soul).unwrap();
+    let patch = json!({"autonomy":"edits","instructions":"  revised  "});
+    assert_eq!(update_agent(&core, "r", &patch).await.unwrap_err().status, 500);
+    assert!(rx.try_recv().is_err(), "known write errors precede live access changes");
+    std::fs::remove_dir(&soul).unwrap();
+    std::fs::write(&soul, "previous\n").unwrap();
+    for accept in [false, true] {
+        let provider = async {
+            let Cmd::SetAutonomy { id, reply, .. } = rx.recv().await.unwrap() else { panic!() };
+            assert_eq!(std::fs::read_to_string(&soul).unwrap(), "previous\n");
+            reply.send(if accept { Ok(()) } else { Err((502, "denied".into())) }).unwrap();
+            id
+        };
+        let (result, request) = tokio::join!(update_agent(&core, "r", &patch), provider);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::FinishAutonomy { id, committed, .. }) if id == request && committed == accept));
+        if accept {
+            assert_eq!(result.unwrap()["instructions"], "revised");
+            assert_eq!(std::fs::read_to_string(&soul).unwrap(), "revised\n");
+        } else {
+            assert_eq!(result.unwrap_err().status, 502);
+            assert_eq!(std::fs::read_to_string(&soul).unwrap(), "previous\n");
+        }
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "no staged file left behind");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn live_access_keeps_a_linked_instructions_file() {
+    let (dir, core, _) = sandbox_rig().await;
+    let home = dir.path().join("agents/r");
+    std::fs::create_dir_all(&home).unwrap();
+    let target = dir.path().join("custom.md");
+    std::fs::write(&target, "old").unwrap();
+    let link = home.join("soul.md");
+    std::os::unix::fs::symlink("../../custom.md", &link).unwrap();
+    let agent = podcode_core::dreams::Agent { id: "r".into(), name: "Rex".into(), instructions: "old".into() };
+    let staged = super::super::lifecycle::homes(&core).prepare_soul(&agent, "new").unwrap();
+    assert_eq!(std::fs::read_to_string(&link).unwrap(), "old");
+    assert_eq!(staged.commit().unwrap(), "new");
+    assert!(link.is_symlink());
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "new\n");
+}
+
+#[tokio::test]
+async fn live_access_cancelled_request_revokes_the_in_flight_change() {
+    use super::super::runtime::TurnsControl;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let turns = Seams(Handle { tx, view: Arc::new(RwLock::new(View::default())) });
+    let pending = turns.set_autonomy("r", "edits");
+    let Cmd::SetAutonomy { id: request, reply, .. } = rx.recv().await.unwrap() else { panic!() };
+    reply.send(Ok(())).unwrap();
+    drop(pending);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::FinishAutonomy { id, committed: false, .. }) if id == request));
+}
+
+#[tokio::test]
 async fn live_access_change_waits_for_acceptance_and_can_retry_a_rejection() {
     use super::super::lifecycle::update_agent;
     let (_dir, core, actor) = sandbox_rig().await;
@@ -894,7 +1008,7 @@ async fn live_access_change_waits_for_acceptance_and_can_retry_a_rejection() {
     for ok in [false, true] {
         let patch = json!({"autonomy":"edits"});
         let provider = async {
-            let Cmd::SetAutonomy { agent, value, reply } = rx.recv().await.unwrap() else { panic!("expected an access change") };
+            let Cmd::SetAutonomy { agent, value, reply, .. } = rx.recv().await.unwrap() else { panic!("expected an access change") };
             assert_eq!(agent, "r");
             assert_eq!(value, "edits");
             assert_eq!(core.store.lock().await.agent("r").unwrap()["autonomy"], "ask");
@@ -902,6 +1016,7 @@ async fn live_access_change_waits_for_acceptance_and_can_retry_a_rejection() {
             reply.send(if ok { Ok(()) } else { Err((502, "Claude rejected the permission change.".into())) }).unwrap();
         };
         let (result, _) = tokio::join!(update_agent(&core, "r", &patch), provider);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::FinishAutonomy { committed, .. }) if committed == ok));
         if ok {
             assert_eq!(result.unwrap()["autonomy"], "edits");
             let event: Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();

@@ -182,6 +182,27 @@ pub struct AgentHomes {
     pub root: PathBuf,
     pub runtime: Arc<dyn Runtime>,
 }
+
+/// A private, same-directory replacement. Dropping it leaves the live file alone.
+pub struct PreparedSoul {
+    file: tempfile::NamedTempFile,
+    target: PathBuf,
+    text: String,
+}
+
+impl PreparedSoul {
+    pub fn commit(self) -> Result<String> {
+        self.file.persist(self.target).map_err(|e| e.error)?;
+        Ok(self.text)
+    }
+}
+
+fn soul_text(text: &str) -> (String, String) {
+    let text = slice(trim(text), SOUL_LIMIT);
+    let contents = if text.is_empty() { String::new() } else { format!("{text}\n") };
+    (text, contents)
+}
+
 impl AgentHomes {
     pub fn new(root: PathBuf, runtime: Arc<dyn Runtime>) -> Self {
         Self { root, runtime }
@@ -218,17 +239,33 @@ impl AgentHomes {
         Ok(slice(trim(&self.soul_file(agent)?), SOUL_LIMIT))
     }
     pub fn write_soul(&self, agent: &Agent, text: &str) -> Result<String> {
-        let s = slice(trim(text), SOUL_LIMIT);
-        fs::write(
-            self.ensure(agent)?.join("soul.md"),
-            if s.is_empty() {
-                String::new()
-            } else {
-                format!("{s}\n")
-            },
-        )?;
-        Ok(s)
+        let (text, contents) = soul_text(text);
+        fs::write(self.ensure(agent)?.join("soul.md"), contents)?;
+        Ok(text)
     }
+
+    /// Validate and write instructions before a live access request, but publish
+    /// them only after acceptance and revalidation of the agent under the lock.
+    pub fn prepare_soul(&self, agent: &Agent, text: &str) -> Result<PreparedSoul> {
+        use std::io::Write;
+        let home = self.path(&agent.id)?;
+        fs::create_dir_all(&home)?;
+        // Follow an existing instructions link as write_soul does. Stage beside
+        // the destination so publication neither replaces the link nor crosses devices.
+        let path = home.join("soul.md");
+        let target = if path.is_symlink() { path.canonicalize()? } else { path };
+        match fs::metadata(&target) {
+            Ok(meta) if meta.is_file() => { fs::OpenOptions::new().write(true).open(&target)?; }
+            Ok(_) => return Err(Error::new(500, "Cannot update instructions: soul.md is not a regular file.")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        let (text, contents) = soul_text(text);
+        let mut file = tempfile::NamedTempFile::new_in(target.parent().unwrap_or(&home))?;
+        file.write_all(contents.as_bytes())?;
+        Ok(PreparedSoul { file, target, text })
+    }
+
     pub fn memory(&self, agent: &Agent) -> Result<Vec<Entry>> {
         Ok(parse_memory(&self.memory_text(agent)?))
     }

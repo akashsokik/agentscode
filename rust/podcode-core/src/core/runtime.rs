@@ -26,7 +26,7 @@ use std::{
 /// What the rest of the core asks of the turn loop (ACH-416): whether an agent's runner is busy, and
 /// an engine switch, which disposes of its runner first. Set by the turns service at start.
 /// An engine switch's outcome: done, or the status and words the route answers with.
-pub type Switching = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), (u16, String)>> + Send>>;
+pub type Switching<T = ()> = std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, (u16, String)>> + Send>>;
 
 /// The running session's own commands (runner.commands()), or None when there is none to ask.
 pub type LiveCommands = std::pin::Pin<Box<dyn std::future::Future<Output = Option<Vec<Value>>> + Send>>;
@@ -38,7 +38,7 @@ pub trait TurnsControl: Send + Sync {
     /// Dispose the session before archiving. SuperAgent removals must still be idle at dispatch.
     fn remove_agent(&self, agent: &str, cleanup: &str, idle_only: bool) -> Switching;
     /// Access is committed only once the running provider accepts it.
-    fn set_autonomy(&self, agent: &str, value: &str) -> Switching;
+    fn set_autonomy(&self, agent: &str, value: &str) -> Switching<super::turns::AccessChange>;
     /// Model, effort and service tier are one-way updates to the live session.
     fn set_live(&self, agent: &str, key: &str, value: &str);
     /// runner.commands(): what the running Claude session can run, without its built-ins.
