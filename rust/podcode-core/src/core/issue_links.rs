@@ -446,3 +446,7 @@ impl Service for IssueLinksService {
 #[cfg(test)]
 #[path = "issue_links_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "decision_issues_tests.rs"]
+mod decision_issues_tests;

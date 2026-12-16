@@ -1,0 +1,39 @@
+{
+  "issue": "ACH-279",
+  "source": "dea02961988ca93cf34ee64a2ce4e5235afffd08",
+  "base": "rust",
+  "files": {
+    "tests/decisionIssuesStall.test.ts": {
+      "sha256": "705e95bb57842e6deeaf26a85d50d6f7b2cb9492e175ab8f8bfe9ce30891cda0",
+      "coverage": [
+        {
+          "target": "podcode-core/src/core/decision_issues_tests.rs",
+          "rust": "reverse_citations_match_each_issue_and_keep_report_order_on_ties",
+          "lines": [
+            97,
+            103,
+            104
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/decision_issues_tests.rs",
+          "rust": "reverse_lookup_gathers_once_per_request_and_keeps_the_runtime_responsive",
+          "lines": [
+            121,
+            122,
+            123
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/decision_issues_tests.rs",
+          "rust": "edited_copies_of_a_missing_message_count_once_in_both_directions",
+          "lines": [
+            139,
+            140,
+            141
+          ]
+        }
+      ]
+    }
+  }
+}

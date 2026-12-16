@@ -19,7 +19,6 @@ tests/coreReads.test.ts
 tests/coreRefs.test.ts
 tests/coreRustMode.test.ts
 tests/coreWork.test.ts
-tests/decisionIssuesStall.test.ts
 tests/desktopChannel.test.ts
 tests/dreaming.test.ts
 tests/engineLimitRouting.test.ts

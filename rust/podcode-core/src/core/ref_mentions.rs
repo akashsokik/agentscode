@@ -382,7 +382,9 @@ impl RefMentions {
             c.extend(cited.citation.clone());
             add(&cited.ids, c);
         }
-        for commit in self.commits.get(issue.project_id.unwrap_or("")).cloned().unwrap_or_default() {
+        // A reverse lookup visits every issue. Borrow the branch history so
+        // unrelated commits and their message bodies are never copied.
+        for commit in self.commits.get(issue.project_id.unwrap_or("")).into_iter().flatten() {
             if !commit.issue_keys.iter().any(|k| k == issue.key) { continue; }
             let mut c = Map::new();
             c.insert("key".into(), json!(format!("commit:{}:{}", commit.project_id, commit.hash)));

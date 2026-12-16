@@ -221,8 +221,8 @@ test('CI requires Rust-only contracts on Linux and macOS (ACH-279)', () => {
   assert.match(job, /run: node scripts\/test-without-server\.mjs\s*\n/);
   const runner = path.resolve(import.meta.dirname, '../scripts/test-without-server.mjs');
   const native = new Set<string>(JSON.parse(execFileSync(process.execPath, [runner, '--list'], { encoding: 'utf8' })));
-  assert.ok(native.size >= 260, 'the server-free job should retain the migrated suites');
-  for (const name of ['coreOnly', 'packagedCoreStartup', 'websocket', 'envHygiene', 'engineUsage', 'processTracker', 'askingUser', 'autonomy', 'heldMailHealth', 'checkbackSlots', 'userWorkWakeBudget', 'lateReports', 'mailboxPendingIndex', 'runnerKeepQueue', 'transcriptCache', 'turnUsage', 'turnStartIo', 'promptQueues', 'transcriptResume', 'quietHoursUserWork', 'remoteArchive', 'remoteRoutes']) {
+  assert.ok(native.size >= 261, 'the server-free job should retain the migrated suites');
+  for (const name of ['coreOnly', 'packagedCoreStartup', 'websocket', 'envHygiene', 'engineUsage', 'processTracker', 'askingUser', 'autonomy', 'heldMailHealth', 'checkbackSlots', 'userWorkWakeBudget', 'lateReports', 'mailboxPendingIndex', 'runnerKeepQueue', 'transcriptCache', 'turnUsage', 'turnStartIo', 'promptQueues', 'transcriptResume', 'decisionIssuesStall', 'quietHoursUserWork', 'remoteArchive', 'remoteRoutes']) {
     assert.ok(native.has(`tests/${name}.test.ts`), name);
   }
   for (const [file, suite] of Object.entries(ledger.files)) {
