@@ -600,3 +600,54 @@ async fn late_reports_reopen_only_legacy_restart_stops_without_cancelled_mail() 
     let store = t.core.store.lock().await;
     assert_eq!(store.conversations().iter().find(|c| c["id"] == b["conversationId"]).unwrap()["stopped"], true);
 }
+
+struct TranscriptMac;
+impl CommsHooks for TranscriptMac {
+    fn pairing(&self) -> crate::core_runtime::comms::HookFuture<'_, crate::core_runtime::comms::Pairing> {
+        let agents = [("x","Fen"), ("y","Ada"), ("z","Sam"), ("w","Sam"), ("gone","Gone"), ("down","Offline")]
+            .into_iter().map(|(id, name)| json!({
+                "id":format!("mach_deadbeef--{id}"),"name":name,"machine":{"name":"Mini"},"status":"done"
+            })).collect();
+        Box::pin(async move { crate::core_runtime::comms::Pairing { agents, ..Default::default() } })
+    }
+    fn paired_entries<'a>(&'a self, machine: &'a str, agent: &'a str) -> crate::core_runtime::comms::HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async move {
+            assert_eq!(machine, "mach_deadbeef");
+            match agent {
+                "gone" => Err(MailError { status:404, message:"No longer here.".into() }),
+                "down" => Err(MailError { status:502, message:"Mini is offline.".into() }),
+                "x" => {
+                    let mut entries = vec![
+                        json!({"kind":"user","ts":1,"text":"Earlier"}),
+                        json!({"kind":"agent","ts":2,"text":"Ready."}),
+                        json!({"kind":"tool","ts":3,"tool":{"name":"build","summary":"Tests passed","status":"done","secret":"private"}}),
+                    ];
+                    entries.extend((0..401).map(|_| json!({"kind":"turn","ts":4})));
+                    Ok(Value::Array(entries))
+                }
+                _ => panic!("unexpected remote transcript read for {agent}"),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn paired_transcripts_use_known_ids_or_unique_names_and_keep_local_precedence() {
+    let t = LateMail::new();
+    t.comms.set_hooks(Arc::new(TranscriptMac));
+    let read = |agent: &str| t.call("s9","read_transcript",json!({"agent_id":agent,"limit":2}));
+    let answer = read("mach_deadbeef--x").await.unwrap();
+    assert_eq!(answer["agent"],json!({"id":"mach_deadbeef--x","name":"Fen","machine":"Mini","status":"done"}));
+    assert_eq!(answer["entries"],json!([
+        {"at":"1970-01-01T00:00:00.002Z","kind":"agent","text":"Ready."},
+        {"at":"1970-01-01T00:00:00.003Z","kind":"tool","tool":"build","summary":"Tests passed","status":"done"}
+    ]));
+    assert_eq!(read("  fEn ").await.unwrap(), answer);
+    assert_eq!(read("ada").await.unwrap()["agent"]["id"], "a1");
+    for reference in ["Sam", "mach_deadbeef--unlisted"] {
+        refused(read(reference).await,404,"No agent called");
+    }
+    refused(read("Gone").await,404,"No longer here.");
+    refused(read("Offline").await,409,"Mini is offline.");
+    refused(t.call("a1","read_transcript",json!({"agent_id":"Fen"})).await,403,"Only the SuperAgent");
+}

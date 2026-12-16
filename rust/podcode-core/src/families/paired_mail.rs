@@ -26,6 +26,13 @@ impl CommsHooks for MachinesMail {
         self.0.upgrade().map(|m| m.usage_machines()).unwrap_or_default()
     }
 
+    fn paired_entries<'a>(&'a self, machine: &'a str, agent: &'a str) -> HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async move {
+            let Some(machines) = self.0.upgrade() else { return Err(MailError { status: 409, message: "The paired machines are not running.".into() }) };
+            machines.entries(machine, agent).await.map_err(|e| MailError { status: e.status, message: e.message })
+        })
+    }
+
     fn read_usage<'a>(&'a self, machine: &'a str, engine: &'a str) -> HookFuture<'a, Result<Value, MailError>> {
         Box::pin(async move {
             let Some(machines) = self.0.upgrade() else { return Err(MailError { status: 503, message: "The paired machines are not running.".into() }) };

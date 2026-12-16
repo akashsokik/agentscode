@@ -108,6 +108,10 @@ pub trait CommsHooks: Send + Sync {
     fn send_paired<'a>(&'a self, _machine: &'a str, _body: &'a Value) -> HookFuture<'a, Result<Value, MailError>> {
         Box::pin(async { Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() }) })
     }
+    /// pairedMail.entries(machineId, agentId): the remote machine owns its transcript.
+    fn paired_entries<'a>(&'a self, _machine: &'a str, _agent: &'a str) -> HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async { Err(MailError { status: 409, message: "The paired machines are not running.".into() }) })
+    }
     /// Connected machines with a usage reader, in display order.
     fn usage_machines(&self) -> Vec<Value> { Vec::new() }
     fn read_usage<'a>(&'a self, _machine: &'a str, _engine: &'a str) -> HookFuture<'a, Result<Value, MailError>> {

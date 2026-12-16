@@ -955,8 +955,50 @@ impl SuperDesk {
         Ok(json!({ "done": true, "agent": name }))
     }
 
+    /// manager.ts pairedAgent: a namespaced id must be in the paired snapshot.
+    /// Local ids and names win over remote names, which must be unambiguous.
+    async fn transcript_entries(&self, core: &Runtime, reference: &str) -> Result<(Value, Vec<Value>), MailError> {
+        use podcode_core::remote_view::split_remote_id;
+        let by_id = split_remote_id(reference).is_some();
+        let local = teammate_or_self(&*core.store.lock().await, reference);
+        if by_id || local.is_err() {
+            let hooks = self.comms.hooks();
+            let pairing = hooks.pairing().await;
+            let lower = reference.to_lowercase();
+            let mut candidates = pairing.agents.into_iter().filter(|agent| {
+                if by_id { agent["id"] == reference }
+                else { agent["name"].as_str().is_some_and(|name| name.to_lowercase() == lower) }
+            });
+            if let Some(agent) = candidates.next().filter(|_| by_id || candidates.next().is_none()) {
+                let Some((machine, id)) = agent["id"].as_str().and_then(split_remote_id) else {
+                    return fail(404, format!("No agent called {reference}."));
+                };
+                let answer = hooks.paired_entries(&machine, &id).await.map_err(|e| MailError {
+                    // manager.ts pairedError preserves client refusals and reports transport failures as conflicts.
+                    status: if (400..500).contains(&e.status) { e.status } else { 409 },
+                    message: if e.message.is_empty() { "The other machine could not take that.".into() } else { e.message },
+                })?;
+                let Value::Array(entries) = answer else { return fail(409, "The other machine could not take that.") };
+                return Ok((agent, entries));
+            }
+        }
+        let agent = local?;
+        let path = core.data_dir.join("transcripts").join(format!("{}.jsonl", js::string(agent.get("id"))));
+        let bytes = tokio::task::spawn_blocking(move || {
+            let mut transcript = crate::transcripts::Transcript::new();
+            let _ = transcript.sync(&path);
+            let mut out = Vec::new();
+            transcript.write_entries(None, &mut out);
+            out
+        }).await.unwrap_or_default();
+        // The local store reads 400 entries. A paired Mac returns its own window.
+        let entries: Vec<Value> = serde_json::from_slice(&bytes).unwrap_or_default();
+        let skip = entries.len().saturating_sub(400);
+        Ok((agent, entries.into_iter().skip(skip).collect()))
+    }
+
     /// manager.ts readTranscript: the latest of any agent's transcript, short, oldest first (turn
-    /// markers left out). A paired Mac's agent is read there, which the core cannot do yet.
+    /// markers left out). A paired agent is read on its own machine (ACH-112).
     async fn read_transcript(&self, core: &Runtime, args: &Args) -> Result<Value, MailError> {
         let parsed = (|| -> Result<_, ()> {
             let agent = need(text(args, "agent_id", 1, 100))?;
@@ -971,24 +1013,8 @@ impl SuperDesk {
             Ok((agent, limit))
         })();
         let Ok((reference, limit)) = parsed else { return fail(400, "Give an agent id or name, and a limit from 1 to 50.") };
-        if crate::state::mailbox::is_remote_id(js::trim(&reference)) {
-            return fail(503, "Reading a paired Mac's transcript is not live in the Rust core yet.");
-        }
-        let agent = teammate_or_self(&*core.store.lock().await, &reference)?;
-        let path = core.data_dir.join("transcripts").join(format!("{}.jsonl", js::string(agent.get("id"))));
-        // store.readEntries(id, 400): the transcript's recent entries, the newest 400 of them.
-        let bytes = tokio::task::spawn_blocking(move || {
-            let mut transcript = crate::transcripts::Transcript::new();
-            let _ = transcript.sync(&path);
-            let mut out = Vec::new();
-            transcript.write_entries(None, &mut out);
-            out
-        })
-        .await
-        .unwrap_or_default();
-        let entries: Vec<Value> = serde_json::from_slice(&bytes).unwrap_or_default();
-        let recent = &entries[entries.len().saturating_sub(400)..];
-        let shown: Vec<&Value> = recent.iter().filter(|e| !js::is(e, "kind", "turn")).collect();
+        let (agent, entries) = self.transcript_entries(core, &reference).await?;
+        let shown: Vec<&Value> = entries.iter().filter(|e| !js::is(e, "kind", "turn")).collect();
         let shown = &shown[shown.len().saturating_sub(limit)..];
         let mut who = Map::new();
         for key in ["id", "name", "status", "activity", "lastSummary"] {
