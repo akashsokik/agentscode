@@ -1302,3 +1302,28 @@ async fn removal_rechecks_busy_at_dispatch_before_cancelling_anything() {
     assert!(store.has_agent("r"));
     assert!(!actor.st.switching.contains("r"));
 }
+
+#[tokio::test]
+async fn turn_usage_is_stored_on_done_and_a_new_session_clears_thread_totals() {
+    let (dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    let agent = store.agent_mut("r").unwrap();
+    agent["engine"] = json!("codex");
+    agent["sessionId"] = json!("thread-9");
+    agent["currentTask"] = json!({"source":"user","summary":"Do it"});
+    let usage = json!({"inputTokens":1000,"outputTokens":100,"cacheReadTokens":500,"cacheWriteTokens":0});
+    let thread = json!({"thread":"thread-9","usage":usage});
+    let result = json!({"ok":true,"summary":"Did it.","tokens":1600,"usage":usage,"threadUsage":thread});
+    actor.glue_call(&mut store, |g,h,a| g.turn_end(h,a,"r",&result));
+    while let Some(w) = actor.st.work.pop_front() { actor.work(&mut store, w); }
+    let entries = crate::transcripts::Transcript::read_recent(&dir.path().join("transcripts/r.jsonl"), 500);
+    let done = entries.iter().rfind(|e| e["kind"] == "done").unwrap();
+    assert_eq!(done["meta"]["usage"],usage);
+    assert_eq!(done["meta"]["tokens"],1600);
+    assert_eq!(store.agent("r").unwrap()["threadUsage"],thread);
+    let (reply, result) = oneshot::channel();
+    actor.command(&mut store,Cmd::NewSession { agent:"r".into(),reply });
+    while let Some(w) = actor.st.work.pop_front() { actor.work(&mut store, w); }
+    result.await.unwrap().unwrap();
+    assert!(store.agent("r").unwrap().get("threadUsage").is_none());
+}

@@ -911,6 +911,9 @@ mod tests {
     #[test]
     fn usage_window_and_content() {
         assert_eq!(prompt_tokens(Some(&json!({ "input_tokens": 3, "cache_read_input_tokens": 10, "cache_creation_input_tokens": null }))), 13);
+        assert_eq!(claude_turn_usage(None), None);
+        assert_eq!(claude_turn_usage(Some(&json!({ "input_tokens": 12, "output_tokens": 340, "cache_read_input_tokens": 40000, "cache_creation_input_tokens": null }))),
+            Some(TurnUsage { input_tokens: 12, output_tokens: 340, cache_read_tokens: 40000, cache_write_tokens: 0 }));
         assert_eq!(claude_turn_usage(Some(&json!({ "input_tokens": 0, "output_tokens": 0 }))), None);
         let mu = json!({ "haiku": { "inputTokens": 5, "contextWindow": 100 }, "opus": { "inputTokens": 50, "contextWindow": 200000 } });
         assert_eq!(context_window(Some(&mu), "haiku"), Some(100));

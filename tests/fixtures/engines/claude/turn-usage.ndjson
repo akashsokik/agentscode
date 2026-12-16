@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","session_id":"session-1"}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-1","response":{}}}
+{"$prompt":true}
+{"type":"result","subtype":"success","is_error":false,"result":"Done.","total_cost_usd":0.05,"user_message_uuid":"$PROMPT_UUID","usage":{"input_tokens":20,"output_tokens":600,"cache_read_input_tokens":50000,"cache_creation_input_tokens":2000}}
+{"$hang":true}

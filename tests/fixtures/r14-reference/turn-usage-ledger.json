@@ -1,0 +1,79 @@
+{
+  "issue": "ACH-279",
+  "source": "eca4489163b2d42290138cf18bbf001ee8b57523",
+  "base": "rust",
+  "files": {
+    "tests/turnUsage.test.ts": {
+      "sha256": "70f58610ee53011a46bb88a9d7ebdf16e074ceac5a41af73a3822ef7b651de5d",
+      "retainedSharedLines": [
+        31,
+        36,
+        40,
+        41,
+        42,
+        43,
+        44,
+        48,
+        49,
+        50,
+        51,
+        52
+      ],
+      "coverage": [
+        {
+          "target": "engine-host/src/claude.rs",
+          "rust": "usage_window_and_content",
+          "lines": [
+            56,
+            60,
+            61
+          ]
+        },
+        {
+          "target": "engine-host/tests/claude_turns.rs",
+          "rust": "claude_result_carries_the_complete_turn_usage_once",
+          "lines": [
+            89,
+            90
+          ]
+        },
+        {
+          "target": "engine-host/src/codex.rs",
+          "rust": "usage_distinguishes_a_fresh_thread_missing_baseline_and_counter_reset",
+          "lines": [
+            95,
+            99,
+            105,
+            107,
+            108,
+            110,
+            111,
+            113
+          ]
+        },
+        {
+          "target": "engine-host/tests/codex_turns.rs",
+          "rust": "codex_resumed_turn_subtracts_the_previous_result_from_the_thread_totals",
+          "lines": [
+            152,
+            153,
+            154,
+            155,
+            156,
+            157
+          ]
+        },
+        {
+          "target": "podcode-core/src/core/turns_tests.rs",
+          "rust": "turn_usage_is_stored_on_done_and_a_new_session_clears_thread_totals",
+          "lines": [
+            177,
+            178,
+            179,
+            182
+          ]
+        }
+      ]
+    }
+  }
+}

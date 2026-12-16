@@ -220,3 +220,13 @@ async fn a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_
     assert!(gone(_pid.unwrap()).await);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[tokio::test]
+async fn claude_result_carries_the_complete_turn_usage_once() {
+    let (seen, _) = one_turn("turn-usage").await;
+    let results: Vec<_> = seen.iter().filter(|m| m["t"] == "turnEnd").collect();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["result"]["usage"], json!({
+        "inputTokens":20, "outputTokens":600, "cacheReadTokens":50000, "cacheWriteTokens":2000
+    }));
+}

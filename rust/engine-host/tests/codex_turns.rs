@@ -211,3 +211,42 @@ fn alive(pid: i32) -> bool {
     extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
     unsafe { kill(pid, 0) == 0 }
 }
+
+#[tokio::test]
+async fn codex_resumed_turn_subtracts_the_previous_result_from_the_thread_totals() {
+    let dir = scratch("usage-delta");
+    let mut host = Host::start().await;
+    let mut previous = Value::Null;
+    let mut results = Vec::new();
+    for (i, (input, cached, output)) in [(2000,500,100), (5000,3500,300)].into_iter().enumerate() {
+        let script = dir.join(format!("usage-{i}.ndjson"));
+        let messages = [
+            json!({"$stdin":true}),
+            json!({"type":"thread.started","thread_id":"thread-1"}),
+            json!({"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"Done."}}),
+            json!({"type":"turn.completed","usage":{"input_tokens":input,"cached_input_tokens":cached,"output_tokens":output}}),
+        ];
+        std::fs::write(&script, messages.map(|m| format!("{m}\n")).concat()).unwrap();
+        let record = dir.join(format!("record-{i}.json"));
+        let mut request = turn("turn.ndjson", &record, &dir, (i == 1).then_some("thread-1"));
+        request["turn"]["env"]["FAKE_ENGINE_SCRIPT"] = json!(script);
+        request["turn"]["previousThreadUsage"] = previous;
+        host.send(request).await;
+        let seen = host.until_turn_end().await;
+        let end = seen.last().unwrap();
+        assert_eq!(end["t"], "turnEnd");
+        assert_eq!(end["result"]["ok"], true);
+        let argv = std::fs::read_to_string(record).unwrap();
+        assert_eq!(argv.contains("\"resume\""), i == 1);
+        previous = end["result"]["threadUsage"].clone();
+        results.push(end["result"].clone());
+    }
+    let usage = |input,output,cached| json!({"inputTokens":input,"outputTokens":output,"cacheReadTokens":cached,"cacheWriteTokens":0});
+    assert_eq!(results.len(),2);
+    assert_eq!(results[0]["usage"],usage(1500,100,500));
+    assert_eq!(results[0]["tokens"],2100);
+    assert_eq!(results[1]["usage"],usage(0,200,3000));
+    assert_eq!(results[1]["tokens"],3200);
+    assert_eq!(previous,json!({"thread":"thread-1","usage":usage(1500,300,3500)}));
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -373,6 +373,26 @@ mod tests {
     }
 
     #[test]
+    fn usage_distinguishes_a_fresh_thread_missing_baseline_and_counter_reset() {
+        let usage = |input_tokens, output_tokens, cache_read_tokens| TurnUsage { input_tokens, output_tokens, cache_read_tokens, cache_write_tokens: 0 };
+        let totals = json!({"input_tokens":29072, "cached_input_tokens":7168, "cache_write_input_tokens":0, "output_tokens":164, "reasoning_output_tokens":0});
+        assert_eq!(codex_totals(Some(&totals)), usage(21904,164,7168));
+        assert_eq!(codex_totals(None), usage(0,0,0));
+        let first = usage(100,10,1000);
+        let later = usage(150,25,3000);
+        let start = ThreadUsage { thread:"t1".into(), usage:first };
+        let last = ThreadUsage { thread:"t1".into(), usage:later };
+        let stored = |u: TurnUsage| Some(json!({"thread":"t1", "usage":u.to_json()}));
+        assert_eq!(codex_turn_usage(first,Some("t1"),true,None), (Some(first),stored(first)));
+        assert_eq!(codex_turn_usage(first,Some("t2"),true,Some(&last)).0, Some(first));
+        assert_eq!(codex_turn_usage(later,Some("t1"),false,Some(&start)).0, Some(usage(50,15,2000)));
+        assert_eq!(codex_turn_usage(later,Some("t1"),false,None), (None,stored(later)));
+        let other = ThreadUsage { thread:"t0".into(), usage:first };
+        assert_eq!(codex_turn_usage(later,Some("t1"),false,Some(&other)), (None,stored(later)));
+        assert_eq!(codex_turn_usage(first,Some("t1"),false,Some(&last)).0, Some(first));
+    }
+
+    #[test]
     fn shell_unwrapping_totals_and_turn_usage() {
         assert_eq!(unwrap_shell("bash -lc 'npm test'"), "npm test");
         assert_eq!(unwrap_shell("/bin/zsh -c \"ls -la\""), "ls -la");
