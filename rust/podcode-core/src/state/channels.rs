@@ -429,8 +429,8 @@ impl Channels {
             }
             None => Self::posts(store, &channel_id, limit)?,
         };
-        let mut counts: HashMap<String, usize> = HashMap::new();
-        for post in list { if let Some(t) = str_of(post, "threadId").filter(|t| !t.is_empty()) { *counts.entry(t.into()).or_default() += 1; } }
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for post in list { if let Some(t) = str_of(post, "threadId").filter(|t| !t.is_empty()) { *counts.entry(t).or_default() += 1; } }
         let rows: Vec<Value> = posts.iter().map(|p| {
             let to = deliveries(p);
             let threaded = has(p, "threadId");
@@ -438,7 +438,7 @@ impl Channels {
                 "id": p.get("id").cloned().unwrap_or(undefined()), "from": p.get("fromName").cloned().unwrap_or(undefined()), "kind": p.get("kind").cloned().unwrap_or(undefined()),
                 "at": js::iso_time(get(p, "ts").and_then(Value::as_f64).unwrap_or(f64::NAN)), "text": clip(&post_text(p), 4000),
                 "thread_id": p.get("threadId").cloned().unwrap_or(undefined()),
-                "reply_count": if threaded { undefined() } else { json!(counts.get(&id_of(p)).copied().unwrap_or(0)) },
+                "reply_count": if threaded { undefined() } else { json!(counts.get(id_of(p).as_str()).copied().unwrap_or(0)) },
                 "mentions": if to.is_empty() { undefined() } else { Value::Array(to.iter().map(|d| d.get("name").cloned().unwrap_or(undefined())).collect()) },
             })
         }).collect();
@@ -721,9 +721,9 @@ impl Channels {
     fn root(store: &Store, channel: &Value, raw_id: &Value) -> Result<Value, MailError> {
         let id = raw_id.as_str().map(js::trim).unwrap_or("");
         let channel_id = id_of(channel);
-        let posts: IndexMap<String, Value> = store.posts(&channel_id).iter().map(|p| (id_of(p), p.clone())).collect();
-        let root = if id.is_empty() { None } else { thread_root(&posts, id, &channel_id) };
-        match root.and_then(|r| posts.get(&r).cloned()) {
+        let posts: HashMap<String, &Value> = store.posts(&channel_id).iter().map(|p| (id_of(p), p)).collect();
+        let root = if id.is_empty() { None } else { thread_root(|key| posts.get(key).copied(), id, &channel_id) };
+        match root.and_then(|r| posts.get(r).copied().cloned()) {
             Some(r) => Ok(r),
             None => err(400, "Choose an existing message in this channel for the thread. Events cannot have replies."),
         }

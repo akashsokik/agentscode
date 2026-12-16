@@ -90,10 +90,10 @@ fn urgent_mail_is_the_superagents_a_leads_or_an_issue_leads() {
     assert!(!urgent_from(&store, &[], "a", "a"), "never from itself");
     assert!(!urgent_from(&store, &[], "a", "x"), "never from a sender the user stopped");
     // An agent on every project answers to a project's lead only through an issue it holds there.
-    let held = [json!({ "projectId": "p2", "claim": { "agentId": "b" } })];
+    let held = [json!({ "projectId": "p2", "claim": { "agentId": "b" } }).as_object().unwrap().clone()];
     assert!(!urgent_from(&store, &[], "b", "k"));
     assert!(urgent_from(&store, &held, "b", "k"), "the lead of an issue it holds");
-    let reviewed = [json!({ "projectId": "p1", "review": { "agentId": "b" }, "batch": { "leadId": "k" } })];
+    let reviewed = [json!({ "projectId": "p1", "review": { "agentId": "b" }, "batch": { "leadId": "k" } }).as_object().unwrap().clone()];
     assert!(urgent_from(&store, &reviewed, "b", "k"), "the batch's lead of an issue it reviews");
     let _ = std::fs::remove_dir_all(&dir);
 }

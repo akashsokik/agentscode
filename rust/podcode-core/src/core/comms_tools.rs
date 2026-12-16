@@ -320,16 +320,18 @@ impl Comms {
             && (tool == "send_message" || tool == "delegate_task" || (tool == "reply" && args.get("expects_reply") == Some(&Value::Bool(true)))) {
             return fail(403, "Plan-only agents can reply with findings, but need the user's approval before sending work to teammates.");
         }
-        let issue_list = match &issues {
-            Some(i) => i.store.issues().unwrap_or_default(),
-            None => Vec::new(),
-        };
+        // Only stop authorization consults the issue backlog. Keep the snapshot outside
+        // the main Store lock and preserve the same empty fallback when unavailable.
+        let issue_list = if matches!(tool, "send_message" | "reply") && args.get("stop") == Some(&Value::Bool(true)) {
+            issues.as_ref().and_then(|i| i.store.issue_snapshot().ok())
+        } else { None };
+        let issue_list = issue_list.as_deref().unwrap_or_default();
         match tool {
             "post_to_channel" => self.post_to_channel(core, &agent, is_super, &args).await,
             "delegate_task" => self.delegate_task(core, &agent, is_super, &args).await,
             "report_result" => self.report_result(core, issues, &id, &args).await,
-            "send_message" => self.send_message(core, &agent, is_super, &issue_list, &args).await,
-            _ => self.reply(core, &agent, is_super, &issue_list, &args).await,
+            "send_message" => self.send_message(core, &agent, is_super, issue_list, &args).await,
+            _ => self.reply(core, &agent, is_super, issue_list, &args).await,
         }
     }
 

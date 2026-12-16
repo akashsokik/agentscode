@@ -152,7 +152,7 @@ fn the_flush_writes_the_same_bytes_as_the_whole_document() {
     let mut store = Store::open(&dir).unwrap();
     // A key set to undefined keeps its place and is not written, as JavaScript's JSON.stringify.
     if let Some(a) = store.agents.get_mut("a2").and_then(Value::as_object_mut) { a.insert("gone".into(), undefined.clone()); }
-    store.messages.push(json!({ "id": "late", "skip": undefined }));
+    store.push_message(json!({ "id": "late", "skip": undefined }));
 
     // The Store's document as it used to be built: copies in a json! Value, then serialised whole.
     let expected = |store: &mut Store| {
@@ -241,3 +241,46 @@ fn a_state_write_lands_whole_through_a_temporary_file() {
     assert_eq!(store.writer().in_flight(), 0);
 }
 
+
+#[test]
+fn mail_index_tracks_appends_duplicate_ids_trimming_and_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.push_message(json!({"id":"dup","conversationId":"old","toAgentId":"a","status":"queued"}));
+    for i in 0..MAX_MESSAGES {
+        store.push_message(json!({"id":format!("m{i}"),"conversationId":"kept","toAgentId":"b","status":"delivered"}));
+    }
+    store.push_message(json!({"id":"dup","conversationId":"kept","toAgentId":"b","status":"queued"}));
+    assert_eq!(store.message_index("dup"), Some(0));
+    assert_eq!(store.conversation_size("old"), 1);
+    assert_eq!(store.conversation_size("kept"), MAX_MESSAGES + 1);
+    assert_eq!(store.pending_mail("a"), 1);
+    store.flush().unwrap();
+    let check = |s: &Store| {
+        assert_eq!(s.message_index("m0"), None);
+        assert_eq!(s.message_index("m1"), Some(0));
+        assert_eq!(s.message_index("dup"), Some(MAX_MESSAGES - 1));
+        assert_eq!(s.conversation_size("old"), 0);
+        assert_eq!(s.conversation_size("kept"), MAX_MESSAGES);
+        assert_eq!(s.pending_mail("a"), 0);
+        assert_eq!(s.pending_mail("b"), 1);
+    };
+    check(&store);
+    check(&Store::open(dir.path()).unwrap());
+}
+
+#[test]
+fn channel_windows_keep_legacy_roots_and_reject_cycles_and_cross_channel_links() {
+    let posts = vec![
+        json!({"id":"root","channelId":"c"}),
+        json!({"id":"other","channelId":"d"}),
+        json!({"id":"loop","channelId":"c","threadId":"cycle"}),
+        json!({"id":"middle","channelId":"c","inReplyTo":"root"}),
+        json!({"id":"leaf","channelId":"c","inReplyTo":"middle"}),
+        json!({"id":"cycle","channelId":"c","threadId":"loop"}),
+        json!({"id":"foreign","channelId":"c","threadId":"other"}),
+    ];
+    let window = with_thread_roots(&posts, 3);
+    assert_eq!(window.iter().filter_map(id_of).collect::<Vec<_>>(), ["root", "leaf", "cycle", "foreign"]);
+    assert_eq!(with_thread_roots(&posts, 0), posts);
+}

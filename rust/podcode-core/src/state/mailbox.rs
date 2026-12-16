@@ -324,25 +324,31 @@ impl Mailbox {
 
     pub fn history(&self, cx: &Ctx, id: &str) -> Result<Vec<Value>, MailError> {
         Self::agent(cx, id)?;
-        let mine: Vec<Value> = cx.store.messages().iter().filter(|m| is(m, "fromAgentId", id) || is(m, "toAgentId", id)).cloned().collect();
-        Ok(mine[mine.len().saturating_sub(50)..].to_vec())
+        let mut mine: Vec<Value> = cx.store.messages().iter().rev()
+            .filter(|m| is(m, "fromAgentId", id) || is(m, "toAgentId", id)).take(50).cloned().collect();
+        mine.reverse();
+        Ok(mine)
     }
 
     /// The user stopped this agent: nothing reaches it until the user gives it a task.
     pub fn stopped(&self, id: &str) -> bool { self.stopped_agents.contains(id) }
 
-    /// Messages queued for this agent. Counted from the messages: the TypeScript's index of unfinished
-    /// mail (ACH-257) is a cache that gives the same number.
+    /// Messages currently queued for this agent (ACH-257).
     pub fn pending(&self, cx: &Ctx, id: &str) -> usize {
-        cx.store.messages().iter().filter(|m| is(m, "toAgentId", id) && status_is(m, "queued")).count()
+        cx.store.pending_mail(id)
     }
 
     /// A lead's (or the SuperAgent's) delegations, each with its state and report.
     pub fn delegations(&self, cx: &Ctx, id: &str) -> Result<Vec<Value>, MailError> {
         Self::require_lead(cx, id)?;
         let messages = cx.store.messages();
+        // The last report with a matching replyTo wins, just as in the reverse scan.
+        let reports: HashMap<&str, &Value> = messages.iter().filter_map(|m| {
+            let reply_to = str_of(m, "replyTo")?;
+            get(m, "report").filter(|r| truthy(Some(r))).map(|r| (reply_to, r))
+        }).collect();
         Ok(messages.iter().filter(|m| is(m, "fromAgentId", id) && has(m, "delegation")).map(|m| {
-            let report = messages.iter().rev().find(|r| str_of(r, "replyTo") == Some(&id_of(m)) && has(r, "report")).and_then(|r| get(r, "report"));
+            let report = reports.get(id_of(m).as_str()).copied();
             let mut d = Map::new();
             for k in ["id", "conversationId", "toAgentId", "toName"] {
                 d.insert(if k == "id" { "messageId".into() } else { k.into() }, m.get(k).cloned().unwrap_or(undefined()));
@@ -485,7 +491,7 @@ impl Mailbox {
             self.notes.insert(id_of(&message), format!("It replaces your earlier message{} {} about {}, still queued, so {} gets only this one: put everything it needs here.",
                 if replaced.len() > 1 { "s" } else { "" }, ids.join(", "), about.join(", "), string(Some(&to_name))));
         }
-        cx.store.messages_mut().push(message.clone());
+        cx.store.push_message(message);
         let i = cx.store.messages().len() - 1;
         Self::publish(cx, i);
         cx.host.queued(&cx.store.messages()[i]);
@@ -574,7 +580,7 @@ impl Mailbox {
         };
         if has(&conversation, "stopped") { return err(409, "This collaboration was stopped. Wait for a new task from the user."); }
         let cid = id_of(&conversation);
-        let count = cx.store.messages().iter().filter(|m| str_of(m, "conversationId") == Some(&cid)).count() as f64;
+        let count = cx.store.conversation_size(&cid) as f64;
         let limit = get(&conversation, "messageLimit").and_then(Value::as_f64).unwrap_or(f64::NAN);
         if limit > 0.0 && count >= limit { return err(409, "The message budget for this collaboration is used up. Report back to the user."); }
         let in_store = cx.store.conversation_index(&cid).is_some();
@@ -616,7 +622,7 @@ impl Mailbox {
         let conversation = cx.store.conversations()[ci].clone();
         if has(&conversation, "stopped") { return err(409, "This collaboration was stopped. Wait for a new task from the user."); }
         let cid = id_of(&conversation);
-        let count = cx.store.messages().iter().filter(|m| str_of(m, "conversationId") == Some(&cid)).count() as f64;
+        let count = cx.store.conversation_size(&cid) as f64;
         let limit = get(&conversation, "messageLimit").and_then(Value::as_f64).unwrap_or(f64::NAN);
         if limit > 0.0 && count >= limit { return err(409, "The message budget for this collaboration is used up. Report back to the user."); }
         let mut m = Map::new();
@@ -634,7 +640,7 @@ impl Mailbox {
         m.insert("ts".into(), json!((self.now)()));
         m.insert("status".into(), json!("queued"));
         m.insert("remote".into(), json!({ "deviceId": device, "clientId": input.get("id").cloned().unwrap_or(undefined()) }));
-        cx.store.messages_mut().push(Value::Object(m));
+        cx.store.push_message(Value::Object(m));
         let i = cx.store.messages().len() - 1;
         Self::publish(cx, i);
         self.scheduled.push_back(to_id);
@@ -691,7 +697,7 @@ impl Mailbox {
             }
         }
         let to = field(&message, "toAgentId");
-        cx.store.messages_mut().push(message);
+        cx.store.push_message(message);
         let i = cx.store.messages().len() - 1;
         Self::publish(cx, i);
         if deliver { self.scheduled.push_back(to); }
@@ -746,23 +752,18 @@ impl Mailbox {
         }
     }
 
-    fn injectable(cx: &mut Ctx, id: &str, m: &Value) -> bool {
-        if !is(m, "toAgentId", id) || !status_is(m, "queued") { return false; }
+    fn injectable(store: &Store, host: &mut dyn Delivery, id: &str, m: &Value) -> bool {
         if ["delegation", "report", "channelId", "stop"].iter().any(|k| has(m, k)) || is_remote_id(&field(m, "fromAgentId")) { return false; }
-        match Self::conversation(cx, str_of(m, "conversationId")) {
-            Some(c) if !has(&c, "stopped") && Self::known_sender(cx, &field(m, "fromAgentId")) => cx.host.urgent_in(&*cx.store, id, m),
-            _ => false,
-        }
+        let Some(ci) = str_of(m, "conversationId").and_then(|cid| store.conversation_index(cid)) else { return false };
+        let from = str_of(m, "fromAgentId").unwrap_or("");
+        !has(&store.conversations()[ci], "stopped") && (store.has_agent(from) || is_peer_id(from)) && host.urgent_in(store, id, m)
     }
 
     /// Takes the urgent mail waiting for an agent in a turn, oldest first, each marked delivered inside it.
     pub fn take_urgent(&mut self, cx: &mut Ctx, id: &str) -> Vec<Value> {
         if self.closed || self.stopped_agents.contains(id) { return Vec::new(); }
-        let mut taken = Vec::new();
-        for i in 0..cx.store.messages().len() {
-            let m = cx.store.messages()[i].clone();
-            if Self::injectable(cx, id, &m) { taken.push(i); }
-        }
+        let taken: Vec<_> = cx.store.queued_indices(id)
+            .filter(|&i| Self::injectable(cx.store, cx.host, id, &cx.store.messages()[i])).collect();
         if taken.is_empty() { return Vec::new(); }
         for &i in &taken {
             let m = &mut cx.store.messages_mut()[i];
@@ -791,7 +792,7 @@ impl Mailbox {
     pub fn drain(&mut self, cx: &mut Ctx, id: &str) {
         if self.closed || self.stopped_agents.contains(id) { return; }
         if self.active.contains_key(id) || !cx.host.ready(id) { self.drain_side(cx, id); return; }
-        let queue: Vec<String> = cx.store.messages().iter().filter(|m| is(m, "toAgentId", id) && status_is(m, "queued")).map(id_of).collect();
+        let queue: Vec<String> = cx.store.queued_indices(id).map(|i| id_of(&cx.store.messages()[i])).collect();
         let stops = queue.iter().filter(|q| has(&cx.store.messages()[cx.store.message_index(q).unwrap()], "stop")).cloned();
         let rest = queue.iter().filter(|q| !has(&cx.store.messages()[cx.store.message_index(q).unwrap()], "stop")).cloned();
         let order: Vec<String> = stops.chain(rest).collect();
@@ -884,16 +885,16 @@ impl Mailbox {
     fn drain_side(&mut self, cx: &mut Ctx, id: &str) {
         if !cx.host.answers_beside() { return; }
         for i in 0..cx.store.messages().len() {
-            let candidate = cx.store.messages()[i].clone();
-            if !is(&candidate, "toAgentId", id) || !status_is(&candidate, "queued") { continue; }
-            if !has(&candidate, "expectsReply") || ["delegation", "report", "channelId", "stop"].iter().any(|k| has(&candidate, k))
-                || is_remote_id(&field(&candidate, "fromAgentId")) || self.side_tried.contains(&id_of(&candidate)) { continue; }
-            let Some(conversation) = Self::conversation(cx, str_of(&candidate, "conversationId")) else { continue };
-            if has(&conversation, "stopped") || !Self::known_sender(cx, &field(&candidate, "fromAgentId")) { continue; }
-            if cx.host.hold(cx.store, id, &candidate, &conversation).filter(|h| !h.is_empty()).is_some() { continue; }
+            let candidate = &cx.store.messages()[i];
+            if !is(candidate, "toAgentId", id) || !status_is(candidate, "queued") { continue; }
+            if !has(candidate, "expectsReply") || ["delegation", "report", "channelId", "stop"].iter().any(|k| has(candidate, k))
+                || is_remote_id(&field(candidate, "fromAgentId")) || self.side_tried.contains(&id_of(candidate)) { continue; }
+            let Some(conversation) = Self::conversation(cx, str_of(candidate, "conversationId")) else { continue };
+            if has(&conversation, "stopped") || !Self::known_sender(cx, &field(candidate, "fromAgentId")) { continue; }
+            if cx.host.hold(cx.store, id, candidate, &conversation).filter(|h| !h.is_empty()).is_some() { continue; }
             if self.sides.get(id).map(HashSet::len).unwrap_or(0) >= SIDE_LIMIT { return; }
-            if !cx.host.side(id, &candidate, &texts::side_prompt(&candidate)) { return; }
-            self.sides.entry(id.into()).or_default().insert(id_of(&candidate));
+            if !cx.host.side(id, candidate, &texts::side_prompt(candidate)) { return; }
+            self.sides.entry(id.into()).or_default().insert(id_of(candidate));
             set(&mut cx.store.messages_mut()[i], "status", json!("delivering"));
             Self::publish(cx, i);
         }

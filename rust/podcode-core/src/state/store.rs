@@ -33,7 +33,7 @@ use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -91,6 +91,7 @@ pub struct Store {
     agents: IndexMap<String, Value>,
     projects: IndexMap<String, Value>,
     settings: Map<String, Value>,
+    mail_index: MailIndex,
     messages: Vec<Value>,
     conversations: Vec<Value>,
     super_pending: Vec<Value>,
@@ -103,6 +104,39 @@ pub struct Store {
     flushes: u64,
     /// Writes state.json, one at a time and newest last, and keeps the buffer each is built in (ACH-477).
     writer: Arc<StateWriter>,
+}
+
+/// Mail is appended between trims. Delivery updates change status and metadata only,
+/// never the message or conversation ids. Keep these lookups out of the saved JSON.
+#[derive(Default)]
+struct MailIndex {
+    by_id: HashMap<String, usize>,
+    counts: HashMap<String, usize>,
+    recipients: HashMap<String, Vec<usize>>,
+}
+
+impl MailIndex {
+    fn append(&mut self, index: usize, message: &Value) {
+        if let Some(id) = id_of(message) {
+            // Preserve the old first-match lookup even for a malformed file with duplicate ids.
+            self.by_id.entry(id).or_insert(index);
+        }
+        if let Some(to) = super::js::str_of(message, "toAgentId") {
+            self.recipients.entry(to.to_owned()).or_default().push(index);
+        }
+        if let Some(id) = message.get("conversationId").and_then(Value::as_str) {
+            *self.counts.entry(id.to_owned()).or_default() += 1;
+        }
+    }
+
+    fn rebuild(&mut self, messages: &[Value]) {
+        self.by_id.clear();
+        self.counts.clear();
+        self.recipients.clear();
+        for (index, message) in messages.iter().enumerate() {
+            self.append(index, message);
+        }
+    }
 }
 
 /// state.json's writer (ACH-477). The Store builds the file's bytes under its lock; the write and
@@ -225,7 +259,7 @@ impl Store {
     pub fn open(data_dir: &Path) -> io::Result<Store> {
         let mut store = Store {
             data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
-            messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
+            mail_index: MailIndex::default(), messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
             dirty: false, flushes: 0, writer: Default::default(),
         };
         fs::create_dir_all(data_dir.join("transcripts"))?;
@@ -279,6 +313,7 @@ impl Store {
         let paused = self.settings.get("superPaused") == Some(&Value::Bool(true));
         self.settings.insert("superPaused".into(), Value::Bool(paused));
         self.messages = raw.get("messages").filter(|v| !v.is_null()).map(|v| list(Some(v))).unwrap_or_default();
+        self.mail_index.rebuild(&self.messages);
         self.conversations = raw.get("conversations").filter(|v| !v.is_null()).map(|v| list(Some(v))).unwrap_or_default();
         let pending: Vec<Value> = list(raw.get("superPending")).into_iter().filter(|e| {
             e.get("agentId").map(Value::is_string).unwrap_or(false) && e.get("key").map(Value::is_string).unwrap_or(false)
@@ -307,10 +342,10 @@ impl Store {
     fn trim_messages(&mut self) {
         if self.messages.len() > MAX_MESSAGES {
             self.messages = self.messages.split_off(self.messages.len() - MAX_MESSAGES);
-            let live: HashSet<String> = self.messages.iter().filter_map(|m| m.get("conversationId").and_then(Value::as_str).map(String::from)).collect();
+            self.mail_index.rebuild(&self.messages);
             let oldest = self.messages.first().and_then(|m| m.get("ts")).and_then(Value::as_f64).unwrap_or(0.0);
             self.conversations.retain(|c| {
-                c.get("id").and_then(Value::as_str).map(|id| live.contains(id)).unwrap_or(false)
+                c.get("id").and_then(Value::as_str).map(|id| self.mail_index.counts.contains_key(id)).unwrap_or(false)
                     || c.get("createdAt").and_then(Value::as_f64).map(|t| t >= oldest).unwrap_or(false)
             });
         }
@@ -419,9 +454,28 @@ impl Store {
 
     /// Mail, for Mailbox and Channels: they change messages and conversations in place, and say so
     /// through their host (the Delivery's `changed` and `conversation_changed`).
-    pub(super) fn messages_mut(&mut self) -> &mut Vec<Value> { &mut self.messages }
+    pub(super) fn push_message(&mut self, message: Value) {
+        self.mail_index.append(self.messages.len(), &message);
+        self.messages.push(message);
+    }
+
+    /// Only delivery fields may change in place. Append through push_message.
+    pub(super) fn messages_mut(&mut self) -> &mut [Value] { &mut self.messages }
+
+    /// Index the immutable recipient, then check current status so retries, holds and
+    /// delivery changes never need to synchronize a second mutable queue.
+    pub(super) fn queued_indices(&self, id: &str) -> impl Iterator<Item = usize> + '_ {
+        self.mail_index.recipients.get(id).into_iter().flatten().copied()
+            .filter(|&i| super::js::is(&self.messages[i], "status", "queued"))
+    }
+
+    pub fn pending_mail(&self, id: &str) -> usize { self.queued_indices(id).count() }
+
+    pub(super) fn conversation_size(&self, id: &str) -> usize {
+        self.mail_index.counts.get(id).copied().unwrap_or(0)
+    }
     pub(super) fn conversations_mut(&mut self) -> &mut Vec<Value> { &mut self.conversations }
-    pub fn message_index(&self, id: &str) -> Option<usize> { self.messages.iter().position(|m| m.get("id").and_then(Value::as_str) == Some(id)) }
+    pub fn message_index(&self, id: &str) -> Option<usize> { self.mail_index.by_id.get(id).copied() }
     pub fn conversation_index(&self, id: &str) -> Option<usize> { self.conversations.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id)) }
     pub fn projects(&self) -> impl Iterator<Item = &Value> { self.projects.values() }
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
@@ -518,7 +572,7 @@ impl Store {
             let has_thread = post.get("threadId").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false);
             let reply = post.get("inReplyTo").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false);
             if has_thread || !reply || post.get("kind").and_then(Value::as_str) == Some("event") { continue; }
-            if let Some(root) = thread_root(&by_id, &id, channel_id) {
+            if let Some(root) = thread_root(|key| by_id.get(key), &id, channel_id).map(str::to_owned) {
                 if let Some(map) = by_id.get_mut(&id).and_then(Value::as_object_mut) { map.insert("threadId".into(), Value::String(root)); }
                 migrated.push(by_id[&id].clone());
             }
@@ -585,18 +639,18 @@ pub fn migrate_agent_projects(raw: &mut Map<String, Value>, project_exists: impl
 }
 
 /// comms/threads.ts threadRoot: old reply chains as well as explicit thread ids, never across channels.
-pub fn thread_root(posts: &IndexMap<String, Value>, id: &str, channel_id: &str) -> Option<String> {
+pub fn thread_root<'a>(lookup: impl Fn(&str) -> Option<&'a Value>, id: &'a str, channel_id: &str) -> Option<&'a str> {
     let mut seen = HashSet::new();
-    let mut current = id.to_string();
-    while seen.insert(current.clone()) {
-        let post = posts.get(&current)?;
+    let mut current = id;
+    while seen.insert(current) {
+        let post = lookup(current)?;
         if post.get("channelId").and_then(Value::as_str) != Some(channel_id) || post.get("kind").and_then(Value::as_str) == Some("event") { return None; }
         // `threadId ?? inReplyTo`: an empty threadId is present, so it ends the chain.
         let parent = match post.get("threadId") {
             Some(t) if !t.is_null() => t.as_str(),
             _ => post.get("inReplyTo").and_then(Value::as_str),
         };
-        match parent.filter(|p| !p.is_empty()) { None => return Some(current), Some(p) => current = p.to_string() }
+        match parent.filter(|p| !p.is_empty()) { None => return Some(current), Some(p) => current = p }
     }
     None
 }
@@ -606,13 +660,16 @@ pub fn thread_root(posts: &IndexMap<String, Value>, id: &str, channel_id: &str) 
 pub fn with_thread_roots(posts: &[Value], limit: usize) -> Vec<Value> {
     // slice(-limit): -0 is 0, so a limit of 0 keeps them all.
     let recent = if limit == 0 { posts } else { &posts[posts.len().saturating_sub(limit)..] };
-    let mut ids: HashSet<String> = recent.iter().filter_map(id_of).collect();
-    let by_id: IndexMap<String, Value> = posts.iter().filter_map(|p| id_of(p).map(|id| (id, p.clone()))).collect();
+    fn key(p: &Value) -> Option<&str> { p.get("id").and_then(Value::as_str) }
+    let mut ids: HashSet<&str> = recent.iter().filter_map(key).collect();
+    let by_id: HashMap<&str, &Value> = posts.iter().filter_map(|p| key(p).map(|id| (id, p))).collect();
     for post in recent {
-        let (Some(id), Some(channel)) = (id_of(post), post.get("channelId").and_then(Value::as_str)) else { continue };
-        if let Some(root) = thread_root(&by_id, &id, channel) { ids.insert(root); }
+        let (Some(id), Some(channel)) = (key(post), post.get("channelId").and_then(Value::as_str)) else { continue };
+        if let Some(root) = thread_root(|key| by_id.get(key).copied(), id, channel) {
+            ids.insert(root);
+        }
     }
-    posts.iter().filter(|p| id_of(p).map(|id| ids.contains(&id)).unwrap_or(false)).cloned().collect()
+    posts.iter().filter(|p| key(p).is_some_and(|id| ids.contains(id))).cloned().collect()
 }
 
 // ACH-345: the core routes' writes (projects, settings), additive (ACH-N236).

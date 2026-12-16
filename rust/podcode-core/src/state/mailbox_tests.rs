@@ -305,11 +305,11 @@ fn pending_matches_every_recipient_through_delivery_recovery_and_trim() {
     check(&m, &cx, "recovered");
     assert_eq!(status(cx.store, &midway), "queued");
     assert!(m.pending(&cx, "s") >= before);
-    cx.store.messages_mut().push(json!({"id":"outside","toAgentId":"c","conversationId":"x","ts":1,"status":"queued"}));
+    cx.store.push_message(json!({"id":"outside","toAgentId":"c","conversationId":"x","ts":1,"status":"queued"}));
     check(&m, &cx, "insert elsewhere");
     assert!(m.pending(&cx, "c") >= 1);
     for i in 0..2100 {
-        cx.store.messages_mut().push(json!({"id":format!("bulk-{i}"),"conversationId":"x","ts":i+2,
+        cx.store.push_message(json!({"id":format!("bulk-{i}"),"conversationId":"x","ts":i+2,
             "toAgentId":if i % 2 == 1 {"b"} else {"c"},"status":if i % 3 == 0 {"queued"} else {"delivered"}}));
     }
     check(&m, &cx, "before trim");
@@ -325,4 +325,30 @@ fn pending_matches_every_recipient_through_delivery_recovery_and_trim() {
     queued.next().unwrap()["status"] = json!("cancelled");
     check(&m, &cx, "changed in place");
     assert_eq!(m.pending(&cx, "c"), before - 2);
+}
+
+#[test]
+fn history_limits_after_filtering_and_delegations_use_the_last_valid_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.set_agent(json!({"id":"a","name":"Lead","role":"lead","projectIds":[]}));
+    let mut host = Host { script: json!({}), trace: vec![], channel_prompt: false, answers_beside: false, sides: vec![] };
+    let mail = Mailbox::new(Box::new(|| 0.0), Box::new(String::new));
+    store.push_message(json!({"id":"start","fromAgentId":"a","toAgentId":"b","delegation":{"task":"test"}}));
+    for outcome in ["old", "latest"] {
+        store.push_message(json!({"id":outcome,"replyTo":"start","report":{"outcome":outcome}}));
+    }
+    store.push_message(json!({"id":"no-report","replyTo":"start","report":null}));
+    for i in 0..55 {
+        store.push_message(json!({"id":format!("m{i}"),"fromAgentId":if i % 2 == 0 {"a"} else {"b"},"toAgentId":if i % 2 == 0 {"b"} else {"a"}}));
+        store.push_message(json!({"id":format!("other{i}"),"toAgentId":"c"}));
+    }
+    let cx = Ctx { store: &mut store, host: &mut host };
+    let history = mail.history(&cx, "a").unwrap();
+    assert_eq!(history.len(), 50);
+    for (i, msg) in history.iter().enumerate() { assert_eq!(msg["id"], format!("m{}", i + 5)); }
+    let tasks = mail.delegations(&cx, "a").unwrap();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0]["state"], "latest");
+    assert_eq!(tasks[0]["report"]["outcome"], "latest");
 }

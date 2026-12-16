@@ -215,7 +215,7 @@ impl Comms {
     /// The issues a mention can name (mentionLookup's issues), for the turn loop's sends (ACH-346).
     pub fn mention_issues(&self) -> Vec<podcode_core::prompts::mentions::MentionIssue> {
         let Some(issues) = self.issues_now() else { return Vec::new() };
-        issues.store.issues().map(|list| list.iter().filter_map(|i| serde_json::to_value(i).ok()).map(|v| podcode_core::prompts::mentions::MentionIssue::from_record(&v)).collect()).unwrap_or_default()
+        mention_records(&issues.store)
     }
     /// mailbox.stopped(id), for the turn loop's glue.
     pub fn mail_stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
@@ -250,7 +250,7 @@ impl Comms {
     pub(super) fn stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
     /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).
     pub(super) fn pending(&self, store: &Store, id: &str) -> usize {
-        store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count()
+        store.pending_mail(id)
     }
 
     /// Runs `f` on the Mailbox with the core as its host, under the Store lock, then the drains it
@@ -506,6 +506,18 @@ pub struct CoreHost<'a> {
     lookup: Option<Lookup>,
 }
 
+/// A mention needs four fields, even when the issue has a long activity history.
+fn mention_records(store: &podcode_core::superstore::SuperStore) -> Vec<podcode_core::prompts::mentions::MentionIssue> {
+    let Ok(issues) = store.issue_snapshot() else { return Vec::new() };
+    issues.iter().map(|issue| {
+        let text = |key: &str| issue.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+        podcode_core::prompts::mentions::MentionIssue {
+            key: text("key"), title: text("title"), status: text("status"),
+            project_id: issue.get("projectId").and_then(Value::as_str).map(str::to_owned),
+        }
+    }).collect()
+}
+
 /// manager.ts mentionLookup's agents and projects, as the Store has them when the command runs.
 struct Lookup {
     agents: Vec<MentionAgent>,
@@ -522,7 +534,7 @@ impl Lookup {
 /// projects, or from the lead of an issue it holds or reviews (the project's live lead, or the
 /// batch's) reaches it inside its turn. Never the SuperAgent's own, never from itself, never from a
 /// sender the user stopped.
-pub fn urgent_from(store: &Store, issues: &[Value], agent: &str, from: &str) -> bool {
+pub fn urgent_from(store: &Store, issues: &[Map<String, Value>], agent: &str, from: &str) -> bool {
     let Some(record) = store.agent(agent) else { return false };
     if js::is(record, "role", "super") || from == agent { return false; }
     let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(jsjson::get(a, "id")));
@@ -531,7 +543,7 @@ pub fn urgent_from(store: &Store, issues: &[Value], agent: &str, from: &str) -> 
     if js::has(sender, "stoppedByUser") { return false; }
     let ids: Vec<String> = record.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
     if ids.iter().filter_map(|p| store.project(p)).any(|p| js::is(p, "leadId", from)) { return true; }
-    let lead_for = |issue: &Value| -> Option<String> {
+    let lead_for = |issue: &Map<String, Value>| -> Option<String> {
         let project = issue.get("projectId").and_then(Value::as_str).and_then(|p| store.project(p))?;
         let lead = project.get("leadId").and_then(Value::as_str).and_then(|l| store.agent(l))?;
         (!js::has(lead, "stoppedByUser")).then(|| js::string(jsjson::get(lead, "id")))
@@ -564,7 +576,7 @@ impl CoreHost<'_> {
             if store.agent(&id).is_none() { continue; }
             let draft = json!({ "id": format!("peer:{}", js::string(jsjson::get(message, "id"))), "kind": "peer", "text": message.get("text").cloned().unwrap_or(Value::Null), "peer": message, "ts": message.get("ts").cloned().unwrap_or(Value::Null) });
             if let Err(err) = super::entries::add_entry(self.core, store, &id, draft, super::entries::now()) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
-            let queued = self.turns.queued_user_tasks(&id) + store.messages().iter().filter(|m| js::is(m, "toAgentId", &id) && js::is(m, "status", "queued")).count();
+            let queued = self.turns.queued_user_tasks(&id) + store.pending_mail(&id);
             let unread = id == to && js::is(message, "status", "queued");
             if let Some(agent) = store.agent_mut(&id) {
                 js::set(agent, "queued", json!(queued));
@@ -612,7 +624,7 @@ impl Delivery for CoreHost<'_> {
     /// manager.ts urgentFrom (ACH-149): mail from the SuperAgent, from a lead of one of the agent's
     /// projects, or from the lead of an issue it holds or reviews, reaches it inside its turn.
     fn urgent_in(&mut self, store: &Store, agent: &str, message: &Value) -> bool {
-        let issues: Vec<Value> = self.issues.as_ref().and_then(|i| i.store.issues().ok()).map(|l| l.iter().filter_map(|i| serde_json::to_value(i).ok()).collect()).unwrap_or_default();
+        let issues = self.issues.as_ref().and_then(|i| i.store.issue_snapshot().ok()).unwrap_or_default();
         urgent_from(store, &issues, agent, &js::string(jsjson::get(message, "fromAgentId")))
     }
     fn queued(&mut self, message: &Value) { self.queued.push(message.clone()); }
@@ -645,7 +657,7 @@ impl CoreHost<'_> {
     /// The issues a mention can name (mentionLookup's issues): the SuperStore's, when it is up.
     fn mention_issues(&self) -> Vec<podcode_core::prompts::mentions::MentionIssue> {
         let Some(issues) = self.issues.as_ref() else { return Vec::new() };
-        issues.store.issues().map(|list| list.iter().filter_map(|i| serde_json::to_value(i).ok()).map(|v| podcode_core::prompts::mentions::MentionIssue::from_record(&v)).collect()).unwrap_or_default()
+        mention_records(&issues.store)
     }
 }
 
