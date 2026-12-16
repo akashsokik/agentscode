@@ -249,29 +249,20 @@ impl Runtime {
     /// TypeScript Store writes off its event loop (ACH-237). The writer keeps one write at a time and
     /// never lets an older one land over a newer one.
     pub async fn flush(&self) -> std::io::Result<bool> {
-        let write = {
+        let write = loop {
             let mut store = self.store.lock().await;
-            if !store.dirty() {
-                let writer = store.state_writer();
-                drop(store);
-                // Clean, but a write another flush began may still be on its way to disk: a quit
-                // (main.rs flush_core, then exit) or an idle check must not go on before it lands (ACH-477).
-                writer.settled().await;
-                return Ok(false);
-            }
-            store.begin_flush()
+            let writer = store.state_writer();
+            // Sample this before dirty(): a write could fail between the two checks.
+            // Recheck after waiting so shutdown never mistakes a failed save for success.
+            let pending = writer.in_flight() != 0;
+            if store.dirty() { break store.begin_flush(); }
+            if !pending { return Ok(false); }
+            drop(store);
+            writer.settled().await;
         };
-        let written = match tokio::task::spawn_blocking(move || write.write()).await {
-            Ok(written) => written,
-            Err(err) => Err(std::io::Error::other(format!("the state.json write stopped: {err}"))),
-        };
-        match written {
-            Ok(()) => Ok(true),
-            Err(err) => {
-                self.store.lock().await.save();
-                Err(err)
-            }
-        }
+        tokio::task::spawn_blocking(move || write.write()).await
+            .map_err(|err| std::io::Error::other(format!("the state.json write stopped: {err}")))??;
+        Ok(true)
     }
 
     /// The Store's write lifecycle (ACH-342): a dirty Store is written on the next FLUSH_EVERY tick,

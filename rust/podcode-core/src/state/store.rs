@@ -357,7 +357,7 @@ impl Store {
     }
 
     /// The Store as state.json's bytes, now, for a write after the lock is let go (ACH-477): the
-    /// Store is clean from here, and a failed write must call [`Store::save`] again.
+    /// snapshot is in flight until it is written or dropped. See [`Store::dirty`].
     pub fn begin_flush(&mut self) -> StateWrite {
         self.dirty = false;
         self.flushes += 1;
@@ -405,7 +405,16 @@ impl Store {
         self.super_pending = events;
         self.save();
     }
-    pub fn dirty(&self) -> bool { self.dirty }
+    pub fn dirty(&self) -> bool {
+        if self.dirty { return true; }
+        // A failed or abandoned snapshot needs a retry even if its caller is gone.
+        // Only the Store can build new writes. Once none are in flight the disk
+        // lock is free, and a newer successful generation supersedes all older ones.
+        if self.writer.in_flight() != 0 { return false; }
+        let built = self.writer.state.lock().unwrap_or_else(|e| e.into_inner()).built;
+        let written = *self.writer.disk.lock().unwrap_or_else(|e| e.into_inner());
+        built > written
+    }
     pub fn flushes(&self) -> u64 { self.flushes }
 
     /// Mail, for Mailbox and Channels: they change messages and conversations in place, and say so

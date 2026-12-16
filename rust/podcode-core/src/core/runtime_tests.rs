@@ -740,6 +740,55 @@ async fn a_burst_of_saves_is_one_write_and_a_clean_store_writes_nothing() {
     assert!(dir.join("state.json").exists());
 }
 
+/// ACH-279: poll the shutdown flush while the background snapshot is outstanding. Its
+/// caller may be cancelled before it can observe the disk error and mark the Store dirty.
+#[tokio::test]
+async fn shutdown_retries_a_failed_in_flight_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let file = dir.path().join("state.json");
+    std::fs::create_dir(&file).unwrap();
+    let write = {
+        let mut store = core.store.lock().await;
+        store.set_project(json!({"id":"p1","name":"p1","path":"/p/p1","createdAt":1}));
+        store.save();
+        store.begin_flush()
+    };
+    let shutdown = core.flush();
+    tokio::pin!(shutdown);
+    assert!(futures_util::poll!(&mut shutdown).is_pending());
+    assert!(write.write().is_err(), "rename over the directory must fail");
+    std::fs::remove_dir(&file).unwrap();
+    assert!(shutdown.await.unwrap(), "shutdown must save the failed snapshot");
+    let reopened = Store::open(dir.path()).unwrap();
+    assert_eq!(reopened.projects().next().unwrap()["id"], "p1");
+    assert!(!dir.path().join("state.json.tmp").exists());
+    assert!(!core.store.lock().await.dirty());
+}
+
+/// A failed synchronous save can be followed by the ordinary background flush. An
+/// abandoned old snapshot must not cause another write after a newer one succeeds.
+#[tokio::test]
+async fn failed_inline_save_is_retried_but_superseded_writes_are_clean() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let file = dir.path().join("state.json");
+    std::fs::create_dir(&file).unwrap();
+    {
+        let mut store = core.store.lock().await;
+        store.save();
+        assert!(store.flush().is_err());
+        assert!(store.dirty(), "a failed inline write must stay pending");
+        std::fs::remove_dir(&file).unwrap();
+    }
+    assert!(core.flush().await.unwrap());
+    let mut store = core.store.lock().await;
+    let older = store.begin_flush();
+    store.flush().unwrap();
+    drop(older);
+    assert!(!store.dirty());
+}
+
 #[tokio::test]
 async fn a_failed_write_stays_dirty_for_the_next_try() {
     let dir = temp("flush-fail");
