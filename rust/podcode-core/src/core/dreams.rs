@@ -137,7 +137,7 @@ impl Host for DreamHost {
         Some(Snapshot { agent, dreaming: record["dreaming"] == true, generation: record["createdAt"].as_f64().unwrap_or(0.0) as u64 })
     }
 
-    /// The agent's transcript, as TypeScript's Store reads it: a later line with the same id wins and
+    /// The agent's transcript, as TypeScript's Store reads it: later lines with the same id merge and
     /// a torn last line is skipped.
     fn entries(&self, id: &str) -> Vec<Value> {
         read_transcript(&self.data_dir.join("transcripts").join(format!("{id}.jsonl")))
@@ -185,18 +185,7 @@ impl Host for DreamHost {
 }
 
 fn read_transcript(file: &std::path::Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(file) else { return vec![] };
-    let mut order: Vec<String> = vec![];
-    let mut by_id: HashMap<String, Value> = HashMap::new();
-    for line in text.split('\n').filter(|l| !l.trim().is_empty()) {
-        let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
-        let id = entry.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-        if !by_id.contains_key(&id) {
-            order.push(id.clone());
-        }
-        by_id.insert(id, entry);
-    }
-    order.into_iter().filter_map(|id| by_id.remove(&id)).collect()
+    crate::transcripts::Transcript::read_recent(file, 5000)
 }
 
 

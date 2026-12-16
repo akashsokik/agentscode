@@ -999,17 +999,10 @@ impl SuperDesk {
         }
         let agent = local?;
         let path = core.data_dir.join("transcripts").join(format!("{}.jsonl", js::string(agent.get("id"))));
-        let bytes = tokio::task::spawn_blocking(move || {
-            let mut transcript = crate::transcripts::Transcript::new();
-            let _ = transcript.sync(&path);
-            let mut out = Vec::new();
-            transcript.write_entries(None, &mut out);
-            out
-        }).await.unwrap_or_default();
         // The local store reads 400 entries. A paired Mac returns its own window.
-        let entries: Vec<Value> = serde_json::from_slice(&bytes).unwrap_or_default();
-        let skip = entries.len().saturating_sub(400);
-        Ok((agent, entries.into_iter().skip(skip).collect()))
+        let entries = tokio::task::spawn_blocking(move || crate::transcripts::Transcript::read_recent(&path, 400))
+            .await.unwrap_or_default();
+        Ok((agent, entries))
     }
 
     /// manager.ts readTranscript: the latest of any agent's transcript, short, oldest first (turn

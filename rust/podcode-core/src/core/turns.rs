@@ -1596,12 +1596,7 @@ impl Loop {
     /// store.readEntries(id, limit): the transcript's last entries, merged by id as the app reads them.
     fn recent_entries(&self, agent: &str, limit: usize) -> Vec<Value> {
         let path = self.core.data_dir.join("transcripts").join(format!("{agent}.jsonl"));
-        let mut transcript = crate::transcripts::Transcript::new();
-        let _ = transcript.sync(&path);
-        let mut out = Vec::new();
-        transcript.write_entries(None, &mut out);
-        let all: Vec<Value> = serde_json::from_slice(&out).unwrap_or_default();
-        all[all.len().saturating_sub(limit)..].to_vec()
+        crate::transcripts::Transcript::read_recent(&path, limit)
     }
 
     /// manager.ts addEntry, through the core's one writer (core::entries, ACH-384). A failed write is

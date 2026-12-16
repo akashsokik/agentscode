@@ -344,3 +344,22 @@ fn concurrent_dreams_can_offer_the_same_fact_only_once() {
     });
     assert_eq!(profile.proposals().len(), 1);
 }
+
+#[test]
+fn dream_transcripts_merge_partial_updates_before_taking_the_last_5000_entries() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.jsonl");
+    let mut file = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
+    for n in 0..5002 {
+        writeln!(file, "{}", json!({"id":format!("e{n}"),"kind":"agent","text":format!("entry {n}")})).unwrap();
+    }
+    writeln!(file, "{}", json!({"id":"e0","done":true})).unwrap();
+    writeln!(file, "{}", json!({"id":"e2","done":true})).unwrap();
+    write!(file, "{}", json!({"id":"e5001","text":"last"})).unwrap();
+    file.flush().unwrap();
+    let entries = read_transcript(&path);
+    assert_eq!(entries.len(), 5000);
+    assert_eq!(entries[0], json!({"id":"e2","kind":"agent","text":"entry 2","done":true}));
+    assert_eq!(entries[4999], json!({"id":"e5001","kind":"agent","text":"last"}));
+}

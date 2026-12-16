@@ -87,7 +87,6 @@ tests/superIssues.test.ts
 tests/superPrompt.test.ts
 tests/terminals.test.ts
 tests/threadAnswers.test.ts
-tests/transcriptCache.test.ts
 tests/transcriptResume.test.ts
 tests/turnStartIo.test.ts
 tests/turnUsage.test.ts

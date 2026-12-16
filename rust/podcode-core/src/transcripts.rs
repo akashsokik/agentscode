@@ -3,7 +3,7 @@
 //! without the memory peak. A cold read of a 65 MB transcript raised the TypeScript server's RSS by
 //! 188 MB (PLAN section 3.1, #1), because every line became a JS object kept only until the next one.
 //!
-//! TypeScript stays the only writer: one compact `JSON.stringify(entry)` line per entry (store.ts:221).
+//! Both writers use one compact JSON line per entry (store.ts:221).
 //! A transcript is an upsert log. A later line with the same `id` is shallow-merged into the earlier
 //! entry, in the earlier one's place (store.ts:53-62, `{...had, ...entry}`). Reads mirror the
 //! incremental tail cache (ACH-231, store.ts:246-278), not the full read:
@@ -173,7 +173,9 @@ pub struct Transcript {
     partial: Vec<u8>,
     /// Every id met.
     seen: IdSet,
-    /// The newest `RECENT_ENTRIES` ids by first appearance, merged.
+    /// Size of this caller's window (the entries route, engine handoff or memory summary).
+    limit: usize,
+    /// The newest ids by first appearance, merged.
     recent: IndexMap<IdKey, Entry, BuildHasherDefault<PassThrough>>,
     hasher: RandomState,
     /// Bytes per read; small in tests, so lines span reads (store.ts `transcriptChunk`).
@@ -189,6 +191,7 @@ impl Default for Transcript {
 impl Transcript {
     pub fn new() -> Self {
         Transcript {
+            limit: RECENT_ENTRIES,
             ident: Ident::default(),
             offset: 0,
             last_byte: None,
@@ -200,6 +203,16 @@ impl Transcript {
         }
     }
 
+    /// One-shot Store.readEntries for callers that need a different window from the UI.
+    /// Resolve updates by first appearance before limiting, even for the larger dream window.
+    pub fn read_recent(path: &Path, limit: usize) -> Vec<serde_json::Value> {
+        let mut transcript = Transcript { limit, ..Self::new() };
+        if !matches!(transcript.sync(path), Ok(true)) { return Vec::new(); }
+        let mut bytes = Vec::new();
+        transcript.write_entries(None, &mut bytes);
+        serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
     /// The same cache reading `chunk` bytes at a time (tests).
     #[cfg(test)]
     pub fn with_chunk(chunk: usize) -> Self {
@@ -209,7 +222,7 @@ impl Transcript {
     /// Starts over, as a new cache would, keeping the read size.
     fn reset(&mut self) {
         let chunk = self.chunk;
-        *self = Transcript { chunk, ..Transcript::new() };
+        *self = Transcript { chunk, limit: self.limit, ..Transcript::new() };
     }
 
     fn key(&self, raw_id: &[u8]) -> IdKey {
@@ -298,8 +311,8 @@ impl Transcript {
     /// The first read of a file: ids only over the whole file, then full parses of the newest ids'
     /// lines only. Ends exactly where a single pass from the start would (`warm` from offset 0).
     fn cold(&mut self, file: &mut File, size: u64) -> io::Result<()> {
-        // Pass 1: which ids are the newest RECENT_ENTRIES by first appearance, and where each starts.
-        let mut window: VecDeque<(IdKey, u64)> = VecDeque::with_capacity(RECENT_ENTRIES + 1);
+        // Pass 1: which ids are the newest ids by first appearance, and where each starts.
+        let mut window: VecDeque<(IdKey, u64)> = VecDeque::with_capacity(self.limit + 1);
         let mut seen = std::mem::take(&mut self.seen);
         let tail = Self::lines(file, self.chunk, 0, size, Vec::new(), |start, line| {
             if line.is_empty() {
@@ -309,7 +322,7 @@ impl Transcript {
             let key = self.key(id);
             if seen.insert(key) {
                 window.push_back((key, start));
-                if window.len() > RECENT_ENTRIES {
+                if window.len() > self.limit {
                     window.pop_front();
                 }
             }
@@ -364,7 +377,7 @@ impl Transcript {
             let mut entry = Entry { id: id.into(), fields: IndexMap::new() };
             entry.merge(fields);
             recent.insert(key, entry);
-            if recent.len() > RECENT_ENTRIES {
+            if recent.len() > self.limit {
                 recent.shift_remove_index(0);
             }
         })?;
@@ -399,7 +412,7 @@ impl Transcript {
         // at the end as a new entry, the oldest then falling out when the cache is full.
         let merges_into = pending.filter(|(key, _, _)| self.recent.contains_key(key)).map(|(key, _, _)| *key);
         let appended = pending.filter(|(key, _, _)| !self.recent.contains_key(key) && !self.seen.contains(key));
-        let skip = usize::from(appended.is_some() && self.recent.len() + 1 > RECENT_ENTRIES);
+        let skip = usize::from(appended.is_some() && self.recent.len() + 1 > self.limit);
 
         let ids: Vec<&[u8]> = self.recent.values().skip(skip).map(|e| &*e.id).chain(appended.map(|(_, id, _)| *id)).collect();
         let start = from.map(|from| {

@@ -1,0 +1,62 @@
+{
+  "issue": "ACH-279",
+  "source": "9f0cd5661f1a161341c6a323d74b059b93d3ce36",
+  "base": "rust/podcode-core/src",
+  "files": {
+    "tests/transcriptCache.test.ts": {
+      "sha256": "5b69f1eee5c323abbb4122ede0c4a0db076b8424975d8dcb26cb0b1e6c0bc71a",
+      "coverage": [
+        {
+          "target": "transcripts_tests.rs",
+          "rust": "every_append_and_cut_matches_a_full_merge_for_each_window",
+          "lines": [
+            57,
+            59,
+            61,
+            64,
+            66
+          ]
+        },
+        {
+          "target": "transcripts_tests.rs",
+          "rust": "append_reads_only_new_bytes_and_retains_unchanged_fields",
+          "lines": [
+            76,
+            83,
+            85
+          ]
+        },
+        {
+          "target": "transcripts_tests.rs",
+          "rust": "cache_restarts_on_truncation_replacement_rewrite_and_deletion",
+          "lines": [
+            95,
+            98,
+            104,
+            105,
+            111,
+            114,
+            116,
+            142
+          ]
+        },
+        {
+          "target": "transcripts_tests.rs",
+          "rust": "seven_byte_reads_preserve_split_characters_and_a_complete_unterminated_update",
+          "lines": [
+            127,
+            130,
+            132
+          ]
+        },
+        {
+          "target": "transcripts_tests.rs",
+          "rust": "no_file_is_no_transcript",
+          "lines": [
+            141
+          ]
+        }
+      ]
+    }
+  }
+}

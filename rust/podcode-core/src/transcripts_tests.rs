@@ -239,3 +239,130 @@ fn discarded_lines_allocate_nothing() {
     let (few, many) = (cold(10), cold(4000));
     assert_eq!(few, many, "a cold read: {few} allocations for 10 discarded lines, {many} for 4,000");
 }
+
+// ACH-231: compare incremental reads to a full, independent merge in file order.
+fn full_read(path: &Path) -> Vec<Value> {
+    let mut entries = IndexMap::<String, Value>::new();
+    for line in fs::read_to_string(path).unwrap_or_default().lines() {
+        let Ok(Value::Object(fields)) = serde_json::from_str(line) else { continue };
+        let id = fields["id"].as_str().unwrap().to_owned();
+        let entry = entries.entry(id).or_insert_with(|| serde_json::json!({}));
+        entry.as_object_mut().unwrap().extend(fields);
+    }
+    entries.into_values().collect()
+}
+
+fn cached(t: &mut Transcript, path: &Path) -> Vec<Value> {
+    serde_json::from_str(&read(t, path, None)).unwrap()
+}
+
+#[test]
+fn every_append_and_cut_matches_a_full_merge_for_each_window() {
+    use serde_json::json;
+    let scratch = Scratch::new("batches");
+    let path = scratch.file();
+    // Match the JS generator's binary64 arithmetic and seed from transcriptCache.test.ts.
+    let mut seed = 7.0;
+    let mut next = || {
+        seed = (seed * 1103515245.0 + 12345.0) % 2147483648.0;
+        seed / 2147483648.0
+    };
+    let mut caches = [1, 7, 400, RECENT_ENTRIES].map(|limit| Transcript { limit, ..Transcript::new() });
+    let mut n = 0usize;
+    for batch in 0..30 {
+        let mut text = String::new();
+        for _ in 0..1 + (next() * 80.0) as usize {
+            let roll = next();
+            let mut entry = if roll < 0.6 || n == 0 {
+                n += 1;
+                let pad = "x".repeat((next() * 50.0) as usize);
+                json!({"id":format!("e{}",n-1),"kind":"agent","text":format!("entry {n} é 漢 {pad}")})
+            } else if roll < 0.85 {
+                json!({"id":format!("e{}",(n-1).saturating_sub((next()*5.0) as usize)),"text":format!("updated {batch}"),"done":true})
+            } else if roll < 0.95 {
+                json!({"id":format!("e{}",(next()*n as f64) as usize),"kind":"tool","result":format!("late {batch}")})
+            } else {
+                text.push_str("{\"id\":\"torn\",\"kind\":\"ag\n");
+                continue;
+            };
+            entry["agentId"] = json!("a1");
+            entry["ts"] = json!(1);
+            text.push_str(&entry.to_string());
+            text.push('\n');
+        }
+        let cut = if next() < 0.3 { text.len() - 5 } else { text.len() };
+        for part in [&text.as_bytes()[..cut], &text.as_bytes()[cut..]] {
+            if part.is_empty() { continue; }
+            append(&path, part);
+            let expected = full_read(&path);
+            for cache in &mut caches {
+                let start = expected.len().saturating_sub(cache.limit);
+                assert_eq!(cached(cache, &path), expected[start..], "batch {batch}, limit {}", cache.limit);
+            }
+        }
+    }
+    assert!(n > RECENT_ENTRIES);
+    assert_eq!(caches[3].recent.len(), RECENT_ENTRIES);
+    assert_eq!(Transcript::read_recent(&path, 5000), full_read(&path));
+}
+
+#[test]
+fn append_reads_only_new_bytes_and_retains_unchanged_fields() {
+    use serde_json::json;
+    let scratch = Scratch::new("incremental");
+    let path = scratch.file();
+    let mut cache = Transcript::new();
+    let original = "{\"id\":\"a\",\"text\":\"first\"}\n{\"id\":\"b\",\"text\":\"second\"}\n";
+    fs::write(&path, original).unwrap();
+    assert_eq!(cached(&mut cache, &path), full_read(&path));
+    fs::write(&path, original.replace("first","FIRST")).unwrap();
+    append(&path, b"{\"id\":\"c\",\"text\":\"third\"}\n{\"id\":\"b\",\"done\":true}\n");
+    let got = cached(&mut cache, &path);
+    assert_eq!(got, vec![json!({"id":"a","text":"first"}), json!({"id":"b","text":"second","done":true}), json!({"id":"c","text":"third"})]);
+    assert_eq!(cached(&mut cache, &path), got);
+}
+
+#[test]
+fn cache_restarts_on_truncation_replacement_rewrite_and_deletion() {
+    let scratch = Scratch::new("replace");
+    let path = scratch.file();
+    let mut t = Transcript::new();
+    let rows = |prefix: &str, count: usize, text: &str| (0..count)
+        .map(|i| format!("{{\"id\":\"{prefix}{i}\",\"text\":\"{text}\"}}\n")).collect::<String>();
+    fs::write(&path, rows("e",5,"first")).unwrap();
+    assert_eq!(cached(&mut t,&path).len(),5);
+    fs::write(&path, rows("n",1,"new")).unwrap();
+    assert_eq!(cached(&mut t,&path),full_read(&path));
+    let other = path.with_extension("next");
+    fs::write(&other, rows("r",4,"new")).unwrap();
+    fs::rename(other,&path).unwrap();
+    let replaced = cached(&mut t,&path);
+    assert_eq!(replaced.iter().map(|e| e["id"].as_str().unwrap()).collect::<Vec<_>>(),["r0","r1","r2","r3"]);
+    assert_eq!(replaced,full_read(&path));
+    // As in the original fixture the old final byte must change, or this is indistinguishable
+    // from an append (the same-byte case is covered separately).
+    let rewritten = rows("w",6,"rewritten with longer text");
+    assert_ne!(rewritten.as_bytes()[t.offset as usize - 1], b'\n');
+    fs::write(&path, rewritten).unwrap();
+    assert_eq!(cached(&mut t,&path),full_read(&path));
+    fs::remove_file(&path).unwrap();
+    assert!(cached(&mut t,&path).is_empty());
+    assert!(Transcript::read_recent(&path,5000).is_empty());
+    append(&path,rows("z",1,"again").as_bytes());
+    assert_eq!(cached(&mut t,&path),full_read(&path));
+}
+
+#[test]
+fn seven_byte_reads_preserve_split_characters_and_a_complete_unterminated_update() {
+    let scratch = Scratch::new("chunks");
+    let path = scratch.file();
+    let mut t = Transcript::with_chunk(7);
+    for i in 0..40 {
+        append(&path, format!("{{\"id\":\"e{i}\",\"text\":\"é漢字𐍈 {i}\"}}\n").as_bytes());
+    }
+    assert_eq!(cached(&mut t,&path),full_read(&path));
+    append(&path, b"{\"id\":\"e5\",\"text\":\"no newline yet\"}");
+    assert_eq!(cached(&mut t,&path),full_read(&path));
+    append(&path, "\n{\"id\":\"half\",\"text\":\"é".as_bytes());
+    assert_eq!(cached(&mut t,&path),full_read(&path));
+}
