@@ -541,13 +541,14 @@ fn status_error() -> StoreError {
 
 impl SuperStore {
     fn put(&self, inner: &mut Inner, stored: &Stored, issues: Vec<Issue>) -> Result<(), StoreError> {
-        self.write(inner, &Stored { issues, ..stored.clone() })
+        self.write_issues(inner, stored, issues, &stored.issue_keys)
     }
 
     /// What `who` may take now, in scope and with all of `labels`: reviews waiting for a reviewer
     /// (when `who.reviews`), then the ready todo issues its role fits, each group by priority.
     pub fn ready_issues(&self, in_scope: &dyn Fn(&Issue) -> bool, labels_wanted: &[String], who: &Who) -> Result<Value, StoreError> {
-        let issues = self.stored()?.issues;
+        let stored = self.stored()?;
+        let issues = &stored.issues;
         let want: Vec<String> = labels_wanted.iter().map(|l| l.to_lowercase()).collect();
         let wanted = |i: &Issue| in_scope(i) && want.iter().all(|l| labels(i).iter().any(|x| x == l.as_str()));
         let mut reviews: Vec<&Issue> = if who.reviews {
@@ -561,9 +562,9 @@ impl SuperStore {
         reviews.sort_by(|a, b| by_priority(a, b));
         let free: Vec<&Issue> = issues
             .iter()
-            .filter(|i| status_of(i) == "todo" && !truthy(i.get("claim")) && !truthy(i.get("agentId")) && !truthy(i.get("forUser")) && issue_role_fits(who.role, i) && wanted(i) && open_children(&issues, i).is_empty())
+            .filter(|i| status_of(i) == "todo" && !truthy(i.get("claim")) && !truthy(i.get("agentId")) && !truthy(i.get("forUser")) && issue_role_fits(who.role, i) && wanted(i) && open_children(issues, i).is_empty())
             .collect();
-        let mut ready: Vec<&Issue> = free.iter().copied().filter(|i| open_blockers(&issues, i).is_empty()).collect();
+        let mut ready: Vec<&Issue> = free.iter().copied().filter(|i| open_blockers(issues, i).is_empty()).collect();
         ready.sort_by(|a, b| by_priority(a, b));
         let blocked = free.len() - ready.len();
         let list: Vec<Value> = reviews.into_iter().chain(ready).map(|g| Value::Object(g.clone())).collect();
@@ -1048,9 +1049,9 @@ impl SuperStore {
         let ids: HashSet<String> = made.iter().filter_map(|g| id(g).map(str::to_string)).collect();
         let mut issues: Vec<Issue> = stored.issues.iter().map(|g| id(g).and_then(|i| existing.get(i)).cloned().unwrap_or_else(|| g.clone())).collect();
         issues.extend(made);
-        self.write(&mut inner, &Stored { issues, issue_keys: counters, ..stored.clone() })?;
+        self.write_issues(&mut inner, &stored, issues, &counters)?;
         self.release_split_parents_in(&mut inner, &Actor::Agent(lead_id.into()), now)?;
-        Ok(self.read(&mut inner)?.issues.into_iter().filter(|g| id(g).is_some_and(|i| ids.contains(i))).collect())
+        Ok(self.read(&mut inner)?.issues.iter().filter(|g| id(g).is_some_and(|i| ids.contains(i))).cloned().collect())
     }
 
     /// Batches whose every issue is done, failed or canceled, not told yet: marked finished, returned.
@@ -1167,9 +1168,8 @@ impl SuperStore {
             .collect();
         if changed {
             self.put(inner, &stored, issues.clone())?;
-            return Ok(issues);
         }
-        Ok(stored.issues)
+        Ok(issues)
     }
 
     /// Frees every claim `which` picks, saying why.
@@ -1252,16 +1252,16 @@ impl SuperStore {
     pub fn expire_claims(&self, working: &dyn Fn(&str, &str, &[Issue]) -> bool, now: f64) -> Result<Vec<Issue>, StoreError> {
         let mut inner = self.lock();
         let lease_ended = |c: &Map<String, Value>| now > js::to_number(c.get("leaseUntil"));
-        let before = self.read(&mut inner)?.issues;
+        let before = self.read(&mut inner)?;
         let mut out = self.free_claims_in(
             &mut inner,
-            &|g: &Issue| status_of(g) == "in_progress" && obj(g, "claim").is_some_and(|c| lease_ended(c) && !working(&c.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""), &before)),
+            &|g: &Issue| status_of(g) == "in_progress" && obj(g, "claim").is_some_and(|c| lease_ended(c) && !working(&c.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""), &before.issues)),
             "lease expired",
             now,
             &Actor::Podcode,
         )?;
-        let after = self.read(&mut inner)?.issues;
-        out.extend(self.free_reviews_in(&mut inner, &|r: &Map<String, Value>, g: &Issue| lease_ended(r) && !working(&r.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""), &after), "review lease expired", now, &Actor::Podcode)?);
+        let after = self.read(&mut inner)?;
+        out.extend(self.free_reviews_in(&mut inner, &|r: &Map<String, Value>, g: &Issue| lease_ended(r) && !working(&r.get("agentId").map(js::js_string).unwrap_or_default(), id(g).unwrap_or(""), &after.issues), "review lease expired", now, &Actor::Podcode)?);
         Ok(out)
     }
 
@@ -1446,7 +1446,7 @@ impl SuperStore {
         set(&mut g, "activity", json!([event(now, &creator.json(), "created", &[])]));
         let mut issues = stored.issues.clone();
         issues.push(g.clone());
-        self.write(&mut inner, &Stored { issues, issue_keys: counters, ..stored.clone() })?;
+        self.write_issues(&mut inner, &stored, issues, &counters)?;
         if parent_id.is_some_and(|p| !p.is_empty()) {
             self.release_split_parents_in(&mut inner, &creator, now)?;
         }
@@ -1794,7 +1794,7 @@ impl SuperStore {
             })
             .collect();
         self.put(&mut inner, &stored, issues)?;
-        Ok(self.read(&mut inner)?.issues)
+        Ok(self.read(&mut inner)?.issues.clone())
     }
 
     /// Puts an issue back as it was (undo); None removes it.

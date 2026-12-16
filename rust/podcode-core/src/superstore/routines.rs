@@ -82,14 +82,19 @@ fn find<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
 }
 
 impl SuperStore {
-    fn put_stored(&self, inner: &mut super::Inner, stored: Stored) -> Result<(), StoreError> {
-        self.write(inner, &stored)
+    fn read_for_update(&self, inner: &mut super::Inner) -> Result<Stored, StoreError> {
+        Ok(std::sync::Arc::unwrap_or_clone(self.read(inner)?))
+    }
+
+    fn put_stored(&self, inner: &mut super::Inner, mut stored: Stored) -> Result<(), StoreError> {
+        let issues = std::mem::take(&mut stored.issues);
+        self.write_issues(inner, &stored, issues, &stored.issue_keys)
     }
 
     /// The user's routine is on at once; one the SuperAgent proposes waits, off, until confirmed.
     pub fn add_routine(&self, input: &Map<String, Value>, by_user: bool, now: f64) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         if stored.routines.len() >= MAX_ROUTINES {
             return Err(StoreError::new(409, format!("{MAX_ROUTINES} routines exist already. Remove one first.")));
         }
@@ -128,7 +133,7 @@ impl SuperStore {
     /// Changes a routine (the user); `confirm` turns a proposal into a routine that runs.
     pub fn update_routine(&self, id: &str, patch: &Map<String, Value>) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let Some(old) = find(&stored.routines, id).cloned() else { return Err(StoreError::new(404, "No routine with that id.")) };
         let mut next = old.as_object().cloned().unwrap_or_default();
         if patch.contains_key("name") {
@@ -166,7 +171,7 @@ impl SuperStore {
 
     pub fn remove_routine(&self, id: &str) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let Some(routine) = find(&stored.routines, id).cloned() else { return Err(StoreError::new(404, "No routine with that id.")) };
         stored.routines.retain(|r| string(r.get("id")) != Some(id));
         self.put_stored(&mut inner, stored)?;
@@ -176,7 +181,7 @@ impl SuperStore {
     /// The routines due now, each marked as run, so it is news once per slot: (routine, dueAt).
     pub fn take_due_routines<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<Vec<(Value, f64)>, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let due: Vec<(Value, f64)> = stored.routines.iter().filter_map(|r| routine_due(r, now).map(|at| (r.clone(), at))).collect();
         if !due.is_empty() {
             let ran: Vec<Option<&str>> = due.iter().map(|(r, _)| string(r.get("id"))).collect();
@@ -202,7 +207,7 @@ impl SuperStore {
     /// An approval used by a step: never again.
     pub fn consume_ask(&self, id: &str, by: &str, now: f64) -> Result<(), StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         stored.asks = stored
             .asks
             .iter()
@@ -221,13 +226,13 @@ impl SuperStore {
     }
 
     pub fn open_asks(&self) -> Result<Vec<Value>, StoreError> {
-        Ok(self.stored()?.asks.into_iter().filter(is_open).collect())
+        Ok(self.stored()?.asks.iter().filter(|a| is_open(a)).cloned().collect())
     }
 
     /// A question to the user, with its options, and what it is for.
     pub fn ask(&self, input: &Map<String, Value>, now: f64) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let open: Vec<&Value> = stored.asks.iter().filter(|a| is_open(a)).collect();
         if open.len() >= MAX_OPEN_ASKS {
             return Err(StoreError::new(409, format!("{MAX_OPEN_ASKS} questions already wait for the user. Wait for answers before asking more.")));
@@ -271,7 +276,7 @@ impl SuperStore {
     /// Open questions asked before `before` are put aside (dismissed, marked expired).
     pub fn expire_asks(&self, before: f64, now: f64) -> Result<Vec<Value>, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let old: Vec<Value> = stored.asks.iter().filter(|a| is_open(a) && js::to_number(a.get("createdAt")) < before).cloned().collect();
         if old.is_empty() {
             return Ok(old);
@@ -299,7 +304,7 @@ impl SuperStore {
     /// The user answered (a click or their own words), or put it aside (None).
     pub fn answer(&self, ask_id: &str, answer: Option<&str>, now: f64) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let Some(ask) = find(&stored.asks, ask_id).cloned() else { return Err(StoreError::new(404, "That question is gone.")) };
         if !is_open(&ask) {
             return Err(StoreError::new(409, "That question was already answered."));
@@ -319,7 +324,7 @@ impl SuperStore {
     /// One thing the SuperAgent did, first in the decision log: `{ id, at, ...action }`.
     pub fn record(&self, action: &Map<String, Value>, now: f64) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let mut entry = Map::new();
         set(&mut entry, "id", Value::from(self.env.uuid().chars().take(8).collect::<String>()));
         set(&mut entry, "at", js_num(now));
@@ -351,7 +356,7 @@ impl SuperStore {
 
     fn change_action(&self, id: &str, change: impl FnOnce(&mut Map<String, Value>)) -> Result<Value, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let Some(action) = find(&stored.log, id).cloned() else { return Err(StoreError::new(404, "That decision is gone from the log.")) };
         let mut next = action.as_object().cloned().unwrap_or_default();
         change(&mut next);
@@ -373,7 +378,7 @@ impl SuperStore {
     /// True once per local day: the first call that day takes the morning brief.
     pub fn take_brief<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<bool, StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let day = local_day(now);
         if stored.brief_day.as_deref() == Some(day.as_str()) {
             return Ok(false);
@@ -385,9 +390,9 @@ impl SuperStore {
 
     /// What its own turns spent today (local day); a new day starts at zero.
     pub fn spent_today<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<f64, StoreError> {
-        let spend = self.stored()?.auto_spend;
+        let stored = self.stored()?;
         let day = local_day(now);
-        Ok(match spend {
+        Ok(match &stored.auto_spend {
             Some(s) if string(s.get("day")) == Some(day.as_str()) => js::to_number(s.get("usd")),
             _ => 0.0,
         })
@@ -399,7 +404,7 @@ impl SuperStore {
             return Ok(());
         }
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         let day = local_day(now);
         let today = match &stored.auto_spend {
             Some(s) if string(s.get("day")) == Some(day.as_str()) => js::to_number(s.get("usd")),
@@ -411,7 +416,7 @@ impl SuperStore {
 
     pub fn note_wake(&self, now: f64) -> Result<(), StoreError> {
         let mut inner = self.lock();
-        let mut stored = self.read(&mut inner)?;
+        let mut stored = self.read_for_update(&mut inner)?;
         stored.wakes.push(js_num(now));
         self.put_stored(&mut inner, stored)
     }

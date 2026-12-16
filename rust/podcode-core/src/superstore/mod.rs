@@ -25,6 +25,19 @@ pub use issues::{built_by, Actor, BatchItem, ClaimCheck, NewIssue, Patch, Who, C
 pub use issues_model::Issue;
 pub use routines::{local_day, routine_due, MAX_OPEN_ASKS, MAX_ROUTINES};
 
+/// Read-only issue list. The store lock is released before callers inspect the snapshot,
+/// so they can safely make another store call while iterating over this version.
+#[derive(Default)]
+pub struct IssueSnapshot(Arc<Stored>);
+
+impl std::ops::Deref for IssueSnapshot {
+    type Target = [Issue];
+
+    fn deref(&self) -> &[Issue] {
+        &self.0.issues
+    }
+}
+
 /// A project's issue-key code (ACH, OBX): what the SuperStore needs of the Store (ACH-270).
 pub trait ProjectCodes: Send + Sync {
     /// The project's code, or None for an unknown project or one with no code.
@@ -88,7 +101,7 @@ impl std::error::Error for StoreError {}
 
 pub(crate) struct Inner {
     /// What the two files hold, under both files' stamps.
-    cache: Option<(String, Stored)>,
+    cache: Option<(String, Arc<Stored>)>,
     /// Set by a read that migrated or reconciled issues: the read writes the result back.
     pending_write: bool,
 }
@@ -112,14 +125,14 @@ impl SuperStore {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn stored(&self) -> Result<Stored, StoreError> {
+    fn stored(&self) -> Result<Arc<Stored>, StoreError> {
         let mut inner = self.lock();
         self.read(&mut inner)
     }
 
     /// The SuperAgent's view: its asks, its decision log, the issues and the routines.
     pub fn view(&self, agent_id: Option<&str>) -> Result<Value, StoreError> {
-        let s = self.stored()?;
+        let s = Arc::unwrap_or_clone(self.stored()?);
         let mut out = Map::new();
         js::set(&mut out, "agentId", agent_id.map_or(Value::Null, Value::from));
         js::set(&mut out, "asks", Value::Array(s.asks));
@@ -130,15 +143,19 @@ impl SuperStore {
     }
 
     pub fn routines(&self) -> Result<Vec<Value>, StoreError> {
-        Ok(self.stored()?.routines)
+        Ok(self.stored()?.routines.clone())
+    }
+
+    pub fn issue_snapshot(&self) -> Result<IssueSnapshot, StoreError> {
+        self.stored().map(IssueSnapshot)
     }
 
     pub fn issues(&self) -> Result<Vec<Issue>, StoreError> {
-        Ok(self.stored()?.issues)
+        Ok(self.stored()?.issues.clone())
     }
 
     pub fn issue(&self, id: &str) -> Result<Issue, StoreError> {
-        self.stored()?.issues.into_iter().find(|g| js::string(g.get("id")) == Some(id)).ok_or_else(|| StoreError::new(404, "No issue with that id."))
+        self.stored()?.issues.iter().find(|g| js::string(g.get("id")) == Some(id)).cloned().ok_or_else(|| StoreError::new(404, "No issue with that id."))
     }
 
     /// An issue by its id or its key (ACH-25, any case; ACH-025 is ACH-25).

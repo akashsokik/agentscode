@@ -459,3 +459,44 @@ fn callers_cannot_mutate_cached_issues_or_steal_a_claim() {
     assert!(error.message.contains("claimed by ada"), "{error}");
     assert_eq!(store.issue_by_ref(key).unwrap()["claim"]["agentId"], "ada");
 }
+
+#[test]
+fn readers_share_a_snapshot_until_a_successful_mutation() {
+    let (dir, store) = seeded_cache();
+    let original = store.stored().unwrap();
+    let snapshot = store.issue_snapshot().unwrap();
+    let issue = &snapshot[3];
+    let id = issue["id"].as_str().unwrap();
+    let key = issue["key"].as_str().unwrap();
+    let mut returned = store.issue(id).unwrap();
+    returned["activity"].as_array_mut().unwrap().clear();
+    assert_eq!(store.issue_by_ref(key).unwrap(), *issue);
+    assert!(Arc::ptr_eq(&original, &store.stored().unwrap()));
+
+    // A refused claim must leave both the snapshot and the files alone.
+    let before = files(dir.path());
+    let refused = ClaimCheck { in_scope: &|_| false, name_of: &str::to_owned, role: None, reviews: false };
+    assert_eq!(store.claim_issue(key, "ada", &refused, SystemEnv.now_ms()).unwrap_err().status, 403);
+    assert!(Arc::ptr_eq(&original, &store.stored().unwrap()));
+    assert_eq!(files(dir.path()), before);
+
+    let check = ClaimCheck { in_scope: &|_| true, ..refused };
+    store.claim_issue(key, "ada", &check, SystemEnv.now_ms()).unwrap();
+    let updated = store.stored().unwrap();
+    assert!(!Arc::ptr_eq(&original, &updated));
+    assert_eq!(issue["status"], "todo");
+    assert_eq!(store.issue_snapshot().unwrap()[3]["claim"]["agentId"], "ada");
+    assert_eq!(store.issue(id).unwrap()["claim"]["agentId"], "ada");
+    let fresh = SuperStore::new(dir.path(), store.codes.clone(), Arc::new(SystemEnv));
+    assert_eq!(fresh.issue_by_ref(key).unwrap(), store.issue(id).unwrap());
+}
+
+#[test]
+fn parsing_preserves_nested_javascript_index_order_and_ordinary_key_order() {
+    let raw = r#"{"z":[{"first":true,"4294967295":null,"10":0,"02":2,"4294967294":5,"2":{"s":1,"1":0},"0":3}],"a":"end"}"#;
+    let value = js::parse(raw).unwrap();
+    // Check actual iteration order, independent of the JS writer's own key sorting.
+    assert_eq!(js::stringify(&serde_json::from_str(raw).unwrap()), serde_json::to_string(&value).unwrap());
+    assert_eq!(serde_json::to_string(&value).unwrap(),
+        r#"{"z":[{"0":3,"2":{"1":0,"s":1},"10":0,"4294967294":5,"first":true,"4294967295":null,"02":2}],"a":"end"}"#);
+}

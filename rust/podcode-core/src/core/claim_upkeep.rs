@@ -245,9 +245,9 @@ impl Loop {
         let waiting: Vec<String> = self.st.upkeep.sandbox_pending.iter().map(|(agent, _)| agent.clone()).collect();
         for agent in waiting { self.deliver_sandbox(store, &agent); }
         let from = self.st.upkeep.notices_from;
-        for issue in desk.issues().store.issues().unwrap_or_default() {
-            let id = is(&issue, "id").to_string();
-            let events = activity(&issue);
+        for issue in desk.issues().store.issue_snapshot().unwrap_or_default().iter() {
+            let id = is(issue, "id").to_string();
+            let events = activity(issue);
             // The SuperAgent's assignment made a claim (ACH-147, M1): the agent is told once.
             for (n, e) in events.iter().enumerate() {
                 if s(e, "kind") != "claim" || s(e, "text") != "assigned" || s(e, "to").is_empty() { continue; }
@@ -256,10 +256,10 @@ impl Loop {
                 let handed = events.iter().any(|x| x.get("at") == e.get("at") && s(x, "ref").starts_with("delegation:"));
                 let holder = issue.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str);
                 if handed || holder != Some(s(e, "to")) { self.st.upkeep.split_noticed.insert(key); continue; }
-                if self.notice_assigned(store, &issue, s(e, "to")) { self.st.upkeep.split_noticed.insert(key); }
+                if self.notice_assigned(store, issue, s(e, "to")) { self.st.upkeep.split_noticed.insert(key); }
             }
-            if is(&issue, "status") == "in_review" && issue.get("review").is_none_or(Value::is_null) {
-                if let Some(reviewer) = IssueTools::review_handoff(store, &issue).filter(|r| store.has_agent(r)) {
+            if is(issue, "status") == "in_review" && issue.get("review").is_none_or(Value::is_null) {
+                if let Some(reviewer) = IssueTools::review_handoff(store, issue).filter(|r| store.has_agent(r)) {
                     if let Ok(Some(_)) = desk.issues().store.take_delegated_claim(&id, &reviewer, true, &Actor::Podcode, now) { self.st.upkeep.publish = true; }
                 }
             }
@@ -268,13 +268,13 @@ impl Loop {
                 if s(e, "kind") != "release" || s(e, "from").is_empty() || e.get("by").and_then(|b| b.get("kind")).and_then(Value::as_str) != Some("podcode") || (text != "lease expired" && text != "review lease expired") { continue; }
                 let key = format!("{id}:{n}");
                 if self.st.upkeep.split_noticed.contains(&key) || num(e.get("at")) < from { continue; }
-                if self.notice_lapsed(store, &issue, s(e, "from"), text == "review lease expired") { self.st.upkeep.split_noticed.insert(key); }
+                if self.notice_lapsed(store, issue, s(e, "from"), text == "review lease expired") { self.st.upkeep.split_noticed.insert(key); }
             }
             for (n, e) in events.iter().enumerate() {
                 if s(e, "kind") != "release" || s(e, "from").is_empty() || !s(e, "text").starts_with("split into ") { continue; }
                 let key = format!("{id}:{n}");
                 if self.st.upkeep.split_noticed.contains(&key) || num(e.get("at")) < from { continue; }
-                if self.notice_split(store, &desk, &issue, s(e, "from"), s(e, "text")) { self.st.upkeep.split_noticed.insert(key); }
+                if self.notice_split(store, &desk, issue, s(e, "from"), s(e, "text")) { self.st.upkeep.split_noticed.insert(key); }
             }
         }
         self.st.upkeep.settling = false;
@@ -377,7 +377,8 @@ impl Loop {
         let Some(dev) = store.agent(id).cloned() else { return true };
         if !self.can_start_turn(id) || self.notice_held(store, &dev) { return false; }
         let parent = is(issue, "id");
-        let children: Vec<Issue> = desk.issues().store.issues().unwrap_or_default().into_iter()
+        let issues = desk.issues().store.issue_snapshot().unwrap_or_default();
+        let children: Vec<&Issue> = issues.iter()
             .filter(|g| is(g, "parentId") == parent && !matches!(is(g, "status"), "done" | "canceled")).collect();
         let parts: Vec<&str> = children.iter().map(|g| is(g, "key")).collect();
         let briefs: Vec<String> = children.iter().take(10).map(|g| format!("- {} \"{}\": {}", is(g, "key"), clip(is(g, "title"), 100), clip(&is(g, "text").split_whitespace().collect::<Vec<_>>().join(" "), 600))).collect();
@@ -424,9 +425,9 @@ impl Loop {
     pub(super) fn warn_lapsing(&mut self, store: &mut Store) {
         let Some(desk) = self.desk() else { return };
         let now = Self::claim_clock();
-        let issues = desk.issues().store.issues().unwrap_or_default();
+        let issues = desk.issues().store.issue_snapshot().unwrap_or_default();
         self.prune_lapse_maps(&issues);
-        for issue in &issues {
+        for issue in issues.iter() {
             let claim = (is(issue, "status") == "in_progress").then(|| issue.get("claim")).flatten();
             let review = (is(issue, "status") == "in_review").then(|| issue.get("review")).flatten().filter(|r| !js::truthy(r.get("verdict")));
             for (lease, review) in [(claim, false), (review, true)] {

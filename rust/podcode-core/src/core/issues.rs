@@ -180,7 +180,7 @@ impl Issues {
         self.hooks().changed();
         let listeners = self.listeners.read().unwrap().clone();
         if !listeners.is_empty() {
-            let issues = self.store.issues().unwrap_or_default();
+            let issues = self.store.issue_snapshot().unwrap_or_default();
             let mut store = core.store.lock().await;
             for listener in listeners {
                 listener(&mut store, &issues);

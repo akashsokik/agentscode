@@ -225,15 +225,15 @@ impl IssueTools {
         let now = self.now();
         {
             let store = core.store.lock().await;
-            for issue in self.issues.store.issues().unwrap_or_default() {
-                if issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
+            for issue in self.issues.store.issue_snapshot().unwrap_or_default().iter() {
+                if issue_field(issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
                     continue;
                 }
-                let Some((_, reviewer)) = Self::open_review_handoff(&store, &issue) else { continue };
+                let Some((_, reviewer)) = Self::open_review_handoff(&store, issue) else { continue };
                 if store.agent(&reviewer).is_none() {
                     continue;
                 }
-                let _ = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now);
+                let _ = self.issues.store.take_delegated_claim(issue_field(issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now);
             }
         }
         let _ = self.issues.publish(core).await;
@@ -279,7 +279,7 @@ impl IssueTools {
 
     /// manager.ts heldIssues: claims in progress and reviews under way.
     fn held_issues(&self, agent_id: &str) -> Vec<Issue> {
-        Self::held_in(&self.issues.store.issues().unwrap_or_default(), agent_id)
+        Self::held_in(&self.issues.store.issue_snapshot().unwrap_or_default(), agent_id)
     }
 
     /// heldIssues over issues already read: what runs under the issue store's own lock reads none
@@ -399,18 +399,18 @@ impl IssueTools {
         }
         let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| field(a, "id"));
         let (to_id, from_id) = (field(to, "id"), field(from, "id"));
-        for issue in self.issues.store.issues().unwrap_or_default() {
-            if !keys.contains(issue_field(&issue, "key").unwrap_or("")) || issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
+        for issue in self.issues.store.issue_snapshot().unwrap_or_default().iter() {
+            if !keys.contains(issue_field(issue, "key").unwrap_or("")) || issue_field(issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
                 continue;
             }
-            let lead = issue_field(&issue, "projectId").and_then(|p| store.project(p)).map(|p| field(p, "leadId"));
+            let lead = issue_field(issue, "projectId").and_then(|p| store.project(p)).map(|p| field(p, "leadId"));
             if Some(&from_id) != super_id.as_ref() && Some(&from_id) != lead.as_ref() {
                 continue;
             }
-            if Self::review_barred(store, &issue, &to_id).is_some() {
+            if Self::review_barred(store, issue, &to_id).is_some() {
                 continue;
             }
-            self.state.lock().unwrap().reservations.insert(issue_field(&issue, "id").unwrap_or("").to_string(), (to_id.clone(), self.now() + REVIEW_RESERVE_MS));
+            self.state.lock().unwrap().reservations.insert(issue_field(issue, "id").unwrap_or("").to_string(), (to_id.clone(), self.now() + REVIEW_RESERVE_MS));
         }
     }
 

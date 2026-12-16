@@ -11,8 +11,10 @@ use super::issues_model::{self as model, is_open_issue, Issue};
 use super::js::{self, num, set, string, stringify};
 use super::{Inner, StoreError, SuperStore};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 
 const ASKS_KEPT: usize = 50;
 const LOG_KEPT: usize = 200;
@@ -76,9 +78,9 @@ fn write_text(file: &Path, text: &str) -> Result<String, StoreError> {
 }
 
 /// The first 16 hex digits of the sha256 of the list's JSON text.
-fn legacy_stamp(list: &[Value]) -> String {
+fn legacy_stamp(list: &Value) -> String {
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(stringify(&Value::Array(list.to_vec())).as_bytes());
+    let digest = Sha256::digest(stringify(list).as_bytes());
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
@@ -320,12 +322,12 @@ fn migrate_action(action: &Value) -> Result<Value, ()> {
 }
 
 /// super.json's old-format copy of the issues: "issues" when it has any, else "goals".
-fn stored_issues(raw: &Map<String, Value>) -> Vec<Value> {
-    match (raw.get("issues").and_then(Value::as_array), raw.get("goals").and_then(Value::as_array)) {
-        (Some(issues), _) if !issues.is_empty() => issues.clone(),
-        (_, Some(goals)) => goals.clone(),
-        (Some(issues), None) => issues.clone(),
-        (None, None) => Vec::new(),
+fn stored_issues(raw: &Map<String, Value>) -> Option<&Value> {
+    let issues = raw.get("issues").filter(|v| v.is_array());
+    let goals = raw.get("goals").filter(|v| v.is_array());
+    match issues {
+        Some(Value::Array(items)) if items.is_empty() => goals.or(issues),
+        _ => issues.or(goals),
     }
 }
 
@@ -336,7 +338,11 @@ fn closed_at(g: &Issue) -> f64 {
 
 /// Open issues by their order (renumbered 0, 1, 2, ...), then the latest done or canceled ones, newest first.
 pub(super) fn order_issues(issues: &[Issue]) -> Vec<Issue> {
-    let mut open: Vec<Issue> = issues.iter().filter(|g| is_open_issue(g)).cloned().collect();
+    order_owned_issues(issues.to_vec())
+}
+
+fn order_owned_issues(issues: Vec<Issue>) -> Vec<Issue> {
+    let (mut open, mut closed): (Vec<_>, Vec<_>) = issues.into_iter().partition(is_open_issue);
     open.sort_by(|a, b| {
         let order = js::to_number(a.get("order")) - js::to_number(b.get("order"));
         let diff = if order != 0.0 && !order.is_nan() { order } else { js::to_number(a.get("createdAt")) - js::to_number(b.get("createdAt")) };
@@ -345,7 +351,6 @@ pub(super) fn order_issues(issues: &[Issue]) -> Vec<Issue> {
     for (i, g) in open.iter_mut().enumerate() {
         set(g, "order", Value::from(i));
     }
-    let mut closed: Vec<Issue> = issues.iter().filter(|g| !is_open_issue(g)).cloned().collect();
     closed.sort_by(|a, b| js::cmp(closed_at(b) - closed_at(a)));
     closed.truncate(DONE_ISSUES_KEPT);
     open.extend(closed);
@@ -376,7 +381,8 @@ impl SuperStore {
 
     /// The store, from the kept copy while both files are unchanged; a read that migrated or
     /// reconciled issues writes the result back at once, so it happens once.
-    pub(super) fn read(&self, inner: &mut Inner) -> Result<Stored, StoreError> {
+    /// Readers share an immutable snapshot. Only copy the fields a caller returns or changes.
+    pub(super) fn read(&self, inner: &mut Inner) -> Result<Arc<Stored>, StoreError> {
         let (stamp, settled) = self.stamps();
         if let Some((kept, stored)) = &inner.cache {
             if *kept == stamp {
@@ -384,7 +390,7 @@ impl SuperStore {
             }
         }
         inner.cache = None;
-        let stored = self.read_file(inner, None);
+        let stored = Arc::new(self.read_file(inner, None));
         if inner.pending_write {
             inner.pending_write = false;
             self.write(inner, &stored)?;
@@ -399,8 +405,8 @@ impl SuperStore {
     /// The two files as stored: from disk, or from the text this store just wrote.
     fn read_file(&self, inner: &mut Inner, texts: Option<(&str, &str)>) -> Stored {
         let main = match texts {
-            Some((main, _)) => Some(main.to_string()),
-            None => read_text(&self.main_file),
+            Some((main, _)) => Some(Cow::Borrowed(main)),
+            None => read_text(&self.main_file).map(Cow::Owned),
         };
         let issues_text = texts.map(|(_, issues)| issues);
         if let Some(stored) = main.as_deref().and_then(js::parse).and_then(|raw| self.stored_from(inner, &raw, issues_text)) {
@@ -444,18 +450,21 @@ impl SuperStore {
         let raw_keys = raw.get("issueKeys").filter(|v| v.is_object() || v.is_array()).map(sanitize_counters);
         let mut counters = max_counters(&[file.as_ref().map(|f| &f.issue_keys), raw_keys.as_ref()]);
         let issues2 = raw.get("issues2");
-        let current: Option<Vec<Issue>> = match &file {
-            Some(f) => Some(f.issues.clone()),
+        let legacy_raw = stored_issues(raw);
+        let legacy_changed = match (&file, legacy_raw) {
+            (Some(f), Some(list)) => f.legacy != legacy_stamp(list),
+            _ => false,
+        };
+        // Most reads see a matching pair. Transfer the validated issues without building
+        // a second backlog or migrating either of the two legacy arrays.
+        let has_file = file.is_some();
+        let cut_short = file.as_ref().is_some_and(|f| string(raw.get("issuesWrite")).is_some_and(|w| Some(w) != f.write.as_deref()));
+        let current = match file {
+            Some(f) if legacy_raw.is_some() && !legacy_changed && issues2.is_none() => return (f.issues, counters),
+            Some(f) => Some(f.issues),
             None => issues2.and_then(Value::as_array).map(|items| items.iter().filter(|i| valid_issue(i)).map(as_issue).collect()),
         };
-        let has_legacy = raw.get("issues").is_some_and(Value::is_array) || raw.get("goals").is_some_and(Value::is_array);
-        let legacy_raw = has_legacy.then(|| stored_issues(raw));
-        if let (Some(f), Some(list)) = (&file, &legacy_raw) {
-            if f.legacy == legacy_stamp(list) && issues2.is_none() {
-                return (f.issues.clone(), counters);
-            }
-        }
-        let legacy: Option<Vec<Issue>> = legacy_raw.as_ref().map(|list| {
+        let legacy: Option<Vec<Issue>> = legacy_raw.and_then(Value::as_array).map(|list| {
             let mut old: Vec<Issue> = list.iter().filter(|o| model::is_legacy_issue(o)).map(as_issue).collect();
             old.sort_by(|a, b| js::cmp(js::to_number(a.get("createdAt")) - js::to_number(b.get("createdAt"))));
             old
@@ -476,15 +485,14 @@ impl SuperStore {
             key
         };
         // super.json says this build saved it but issues.json is from an earlier save: cut short.
-        let cut_short = file.is_some() && string(raw.get("issuesWrite")).is_some_and(|w| Some(w) != file.as_ref().and_then(|f| f.write.as_deref()));
         let why = if cut_short { "Recovered after a save was cut short." } else { "Changed by an older PodCode build." };
         let issues = order_issues(&model::reconcile_issues(current.clone(), legacy, key_for, self.env.now_ms(), why));
         let as_text = |list: &Option<Vec<Issue>>| list.as_ref().map_or_else(|| "null".to_string(), |l| stringify(&Value::Array(l.iter().cloned().map(Value::Object).collect())));
-        let changed = file.is_none()
+        let changed = !has_file
             || issues2.is_some()
             || as_text(&Some(issues.clone())) != as_text(&current)
-            || legacy_raw.as_ref().is_some_and(|list| file.as_ref().is_some_and(|f| f.legacy != legacy_stamp(list)));
-        if changed && (file.is_some() || !issues.is_empty() || has_legacy || issues2.is_some()) {
+            || legacy_changed;
+        if changed && (has_file || !issues.is_empty() || legacy_raw.is_some() || issues2.is_some()) {
             inner.pending_write = true;
         }
         (issues, counters)
@@ -494,12 +502,16 @@ impl SuperStore {
     /// be read is set aside, never overwritten.
     fn read_issues_file(&self, text: Option<&str>) -> Option<IssuesFile> {
         let text = match text {
-            Some(t) => t.to_string(),
-            None => read_text(&self.issues_file)?,
+            Some(t) => Cow::Borrowed(t),
+            None => Cow::Owned(read_text(&self.issues_file)?),
         };
         let parsed = js::parse(&text).and_then(|raw| {
-            let raw = raw.as_object()?.clone();
-            let issues = raw.get("issues")?.as_array()?.iter().filter(|i| valid_issue(i)).map(|i| with_valid_claim(as_issue(i))).collect();
+            let Value::Object(mut raw) = raw else { return None };
+            let Value::Array(items) = js::remove(&mut raw, "issues")? else { return None };
+            let issues = items.into_iter().filter(valid_issue).filter_map(|v| match v {
+                Value::Object(issue) => Some(with_valid_claim(issue)),
+                _ => None,
+            }).collect();
             let issue_keys = raw.get("issueKeys").filter(|v| v.is_object() || v.is_array()).map(sanitize_counters).unwrap_or_default();
             Some(IssuesFile { issues, issue_keys, legacy: string(raw.get("legacy")).unwrap_or("").to_string(), write: string(raw.get("write")).map(str::to_string) })
         });
@@ -514,6 +526,12 @@ impl SuperStore {
 
     /// Both files, from `stored`: super.json first, then issues.json.
     pub(super) fn write(&self, inner: &mut Inner, stored: &Stored) -> Result<(), StoreError> {
+        self.write_issues(inner, stored, stored.issues.clone(), &stored.issue_keys)
+    }
+
+    /// Issue mutations already own their replacement list. Sort it in place and borrow the rest
+    /// of the snapshot instead of cloning the old backlog just to replace it.
+    pub(super) fn write_issues(&self, inner: &mut Inner, stored: &Stored, issues: Vec<Issue>, keys: &Map<String, Value>) -> Result<(), StoreError> {
         let answered = |a: &Value| -> Result<bool, StoreError> {
             if a.is_null() {
                 return Err(StoreError::new(500, "Cannot read properties of null (reading 'answeredAt')"));
@@ -529,8 +547,9 @@ impl SuperStore {
         let mut asks = open;
         asks.extend(closed);
         asks.sort_by(|a, b| js::cmp(js::to_number(b.get("createdAt")) - js::to_number(a.get("createdAt"))));
-        let issues = order_issues(&stored.issues);
-        let legacy: Vec<Value> = issues.iter().map(model::legacy_issue).collect();
+        let issues = order_owned_issues(issues);
+        let legacy = Value::Array(issues.iter().map(model::legacy_issue).collect());
+        let digest = legacy_stamp(&legacy);
         let save: String = self.env.uuid().chars().take(8).collect();
         let mut next = Map::new();
         set(&mut next, "asks", Value::Array(asks));
@@ -542,24 +561,26 @@ impl SuperStore {
         if let Some(day) = stored.brief_day.as_ref().filter(|d| !d.is_empty()) {
             set(&mut next, "briefDay", Value::from(day.clone()));
         }
-        set(&mut next, "issues", Value::Array(legacy.clone()));
-        set(&mut next, "goals", Value::Array(legacy.clone()));
-        set(&mut next, "issueKeys", Value::Object(stored.issue_keys.clone()));
+        set(&mut next, "issues", legacy.clone());
+        set(&mut next, "goals", legacy);
+        set(&mut next, "issueKeys", Value::Object(keys.clone()));
         set(&mut next, "issuesWrite", Value::from(save.clone()));
         set(&mut next, "routines", Value::Array(stored.routines.clone()));
-        let main = format!("{}\n", stringify(&Value::Object(next)));
+        let mut main = stringify(&Value::Object(next));
+        main.push('\n');
         let mut file = Map::new();
         set(&mut file, "issues", Value::Array(issues.into_iter().map(Value::Object).collect()));
-        set(&mut file, "issueKeys", Value::Object(stored.issue_keys.clone()));
-        set(&mut file, "legacy", Value::from(legacy_stamp(&legacy)));
+        set(&mut file, "issueKeys", Value::Object(keys.clone()));
+        set(&mut file, "legacy", Value::from(digest));
         set(&mut file, "write", Value::from(save));
-        let issues_text = format!("{}\n", stringify(&Value::Object(file)));
+        let mut issues_text = stringify(&Value::Object(file));
+        issues_text.push('\n');
         inner.cache = None;
         let main_stamp = write_text(&self.main_file, &main)?;
         let issues_stamp = write_text(&self.issues_file, &issues_text)?;
         // What a read of the two files gives, from the text just written: the next read needs neither
         // the disk nor a wait for the racy window.
-        let written = self.read_file(inner, Some((&main, &issues_text)));
+        let written = Arc::new(self.read_file(inner, Some((&main, &issues_text))));
         if inner.pending_write {
             inner.pending_write = false;
             return Ok(());

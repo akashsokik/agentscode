@@ -34,7 +34,7 @@ fn write_value(out: &mut String, value: &Value) {
         }
         Value::Object(map) => {
             out.push('{');
-            for (i, (key, item)) in ordered(map).into_iter().enumerate() {
+            for (i, (key, item)) in ordered_entries(map).enumerate() {
                 if i > 0 {
                     out.push(',');
                 }
@@ -200,31 +200,38 @@ fn index_key(key: &str) -> Option<u32> {
 
 /// The map's entries in JavaScript's key order.
 pub fn ordered(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
-    let mut indexed: Vec<(u32, &String, &Value)> = map.iter().filter_map(|(k, v)| index_key(k).map(|n| (n, k, v))).collect();
-    if indexed.is_empty() {
-        return map.iter().collect();
-    }
-    indexed.sort_by_key(|(n, _, _)| *n);
-    indexed.into_iter().map(|(_, k, v)| (k, v)).chain(map.iter().filter(|(k, _)| index_key(k).is_none())).collect()
+    ordered_entries(map).collect()
+}
+
+// Most objects have no array-index keys. Stream their entries straight to the writer.
+fn ordered_entries(map: &Map<String, Value>) -> impl Iterator<Item = (&String, &Value)> {
+    let mut indexed: Vec<_> = map.iter().filter_map(|(k, v)| index_key(k).map(|n| (n, k, v))).collect();
+    indexed.sort_unstable_by_key(|(n, _, _)| *n);
+    let ordinary_only = indexed.is_empty();
+    indexed.into_iter().map(|(_, k, v)| (k, v))
+        .chain(map.iter().filter(move |(k, _)| ordinary_only || index_key(k).is_none()))
 }
 
 /// A parsed value with every object's keys in JavaScript's order.
-pub fn normalize(value: Value) -> Value {
+pub fn normalize(mut value: Value) -> Value {
+    normalize_in_place(&mut value);
+    value
+}
+
+// preserve_order already gives the right order for ordinary field names. Only rebuild
+// a map if it has array-index keys, without copying any of its nested values.
+fn normalize_in_place(value: &mut Value) {
     match value {
-        Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
+        Value::Array(items) => items.iter_mut().for_each(normalize_in_place),
         Value::Object(map) => {
-            let needs = map.keys().any(|k| index_key(k).is_some());
-            let map: Map<String, Value> = map.into_iter().map(|(k, v)| (k, normalize(v))).collect();
-            if !needs {
-                return Value::Object(map);
+            map.values_mut().for_each(normalize_in_place);
+            if map.keys().any(|k| index_key(k).is_some()) {
+                let mut entries: Vec<_> = std::mem::take(map).into_iter().collect();
+                entries.sort_by_key(|(k, _)| index_key(k).unwrap_or(u32::MAX));
+                map.extend(entries);
             }
-            let mut out = Map::new();
-            for (k, v) in ordered(&map) {
-                out.insert(k.clone(), v.clone());
-            }
-            Value::Object(out)
         }
-        other => other,
+        _ => {}
     }
 }
 
