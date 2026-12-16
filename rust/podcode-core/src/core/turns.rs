@@ -148,6 +148,7 @@ struct View {
 
 #[derive(Default, Clone)]
 struct AgentView {
+    only_asking: bool,
     /// The SuperAgent's Claude session is mid-turn: mail may be answered beside it (sideAnswer).
     side: bool,
     runner: bool,
@@ -426,6 +427,7 @@ impl TurnHost for Seams {
         self.0.tx.send(Cmd::Peer { agent: agent.into(), text: text.into(), task }).map_err(|_| "The turn loop stopped.".to_string())
     }
     fn user_turn(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.user_turn) }
+    fn only_asking(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.only_asking) }
     fn queued_user_tasks(&self, agent: &str) -> usize { self.view().agents.get(agent).map(|a| a.queued_user).unwrap_or(0) }
     fn start_user_task(&self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, images: &[Value], mentions: Option<&Value>) -> Result<(), String> {
         {
@@ -891,6 +893,7 @@ impl Loop {
 
     /// The snapshot mail reads (see the module notes), as the Store and the runners are now.
     fn publish(&mut self, store: &Store) {
+        self.glue.retain_tools(|id| store.has_agent(id));
         let in_flight = self.claim_turns_in_flight();
         let mut view = self.view.write().unwrap_or_else(|e| e.into_inner());
         view.agents = store.agents().map(|agent| {
@@ -901,6 +904,7 @@ impl Loop {
             let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
             let side_on = std::env::var("PODCODE_SIDE_ANSWERS").map(|v| v != "0").unwrap_or(true);
             (id.to_string(), AgentView {
+                only_asking: agent["status"] == "waiting" && self.glue.only_asking(id),
                 side: side_on && str_of(agent, "role") == "super" && str_of(agent, "engine") == "claude" && runner.and_then(ScopedRunner::side).is_some(),
                 runner: runner.is_some(),
                 busy,

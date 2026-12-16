@@ -57,6 +57,7 @@ pub trait TurnHost: Send + Sync {
     fn side_settled(&self, _agent: &str, _message: &Value, _reply: Option<&Value>, _reason: Option<&str>) {}
     /// The prompts waiting behind the agent's turn (runner.queuedUserTasks), for its queued count.
     fn queued_user_tasks(&self, _agent: &str) -> usize { 0 }
+    fn only_asking(&self, _agent: &str) -> bool { false }
     /// manager.ts `startUserTask`, for a channel post that names an agent.
     #[allow(clippy::too_many_arguments)]
     fn start_user_task(&self, _agent: &str, _text: &str, _prompt: &str, _task: Value, _channel: Value, _images: &[Value], _mentions: Option<&Value>) -> Result<(), String> {
@@ -571,7 +572,24 @@ impl CoreHost<'_> {
     }
 }
 
+/// Only autonomous SuperAgent conversations can be held. User work always goes through.
+pub(super) fn held_mail(store: &Store, issues: Option<&Issues>) -> Option<(usize, &'static str)> {
+    let id = store.agents().find(|a| a["role"] == "super")?["id"].as_str()?;
+    let mut pending = store.messages().iter().filter(|m| m["status"] == "queued" && m["toAgentId"] == id);
+    let first = pending.next()?;
+    let reason = super::wakeups::mail_hold(store, issues)?;
+    let user_started: std::collections::HashSet<_> = store.conversations().iter()
+        .filter(|c| c["userStarted"] == true).filter_map(|c| c["id"].as_str()).collect();
+    let count = std::iter::once(first).chain(pending)
+        .filter(|m| !m["conversationId"].as_str().is_some_and(|c| user_started.contains(c))).count();
+    (count > 0).then_some((count, reason))
+}
+
 impl Delivery for CoreHost<'_> {
+    fn hold(&mut self, store: &Store, agent: &str, _: &Value, conversation: &Value) -> Option<String> {
+        if conversation["userStarted"] == true || store.agent(agent)?["role"] != "super" { return None; }
+        super::wakeups::mail_hold(store, self.issues.as_deref()).map(String::from)
+    }
     fn ready(&mut self, agent: &str) -> bool { self.turns.ready(agent) }
     fn send(&mut self, agent: &str, text: &str, task: Value) -> Result<(), String> { self.turns.send(agent, text, task) }
     fn changed(&mut self, store: &mut Store, message: &Value) { self.publish_message(store, message); }

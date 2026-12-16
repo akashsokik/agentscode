@@ -56,7 +56,7 @@ pub trait Delivery {
     /// The turn prompt for a channel message (Channels::mention_prompt); None for the plain one.
     fn channel_prompt(&mut self, _store: &Store, _message: &Value) -> Option<String> { None }
     /// Why this message may not start a turn yet, or None.
-    fn hold(&mut self, _agent: &str, _message: &Value, _conversation: &Value) -> Option<String> { None }
+    fn hold(&mut self, _store: &Store, _agent: &str, _message: &Value, _conversation: &Value) -> Option<String> { None }
     /// The agent is in a turn the user gave it.
     fn user_turn(&mut self, _agent: &str) -> bool { false }
     /// Whether the host answers beside a running turn at all (the TypeScript `side` being given).
@@ -807,7 +807,7 @@ impl Mailbox {
                 Self::publish(cx, i);
                 continue;
             };
-            if cx.host.hold(id, &candidate, &found).filter(|h| !h.is_empty()).is_some() { continue; }
+            if cx.host.hold(cx.store, id, &candidate, &found).filter(|h| !h.is_empty()).is_some() { continue; }
             lead = Some(mid);
             break;
         }
@@ -868,7 +868,7 @@ impl Mailbox {
             if !batchable(&candidate) || !Self::known_sender(cx, &field(&candidate, "fromAgentId")) { continue; }
             let Some(conversation) = Self::conversation(cx, str_of(&candidate, "conversationId")) else { continue };
             if has(&conversation, "stopped") || has(&conversation, "userStarted") != for_user { continue; }
-            if cx.host.hold(id, &candidate, &conversation).filter(|h| !h.is_empty()).is_some() { continue; }
+            if cx.host.hold(cx.store, id, &candidate, &conversation).filter(|h| !h.is_empty()).is_some() { continue; }
             picked.push(mid.clone());
         }
         picked
@@ -890,7 +890,7 @@ impl Mailbox {
                 || is_remote_id(&field(&candidate, "fromAgentId")) || self.side_tried.contains(&id_of(&candidate)) { continue; }
             let Some(conversation) = Self::conversation(cx, str_of(&candidate, "conversationId")) else { continue };
             if has(&conversation, "stopped") || !Self::known_sender(cx, &field(&candidate, "fromAgentId")) { continue; }
-            if cx.host.hold(id, &candidate, &conversation).filter(|h| !h.is_empty()).is_some() { continue; }
+            if cx.host.hold(cx.store, id, &candidate, &conversation).filter(|h| !h.is_empty()).is_some() { continue; }
             if self.sides.get(id).map(HashSet::len).unwrap_or(0) >= SIDE_LIMIT { return; }
             if !cx.host.side(id, &candidate, &texts::side_prompt(&candidate)) { return; }
             self.sides.entry(id.into()).or_default().insert(id_of(&candidate));

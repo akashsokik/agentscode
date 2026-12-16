@@ -54,7 +54,7 @@ impl Delivery for Host {
         self.record(json!(["channelPrompt", m["id"]]));
         Some(format!("CHANNEL {} {}\n{}", string(get(m, "channelId")), string(get(m, "id")), string(get(m, "text"))))
     }
-    fn hold(&mut self, agent: &str, m: &Value, _c: &Value) -> Option<String> {
+    fn hold(&mut self, _store: &Store, agent: &str, m: &Value, _c: &Value) -> Option<String> {
         self.record(json!(["hold", agent, m["id"]]));
         self.script.get("hold").and_then(|h| h.get(str_of(m, "text").unwrap_or(""))).and_then(Value::as_str).map(String::from)
     }

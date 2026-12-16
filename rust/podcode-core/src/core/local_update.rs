@@ -63,25 +63,7 @@ impl LocalUpdateService {
             .filter(|a| matches!(a["status"].as_str(), Some("working" | "waiting")))
             .map(|a| s(a, "name").into())
             .collect();
-        let turns = core.presentation.comms().map(|(c, _)| c.turns());
-        let total = store
-            .agents()
-            .map(|a| {
-                let id = s(a, "id");
-                store
-                    .messages()
-                    .iter()
-                    .filter(|m| m["status"] == "queued" && m["toAgentId"] == id)
-                    .count()
-                    + turns.as_ref().map_or(0, |t| t.queued_user_tasks(id))
-            })
-            .sum::<usize>();
-        let super_id = store
-            .agents()
-            .find(|a| a["role"] == "super")
-            .map(|a| s(a, "id"));
-        let held = self.issues.issues().map_or(0, |i| i.held_count(super_id));
-        let queued = total.saturating_sub(held);
+        let (queued, _) = core.queue_counts(&store);
         status_from_slot(
             &entry["restartSlot"],
             s(&entry, "summary"),

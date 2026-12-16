@@ -2,13 +2,11 @@ tests/agentArchive.test.ts
 tests/agentHome.test.ts
 tests/antigravity.test.ts
 tests/askUserGuard.test.ts
-tests/askingUser.test.ts
 tests/attachments.test.ts
 tests/autonomy.test.ts
 tests/batchedMail.test.ts
 tests/browserBridge.test.ts
 tests/channels.test.ts
-tests/checkbackSlots.test.ts
 tests/checks.test.ts
 tests/claimConflicts.test.ts
 tests/claimFollowups.test.ts
@@ -34,7 +32,6 @@ tests/eyes.test.ts
 tests/fileCache.test.ts
 tests/frontDoor.test.ts
 tests/heavyFollowups.test.ts
-tests/heldMailHealth.test.ts
 tests/issueClaimHardening.test.ts
 tests/issueClaimPrompts.test.ts
 tests/issueClaims.test.ts

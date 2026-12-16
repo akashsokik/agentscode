@@ -1,0 +1,79 @@
+{
+  "issue": "ACH-279",
+  "source": "0879b737c172377913490a7295b2e1c8eecdc060",
+  "target": "rust/podcode-core/src/core/turns_tests.rs",
+  "files": {
+    "tests/askingUser.test.ts": {
+      "sha256": "37f1de8b8d52572984a56225a03d9355dd3982aad290330ca77ce95b11e3d338",
+      "coverage": [
+        {
+          "rust": "health_distinguishes_questions_from_running_tools_permissions_and_plans",
+          "lines": [
+            28,
+            35,
+            36,
+            41,
+            43,
+            47,
+            51,
+            59,
+            63,
+            68,
+            71,
+            84,
+            86,
+            87
+          ]
+        }
+      ]
+    },
+    "tests/heldMailHealth.test.ts": {
+      "sha256": "972cea353c1b6deb189716bcfab9bfe85690ee07ef90e22f06eeca41b15275b8",
+      "coverage": [
+        {
+          "rust": "held_reports_survive_restart_and_resume_after_the_update_turn",
+          "lines": [
+            44,
+            56,
+            57,
+            66,
+            67,
+            68,
+            69,
+            84,
+            85,
+            86,
+            107,
+            108,
+            113,
+            116,
+            119,
+            120,
+            121
+          ]
+        }
+      ]
+    },
+    "tests/checkbackSlots.test.ts": {
+      "sha256": "d2f95c64dd1f7a32461bb6724d635c3295b1bd48faa6de6f7d10168da4680327",
+      "coverage": [
+        {
+          "rust": "dropped_review_prompts_free_both_slots_before_the_next_checkback",
+          "lines": [
+            51,
+            55,
+            59,
+            60
+          ]
+        },
+        {
+          "rust": "stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight",
+          "lines": [
+            73,
+            74
+          ]
+        }
+      ]
+    }
+  }
+}

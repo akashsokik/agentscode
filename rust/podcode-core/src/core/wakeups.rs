@@ -231,7 +231,7 @@ impl WakeupsService {
         let comms = self.comms.comms();
         let update = {
             let mut store = core.store.lock().await;
-            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new(), update: None };
+            let mut host = Host { core, store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new(), update: None };
             host.note(SuperNote { agent_id: agent_id.into(), key: key.into(), text: text.into(), untrusted: None });
             host.update.take()
         };
@@ -354,7 +354,7 @@ impl Ticker {
         let comms = self.comms.comms();
         let (started, changed, update) = {
             let mut store = core.store.lock().await;
-            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new(), update: None };
+            let mut host = Host { core, store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new(), update: None };
             let mut stuck = self.stuck.lock().unwrap();
             run_tick(&mut host, &mut stuck);
             let (started, changed, update) = (std::mem::take(&mut host.started), std::mem::take(&mut host.changed), host.update.take());
@@ -378,8 +378,22 @@ impl Ticker {
     }
 }
 
+/// The same gate as SuperWatcher::held, evaluated against the current Store even
+/// before a runner exists (in particular, just after a restart).
+pub(super) fn mail_hold(store: &Store, issues: Option<&Issues>) -> Option<&'static str> {
+    let gate = GateSettings::from_json(&Value::Object(store.settings().clone()));
+    let now = now_ms();
+    crate::wakeups::gate::watcher_held(&gate, minute_of_day(None, now),
+        || issues.and_then(|i| i.store.wakes_since(now - 3_600_000.0).ok()).unwrap_or(0) as f64,
+        || {
+            let at = chrono::DateTime::from_timestamp_millis(now as i64).unwrap_or_default().with_timezone(&localtime::process_zone());
+            issues.and_then(|i| i.store.spent_today(&at).ok()).unwrap_or(0.0)
+        })
+}
+
 /// The tick's host on the Store, held for the whole tick (the async steps ran before it).
 struct Host<'a> {
+    core: &'a Runtime,
     store: &'a mut Store,
     issues: Arc<IssuesService>,
     comms: Option<&'a Comms>,
@@ -536,7 +550,11 @@ impl TickHost for Host<'_> {
     }
 
     /// The held mail's drain starts the SuperAgent's turn: the turn loop's (ACH-346), with WakeTurns.
-    fn drain_mail(&mut self, _super_id: &str) {}
+    fn drain_mail(&mut self, super_id: &str) {
+        if let Some(comms) = self.comms {
+            comms.with_mail_in(self.core, self.store, |mail, cx| mail.drain(cx, super_id));
+        }
+    }
 
     /// Runs after the tick, once the Store is let go (Ticker::tick).
     fn publish_super(&mut self) {}

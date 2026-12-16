@@ -46,7 +46,6 @@ pub struct Desktop {
 pub fn client() -> Option<Client> { CLIENT.get().cloned() }
 
 /// The current page's renderer error (shared/rendererErrors.ts's shape), or None.
-#[allow(dead_code)] // /api/health reads it (ACH-397 stage c)
 pub fn renderer_error() -> Option<Value> { RENDERER_ERROR.lock().unwrap().clone() }
 
 /// A fresh user key: 64 lowercase hex digits from the OS's random bytes.

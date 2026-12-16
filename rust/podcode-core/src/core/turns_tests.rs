@@ -505,6 +505,15 @@ async fn a_gone_reviewers_sandbox_results_are_dropped() {
 /// agent's due wake still starts.
 #[tokio::test(flavor = "multi_thread")]
 async fn stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight() {
+    checkback_after_slot_release(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dropped_review_prompts_free_both_slots_before_the_next_checkback() {
+    checkback_after_slot_release(true).await;
+}
+
+async fn checkback_after_slot_release(close_sessions: bool) {
     use super::super::wakeups::{Env, WakeTurns, WakeupsService};
     let dir = std::env::temp_dir().join(format!("turns-inflight-{}-{}", std::process::id(), uuid()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -525,11 +534,31 @@ async fn stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let view = Arc::new(RwLock::new(View::default()));
     let mut actor = Loop::new(core.clone(), None, issues, tx.clone(), view.clone());
-    let store = core.store.lock().await;
-    // Two slots whose prompts never ran: Ada and Bo are idle, with no runner busy.
-    actor.st.claim_turns.insert("a".into());
-    actor.st.claim_turns.insert("b".into());
-    assert!(!actor.rt.scoped.values().any(ScopedRunner::busy));
+    let mut store = core.store.lock().await;
+    if close_sessions {
+        for id in ["a", "b"] {
+            actor.runner_for(id);
+            let input = Input { text: "Keep going.".into(), task: Some(json!({"source":"user","summary":"Keep going."})), images: None };
+            actor.scoped_call(&mut store, id, |r,h| { r.send(h, input).unwrap(); });
+            assert!(actor.rt.scoped[id].busy());
+            actor.sent_back(&mut store, &json!({"id":format!("i-{id}"),"key":"WEB-1","title":"Fix it","claim":{"agentId":id}}), "Rex", "A test is missing.");
+        }
+        assert_eq!(actor.st.claim_turns.len(), 2);
+        for id in ["a", "b"] {
+            assert!(actor.st.claim_turns.contains(id));
+            actor.scoped_call(&mut store, id, |r,h| r.close(h));
+        }
+        let work = std::mem::take(&mut actor.st.work);
+        for item in work {
+            if matches!(&item, Work::Hook { hook: Hook::Cancelled(..), .. }) { actor.work(&mut store, item); }
+        }
+        assert!(actor.st.claim_turns.is_empty(), "both reservations are returned by the cancellation hooks");
+    } else {
+        // Two slots whose prompts never ran: Ada and Bo are idle, with no runner busy.
+        actor.st.claim_turns.insert("a".into());
+        actor.st.claim_turns.insert("b".into());
+        assert!(!actor.rt.scoped.values().any(ScopedRunner::busy));
+    }
     actor.publish(&store);
     let seams = Seams(Handle { tx, view });
     assert!(actor.st.claim_turns.is_empty(), "the claim scheduler must see the same free slots as wakeups");
@@ -661,4 +690,176 @@ async fn cancelled_claim_slots_are_returned_without_releasing_a_running_wake() {
     assert!(actor.st.claim_turns.contains("r"), "a running wake still owns this slot");
     actor.hook(&mut store, "r", Hook::TurnEnd(Map::from_iter([("ok".into(), json!(true))])));
     assert!(actor.st.claim_turns.is_empty());
+}
+
+/// ACH-117. Exercise the snapshot used by /api/health with the actual turn hooks.
+#[tokio::test(flavor = "multi_thread")]
+async fn health_distinguishes_questions_from_running_tools_permissions_and_plans() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let turns = Arc::new(Seams(Handle { tx, view: actor.view.clone() }));
+    actor.comms.as_ref().unwrap().set_turn_host(turns.clone());
+    let mut store = core.store.lock().await;
+    actor.wake(&mut store, "r", "theme".into(), "theme", true, podcode_core::turns::glue::WAKE_SUMMARY);
+    actor.hook(&mut store, "r", Hook::TurnStart(Some(json!({"source":"user"}))));
+    let health = |actor: &mut Loop, store: &Store| {
+        actor.publish(store);
+        core.health_snapshot(store)
+    };
+    let tool = |actor: &mut Loop, store: &mut Store, id: &str, name: &str, status: &str| {
+        actor.glue_call(store, |g,h,a| g.entry(h,a,"r",&json!({"id":id,"kind":"tool","text":"","tool":{"name":name,"summary":"test","status":status}})));
+    };
+    let request = |actor: &mut Loop, store: &mut Store, kind: &str, name: &str, handle| {
+        actor.glue_call(store, |g,h,a| g.approval(h,a,"r",&json!({"type":kind,"toolName":name,"title":"Which shade?"}),false,handle));
+        actor.glue.approval_ids().pop().unwrap()
+    };
+    assert_eq!(health(&mut actor, &store), json!({"ok":true,"busyAgents":1,"askingUser":0,"queued":0,"held":0,"window":false,"rendererError":null}));
+    tool(&mut actor, &mut store, "ask", "AskUserQuestion", "running");
+    let ask = request(&mut actor, &mut store, "question", "AskUserQuestion", 1);
+    let counts = |actor: &mut Loop, store: &Store| {
+        let h = health(actor, store);
+        (h["busyAgents"].as_u64().unwrap(), h["askingUser"].as_u64().unwrap())
+    };
+    assert_eq!(counts(&mut actor, &store), (1, 1));
+    assert!(turns.only_asking("r"));
+    tool(&mut actor, &mut store, "cmd", "Bash", "running");
+    assert_eq!(counts(&mut actor, &store), (1, 0));
+    tool(&mut actor, &mut store, "cmd", "Bash", "ok");
+    assert_eq!(counts(&mut actor, &store), (1, 1));
+    let permission = request(&mut actor, &mut store, "tool", "Bash", 2);
+    assert_eq!(counts(&mut actor, &store), (1, 0));
+    actor.glue_call(&mut store, |g,h,a| g.resolve_approval(h,a,&permission,&json!({"allow":false}))).unwrap();
+    assert_eq!(counts(&mut actor, &store), (1, 1));
+    actor.glue_call(&mut store, |g,h,a| g.resolve_approval(h,a,&ask,&json!({"allow":true,"answers":{"Which shade?":"Warmer"}}))).unwrap();
+    tool(&mut actor, &mut store, "ask", "AskUserQuestion", "ok");
+    assert_eq!(counts(&mut actor, &store), (1, 0));
+    let plan = request(&mut actor, &mut store, "plan", "ExitPlanMode", 3);
+    assert_eq!(counts(&mut actor, &store), (1, 0));
+    actor.glue_call(&mut store, |g,h,a| g.abort_approval(h,a,&plan));
+    tool(&mut actor, &mut store, "left", "Bash", "running");
+    actor.hook(&mut store, "r", Hook::TurnEnd(json!({"ok":true}).as_object().unwrap().clone()));
+    assert_eq!(counts(&mut actor, &store), (0, 0));
+    actor.hook(&mut store, "r", Hook::TurnStart(Some(json!({"source":"user"}))));
+    request(&mut actor, &mut store, "question", "AskUserQuestion", 4);
+    assert_eq!(counts(&mut actor, &store), (1, 1));
+    tool(&mut actor, &mut store, "cmd", "Bash", "running");
+    assert_eq!(actor.glue.tools_in_flight("r").unwrap().values().collect::<Vec<_>>(), ["Bash"]);
+    store.remove_agent("r");
+    assert_eq!(counts(&mut actor, &store), (0, 0));
+    assert!(actor.glue.tools_in_flight("r").is_none());
+    assert!(!turns.only_asking("r"));
+}
+
+/// ACH-119. Use normal mailbox delivery and watcher ticks, with only the provider
+/// replaced by the channel that receives its next turn.
+#[tokio::test]
+async fn held_reports_survive_restart_and_resume_after_the_update_turn() {
+    use super::super::{issues::IssuesService, wakeups::WakeupsService};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({
+        "agents":[
+            {"id":"s","name":"SuperAgent","role":"super","engine":"claude","status":"idle","autonomy":"full","projectIds":null},
+            {"id":"a","name":"Ada","role":"dev","engine":"claude","status":"idle","autonomy":"full","projectIds":null}
+        ],
+        "settings":{"superWake":true,"superQuietFrom":"00:00","superQuietTo":"00:00","superMaxWakesPerHour":0,"wakeCapZeroIsUnlimited":true,"superDailyBudgetUsd":0}
+    }).to_string()).unwrap();
+    let boot = || {
+        let issues = Arc::new(IssuesService::default());
+        let mail = Arc::new(CommsService::new(issues.clone()));
+        let wakes = WakeupsService::new(issues.clone(), mail.clone());
+        let core = Runtime::boot(dir.path(), vec![issues.clone(), mail.clone()]).unwrap();
+        let (tx, rx) = mpsc::unbounded_channel();
+        let seams = Arc::new(Seams(Handle { tx, view: Default::default() }));
+        let comms = mail.comms().unwrap();
+        comms.set_turn_host(seams.clone());
+        wakes.set_turns(seams.clone());
+        (core, comms, issues.issues().unwrap(), wakes, seams, rx)
+    };
+    let set_wake = |store: &mut Store, enabled| {
+        let mut settings = store.settings().clone();
+        settings.insert("superWake".into(), Value::Bool(enabled));
+        store.replace_settings(settings);
+        store.save();
+    };
+    let report_id = {
+        let (core, comms, issues, wakes, seams, mut rx) = boot();
+        tokio::task::yield_now().await;
+        wakes.note(&core, "a", "x", "Ada is free").await;
+        wakes.tick_once(&core).await;
+        assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|cmd| matches!(cmd, Cmd::Update { agent, .. } if agent == "s")));
+        let mut store = core.store.lock().await;
+        let task = comms.with_mail_in(&core, &mut store, |mail, cx| mail.delegate(cx, "s", "a",
+            json!({"kind":"implementation","task":"Tidy the docs.","acceptanceCriteria":"Tidy."}), "").unwrap());
+        set_wake(&mut store, false);
+        let report = comms.with_mail_in(&core, &mut store, |mail, cx| {
+            let report = mail.report(cx, "a", task["id"].as_str().unwrap(), json!({"outcome":"done","summary":"Tidied.","evidence":"docs/"})).unwrap();
+            mail.finish(cx, "a", true, None);
+            report
+        });
+        let id = report["id"].as_str().unwrap().to_string();
+        assert_eq!(store.messages()[store.message_index(&id).unwrap()]["status"], "queued");
+        assert_eq!(core.queue_counts(&store), (0, 1));
+        let h = core.health_snapshot(&store);
+        assert_eq!((&h["busyAgents"], &h["queued"], &h["held"]), (&json!(0), &json!(0), &json!(1)));
+        store.flush().unwrap();
+        drop(store);
+        assert_eq!(issues.flush(&core).await.unwrap()["held"], json!({"count":1,"reason":"wake-ups are off"}));
+        let mut store = core.store.lock().await;
+        store.agent_mut("a").unwrap()["status"] = json!("working");
+        seams.0.view.write().unwrap().agents.get_mut("a").unwrap().queued_user = 1;
+        let h = core.health_snapshot(&store);
+        assert_eq!((&h["busyAgents"], &h["queued"], &h["held"]), (&json!(1), &json!(1), &json!(1)));
+        id
+    };
+    let (core, comms, _, wakes, _, mut rx) = boot();
+    comms.recover(&core).await;
+    {
+        let mut store = core.store.lock().await;
+        assert_eq!(store.messages()[store.message_index(&report_id).unwrap()]["status"], "queued");
+        assert_eq!(core.queue_counts(&store), (0, 1));
+        set_wake(&mut store, true);
+        assert_eq!(core.queue_counts(&store), (1, 0));
+    }
+    wakes.note(&core, "a", "y", "Ada is free").await;
+    wakes.tick_once(&core).await;
+    let first: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+    assert!(first.iter().any(|cmd| matches!(cmd, Cmd::Update { agent, .. } if agent == "s")));
+    assert!(!first.iter().any(|cmd| matches!(cmd, Cmd::Peer { .. })));
+    wakes.tick_once(&core).await;
+    let mail: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).filter_map(|cmd| match cmd {
+        Cmd::Peer { agent, text, .. } if agent == "s" => Some(text), _ => None,
+    }).collect();
+    assert_eq!(mail.len(), 1);
+    assert!(mail[0].contains("Tidied."));
+    let store = core.store.lock().await;
+    assert_eq!(store.messages()[store.message_index(&report_id).unwrap()]["status"], "delivering");
+    assert_eq!(core.queue_counts(&store), (0, 0));
+}
+
+#[tokio::test]
+async fn user_started_mail_bypasses_a_paused_superagent_without_releasing_other_mail() {
+    let (_dir, core, actor) = sandbox_rig().await;
+    tokio::task::yield_now().await;
+    let comms = actor.comms.unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let turns = Arc::new(Seams(Handle { tx, view: Default::default() }));
+    comms.set_turn_host(turns.clone());
+    let mut store = core.store.lock().await;
+    store.set_agent(json!({"id":"s","name":"SuperAgent","role":"super","engine":"claude","status":"idle","autonomy":"full","projectIds":null}));
+    let mut settings = store.settings().clone();
+    settings.insert("superPaused".into(), json!(true));
+    store.replace_settings(settings);
+    let send = |store: &mut Store, text: &str| comms.with_mail_in(&core, store, |mail,cx|
+        mail.send(cx, "r", "s", text, false, Map::new()).unwrap());
+    send(&mut store, "Autonomous work");
+    assert_eq!(core.queue_counts(&store), (0, 1));
+    assert!(rx.try_recv().is_err());
+    comms.with_mail_in(&core, &mut store, |mail, cx| mail.finish(cx, "r", true, None));
+    turns.0.view.write().unwrap().agents.entry("r".into()).or_default().user_turn = true;
+    send(&mut store, "User work");
+    let Cmd::Peer { agent, text, .. } = rx.try_recv().unwrap() else { panic!("expected user mail") };
+    assert_eq!(agent, "s");
+    assert!(text.contains("User work"));
+    assert!(!text.contains("Autonomous work"));
+    assert_eq!(core.queue_counts(&store), (0, 1));
 }

@@ -76,10 +76,6 @@ pub type OnPrsRead = Arc<dyn Fn(&Value) -> Result<(), String> + Send + Sync>;
 /// Machines.paired (R12): the paired machines' agents and projects, ids namespaced, as `{agents, projects}`.
 pub type PairedMentions = Arc<dyn Fn() -> Value + Send + Sync>;
 
-/// What /api/health reports beyond the agents' statuses: (askingUser, queued, held, window,
-/// rendererError). The turn-loop and desktop slices set it; until then 0, 0, 0, false, null.
-pub type HealthCounts = Box<dyn Fn() -> (usize, usize, usize, bool, Value) + Send + Sync>;
-
 /// A part of the core a wiring slice adds (ACH-276's slices): its routes, and what it starts.
 pub trait Service: Send + Sync {
     /// Its name, for the boot log.
@@ -164,7 +160,6 @@ pub struct Runtime {
     pub store: tokio::sync::Mutex<Store>,
     pub hub: Arc<CoreHub>,
     pub router: CoreRouter,
-    health: RwLock<Option<HealthCounts>>,
     /// What the snapshot shows beyond the Store: engines, models, the other slices' views (ACH-345).
     pub presentation: super::routes::Presentation,
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
@@ -237,7 +232,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default(), tickets, browser: Default::default(), work: Default::default(), sessions: Default::default(), streams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -351,15 +346,32 @@ impl Runtime {
         }
     }
 
-    /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).
-    pub fn set_health(&self, counts: HealthCounts) { *self.health.write().unwrap() = Some(counts); }
+    /// Count live prompts and persisted mail even when runners have not started yet.
+    /// A restart can safely leave held mail on disk.
+    pub(super) fn queue_counts(&self, store: &Store) -> (usize, usize) {
+        let services = self.presentation.comms();
+        let turns = services.as_ref().map(|(c, _)| c.turns());
+        let prompts = turns.map_or(0, |t| store.agents().filter_map(|a| a["id"].as_str()).map(|id| t.queued_user_tasks(id)).sum::<usize>());
+        let mail = store.messages().iter().filter(|m| m["status"] == "queued" && m["toAgentId"].as_str().is_some_and(|id| store.has_agent(id))).count();
+        let issues = services.and_then(|(_, i)| i.issues());
+        let held = super::comms::held_mail(store, issues.as_deref()).map_or(0, |(count, _)| count.min(mail));
+        (prompts + mail - held, held)
+    }
 
-    /// GET /api/health, as server/app.ts answers it (core_routes::boot::health).
+    pub(super) fn health_snapshot(&self, store: &Store) -> Value {
+        let agents: Vec<Value> = store.agents().cloned().collect();
+        let asking = self.presentation.comms().map_or(0, |(comms, _)| {
+            let turns = comms.turns();
+            agents.iter().filter(|a| a["status"] == "waiting" && a["id"].as_str().is_some_and(|id| turns.only_asking(id))).count()
+        });
+        let (queued, held) = self.queue_counts(store);
+        let window = self.window.load(std::sync::atomic::Ordering::Relaxed);
+        let renderer = crate::desktop::renderer_error().unwrap_or(Value::Null);
+        podcode_core::core_routes::boot::health(&agents, asking, queued, held, window, renderer)
+    }
+
     async fn health(&self) -> Response<Body> {
-        let agents: Vec<Value> = self.store.lock().await.agents().cloned().collect();
-        let (asking, queued, held, window, renderer) = self.health.read().unwrap().as_ref().map(|f| f()).unwrap_or((0, 0, 0, false, Value::Null));
-        let window = window || self.window.load(std::sync::atomic::Ordering::Relaxed);
-        let body = podcode_core::core_routes::boot::health(&agents, asking, queued, held, window, renderer);
+        let body = self.health_snapshot(&*self.store.lock().await);
         full(StatusCode::OK, "application/json; charset=utf-8", body.to_string())
     }
 

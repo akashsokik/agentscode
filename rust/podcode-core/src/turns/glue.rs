@@ -377,6 +377,20 @@ impl Glue {
         self.tools_in_flight.get(id)
     }
 
+    /// ACH-117: a permission, plan or unrelated running tool still needs the runner.
+    pub fn only_asking(&self, id: &str) -> bool {
+        let mut names = std::collections::HashSet::new();
+        for p in self.approvals.values().filter(|p| p.agent_id == id) {
+            if p.approval["type"] != "question" { return false; }
+            if let Some(name) = p.approval["toolName"].as_str() { names.insert(name); }
+        }
+        !names.is_empty() && self.tools_in_flight(id).is_none_or(|calls| calls.values().all(|name| names.contains(name.as_str())))
+    }
+
+    pub fn retain_tools(&mut self, live: impl Fn(&str) -> bool) {
+        self.tools_in_flight.retain(|id, _| live(id));
+    }
+
     /// How many setImmediate callbacks wait for [`Glue::tick`].
     pub fn deferred(&self) -> usize {
         self.deferred.len()

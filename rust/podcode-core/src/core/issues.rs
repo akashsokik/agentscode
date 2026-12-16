@@ -13,8 +13,6 @@
 //! - POST /api/super/asks/:askId.
 //!
 //! What other slices own reaches in through [`IssueHooks`] (no-ops until they set them):
-//! - the view's `held` (the SuperAgent's held mail): null, as manager.ts heldMail answers with none
-//!   held, until the Mailbox sets it (ACH-342);
 //! - the SuperAgent's update feed (superwatch), the claim prompts and settling after each change;
 //! - an answered ask starting the SuperAgent's turn (the turn loop, ACH-346).
 //!
@@ -41,8 +39,6 @@ use std::{
 
 /// What the SuperAgent's view and its changes need from other slices.
 pub trait IssueHooks: Send + Sync {
-    /// The view's `held`: the SuperAgent's mail held back by its limits (manager.ts heldMail), or null.
-    fn held(&self, _super_id: Option<&str>) -> Value { Value::Null }
     /// The user added an issue (manager.ts: the SuperAgent's updates feed hears of it).
     fn issue_added(&self, _issue: &Value) {}
     /// After each change, before the view goes out: settling claims, the updates feed, claim prompts.
@@ -107,22 +103,15 @@ impl Issues {
         }
     }
 
-    /// Lets another slice supply the held mail, the feed, the prompts and the answers.
+    /// Lets another slice supply the feed, the prompts and the answers.
     pub fn set_hooks(&self, hooks: Arc<dyn IssueHooks>) { *self.hooks.write().unwrap() = hooks; }
 
     /// Runs `listener` after each change, beside the others (ACH-344).
     pub fn on_change(&self, listener: ChangeListener) { self.listeners.write().unwrap().push(listener); }
 
-    pub(crate) fn held_count(&self, super_id: Option<&str>) -> usize { self.hooks().held(super_id)["count"].as_u64().unwrap_or(0) as usize }
-
     fn hooks(&self) -> Arc<dyn IssueHooks> { self.hooks.read().unwrap().clone() }
 
     fn version(&self, count: u64) -> String { format!("{}:{count}", self.run) }
-
-    /// The SuperAgent's id: the agent with the super role, if there is one.
-    async fn super_id(core: &Runtime) -> Option<String> {
-        core.store.lock().await.agents().find(|a| a.get("role").and_then(Value::as_str) == Some("super")).and_then(|a| a.get("id")).and_then(Value::as_str).map(String::from)
-    }
 
     /// Refreshes the project codes from the Store, so a key is made with the project's current code.
     pub(crate) async fn refresh_codes(&self, core: &Runtime) {
@@ -137,10 +126,16 @@ impl Issues {
 
     /// manager.ts superView: the store's view with the held mail and the row actions.
     async fn view(&self, core: &Runtime) -> Result<Value, StoreError> {
-        let super_id = Self::super_id(core).await;
+        let (super_id, held) = {
+            let store = core.store.lock().await;
+            let id = store.agents().find(|a| a["role"] == "super").and_then(|a| a["id"].as_str()).map(String::from);
+            let held = super::comms::held_mail(&store, Some(self))
+                .map_or(Value::Null, |(count, reason)| json!({"count":count,"reason":reason}));
+            (id, held)
+        };
         let mut view = self.store.view(super_id.as_deref())?;
         if let Value::Object(map) = &mut view {
-            map.insert("held".into(), self.hooks().held(super_id.as_deref()));
+            map.insert("held".into(), held);
             map.insert("issueActions".into(), json!(ISSUE_ACTIONS));
         }
         Ok(view)
