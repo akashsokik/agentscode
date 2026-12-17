@@ -1225,20 +1225,7 @@
     "tests/claimFollowups.test.ts": {
       "sha256": "758d88c1105c3ad0fe779e5639cfac7c6b5d28b0a3964cddc895a7f0a74f908d",
       "coverage": [],
-      "retained": [
-        {
-          "lines": [120, 121, 122, 123, 125, 127, 128, 131, 148, 160, 164, 165, 168, 170, 174],
-          "reason": "Keep the original review handback, split notifications and key parsing fixtures plus manager selection among concurrent claims."
-        },
-        {
-          "lines": [202, 203, 206, 207, 208, 213, 228, 235, 239, 240, 252, 258, 270, 277, 297, 302, 308],
-          "reason": "Exercise lease warnings, expiry and progress activity under the injected manager claim clock."
-        },
-        {
-          "lines": [397, 398, 399, 426, 433, 434, 435, 443, 444, 445, 446, 447, 460, 471, 479, 494, 508, 511, 512, 525, 529],
-          "reason": "Keep branch and tool activity observations for cloned folders and live, idle, stopped, quiet and hung turns at the timeout boundaries."
-        }
-      ],
+      "retained": [],
       "ports": [
         {
           "lines": [95, 96, 97, 98, 99],
@@ -1290,6 +1277,111 @@
           "cases": [
             "core_runtime::issue_tools::tests::ach560_claims::changed_submission_requires_a_note_and_reopens_review"
           ]
+        },
+        {
+          "lines": [120, 121, 122, 123, 125, 127, 128, 131],
+          "fixture": "test('M2: with two claims, the one the turn works on is kept and renewed; the other lapses mid-turn, and its holder is told after', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::only_the_touched_claim_renews_and_the_other_lapse_waits_for_idle"
+          ]
+        },
+        {
+          "lines": [148],
+          "fixture": "test('M2: one claim works as before: any work in the turn keeps it', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::ongoing_work_keeps_a_single_claim_even_without_its_key"
+          ]
+        },
+        {
+          "lines": [160, 164, 165, 168, 170, 174],
+          "fixture": "test('M2: an idle holder is warned once before a lease ends; the warning alone renews nothing, claim_issue does', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::warning_is_once_per_lease_and_does_not_renew_it"
+          ]
+        },
+        {
+          "lines": [202, 203, 206, 207, 208, 213],
+          "fixture": "test('L3: claims that outlive a restart keep a fresh lease, and their holder is asked once to resume or release', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::restart_refreshes_a_stale_lease_and_prompts_once"
+          ]
+        },
+        {
+          "lines": [228, 235, 239, 240],
+          "fixture": "test('ACH-159: a holder who only re-claims is warned once; with no progress since, the claim lapses instead of a second paid turn', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::renewal_alone_is_not_progress_but_a_tool_on_the_issue_is"
+          ]
+        },
+        {
+          "lines": [252, 258],
+          "fixture": "test('ACH-159: progress since the first warning (a tool call on the issue) earns a later warning', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::renewal_alone_is_not_progress_but_a_tool_on_the_issue_is"
+          ]
+        },
+        {
+          "lines": [270, 277],
+          "fixture": "test('ACH-163: a claim_issue call naming the key is not progress: re-claiming in the warning turn earns no second warning', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::renewal_alone_is_not_progress_but_a_tool_on_the_issue_is"
+          ]
+        },
+        {
+          "lines": [297, 302, 308],
+          "fixture": "test('ACH-163: the lapse-warning records are dropped once a claim ends or its issue closes', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::renewed_and_closed_claims_prune_warning_bookkeeping"
+          ]
+        },
+        {
+          "lines": [397, 398, 399],
+          "fixture": "test('ACH-197: a live turn on its worktree branch selects one of several claims when whereabouts has no branch', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::worktree_branch_renews_only_the_named_issue"
+          ]
+        },
+        {
+          "lines": [426, 433, 434, 435],
+          "fixture": "test('ACH-197: a long turn in a clone the agent made outside every project keeps the one of several claims its branch names', async t => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::outside_project_branch_identifies_the_active_claim"
+          ]
+        },
+        {
+          "lines": [443, 444, 445, 446, 447, 460],
+          "fixture": "test('ACH-197: the folder a tool call worked in, and a branch read after its turn ended counts for nothing', async t => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::nearest_existing_folder_and_late_branch_result"
+          ]
+        },
+        {
+          "lines": [471, 479],
+          "fixture": "test('ACH-197: an idle and a stopped holder do not keep an expired claim', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::expired_idle_and_stopped_claims_return_to_todo"
+          ]
+        },
+        {
+          "lines": [494],
+          "fixture": "test('ACH-198: a long turn that keeps working keeps its claim past 45 minutes', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::ongoing_work_keeps_a_single_claim_even_without_its_key"
+          ]
+        },
+        {
+          "lines": [508, 511, 512],
+          "fixture": "test('ACH-198: a turn that goes quiet (Pia\\'s 06:02 turn, hung on a process) loses its claim before 45 minutes', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::active_tools_and_quiet_turns_have_distinct_expiry_thresholds"
+          ]
+        },
+        {
+          "lines": [525, 529],
+          "fixture": "test('ACH-198: a long command that prints nothing (a tool call still running) is not quiet; one that hangs past 45 minutes is', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::active_tools_and_quiet_turns_have_distinct_expiry_thresholds"
+          ]
         }
       ],
       "nativeCases": {
@@ -1299,7 +1391,18 @@
           "core_runtime::turns::tests::queue_recovery::ach560_notices::split_delivers_briefs_once",
           "core_runtime::issue_tools::tests::ach560_claims::only_passing_reviewer_can_reopen_their_verdict",
           "core_runtime::issue_tools::tests::ach560_claims::delta_handoff_replaces_the_verdict",
-          "core_runtime::issue_tools::tests::ach560_claims::changed_submission_requires_a_note_and_reopens_review"
+          "core_runtime::issue_tools::tests::ach560_claims::changed_submission_requires_a_note_and_reopens_review",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::only_the_touched_claim_renews_and_the_other_lapse_waits_for_idle",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::ongoing_work_keeps_a_single_claim_even_without_its_key",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::warning_is_once_per_lease_and_does_not_renew_it",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::restart_refreshes_a_stale_lease_and_prompts_once",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::renewal_alone_is_not_progress_but_a_tool_on_the_issue_is",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::renewed_and_closed_claims_prune_warning_bookkeeping",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::worktree_branch_renews_only_the_named_issue",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::outside_project_branch_identifies_the_active_claim",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::nearest_existing_folder_and_late_branch_result",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::expired_idle_and_stopped_claims_return_to_todo",
+          "core_runtime::turns::tests::queue_recovery::ach560_notices::ach560_leases::active_tools_and_quiet_turns_have_distinct_expiry_thresholds"
         ]
       }
     },
@@ -3575,8 +3678,8 @@
     }
   },
   "totals": {
-    "ports": 1151,
-    "retained": 640,
+    "ports": 1204,
+    "retained": 587,
     "coverage": 136,
     "pending": 18,
     "retired": 229
