@@ -476,7 +476,9 @@ impl Comms {
         fields.insert("activityRef".into(), json!(format!("report:{}", js::string(jsjson::get(sent, "id")))));
         match issues.store.update_issue(&issue, &Patch::from_json(&fields), now, &Actor::Agent(reporter.to_string())) {
             Ok(_) => {
-                let _ = issues.flush(core).await;
+                // publishSuper, not only the view: the feed listeners run, so the project's lead and the
+                // SuperAgent hear of the report at once (ACH-568).
+                let _ = issues.publish(core).await;
                 Ok(())
             }
             Err(e) if e.status == 404 => Ok(()),

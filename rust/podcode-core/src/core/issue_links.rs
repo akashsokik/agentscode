@@ -350,6 +350,13 @@ impl IssueLinksService {
         Some(merged)
     }
 
+    /// The ids of the projects that have an open issue: the only ones the idle refresh looks at
+    /// (issueLinks.ts refresh). None before the issues are up.
+    pub fn open_issue_projects(&self) -> Option<std::collections::HashSet<String>> {
+        let issues = self.issues.issues()?.store.issues().ok()?;
+        Some(issues.iter().filter(|i| !matches!(i.get("status").and_then(Value::as_str), Some("done" | "canceled"))).filter_map(|i| i.get("projectId").and_then(Value::as_str).map(str::to_string)).collect())
+    }
+
     /// onMerges under core=rust, from the core's own Work build (ACH-457): as POST /api/core/issue-merges
     /// takes them. None before the core started.
     pub async fn local_merges(&self, project_id: &str, records: &[Value]) -> Option<Answer> {
@@ -470,3 +477,5 @@ mod decision_issues_tests;
 #[cfg(test)]
 #[path = "issue_index_tests.rs"]
 mod issue_index_tests;
+
+#[cfg(test)] #[path = "../r14_g_o_tests/links_cache.rs"] mod r14_g_o_links_cache;

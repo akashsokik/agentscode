@@ -162,6 +162,8 @@ pub struct Remote {
     retry: Mutex<Option<tokio::task::AbortHandle>>,
     /// Under core=rust: what a device's request reaches instead of TypeScript (ACH-420).
     devices: super::remote_device::DeviceApp,
+    /// The terminals of a listener that closed (device, terminal), until they are ended (ACH-569).
+    ending: Mutex<Vec<(String, String)>>,
 }
 
 struct Inner {
@@ -184,6 +186,7 @@ impl Remote {
             conns: Mutex::new(Conns::default()),
             retry: Mutex::new(None),
             devices: super::remote_device::DeviceApp::default(),
+            ending: Mutex::default(),
         })
     }
 
@@ -223,6 +226,7 @@ impl Remote {
                 // This timer is the one in the slot: forget it before firing, so firing may arm the next.
                 remote.retry.lock().unwrap().take();
                 let _ = remote.with_control(|control, env| control.fire_retry(env));
+                remote.end_closed_terminals().await;
             }
         });
         *slot = Some(timer.abort_handle());
@@ -238,6 +242,7 @@ impl Remote {
     /// When podcode-core stops: close the listener, keep the setting, write last-seen times.
     fn stop(&self) {
         self.with_control(|control, env| control.stop(env));
+        self.end_closed_terminals_soon();
         // Every live view ends with the listener (BrowserStreams.closeAll).
         if let Some(core) = self.front.upgrade().and_then(|front| front.context.core().cloned()) { core.streams.close_all(&core); }
         if let Err(err) = self.inner.lock().unwrap().access.flush() {
@@ -272,6 +277,8 @@ impl Remote {
             return Ok(json_response(StatusCode::OK, false, &status.to_json(), head));
         }
         let answer = self.with_control(|control, env| remote_control::answer(control, &route, body.as_ref(), env)).expect("every route but the Local Network check");
+        // A change that closed the listener: the terminals devices opened end before the answer.
+        self.end_closed_terminals().await;
         if let (AdminRoute::Revoke(id), 204) = (&route, answer.status) {
             self.revoked(id);
         }
@@ -296,10 +303,7 @@ impl Remote {
             if let Some(core) = core {
                 use super::remote_device::call;
                 for terminal in terminals {
-                    let closed = call(&core, &key, &id, hyper::Method::DELETE, &format!("/api/terminals/{terminal}"), None).await;
-                    if !closed.status().is_success() && closed.status() != StatusCode::NOT_FOUND {
-                        eprintln!("[remote] a revoked device's terminal did not close: {}", closed.status());
-                    }
+                    end_terminal(&core, &key, &id, &terminal, "a revoked device's terminal").await;
                 }
                 let body = Bytes::from(json!({ "deviceId": id }).to_string());
                 let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
@@ -314,6 +318,35 @@ impl Remote {
                 eprintln!("[remote] TypeScript did not take the revoke of a device: {why}");
             }
         });
+    }
+
+    /// The LAN listener closed: the terminals devices opened through it end with it, as their sockets
+    /// do (remoteServer.ts closeAll: connections.closeDevice(id, terminals) for every device; ACH-569).
+    /// Lan::close runs under the control's lock, so they are set aside here and ended by whoever asked
+    /// for the close, once the lock is let go (end_closed_terminals).
+    fn listener_closed(&self) {
+        self.ending.lock().unwrap().extend(self.devices.listener_closed());
+    }
+
+    /// Ends the terminals a closed listener left (listener_closed), each as its own device would. The
+    /// request that turned remote access off waits for this, as TypeScript's closeAll ended them before
+    /// it answered. Under core=ts TypeScript holds the terminals and ends them itself.
+    async fn end_closed_terminals(&self) {
+        let terminals = std::mem::take(&mut *self.ending.lock().unwrap());
+        if terminals.is_empty() { return }
+        let Some(core) = self.front.upgrade().and_then(|front| front.context.core().cloned()) else { return };
+        let Some(key) = self.key() else { return };
+        for (device, terminal) in terminals {
+            end_terminal(&core, &key, &device, &terminal, "a device's terminal, as remote access closed,").await;
+        }
+    }
+
+    /// The same from a caller that cannot wait (PodCode stopping): in the background, if there is a
+    /// runtime to run it on.
+    fn end_closed_terminals_soon(&self) {
+        if self.ending.lock().unwrap().is_empty() { return }
+        let (Some(me), Ok(runtime)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) else { return };
+        runtime.spawn(async move { me.end_closed_terminals().await });
     }
 
     // ---- the LAN listener's requests --------------------------------------------------------------
@@ -647,6 +680,15 @@ async fn typescript(upstream: u16, key: &str, method: hyper::Method, path: &str)
     Ok((status, body))
 }
 
+/// Ends one terminal a device opened, as the device itself would (DELETE /api/terminals/:id). One
+/// that is gone already is fine.
+async fn end_terminal(core: &Arc<crate::core_runtime::Runtime>, key: &str, device: &str, terminal: &str, what: &str) {
+    let closed = super::remote_device::call(core, key, device, hyper::Method::DELETE, &format!("/api/terminals/{terminal}"), None).await;
+    if !closed.status().is_success() && closed.status() != StatusCode::NOT_FOUND {
+        eprintln!("[remote] {what} did not close: {}", closed.status());
+    }
+}
+
 // ---- the listener --------------------------------------------------------------------------------
 
 /// One connection to the LAN listener: where it came in and from whom (the socket's address only).
@@ -690,6 +732,7 @@ impl Listener for Lan {
         task.abort();
         if let Some(remote) = self.remote.upgrade() {
             remote.conns.lock().unwrap().close_generation(generation);
+            remote.listener_closed();
         }
     }
 }

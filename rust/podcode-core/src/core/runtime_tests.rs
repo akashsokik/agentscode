@@ -95,9 +95,10 @@ fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
         assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want, "{era}: saved back");
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
-        // Booting also runs manager.ts's looks and project codes (ACH-380): first-set shape names
-        // move, a project without a valid code of its own gets one, and nothing else changes. A home
-        // that needs neither is not written at all.
+        // Booting also runs manager.ts init's homes (ACH-566), looks and project codes (ACH-380):
+        // each agent's home is its folder in this data dir, wherever it was recorded; first-set
+        // shape names move; a project without a valid code of its own gets one; and nothing else
+        // changes. A home that needs none of it is not written at all.
         let dir = temp("home");
         copy_dir(&homes.join(era), &dir);
         let moved = legacy.iter().fold(want.to_string(), |s, (old, new)| s.replace(&format!("\"shape\":\"{old}\""), &format!("\"shape\":\"{new}\"")));
@@ -110,7 +111,11 @@ fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
         };
         let valid = |c: &str| podcode_core::refs::is_code(c) && c != "ALL";
         let own = |codes: &[String]| codes.iter().all(|c| valid(c)) && codes.iter().collect::<std::collections::HashSet<_>>().len() == codes.len();
-        let (expected, had) = without_codes(&moved);
+        let (mut expected, had) = without_codes(&moved);
+        for agent in expected["agents"].as_array_mut().into_iter().flatten() {
+            let id = agent["id"].as_str().unwrap().to_string();
+            agent["home"] = json!(dir.join("agents").join(id));
+        }
         if written == before {
             assert!(moved == want && own(&had), "{era}: not written, yet a look or a code needed changing");
         } else {
