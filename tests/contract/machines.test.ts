@@ -18,7 +18,7 @@ const STANDS_FOR = '100.64.0.7';
 /** The address the laptop's own remote listener answers as, for a device paired with it (ACH-420). */
 const LAPTOP_AS = '100.64.0.9';
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(name => name.trim());
-const child = targetKind() === 'ts' || targetKind() === 'rust';
+const child = targetKind() === 'rust';
 const underCoreRust = coreKind() === 'rust' ? 'core=rust: podcode-core holds the machines there (ACH-389)' : false;
 const typescriptMachines = { skip: underCoreRust || (!child ? 'needs a child server the harness starts' : families.includes('remote') ? 'this run switches the remote family on for every test' : false) };
 const rustMachines = { skip: targetKind() === 'rust' ? false : 'podcode-core holds the machines with target=rust only' };

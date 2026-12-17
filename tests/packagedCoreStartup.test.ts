@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { CoreChannel } from '../electron/core-protocol.ts';
-import { packagedCoreOnly } from '../electron/coreStartup.ts';
+import { ignoreRollbackSwitches } from '../electron/coreStartup.ts';
 import { CORE_BINARY, NO_TYPESCRIPT, coreBinaryPath, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
-import { readRustSwitches, typescriptServer } from '../electron/coreSettings.ts';
+import { readRustSwitches } from '../electron/coreSettings.ts';
 import { tempDir } from './helpers.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -23,30 +23,27 @@ function fixture(settings: unknown) {
   const text = `${JSON.stringify(settings, null, 2)}\n`;
   fs.writeFileSync(file, text);
   const warnings: string[] = [];
-  const choose = (packaged = true) => packagedCoreOnly({
-    packaged, appRoot, dataDir, switches: readRustSwitches(dataDir, { frontDoor: true }), log: warning => warnings.push(warning),
+  const choose = () => ignoreRollbackSwitches({
+    dataDir, switches: readRustSwitches(dataDir, { frontDoor: true }), log: warning => warnings.push(warning),
   });
   return { root, resourcesPath, appRoot, dataDir, file, text, warnings, choose };
 }
 
-test('missing TS entry: recover from a stale source or packaged rollback, warn clearly, preserve settings (ACH-510)', () => {
+test('stale rollback switches are ignored with one line, in every build, and rust.json is kept (ACH-510, ACH-579)', () => {
   for (const settings of stale) {
     const f = fixture(settings);
     try {
-      assert.equal(f.choose(false), true, 'source builds also ship without a compiled TS server');
-      assert.equal(f.warnings.length, 1);
-      assert.match(f.warnings.pop()!, /source build has no out\/server\/index\.js/);
       assert.equal(f.choose(), true);
       assert.equal(f.warnings.length, 1);
       assert.match(f.warnings[0], /core\/server TypeScript rollback switches/);
       assert.ok(f.warnings[0].includes(f.file));
-      assert.match(f.warnings[0], /no out\/server\/index\.js.*Starting the Rust core alone.*rust\.json is unchanged/);
+      assert.match(f.warnings[0], /retired at R14\. Starting the Rust core alone; rust\.json is unchanged/);
       assert.equal(fs.readFileSync(f.file, 'utf8'), f.text);
+      // An older build's compiled server in the app no longer brings the rollback back (R14).
       fs.mkdirSync(path.join(f.appRoot, 'out', 'server'));
       fs.writeFileSync(path.join(f.appRoot, 'out', 'server', 'index.js'), '// older packaged server');
-      assert.equal(f.choose(false), false, 'an older source build with its compiled server supports rollback');
-      assert.equal(f.choose(), false, 'an older package with its server still supports rollback');
-      assert.equal(f.warnings.length, 1);
+      assert.equal(f.choose(), true);
+      assert.equal(f.warnings.length, 2);
     } finally {
       fs.rmSync(f.root, { recursive: true, force: true });
     }
@@ -79,15 +76,13 @@ for (const settings of stale) test(`packaged layout with ${JSON.stringify(settin
     // No real CLI or home: the core starts with an empty Store and discovers only system programs.
     Object.assign(process.env, { HOME: f.root, USERPROFILE: f.root, PODCODE_HOME: f.dataDir,
       PATH: process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32') : '/usr/bin:/bin' });
-    const switches = readRustSwitches(f.dataDir, { frontDoor: true });
-    const coreOnly = f.choose();
-    const withServer = typescriptServer(switches) && !coreOnly;
-    assert.equal(withServer, false, 'main must not call startServer');
-    assert.equal(f.warnings.length, 1, 'the packaged fallback was logged');
+    assert.equal(f.choose(), true, 'the stale switches were noticed');
+    assert.equal(f.warnings.length, 1, 'and logged once');
     const port = await freePort();
     let key = '';
     const log: string[] = [];
-    core = await startFrontDoor({ binary, publicPort: port, upstreamPort: NO_TYPESCRIPT, dataDir: f.dataDir, coreOnly,
+    // As electron/main.ts starts it: alone, always (ACH-579).
+    core = await startFrontDoor({ binary, publicPort: port, upstreamPort: NO_TYPESCRIPT, dataDir: f.dataDir, coreOnly: true,
       timeoutMs: 30_000, log: line => log.push(line),
       channel: (from, to) => { new CoreChannel(from, to, { request(payload, reply) {
         if (payload.type === 'podcode:user-token' && typeof payload.token === 'string') {

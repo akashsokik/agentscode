@@ -3767,14 +3767,6 @@
           "reason": "Electron settings and startup wiring still execute in Node."
         },
         {
-          "lines": [97],
-          "reason": "Electron settings and startup wiring still execute in Node."
-        },
-        {
-          "lines": [98],
-          "reason": "Electron settings and startup wiring still execute in Node."
-        },
-        {
           "lines": [99],
           "reason": "Electron settings and startup wiring still execute in Node."
         },
@@ -3784,14 +3776,6 @@
         },
         {
           "lines": [103],
-          "reason": "Electron settings and startup wiring still execute in Node."
-        },
-        {
-          "lines": [104],
-          "reason": "Electron settings and startup wiring still execute in Node."
-        },
-        {
-          "lines": [105],
           "reason": "Electron settings and startup wiring still execute in Node."
         },
         {
@@ -3977,6 +3961,26 @@
           "reason": "Explicit TS-behind modes and existing desktop front-door bridge coverage. This check depends on the dual-port Node upstream or TS routing decisions. Rust switches and Electron startup are checked independently. Original check: behind the front door, PORT and PODCODE_PUBLIC_PORT leave the server\\'s environment, so agents never inherit them"
         },
         {
+          "line": 97,
+          "assertion": "assert.match(main, /PODCODE_NODE: process\\.execPath,/)",
+          "reason": "Slice J, ACH-579. The TypeScript server's environment named the app's executable (PODCODE_NODE). With no server, the same executable reaches podcode-core as desktopRuntime, which line 94's check now names."
+        },
+        {
+          "line": 98,
+          "assertion": "assert.match(main, /\\.\\.\\.\\(upstreamPort \\? \\{ PORT: String\\(upstreamPort\\), PODCODE_PUBLIC_PORT: String\\(PORT\\) \\} : \\{\\}\\),/)",
+          "reason": "Slice J, ACH-579. The TypeScript server behind the core got its own PORT and the public port. Electron starts no server since R14; the core runs alone with no upstream (line 94 and 108 check NO_TYPESCRIPT)."
+        },
+        {
+          "line": 104,
+          "assertion": "assert.match(main, /function useUserKey\\(token: string\\): void \\{\\n  userKey = token;\\n  \\/\\/ [^\\n]*\\n  tellServer\\(\\);/)",
+          "reason": "Slice J, ACH-579. A new key went to the TypeScript server over its stdin (tellServer). There is no server to tell; useUserKey only installs the key for the app's windows."
+        },
+        {
+          "line": 105,
+          "assertion": "assert.match(main, /server\\.stdin\\?\\.write\\(`\\$\\{JSON\\.stringify\\(\\{ userKey, bridgeToken, relayKey \\}\\)\\}\\\\n`\\)/)",
+          "reason": "Slice J, ACH-579. The TypeScript server's stdin line (user key, bridge token, relay key) is gone with the server. The bridge token now goes to the core only, in its acknowledgement (line 103, tests/coreOnly.test.ts)."
+        },
+        {
           "line": 149,
           "assertion": "assert.equal(ts.info.port, upstream)",
           "reason": "Explicit TS-behind modes and existing desktop front-door bridge coverage. This check depends on the dual-port Node upstream or TS routing decisions. Rust switches and Electron startup are checked independently. Original check: the real TypeScript server behind podcode-core: guards, tickets, /ws and handed-out URLs all go by the public port', { skip: fs.existsSync(BINARY) ?"
@@ -4066,9 +4070,9 @@
   },
   "totals": {
     "ports": 1515,
-    "retained": 268,
+    "retained": 264,
     "coverage": 136,
     "pending": 22,
-    "retired": 233
+    "retired": 237
   }
 }

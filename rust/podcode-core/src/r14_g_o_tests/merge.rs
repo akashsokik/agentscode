@@ -92,7 +92,7 @@ async fn a_real_failing_contract_runs_in_heavy_and_names_the_failure() {
         "test:contract":"node scripts/heavy.mjs suite -- node --test tests/contract/refusal.test.mjs"}));
     std::fs::write(f.repo.join("tests/contract/refusal.test.mjs"), r#"
 import assert from 'node:assert/strict'; import test from 'node:test';
-test('contract target is the isolated TS server', () => assert.equal(process.env.PODCODE_CONTRACT_TARGET, 'ts'));
+test('contract target is the Rust core', () => assert.equal(process.env.PODCODE_CONTRACT_TARGET, 'rust'));
 test('contract runs inside a heavy suite slot', () => assert.ok(process.env.PODCODE_HEAVY_HELD.split(',').includes('suite')));
 test('comms rejects a forged token', () => assert.equal(200, 401));
 "#).unwrap();
@@ -107,7 +107,7 @@ test('comms rejects a forged token', () => assert.equal(200, 401));
     let log = error.split_once(" Log: ").unwrap().1;
     assert!(!log.is_empty());
     let text = std::fs::read_to_string(log).unwrap();
-    for (n, name) in [(1,"contract target is the isolated TS server"), (2,"contract runs inside a heavy suite slot")] {
+    for (n, name) in [(1,"contract target is the Rust core"), (2,"contract runs inside a heavy suite slot")] {
         assert!(text.contains(&format!("ok {n} - {name}")) || text.contains(&format!("✔ {name}")), "{text}");
     }
     f.unchanged(&f.base);

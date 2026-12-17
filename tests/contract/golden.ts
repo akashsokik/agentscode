@@ -11,7 +11,8 @@
  *   otherwise                   compares the trace with its golden and fails on the first differences,
  *                               listed as JSON paths.
  *
- * Re-record on purpose with `npm run contract:record`, and review the golden diff like code. The
+ * They were recorded from the TypeScript server, whose recorder retired at R14 (ACH-579); review a
+ * change like code. The
  * scenarios' own assertions still say what is right; a golden says nothing changed shape.
  */
 import assert from 'node:assert/strict';
@@ -77,11 +78,11 @@ export class Trace {
       fs.writeFileSync(this.file, `${JSON.stringify(actual, null, 1)}\n`);
       return;
     }
-    if (!fs.existsSync(this.file)) assert.fail(`No golden for ${this.name}: record it with npm run contract:record (from the TS server).`);
+    if (!fs.existsSync(this.file)) assert.fail(`No golden for ${this.name}: the goldens are frozen TypeScript recordings (R14).`);
     const expected = JSON.parse(fs.readFileSync(this.file, 'utf8'));
     const diff = differences(expected, actual);
     if (diff.length) {
-      assert.fail(`${this.name} differs from tests/contract/golden/${this.name}.json:\n  ${diff.join('\n  ')}\nIf the change is meant, re-record it (npm run contract:record) and review the golden diff.`);
+      assert.fail(`${this.name} differs from tests/contract/golden/${this.name}.json:\n  ${diff.join('\n  ')}\nIf the change is meant, review it and record a new independent fixture explicitly (the TypeScript recorder retired at R14).`);
     }
   }
 }
@@ -91,7 +92,7 @@ export class Trace {
  * `keep`: volatile keys (normalise.ts VOLATILE_KEYS) the trace keeps as they are.
  */
 export async function traced(name: string, scenario: (trace: Trace, t: Target) => Promise<void>, options: StartOptions & { keep?: string[] } = {}): Promise<void> {
-  if (RECORD && targetKind() !== 'ts') throw new Error('Goldens are recorded from the TS server: set PODCODE_CONTRACT_TARGET=ts with PODCODE_CONTRACT_RECORD=1.');
+  if (RECORD) throw new Error('Goldens are frozen TypeScript recordings: the TypeScript target retired at R14 (ACH-579), so recording is archival. Review a change and record a new independent fixture explicitly.');
   const t = await start(options);
   try {
     const trace = new Trace(t, name, options.keep);
