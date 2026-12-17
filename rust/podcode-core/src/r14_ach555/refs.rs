@@ -97,7 +97,7 @@ async fn all_roles_get_guidance_next_to_the_index() {
     assert!(!REFS_GUIDANCE.contains("ask the user") && !REFS_GUIDANCE.contains("ask_user"));
     assert!(REFS_GUIDANCE.encode_utf16().count() < 760);
     t.call("sup","decision_add",json!({"project":"ACW","title":"No shadows","decision":"Flat.","why":"The user said so.","decided_by":"You"})).await.unwrap();
-    let refs = podcode_core::refs::prompt::index(&t.refs.files(), "ACW");
+    let refs = podcode_core::refs::prompt::index(t.refs.files(), "ACW");
     let agent = AgentView {
         name: "Ada".into(),
         role: "dev".into(),

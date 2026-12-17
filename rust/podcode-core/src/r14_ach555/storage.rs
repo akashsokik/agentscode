@@ -170,7 +170,7 @@ fn unreadable_subtree_is_partial_with_one_error_and_nonzero_known_bytes() {
     }
     let denied = f.dir.path().join("agents/a/workspace/denied");
     fs::create_dir(&denied).unwrap();
-    fs::set_permissions(&denied, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&denied, fs::Permissions::from_mode(0o000)).unwrap();
     let result = scan(f.source);
     fs::set_permissions(&denied, fs::Permissions::from_mode(0o700)).unwrap();
     let r = result.unwrap();

@@ -88,6 +88,7 @@ impl Fixture {
             .unwrap();
         dir
     }
+    #[cfg_attr(not(unix), allow(dead_code))] // its callers are Unix-only tests
     fn names(&self, files: &[PathBuf]) -> Vec<String> {
         let mut names: Vec<_> = files
             .iter()
@@ -359,7 +360,7 @@ async fn native_cleanup_uses_git_then_removes_and_prunes_only_on_failure() {
     };
     native.remove_worktree(&dir).await.unwrap().unwrap();
     let command = format!("git worktree remove --force {} @repo", dir.display());
-    assert_eq!(*native.execute.calls.borrow(), [command.clone()]);
+    assert_eq!(*native.execute.calls.borrow(), std::slice::from_ref(&command));
     assert!(dir.exists());
     native.execute.calls.borrow_mut().clear();
     native.execute.code.set(1);

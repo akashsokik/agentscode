@@ -1,7 +1,10 @@
 //! ACH-555: custom folder rules and sensitive remote views from remoteCreate.test.ts.
 use podcode_core::core_routes::events::{Audience, Hub, ServerEvent};
+// The folder-rule tests below are Unix-only (they make symlinks and modes).
+#[cfg_attr(not(unix), allow(unused_imports))]
 use podcode_core::remote_routes::{self, check_remote_folder, list_remote_folders, FolderRules};
 use serde_json::{json, Value};
+#[cfg_attr(not(unix), allow(unused_imports))]
 use std::{collections::HashSet, fs};
 #[cfg(unix)]
 #[test]
