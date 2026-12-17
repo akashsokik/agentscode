@@ -230,3 +230,51 @@ async fn claude_result_carries_the_complete_turn_usage_once() {
         "inputTokens":20, "outputTokens":600, "cacheReadTokens":50000, "cacheWriteTokens":2000
     }));
 }
+
+/// The host's next line of `kind`, skipping the others.
+async fn next_of(lines: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>, kind: &str) -> Value {
+    loop {
+        let line = timeout(Duration::from_secs(20), lines.next_line()).await.expect("the host answers").unwrap().expect("a line");
+        let m: Value = serde_json::from_str(&line).unwrap();
+        if m["t"] == kind { return m; }
+    }
+}
+
+/// ACH-560: tests/externalClaude.test.ts "the runner alone": no command list before a session, edits
+/// as acceptEdits, the CLI's own (empty) list after initialize, and an interrupt the CLI reports ends
+/// the turn as stopped at once (reported-stop.ndjson), with no fallback wait.
+#[tokio::test]
+async fn ach560_commands_permission_mode_and_a_reported_interrupt() {
+    let dir = std::env::temp_dir().join(format!("engine-host-claude-reported-stop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = format!("{}/../../tests/fixtures/engines/claude/reported-stop.ndjson", env!("CARGO_MANIFEST_DIR"));
+    let record = dir.join("record.json");
+    let mut host = Command::new(HOST).env("FAKE_ENGINE_VERSION", "2.1.321 (Claude Code)").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+    let mut stdin = host.stdin.take().unwrap();
+    let mut lines = BufReader::new(host.stdout.take().unwrap()).lines();
+    let send = |m: Value| format!("{m}\n");
+    stdin.write_all(send(json!({ "t": "hello", "protocol": 1 })).as_bytes()).await.unwrap();
+    stdin.write_all(send(json!({ "t": "commands", "runner": "a1", "id": "before" })).as_bytes()).await.unwrap();
+    let before = next_of(&mut lines, "commands.result").await;
+    assert_eq!((&before["id"], &before["commands"]), (&json!("before"), &Value::Null), "no session yet");
+    stdin.write_all(send(json!({ "t": "turn", "runner": "a1", "turn": {
+        "engine": "claude", "bin": FAKE, "cwd": dir, "prompt": "Look around", "autonomy": "edits",
+        "env": { "FAKE_ENGINE_SCRIPT": script, "FAKE_ENGINE_RECORD": record, "NO_COLOR": "1", "PATH": std::env::var("PATH").unwrap_or_default() },
+        "claude": { "permissionMode": "acceptEdits" },
+    } })).as_bytes()).await.unwrap();
+    next_of(&mut lines, "session").await;
+    stdin.write_all(send(json!({ "t": "commands", "runner": "a1", "id": "after" })).as_bytes()).await.unwrap();
+    assert_eq!(next_of(&mut lines, "commands.result").await["commands"], json!([]), "initialize listed none");
+    let started = std::time::Instant::now();
+    stdin.write_all(b"{\"t\":\"interrupt\",\"runner\":\"a1\"}\n").await.unwrap();
+    let end = next_of(&mut lines, "turnEnd").await;
+    assert_eq!(end["result"]["stopped"], true, "the CLI reported the stopped turn");
+    assert_eq!(end["result"]["ok"], false);
+    assert!(started.elapsed() < Duration::from_secs(5), "reported, not the 8 s fallback");
+    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+    assert!(recorded["args"].as_array().unwrap().iter().any(|a| a == "--permission-mode=acceptEdits"), "{}", recorded["args"]);
+    assert!(recorded["stdin"].as_str().unwrap().lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).any(|m| m["request"]["subtype"] == "interrupt"));
+    drop(stdin);
+    let _ = std::fs::remove_dir_all(dir);
+}

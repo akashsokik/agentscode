@@ -3288,10 +3288,60 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [78, 79, 84, 93, 94, 95, 103, 106, 107, 118, 121, 122, 128, 134, 135, 136, 152, 155, 156, 162, 164, 165, 243, 245, 246, 253, 254, 258, 259, 261, 268, 269, 288, 289, 290, 291, 311, 313, 314, 316, 317, 320, 324, 358, 359, 362, 363, 364, 386, 387, 388, 389, 396],
-          "reason": "ExternalRunner and ClaudeRunner are the two sides of the CLI/SDK comparison. Keep the TS host client to observe approvals, live settings, dreams, stop timeouts and late or missing CLI replies."
+          "lines": [78, 79, 84, 93, 94, 95, 103, 106, 107, 118, 121, 122, 128, 134, 135, 136, 268, 269, 311, 313, 314, 316, 317, 320, 324, 386, 387, 388, 389, 396],
+          "reason": "Run the stub Claude turn loop, the approval, stop and resume, the SuperAgent's side answer, the model list (against the Agent SDK's recorded list) and a CLI that dies while the user is asked on the native core (startRust), whose policy answers the CLI's control requests."
         }
-      ]
+      ],
+      "nativeCases": {
+        "test-claude_turns": [
+          "ach560_commands_permission_mode_and_a_reported_interrupt",
+          "a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up"
+        ],
+        "test-ach560_claude_records": [
+          "a_recorded_session_matches_the_agent_sdk",
+          "a_dream_query_matches_the_agent_sdk"
+        ],
+        "bin-podcode-core": [
+          "core_runtime::dream_model::tests::ach560_the_claude_dream_query_is_the_one_typescript_sent"
+        ]
+      },
+      "ports": [
+        {
+          "lines": [152, 155, 156, 162, 164, 165],
+          "fixture": "test('claude via the Rust host, the runner alone: live settings, the commands list, and an interrupt the CLI reports', { skip, timeout: 90_000 }, async () => {",
+          "cases": [
+            "ach560_commands_permission_mode_and_a_reported_interrupt"
+          ]
+        },
+        {
+          "lines": [243, 245, 246, 253, 254, 258, 259, 261],
+          "fixture": "test('parity: one recorded Claude session through the Agent SDK and through the Rust host: the same argv, initialize, message and hooks', { skip, timeout: 60_000 }, async () => {",
+          "cases": [
+            "a_recorded_session_matches_the_agent_sdk"
+          ]
+        },
+        {
+          "lines": [288, 289, 290, 291],
+          "fixture": "test('dreams through the Rust host: the same CLI arguments, initialize and prompt as the Agent SDK, and the same answer', { skip, timeout: 60_000 }, async () => {",
+          "cases": [
+            "a_dream_query_matches_the_agent_sdk",
+            "core_runtime::dream_model::tests::ach560_the_claude_dream_query_is_the_one_typescript_sent"
+          ]
+        },
+        {
+          "lines": [358, 359, 362, 363, 364],
+          "fixture": "test('a stop the CLI never reports ends after 8 s, and its late result does not end the next turn (ACH-162), as in-process', { skip, timeout: 90_000 }, async () => {",
+          "cases": [
+            "a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up"
+          ]
+        }
+      ],
+      "recording": {
+        "source": "07ab0076",
+        "file": "tests/fixtures/r14-reference/ach560-claude.json",
+        "sha256": "4d431d81e513dd8aeec63683ff2c9cccda0bfa23caa5344bd232c9b14095c382",
+        "note": "The Agent SDK side (head, stdin, hooks, dream answer, model list) is the expected value; the host input ExternalRunner and claudeHostDreamEngine wrote is replay input only."
+      }
     },
     "tests/externalEngines.test.ts": {
       "sha256": "fee9d869af09f51678b808ef8789bed47bbda414c082e0ea8ed43f6b0e80f2f1",
@@ -4033,8 +4083,8 @@
     }
   },
   "totals": {
-    "ports": 1456,
-    "retained": 311,
+    "ports": 1479,
+    "retained": 288,
     "coverage": 136,
     "pending": 39,
     "retired": 232
