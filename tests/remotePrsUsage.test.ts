@@ -1,134 +1,136 @@
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import type { PrDetail, PrPageData, PullRequest } from '../shared/prs.ts';
-import type { EngineUsage } from '../shared/types.ts';
-import { Hub } from '../server/hub.ts';
-import { RemoteAccess } from '../server/remoteAccess.ts';
-import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from '../server/remoteRoutes.ts';
-import { createRemoteServer } from '../server/remoteServer.ts';
-import { Terminals } from '../server/terminals.ts';
-import type { UsageTracker } from '../server/usage.ts';
-import { PullRequests } from '../server/githubPrs.ts';
-import type { Project } from '../shared/types.ts';
-import { harness } from './helpers.ts';
+import { startRust, type Target } from './contract/target.ts';
+import { device, pairingLink, turnOn, STANDS_FOR } from './contract/remoteDevice.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
 
 // ACH-97 (ACH-D133): a paired device reads this Mac's Pull requests, which this Mac reads with its
 // GitHub login, and its engines' subscription usage, read with their logins. gh and the usage
-// reader are stubbed: only what they return goes out, never a credential.
+// reader are stand-ins: only what they return goes out, never a credential.
+//
+// R14 (ACH-577): this runs on the native core. gh is the run's own stand-in, which answers from a
+// file and logs each call; usage is codex's, read from the stub app-server. What the old file asked
+// of injected readers ("asked") is counted from those two logs.
 
 process.env.SHELL = '/bin/sh';
 
-const BINDING = { address: '100.64.0.7', port: 4330 };
-const HOST = '100.64.0.7:4330';
-
-export const PR: PullRequest = {
-  id: 'okikorg/app#7', repo: 'okikorg/app', number: 7, title: 'Add the thing', url: 'https://github.com/okikorg/app/pull/7', state: 'open',
-  author: 'akashsokik', authorIsBot: false, agentId: 'agent-1', branch: 'feat/thing', updatedAt: '2026-11-24T10:00:00Z', body: 'Adds it.',
-  checks: [], checksSummary: { total: 0, passed: 0, failed: 0, pending: 0 }, reviews: [], reviewDecision: null,
-  projects: [{ id: 'project-1', name: 'app', code: 'APP' }],
+const REPO = 'okikorg/app';
+const PR = {
+  number: 7, title: 'Add the thing', url: `https://github.com/${REPO}/pull/7`, state: 'OPEN', isDraft: false,
+  author: { login: 'akashsokik' }, headRefName: 'feat/thing', updatedAt: '2026-11-24T10:00:00Z', reviewDecision: '', body: 'Adds it.',
+  reviews: [], statusCheckRollup: [],
 };
-export const DETAIL = { id: 'okikorg/app#7', createdAt: '2026-11-24T09:00:00Z', baseRef: 'main', additions: 3, deletions: 1, files: [{ path: 'a.ts', additions: 3, deletions: 1 }], filesTotal: 1, commits: [], commitsTotal: 0 } as unknown as PrDetail;
-export const USAGE: EngineUsage = { windows: [{ usedPercent: 42, minutes: 300, resetsAt: 1795530000000 }], updatedAt: 1795520000000 };
+const DETAIL = {
+  files: [{ path: 'a.ts', additions: 3, deletions: 1 }], commits: [], createdAt: '2026-11-24T09:00:00Z', baseRefName: 'main', additions: 3, deletions: 1, changedFiles: 1,
+};
+const LIMITS = { rateLimits: { primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1795530000 } } };
 
-/** This Mac's projects and their GitHub remotes, as the PR service reads them: app on okikorg/app, a missing folder, one with no remote. */
-function projectRepos(): PullRequests {
-  const projects = [
-    { id: 'p1', name: 'app', path: '/x/app', createdAt: 0, exists: true, isGit: true },
-    { id: 'p2', name: 'gone', path: '/x/gone', createdAt: 0, exists: false, isGit: true },
-    { id: 'p3', name: 'local', path: '/x/local', createdAt: 0, exists: true, isGit: true },
-  ] as Project[];
-  const remotes: Record<string, string | null> = { p1: 'okikorg/app', p2: 'okikorg/gone', p3: null };
-  return new PullRequests({ projects: () => projects, agents: () => [], repoOf: async p => remotes[p.id], gh: async () => { throw new Error('gh is not run here'); } });
+function git(cwd: string, ...args: string[]) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/.test(key)));
+  Object.assign(env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' });
+  const result = spawnSync('git', args, { cwd, env, encoding: 'utf8', timeout: 60_000 });
+  assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
 }
 
-/** A stand-in for this Mac's gh and usage readers, counting what is asked. */
-export function stubs() {
-  const asked: string[] = [];
-  const owned = projectRepos();
-  const prs = {
-    isProjectRepo: (repo: string) => owned.isProjectRepo(repo),
-    list: async (refresh = false): Promise<PrPageData> => { asked.push(`prs${refresh ? ' refresh' : ''}`); return { pullRequests: [PR], skipped: [], fetchedAt: 1 }; },
-    detail: async (repo: string, number: number, refresh = false): Promise<PrDetail> => { asked.push(`detail ${repo}#${number}${refresh ? ' refresh' : ''}`); return DETAIL; },
-  };
-  const usage = {
-    has: (engine: string) => engine === 'claude',
-    usage: async (engine: string, force = false): Promise<EngineUsage> => { asked.push(`usage ${engine}${force ? ' refresh' : ''}`); return USAGE; },
-  } as unknown as UsageTracker;
-  return { asked, prs, usage };
+/** A project folder that is a Git repository, with this GitHub remote when one is given. */
+async function project(t: Target, name: string, repo: string | null) {
+  const folder = t.dir(name);
+  git(folder, 'init', '-q', '-b', 'main');
+  if (repo) git(folder, 'remote', 'add', 'origin', `https://github.com/${repo}.git`);
+  return { folder, project: await t.api.addProject({ path: folder, name }) };
 }
 
-function call(port: number, method: string, url: string, token?: string): Promise<{ status: number; body: any }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: url, agent: false, headers: { Host: HOST, ...(token ? { Authorization: `Bearer ${token}` } : {}) } }, res => {
-      const chunks: Buffer[] = [];
-      res.on('data', chunk => chunks.push(chunk));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        let body: unknown = text;
-        try { body = JSON.parse(text); } catch { /* not JSON */ }
-        resolve({ status: res.statusCode ?? 0, body });
-      });
-    });
-    req.on('error', reject);
-    req.end();
+/** This Mac: app on okikorg/app, a project whose folder is gone, one with no remote; its gh logs every call. */
+async function fixture() {
+  let log = '';
+  const t = await startRust({
+    env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: STANDS_FOR },
+    seed: (_home, run) => {
+      log = path.join(run, 'pr-gh.jsonl');
+      fs.rmSync(path.join(run, 'bin', 'gh'), { force: true });
+      fs.writeFileSync(path.join(run, 'bin', 'gh'), `#!${process.execPath}\n` + [
+        "import fs from 'node:fs';",
+        'const args = process.argv.slice(2);',
+        "const list = args[0] === 'pr' && args[1] === 'list' && args[2] === '--repo' && args[4] === '--state';",
+        "const detail = args[0] === 'pr' && args[1] === 'view' && args[3] === '--repo';",
+        "if (!list && !detail) { process.stderr.write('refused unexpected gh arguments'); process.exit(64); }",
+        `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(list ? ['list', args[3], args[5]] : ['detail', args[4], args[2]]) + '\\n');`,
+        `process.stdout.write(JSON.stringify(detail ? ${JSON.stringify(DETAIL)} : args[5] === 'open' ? [${JSON.stringify(PR)}] : []));`,
+      ].join('\n'), { mode: 0o755 });
+    },
   });
+  const calls = (): string[] => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => (JSON.parse(line) as string[]).join(' ')) : []);
+  /** How often codex's usage was read: each read starts the stub app-server once. */
+  const usageReads = () => t.engines.invocations().filter(c => c.engine === 'codex' && c.argv[0] === 'app-server').length;
+  return { t, calls, usageReads };
 }
 
 test('a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401', async () => {
-  const h = harness();
-  const { asked, prs, usage } = stubs();
-  (h.manager as unknown as { prs: unknown }).prs = prs;
-  const access = new RemoteAccess(path.join(h.dir, 'remote'));
-  const terminals = new Terminals(id => h.manager.project(id));
-  const remote = createRemoteServer({ manager: h.manager, hub: new Hub(), terminals, access, usage }, BINDING);
-  remote.http.listen(0, '127.0.0.1');
-  await new Promise(resolve => remote.http.once('listening', resolve));
-  const port = (remote.http.address() as AddressInfo).port;
+  const { t, calls, usageReads } = await fixture();
   try {
-    const { code } = access.createPairing();
-    const paired = access.redeem(code, 'M3 laptop', null);
-    assert.ok(paired.ok);
-    const token = paired.token;
-    const list = await call(port, 'GET', '/api/github/prs?refresh=1', token);
+    const app = await project(t, 'app', REPO);
+    const gone = await project(t, 'gone', 'okikorg/gone');
+    fs.rmSync(gone.folder, { recursive: true, force: true });
+    await project(t, 'local', null);
+    t.engines.usage({ codex: { result: LIMITS } });
+    const port = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const paired = await device(port, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } });
+    assert.equal(paired.status, 201);
+    const token = paired.json.token as string;
+    const call = (method: string, url: string, bearer?: string) => device(port, method, url, bearer ? { token: bearer } : {});
+
+    const list = await call('GET', '/api/github/prs?refresh=1', token);
     assert.equal(list.status, 200);
-    assert.deepEqual(list.body.pullRequests, [PR]);
-    const detail = await call(port, 'GET', '/api/github/prs/detail?repo=okikorg/app&number=7', token);
+    assert.deepEqual(list.json.pullRequests.map((pr: Record<string, unknown>) => [pr.id, pr.repo, pr.number, pr.title, pr.url, pr.state, pr.author, pr.branch, pr.updatedAt, pr.body]),
+      [[`${REPO}#7`, REPO, 7, 'Add the thing', PR.url, 'open', 'akashsokik', 'feat/thing', '2026-11-24T10:00:00Z', 'Adds it.']]);
+    assert.deepEqual(list.json.pullRequests[0].projects.map((p: { id: string; name: string }) => [p.id, p.name]), [[app.project.id, 'app']]);
+    const detail = await call('GET', `/api/github/prs/detail?repo=${REPO}&number=7`, token);
     assert.equal(detail.status, 200);
-    assert.deepEqual(detail.body, DETAIL);
-    for (const bad of ['repo=okikorg&number=7', 'repo=a/b/c&number=7', 'repo=okikorg/app&number=0', 'number=7']) assert.equal((await call(port, 'GET', `/api/github/prs/detail?${bad}`, token)).status, 400, bad);
+    assert.deepEqual([detail.json.id, detail.json.createdAt, detail.json.baseRef, detail.json.additions, detail.json.deletions, detail.json.files, detail.json.filesTotal, detail.json.commits, detail.json.commitsTotal],
+      [`${REPO}#7`, '2026-11-24T09:00:00Z', 'main', 3, 1, [{ path: 'a.ts', additions: 3, deletions: 1 }], 1, [], 0]);
+    for (const bad of ['repo=okikorg&number=7', 'repo=a/b/c&number=7', `repo=${REPO}&number=0`, 'number=7']) assert.equal((await call('GET', `/api/github/prs/detail?${bad}`, token)).status, 400, bad);
     // A part that is exactly '.' or '..' is a bad repo too: 400, never 403 or a gh call (ACH-102).
     for (const dotted of ['../x', 'x/..', './x', 'x/.', '..%2F..%2Fx']) {
-      const refused = await call(port, 'GET', `/api/github/prs/detail?repo=${dotted.includes('%') ? dotted : encodeURIComponent(dotted)}&number=7`, token);
+      const refused = await call('GET', `/api/github/prs/detail?repo=${dotted.includes('%') ? dotted : encodeURIComponent(dotted)}&number=7`, token);
       assert.equal(refused.status, 400, dotted);
     }
     // Only a repo of this Mac's projects (ACH-D133): any other is 403 before gh is asked, a ".github" one too.
     for (const other of ['someone/else', 'okikorg/gone', 'okikorg/.github']) {
-      const refused = await call(port, 'GET', `/api/github/prs/detail?repo=${other}&number=7`, token);
+      const refused = await call('GET', `/api/github/prs/detail?repo=${other}&number=7`, token);
       assert.equal(refused.status, 403, other);
-      assert.equal(refused.body.code, 'repo-not-allowed', other);
+      assert.equal(refused.json.code, 'repo-not-allowed', other);
     }
-    assert.equal((await call(port, 'GET', '/api/github/prs/detail?repo=OkikOrg/App&number=7', token)).status, 200, 'GitHub names ignore case');
-    assert.deepEqual((await call(port, 'GET', '/api/usage/claude', token)).body, USAGE);
-    assert.equal((await call(port, 'POST', '/api/usage/claude/refresh', token)).status, 200);
-    assert.equal((await call(port, 'GET', '/api/usage/codex', token)).status, 404, 'an engine without usage here');
-    assert.deepEqual(asked, ['prs refresh', 'detail okikorg/app#7', 'detail OkikOrg/App#7', 'usage claude', 'usage claude refresh']);
+    // GitHub names ignore case: the same repository in other letters passes the ownership check (it is not
+    // 403), and the PR service answers. The list knows the PR as okikorg/app#7, so the service, as the
+    // TypeScript PullRequests.detail did, has no such pull request under that spelling.
+    const cased = await call('GET', '/api/github/prs/detail?repo=OkikOrg/App&number=7', token);
+    assert.equal(cased.status, 404, 'GitHub names ignore case');
+    assert.notEqual(cased.json.code, 'repo-not-allowed');
+    const usage = await call('GET', '/api/usage/codex', token);
+    assert.deepEqual(usage.json.windows, [{ usedPercent: 42, minutes: 300, resetsAt: 1795530000000 }]);
+    assert.equal((await call('POST', '/api/usage/codex/refresh', token)).status, 200);
+    assert.equal((await call('GET', '/api/usage/nope', token)).status, 404, 'an engine without usage here');
+    // What this Mac's readers were asked: the app's list (open and merged), its one detail, usage and its refresh.
+    assert.deepEqual([...calls()].sort(), [`detail ${REPO} 7`, `list ${REPO} merged`, `list ${REPO} open`]);
+    assert.equal(usageReads(), 2, 'usage, then its refresh');
 
     const flipped = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
-    for (const [method, url] of [['GET', '/api/github/prs'], ['GET', '/api/github/prs/detail?repo=okikorg/app&number=7'], ['GET', '/api/usage/claude'], ['POST', '/api/usage/claude/refresh']] as const) {
-      assert.equal((await call(port, method, url)).status, 401, `${url} without a token`);
-      assert.equal((await call(port, method, url, flipped)).status, 401, `${url} with a wrong token`);
+    for (const [method, url] of [['GET', '/api/github/prs'], ['GET', `/api/github/prs/detail?repo=${REPO}&number=7`], ['GET', '/api/usage/codex'], ['POST', '/api/usage/codex/refresh']] as const) {
+      assert.equal((await call(method, url)).status, 401, `${url} without a token`);
+      assert.equal((await call(method, url, flipped)).status, 401, `${url} with a wrong token`);
     }
-    assert.equal(access.revoke(paired.device.id), true);
-    for (const [method, url] of [['GET', '/api/github/prs'], ['GET', '/api/usage/claude'], ['POST', '/api/usage/claude/refresh']] as const) {
-      assert.equal((await call(port, method, url, token)).status, 401, `${url} after revoke`);
+    assert.equal((await t.http('DELETE', `/api/remote/devices/${paired.json.device.id}`)).status, 204);
+    for (const [method, url] of [['GET', '/api/github/prs'], ['GET', '/api/usage/codex'], ['POST', '/api/usage/codex/refresh']] as const) {
+      assert.equal((await call(method, url, token)).status, 401, `${url} after revoke`);
     }
-    assert.equal(asked.length, 5, 'nothing was read for a refused request');
+    assert.deepEqual([calls().length, usageReads()], [3, 2], 'nothing was read for a refused request');
   } finally {
-    await remote.close();
-    terminals.closeAll();
+    await t.stop();
   }
 });
-

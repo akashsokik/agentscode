@@ -116,6 +116,22 @@ impl DeviceApp {
         device_answer(self.route(&caller, req).await)
     }
 
+    /// The cap on a device's new conversations (remoteServer.ts, ACH-105): its starts older than the
+    /// window are dropped, and when `max` are left, the seconds to wait and the refusal text.
+    fn capped(&self, device: &str, now: f64, max: usize, window_ms: f64) -> Option<(i64, String)> {
+        let mut started = self.started.lock().unwrap();
+        let recent: Vec<f64> = started.get(device).map(|at| at.iter().copied().filter(|at| now - at < window_ms).collect()).unwrap_or_default();
+        let capped = remote_view::conversation_cap_refusal(&recent, now, max, window_ms);
+        started.insert(device.to_string(), recent);
+        capped
+    }
+
+    /// A conversation a device started at `at`, as message() notes one it let through.
+    #[cfg(test)]
+    fn note_start(&self, device: &str, at: f64) {
+        self.started.lock().unwrap().entry(device.to_string()).or_default().push(at);
+    }
+
     /// A device was revoked: forgets its conversations, and gives back the terminals it opened.
     pub fn revoked(&self, device: &str) -> Vec<String> {
         self.started.lock().unwrap().remove(device);
@@ -191,15 +207,7 @@ impl DeviceApp {
         };
         let starts = !js::truthy(jsjson::get(&input, "replyTo")) && !sent_before;
         if starts {
-            let now = now_ms();
-            let capped = {
-                let mut started = self.started.lock().unwrap();
-                let recent: Vec<f64> = started.get(device).map(|at| at.iter().copied().filter(|at| now - at < NEW_CONVERSATIONS_WINDOW_MS).collect()).unwrap_or_default();
-                let capped = remote_view::conversation_cap_refusal(&recent, now, NEW_CONVERSATIONS_MAX, NEW_CONVERSATIONS_WINDOW_MS);
-                started.insert(device.clone(), recent);
-                capped
-            };
-            if let Some((wait, message)) = capped {
+            if let Some((wait, message)) = self.capped(device, now_ms(), NEW_CONVERSATIONS_MAX, NEW_CONVERSATIONS_WINDOW_MS) {
                 let mut answer = refusal(StatusCode::TOO_MANY_REQUESTS, "too-many-conversations", &message);
                 answer.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(wait));
                 return answer;

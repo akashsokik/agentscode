@@ -1,213 +1,63 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ScopedRunner } from '../server/agents/scoped.ts';
 import type { Agent } from '../shared/types.ts';
-import type { RunnerHooks, TurnResult } from '../server/agents/runner.ts';
-import { IDLE_PROCESS_MS } from '../server/config.ts';
-import { HttpError } from '../server/errors.ts';
-import { FakeRunner, harness, settle, waitFor } from './helpers.ts';
+import { startRust, type Target } from './contract/target.ts';
+import { waitFor } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 
-function queue() {
-  const children: (FakeRunner & { dispose(): Promise<void> })[] = [];
-  const results: TurnResult[] = [];
-  const cancelled: string[] = [];
-  let released = 0;
-  let ready = 0;
-  const hooks: RunnerHooks = {
-    session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, closed: () => {},
-    turnEnd: result => results.push(result), ready: () => { ready++; }, approval: async () => ({ allow: false }),
-  };
-  const runner = new ScopedRunner({
-    resolve: () => ({ cwd: '/tmp', context: h => ({ agent: () => ({ id: 'test' }) as Agent, project: null, cwd: '/tmp', binPath: null, hooks: h }) }),
-    create: ctx => {
-      const child = Object.assign(new FakeRunner(ctx), { dispose: async () => { child.close(); } });
-      children.push(child);
-      return child;
-    },
-    hooks, retired: () => { released++; }, cancelled: task => cancelled.push(task?.summary ?? ''),
-  });
-  return { runner, children, results, cancelled, released: () => released, ready: () => ready };
+await ensureRustTestBinaries();
+
+// An agent's engine process (its provider) and who owns it across a turn, a stop, a new session and
+// a removal. R14 (ACH-577): the scope's own rules are Rust unit tests (turns/scoped_tests.rs); what the
+// turn loop does around a provider whose teardown fails or is slow is in core/turns_tests.rs
+// (provider_teardown_*); these two run a real stand-in CLI behind the native core.
+
+type Turn = Awaited<ReturnType<Target['engines']['nextTurn']>>;
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const pidOf = (turn: Turn) => { assert.ok(turn.process, 'the turn has its engine process'); return turn.process.pid; };
+const agentNow = async (t: Target, id: string) => ((await t.api.state()).agents as Agent[]).find(a => a.id === id)!;
+
+async function turn(t: Target, agent: Agent, text: string): Promise<Turn> {
+  await t.api.send(agent.id, text);
+  return t.engines.nextTurn({ text });
 }
-
-function delayedClose(child: FakeRunner) {
-  let finish!: (error?: Error) => void;
-  const pending = new Promise<void>((resolve, reject) => { finish = error => error ? reject(error) : resolve(); });
-  Object.assign(child, { dispose: async () => { await pending; child.close(); } });
-  return finish;
-}
-
-const managerState = (manager: unknown) => manager as {
-  runners: Map<string, ScopedRunner>;
-  runnerFor(agent: Agent): ScopedRunner;
-  promptSentBack(issue: unknown, reviewer: string, findings: string): void;
-  wakeSuper(prompt: string, line: string): void;
-  stopForRedirect(target: Agent, sender: Agent): void;
-  switchWaiters: Map<string, (() => void)[]>;
-};
-const closingConflict = (error: unknown) => error instanceof HttpError && error.status === 409;
-const sentBackIssue = (agentId: string) => ({ key: 'RES-1', title: 'Teardown safety', claim: { agentId } });
-
-test('manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts', async () => {
-  for (const operation of ['stop', 'newSession'] as const) {
-    const h = harness();
-    h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-    const agent = await h.manager.create({ name: 'Failed teardown', engine: 'claude', role: 'reviewer', projectId: null });
-    agent.dreaming = false;
-    const m = managerState(h.manager);
-    h.manager.send(agent.id, 'work');
-    const old = h.runner(agent.id);
-    if (operation === 'newSession') old.complete();
-    const scope = m.runners.get(agent.id)!;
-    const finishClose = delayedClose(old);
-    try {
-      const failed = assert.rejects(h.manager[operation](agent.id), /still alive/);
-      m.promptSentBack(sentBackIssue(agent.id), 'Reviewer', 'Fix the teardown.');
-      finishClose(new Error('still alive'));
-      await failed;
-      await settle();
-      assert.equal(scope.accepting, false);
-      assert.equal(m.runnerFor(agent), scope, 'runnerFor must not replace a failed scope');
-      assert.throws(() => h.manager.send(agent.id, 'unsafe replacement'), closingConflict);
-      assert.doesNotThrow(() => m.promptSentBack(sentBackIssue(agent.id), 'Reviewer', 'Try again.'));
-      assert.equal(m.switchWaiters.has(agent.id), false, 'no callbacks retained behind a permanently failed gate');
-      for (let i = 0; i < 2; i++) await assert.rejects(h.manager.remove(agent.id), /still alive/);
-      assert.equal(m.runners.get(agent.id), scope, 'failed removal must not release ownership');
-      assert.equal(h.store.agents.has(agent.id), true);
-      assert.equal(old.closed, false);
-      assert.equal(h.runners.get(agent.id)?.length, 1);
-    } finally { await assert.rejects(h.manager.shutdown(), /still alive/); }
-  }
-});
-
-test('a fire-and-forget redirect catches teardown rejection and fails closed', async t => {
-  const h = harness();
-  const agent = await h.manager.create({ name: 'Redirect teardown', engine: 'claude', role: 'reviewer', projectId: null });
-  agent.dreaming = false;
-  const error = new Error('still alive');
-  const logged = t.mock.method(console, 'error', () => {});
-  h.manager.send(agent.id, 'work');
-  const old = h.runner(agent.id);
-  Object.assign(old, { dispose: async () => { throw error; } });
-  try {
-    const m = managerState(h.manager);
-    m.stopForRedirect(agent, { ...agent, name: 'Lead' });
-    await settle();
-    assert.deepEqual(logged.mock.calls.map(call => call.arguments), [['[runner] redirected turn could not stop:', error]]);
-    assert.equal(m.runners.get(agent.id)?.accepting, false);
-    assert.equal(agent.status, 'error', 'the running task reports failure instead of remaining working');
-    assert.throws(() => h.manager.send(agent.id, 'unsafe replacement'), closingConflict);
-    assert.equal(h.runners.get(agent.id)?.length, 1);
-  } finally { await assert.rejects(h.manager.shutdown(), /still alive/); }
-});
-
-test('newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused', async () => {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const agent = await h.manager.create({ name: 'Session teardown', engine: 'claude', role: 'reviewer', projectId: null });
-  agent.dreaming = false;
-  h.manager.send(agent.id, 'work');
-  const old = h.runner(agent.id);
-  old.ctx.hooks.session('old-session');
-  old.complete();
-  const finishClose = delayedClose(old);
-  const m = managerState(h.manager);
-  const scope = m.runners.get(agent.id)!;
-  const resetting = h.manager.newSession(agent.id);
-  try {
-    m.promptSentBack(sentBackIssue(agent.id), 'Reviewer', 'Fix the teardown.');
-    await settle();
-    assert.equal(h.runners.get(agent.id)?.length, 1, 'internal starts wait for confirmed exit');
-    assert.equal(m.runners.get(agent.id), scope, 'the disposing scope stays owned');
-    assert.throws(() => h.manager.send(agent.id, 'racing user task'), closingConflict);
-    await assert.rejects(h.manager.remove(agent.id), closingConflict);
-    await assert.rejects(h.manager.newSession(agent.id), closingConflict);
-    finishClose();
-    await resetting;
-    await settle();
-    const next = h.runner(agent.id);
-    assert.notEqual(next, old);
-    assert.equal(old.closed, true);
-    assert.equal(h.runners.get(agent.id)?.length, 2);
-    assert.equal(next.sent.length, 1, 'deferred prompt starts once');
-    assert.match(next.sent[0].text, /Reviewer reviewed RES-1/);
-    assert.equal(agent.sessionId, null, 'state was reset before the new turn');
-    assert.equal(agent.status, 'working', 'newSession did not reset the new turn underneath it');
-    assert.equal(m.runners.get(agent.id)?.busy, true, 'replacement is tracked, not orphaned');
-  } finally {
-    finishClose();
-    await resetting;
-    await h.manager.shutdown();
-  }
-  assert.ok(h.runners.get(agent.id)?.every(r => r.closed), 'shutdown closes every provider that started');
-});
-
-test('removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider', async () => {
-  const h = harness();
-  const agent = await h.manager.createSuper();
-  agent.dreaming = false;
-  h.manager.send(agent.id, 'work');
-  const old = h.runner(agent.id);
-  old.complete();
-  const finishClose = delayedClose(old);
-  const m = managerState(h.manager);
-  const scope = m.runners.get(agent.id)!;
-  const removing = h.manager.remove(agent.id);
-  try {
-    m.wakeSuper('Racing internal update.', 'Update during removal');
-    await settle();
-    assert.equal(h.runners.get(agent.id)?.length, 1, 'no provider starts alongside disposal');
-    assert.equal(m.runners.get(agent.id), scope);
-    await assert.rejects(h.manager.newSession(agent.id), closingConflict);
-    finishClose();
-    await removing;
-    await settle();
-    assert.equal(h.store.agents.has(agent.id), false);
-    assert.equal(m.runners.has(agent.id), false);
-    assert.equal(h.runners.get(agent.id)?.length, 1, 'nothing starts after removal either');
-  } finally {
-    finishClose();
-    await removing;
-    await h.manager.shutdown();
-  }
-  assert.ok(h.runners.get(agent.id)?.every(r => r.closed));
-});
 
 test('a healthy provider-closed callback releases the scope so the next turn can start normally', async () => {
-  const h = harness();
-  const agent = await h.manager.create({ name: 'Natural closure', engine: 'claude', role: 'reviewer', projectId: null });
-  agent.dreaming = false;
+  const t = await startRust();
   try {
-    h.manager.send(agent.id, 'one');
-    const old = h.runner(agent.id);
-    old.complete();
-    old.close();
-    old.ctx.hooks.closed();
-    assert.equal(managerState(h.manager).runners.has(agent.id), false);
-    h.manager.send(agent.id, 'two');
-    assert.notEqual(h.runner(agent.id), old);
-    assert.equal(h.runner(agent.id).sent[0].text, 'two');
-  } finally { await h.manager.shutdown(); }
+    const agent: Agent = await t.api.createAgent({ name: 'Natural closure', engine: 'claude', role: 'reviewer', projectId: null });
+    const old = await turn(t, agent, 'one');
+    await old.complete('Done.');
+    await waitFor(async () => (await agentNow(t, agent.id)).status === 'done', 'the first turn to end');
+    // The provider closes by itself, between turns.
+    process.kill(pidOf(old), 'SIGTERM');
+    await waitFor(() => !alive(pidOf(old)), 'the engine process to go');
+    await t.idle();
+    assert.equal((await agentNow(t, agent.id)).status, 'done', 'a provider that closed between turns is no error');
+    const next = await turn(t, agent, 'two');
+    assert.notEqual(pidOf(next), pidOf(old), 'the scope was released: a new provider serves the next turn');
+    assert.ok(next.prompt.endsWith('two'));
+    await next.complete('Done.');
+  } finally { await t.stop(); }
 });
 
-test('manager retires errors immediately, reuses saved sessions and reclaims successful idle providers', async () => {
-  assert.equal(IDLE_PROCESS_MS, 120_000, 'two minute warm-process window');
-  const h = harness({}, { idleProcessMs: 25 });
-  const agent = await h.manager.create({ name: 'Resource probe', engine: 'claude', role: 'reviewer', projectId: null });
-  agent.dreaming = false;
+test('the core retires errors immediately, reuses saved sessions and reclaims successful idle providers', async () => {
+  // The idle close (two minutes; core/turns.rs IDLE_PROCESS_MS, asserted there), shortened for the run.
+  const t = await startRust({ env: { PODCODE_CONTRACT_IDLE_MS: '25' } });
   try {
-    h.manager.send(agent.id, 'one');
-    const first = h.runner(agent.id);
-    first.ctx.hooks.session('saved-session');
-    first.complete(false, 'Authentication failed.');
-    await settle();
-    assert.equal(first.closed, true, 'failed process is not kept warm');
-    assert.equal(h.store.agents.get(agent.id)?.sessionId, 'saved-session');
-    h.manager.send(agent.id, 'two');
-    const second = h.runner(agent.id);
-    assert.notEqual(second, first);
-    second.complete();
-    await waitFor(() => second.closed, 'successful idle provider to close');
-    h.manager.send(agent.id, 'three');
-    assert.notEqual(h.runner(agent.id), second);
-  } finally { await h.manager.shutdown(); }
+    const agent: Agent = await t.api.createAgent({ name: 'Resource probe', engine: 'claude', role: 'reviewer', projectId: null });
+    const first = await turn(t, agent, 'one');
+    await first.fail('Authentication failed.');
+    await waitFor(() => !alive(pidOf(first)), 'the failed process to close');
+    await waitFor(async () => (await agentNow(t, agent.id)).status === 'error', 'the failed turn to end');
+    assert.equal((await agentNow(t, agent.id)).sessionId, first.sessionId, 'the session is kept');
+    const second = await turn(t, agent, 'two');
+    assert.notEqual(pidOf(second), pidOf(first), 'the failed process is not kept warm');
+    assert.equal(second.sessionId, first.sessionId, 'the saved session is reused');
+    await second.complete('Done.');
+    await waitFor(() => !alive(pidOf(second)), 'successful idle provider to close');
+    const third = await turn(t, agent, 'three');
+    assert.notEqual(pidOf(third), pidOf(second));
+    await third.complete('Done.');
+  } finally { await t.stop(); }
 });
