@@ -8,8 +8,8 @@
   "counts": {
     "ported-rust": 478,
     "retained-tooling": 13,
-    "ported-native-http": 407,
-    "retained-backend": 256,
+    "ported-native-http": 432,
+    "retained-backend": 231,
     "retained-electron": 40,
     "retired-by-design-J": 11,
     "retained-shared": 5,
@@ -5610,10 +5610,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "a machine's terminal: opened from here, relayed byte for byte, listed with the local ones",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: a machine's terminal: opened from here, relayed byte for byte, listed with the local ones. No runtime gap is claimed without a reproduction."
+            "test": "native machine terminal preserves its IDs, byte stream and close lifecycle",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
           }
         },
         {
@@ -5653,10 +5653,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "revoked on the mini: the machine turns revoked and its requests say so",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: revoked on the mini: the machine turns revoked and its requests say so. No runtime gap is claimed without a reproduction."
+            "test": "native revocation reports machine-revoked and re-pairing preserves the machine id",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
           }
         },
         {
@@ -5686,10 +5686,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "the mini goes away: unreachable with a retry time; it comes back: connected",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: the mini goes away: unreachable with a retry time; it comes back: connected. No runtime gap is claimed without a reproduction."
+            "test": "native unreachable peer retains its agents and reconnects at the same address",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
           }
         },
         {
@@ -5924,10 +5924,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "the mini's agents keep running when the laptop goes away; removing forgets the machine here only",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: the mini's agents keep running when the laptop goes away; removing forgets the machine here only. No runtime gap is claimed without a reproduction."
+            "test": "native removing a machine keeps its remote turn and pairing alive",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
           }
         },
         {

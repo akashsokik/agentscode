@@ -670,88 +670,6 @@ test('a machine\'s Pull requests and engine usage are read here, as results, thr
   }
 });
 
-test('a machine\'s terminal: opened from here, relayed byte for byte, listed with the local ones', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const projectId = `${view.id}--${mini.project.id}`;
-    const created = await laptop.call('POST', '/api/terminals', { projectId });
-    assert.equal(created.status, 201, created.text);
-    const terminal = created.data as TerminalInfo;
-    assert.ok(isRemoteId(terminal.id));
-    assert.equal(terminal.projectId, projectId);
-    assert.deepEqual(terminal.machine, { id: view.id, name: view.name });
-    assert.equal(mini.terminals.list().length, 1, 'the shell runs on the mini');
-    await waitFor('the merged terminal list', async () => ((await laptop.call('GET', '/api/terminals')).data as TerminalInfo[]).some(t => t.id === terminal.id));
-
-    const ws = new WebSocket(`ws://127.0.0.1:${laptop.port}/ws/terminal/${terminal.id}`, { headers: { [USER_HEADER]: laptop.key.token } });
-    let output = '';
-    ws.on('message', (data, binary) => { if (binary) output += data.toString(); });
-    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-    ws.send(Buffer.from('echo relay-$((40+2))\n'), { binary: true });
-    await waitFor('the shell\'s answer through the relay', () => output.includes('relay-42'));
-    const busy = await laptop.call('GET', `/api/terminals/busy?ids=${encodeURIComponent(terminal.id)}`);
-    assert.equal(busy.status, 200);
-    assert.equal((await laptop.call('DELETE', `/api/terminals/${terminal.id}`)).status, 204);
-    await waitFor('the relay closed', () => ws.readyState === WebSocket.CLOSED);
-    assert.equal(mini.terminals.list().length, 0);
-  } finally {
-    await laptop.close();
-    await mini.close();
-  }
-});
-
-test('revoked on the mini: the machine turns revoked and its requests say so', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    assert.equal(mini.access.revoke(view.deviceId), true);
-    const revoked = await waitFor('revoked', async () => ((await laptop.machine()).state === 'revoked' ? laptop.machine() : null));
-    assert.match(revoked.message ?? '', /Pair again/);
-    const sent = await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'hi' });
-    assert.equal(sent.status, 502);
-    assert.equal(sent.data.code, 'machine-revoked', 'never the mini\'s 401');
-    // Pairing again (same address) brings it back under the same id.
-    const again = await laptop.call('POST', '/api/machines', { link: mini.link() });
-    assert.equal(again.status, 201);
-    assert.equal((again.data as MachineView).id, view.id);
-    await waitFor('connected again', async () => (await laptop.machine()).state === 'connected');
-  } finally {
-    await laptop.close();
-    await mini.close();
-  }
-});
-
-test('the mini goes away: unreachable with a retry time; it comes back: connected', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  let back: { close(): Promise<void> } | null = null;
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const port = mini.port;
-    await mini.close();
-    const away = await waitFor('unreachable', async () => ((await laptop.machine()).state === 'unreachable' ? laptop.machine() : null));
-    assert.ok(away.retryAt && away.message);
-    // Its agent stays listed (shown as away), its approvals are gone.
-    const state = (await laptop.call('GET', '/api/state')).data as Snapshot;
-    assert.ok(state.agents.some(a => a.id === `${view.id}--${mini.agent.id}`));
-    const sent = await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'hi' });
-    assert.equal(sent.status, 502);
-    assert.equal(sent.data.code, 'machine-unreachable');
-    // The same mini (same data, same token) on the same port again.
-    back = await restartMini(mini, port);
-    await waitFor('connected again', async () => (await laptop.machine()).state === 'connected', 8000);
-  } finally {
-    await laptop.close();
-    if (back) await back.close();
-  }
-});
-
 /** The mini's listener again on the same port, with the same devices (a restart). */
 async function restartMini(mini: Awaited<ReturnType<typeof startMini>>, port: number) {
   const access = new RemoteAccess(path.join(mini.dir, '.podcode'));
@@ -761,9 +679,6 @@ async function restartMini(mini: Awaited<ReturnType<typeof startMini>>, port: nu
   await new Promise(resolve => remote.http.once('listening', resolve));
   return { close: async () => { await remote.close(); mini.terminals.closeAll(); } };
 }
-
-
-
 
 test('no chaining: a device paired with the laptop never sees or reaches the laptop\'s machines', async () => {
   const mini = await startMini();
@@ -818,29 +733,6 @@ test('no chaining: a device paired with the laptop never sees or reaches the lap
   }
 });
 
-
-test('the mini\'s agents keep running when the laptop goes away; removing forgets the machine here only', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'long job' });
-    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
-    assert.equal(runner.busy, true);
-    assert.equal((await laptop.call('DELETE', `/api/machines/${view.id}`)).status, 204);
-    assert.deepEqual((await laptop.call('GET', '/api/machines')).data, []);
-    assert.ok(!((await laptop.call('GET', '/api/state')).data as Snapshot).agents.some(a => splitRemoteId(a.id)), 'its agents are gone here');
-    assert.equal(laptop.machineStore.list().length, 0, 'and its token');
-    assert.equal(runner.busy, true, 'the turn on the mini goes on');
-    assert.equal(mini.access.devices().length, 1, 'still paired there until revoked there');
-  } finally {
-    await laptop.close();
-    await mini.close();
-  }
-});
-
-
 test('only id fields choose the machine and lose its prefix; free text and @mention hints never do', async () => {
   const mini = await startMini();
   const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
@@ -870,8 +762,6 @@ test('only id fields choose the machine and lose its prefix; free text and @ment
     await mini.close();
   }
 });
-
-
 
 test('with a route (the desktop app\'s relay), every connection to a machine is opened where the route says', async () => {
   const mini = await startMini();
