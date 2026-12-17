@@ -1569,3 +1569,17 @@ fn codex_on_all_projects_reaches_every_project_and_stays_confined_on_a_list() {
     assert_eq!(dirs("ada"), vec![real("api")], "other engines reach their other projects");
     let _ = std::fs::remove_dir_all(&data);
 }
+
+/// ACH-576, sideAnswers.test.ts "a side answer that takes too long is stopped": manager.ts
+/// SIDE_ANSWER_MS is three minutes, and only a contract run may shorten it
+/// (PODCODE_CONTRACT_SIDE_ANSWER_MS), so the native contract test sees the stop without waiting.
+#[test]
+fn a_side_answer_may_take_three_minutes_as_typescripts_and_only_a_contract_run_shortens_it() {
+    let three = std::time::Duration::from_secs(180);
+    assert_eq!(SIDE_ANSWER_MS, three);
+    assert_eq!(side_answer_wait_of(false, None), three);
+    assert_eq!(side_answer_wait_of(false, Some("1500")), three, "outside a contract run the env is ignored");
+    assert_eq!(side_answer_wait_of(true, None), three);
+    assert_eq!(side_answer_wait_of(true, Some("1500")), std::time::Duration::from_millis(1500));
+    for bad in ["0", "-5", "soon", ""] { assert_eq!(side_answer_wait_of(true, Some(bad)), three, "{bad}"); }
+}

@@ -190,8 +190,9 @@ export class StubTurn {
   }
 
   /** Ends the turn with an engine error. */
-  async fail(message?: string): Promise<void> {
-    await this.send('fail', message === undefined ? {} : { message });
+  /** Ends the turn with an engine error; costUsd (claude only, ACH-576) as complete's. */
+  async fail(message?: string, options: { costUsd?: number } = {}): Promise<void> {
+    await this.send('fail', { ...(message === undefined ? {} : { message }), ...options });
     this.ended = true;
   }
 

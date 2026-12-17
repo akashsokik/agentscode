@@ -53,6 +53,15 @@ fn tracing() -> bool {
 const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// manager.ts SIDE_ANSWER_MS: how long a side answer may take.
 const SIDE_ANSWER_MS: std::time::Duration = std::time::Duration::from_secs(3 * 60);
+/// SIDE_ANSWER_MS, or in a contract run PODCODE_CONTRACT_SIDE_ANSWER_MS (ACH-576), as idle_process_ms
+/// takes PODCODE_CONTRACT_IDLE_MS: a contract test sees the timeout without waiting three minutes.
+fn side_answer_wait() -> std::time::Duration {
+    side_answer_wait_of(std::env::var("PODCODE_CONTRACT").is_ok_and(|v| v == "1"), std::env::var("PODCODE_CONTRACT_SIDE_ANSWER_MS").ok().as_deref())
+}
+fn side_answer_wait_of(contract: bool, given: Option<&str>) -> std::time::Duration {
+    let given = given.and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0).map(std::time::Duration::from_millis);
+    if contract { given.unwrap_or(SIDE_ANSWER_MS) } else { SIDE_ANSWER_MS }
+}
 /// manager.idleProcessMs: IDLE_PROCESS_MS, or in a contract run PODCODE_CONTRACT_IDLE_MS (ACH-416),
 /// as server/index.ts takes it.
 fn idle_process_ms() -> i64 {
@@ -1146,7 +1155,7 @@ impl Loop {
         let (back, agent, generation) = (self.back.clone(), agent.to_string(), generation.unwrap_or_default());
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             rt.spawn(async move {
-                tokio::time::sleep(SIDE_ANSWER_MS).await;
+                tokio::time::sleep(side_answer_wait()).await;
                 let _ = back.send(Cmd::SideTimeout { agent, generation, id });
             });
         }

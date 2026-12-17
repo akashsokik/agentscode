@@ -512,7 +512,7 @@ async function runClaude() {
         // The turn's cost when the test gives one (ACH-576: the SuperAgent's daily budget).
         end({ subtype: 'success', is_error: false, result: reply ?? lastText, ...(typeof costUsd === 'number' ? { total_cost_usd: costUsd } : {}) });
       },
-      fail: ({ message = 'The stub engine failed this turn.' }) => { end({ subtype: 'error_during_execution', is_error: true, errors: [message] }); },
+      fail: ({ message = 'The stub engine failed this turn.', costUsd }) => { end({ subtype: 'error_during_execution', is_error: true, errors: [message], ...(typeof costUsd === 'number' ? { total_cost_usd: costUsd } : {}) }); },
       crash: ({ code = 1 }) => { setImmediate(() => process.exit(code)); },
     };
     drivers.set(turn, driver);

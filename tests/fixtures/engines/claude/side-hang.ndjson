@@ -1,0 +1,5 @@
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-init","response":{"commands":[],"models":[]}}}
+{"$readLine":true}
+{"type":"system","subtype":"init","session_id":"fork-1","uuid":"u0"}
+{"$hang":true}
