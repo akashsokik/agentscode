@@ -21,7 +21,8 @@ export function nativeCases(stem: string): void {
         : target === 'bin-podcode-core' ? ['--bin', 'podcode-core']
         : ['--test', target.slice('test-'.length)];
       assert.match(target, /^(?:lib-podcode_core|bin-podcode-core|test-[a-z0-9_]+)$/);
-      const result = spawnSync('cargo', ['test', '--locked', '-p', 'podcode-core', ...targetFlag, '--',
+      const crate = target === 'test-codex_turns' ? 'engine-host' : 'podcode-core';
+      const result = spawnSync('cargo', ['test', '--locked', '-p', crate, ...targetFlag, '--',
         '--exact', '--test-threads=1', '--color=never', ...cases], {
         cwd: path.join(root, 'rust'), encoding: 'utf8', timeout: 600_000,
       });

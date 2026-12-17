@@ -6,7 +6,6 @@ tests/claude-runner.test.ts
 tests/dreaming.test.ts
 tests/externalClaude.test.ts
 tests/externalEngines.test.ts
-tests/externalRunner.test.ts
 tests/fileCache.test.ts
 tests/heavyFollowups.test.ts
 tests/issueClaimHardening.test.ts

@@ -250,3 +250,6 @@ async fn codex_resumed_turn_subtracts_the_previous_result_from_the_thread_totals
     assert_eq!(previous,json!({"thread":"thread-1","usage":usage(1500,300,3500)}));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[path = "ach560/codex.rs"]
+mod ach560;

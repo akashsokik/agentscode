@@ -148,3 +148,6 @@ mod ach560_removal;
 
 #[path = "ach560_channel_turns.rs"]
 mod ach560_channel_turns;
+
+#[path = "ach560_host_approval.rs"]
+mod ach560_host_approval;
