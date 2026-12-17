@@ -160,114 +160,6 @@ function captureConsole() {
   return { printed, restore: () => Object.assign(console, saved) };
 }
 
-test('pair with a machine; its agents show here namespaced, and actions on them reach it', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  const logs = captureConsole();
-  try {
-    const page = await feed(laptop.port, laptop.key);
-    const link = mini.link();
-    const added = await laptop.call('POST', '/api/machines', { link });
-    assert.equal(added.status, 201, added.text);
-    const view = added.data as MachineView;
-    assert.match(view.id, /^mach_[0-9a-f]{8}$/);
-    assert.equal(view.host, '100.64.0.7');
-    assert.equal(view.port, 4330);
-    assert.equal(mini.access.devices()[0].name, 'M3 laptop', 'listed on the mini under this Mac\'s name');
-    assert.equal(view.deviceId, mini.access.devices()[0].id);
-    const connected = await waitFor('connected', async () => ((await laptop.machine()).state === 'connected' ? laptop.machine() : null));
-    assert.equal(connected.apiVersion, REMOTE_API_VERSION);
-    assert.equal(connected.agents, 1);
-    assert.ok(connected.models, 'its model lists, for the picker');
-
-    // The merged state: the mini's agent and project, namespaced and tagged.
-    const state = (await laptop.call('GET', '/api/state')).data as Snapshot;
-    const agent = state.agents.find(a => a.machine) as Agent;
-    const project = state.projects.find(p => p.machine) as Project;
-    assert.equal(agent.id, `${view.id}--${mini.agent.id}`);
-    assert.deepEqual(agent.machine, { id: view.id, name: view.name });
-    assert.deepEqual(agent.projectIds, [`${view.id}--${mini.project.id}`]);
-    assert.equal(project.id, `${view.id}--${mini.project.id}`);
-    assert.equal(state.machines?.[0].state, 'connected');
-    // The same objects, for mentions in a message here (ACH-98).
-    assert.deepEqual(laptop.machines.paired().agents.map(a => [a.id, a.machine]), [[agent.id, agent.machine]]);
-    assert.deepEqual(laptop.machines.paired().projects.map(p => p.id), [project.id]);
-    // The page's feed got the merged snapshot and the machine list too.
-    await waitFor('a merged snapshot on the feed', () => page.events.some(e => e.type === 'snapshot' && e.data.agents.some(a => a.id === agent.id)));
-    assert.ok(page.events.some(e => e.type === 'machines'));
-
-    // Send: the mini's agent gets the text (its runner is a fake).
-    const sent = await laptop.call('POST', `/api/agents/${agent.id}/messages`, { text: 'Hello from the laptop' });
-    assert.equal(sent.status, 202, sent.text);
-    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
-    assert.match(runner.sent[0].text, /Hello from the laptop/);
-    // Its status reaches this Mac's page as a namespaced agent event.
-    await waitFor('a working agent event', () => page.events.some(e => e.type === 'agent' && e.agent.id === agent.id && e.agent.status === 'working'));
-    // The transcript, namespaced.
-    const entries = (await laptop.call('GET', `/api/agents/${agent.id}/entries`)).data as { agentId: string; text?: string }[];
-    assert.ok(entries.length > 0);
-    assert.ok(entries.every(e => e.agentId === agent.id));
-    // Stop.
-    assert.equal((await laptop.call('POST', `/api/agents/${agent.id}/stop`)).status, 200);
-    assert.equal(runner.busy, false);
-    // The model picker: model, effort and service tier only.
-    const patched = await laptop.call('PATCH', `/api/agents/${agent.id}`, { model: 'claude-opus-5-5', effort: 'high' });
-    assert.equal(patched.status, 200, patched.text);
-    assert.equal((patched.data as Agent).id, agent.id, 'the answer is namespaced too');
-    assert.equal(mini.manager.snapshot().agents[0].model, 'claude-opus-5-5');
-    assert.equal((await laptop.call('PATCH', `/api/agents/${agent.id}`, { home: '/tmp' })).status, 403, 'a key no local PATCH has: refused by the mini');
-
-    // Changes: git status and diff, files.
-    const status = await laptop.call('GET', `/api/git/status?project=${encodeURIComponent(project.id)}`);
-    assert.equal(status.status, 200, status.text);
-    assert.ok(JSON.stringify(status.data).includes('a.txt'));
-    const diff = await laptop.call('GET', `/api/git/diff?project=${encodeURIComponent(project.id)}&path=a.txt`);
-    assert.equal(diff.status, 200, diff.text);
-    assert.match(JSON.stringify(diff.data), /two/);
-    const file = await laptop.call('GET', `/api/files/read?agent=${encodeURIComponent(agent.id)}&path=a.txt`);
-    assert.equal(file.data.text, 'two\n');
-    // Work, read only, with its ids namespaced.
-    const work = await laptop.call('GET', `/api/work?project=${encodeURIComponent(project.id)}`);
-    assert.equal(work.status, 200, work.text);
-    assert.equal(work.data.projects[0].projectId, project.id);
-
-    // Local-only actions on a machine's agent are refused here, without asking it.
-    for (const [method, url] of [['PATCH', `/api/channels/${view.id}--c1`], ['DELETE', `/api/channels/${view.id}--c1`], ['POST', `/api/super/issues/${view.id}--i1/move`]] as const) {
-      const before = mini.seen.length;
-      const refused = await laptop.call(method, url);
-      assert.equal(refused.status, 403, `${method} ${url}`);
-      assert.equal(refused.data.code, 'remote-not-allowed');
-      assert.ok(refused.data.error.includes(friendlyMachineName(view.name)), 'named as the sidebar names it (ACH-99)');
-      assert.equal(mini.seen.length, before, 'the mini was not asked');
-    }
-    // This Mac's own agents still go to this Mac.
-    assert.equal((await laptop.call('POST', '/api/agents/nope/messages', { text: 'x' })).status, 404);
-
-    // Nothing of this Mac's user key ever reaches the mini.
-    assert.ok(mini.seen.length > 5);
-    for (const headers of mini.seen) {
-      assert.equal(headers[USER_HEADER], undefined);
-      assert.equal(headers.cookie, undefined);
-      assert.equal(headers.origin, undefined);
-      assert.equal(headers.host, '100.64.0.7:4330');
-    }
-
-    // The token is nowhere the page can see, nor in any log.
-    const token = await laptop.machineStore.token(view.id);
-    assert.ok(token);
-    const visible = [JSON.stringify((await laptop.call('GET', '/api/state')).data), JSON.stringify((await laptop.call('GET', '/api/machines')).data), ...page.events.map(e => JSON.stringify(e))].join('\n');
-    assert.ok(!visible.includes(token!), 'not in state, machines or the feed');
-    assert.ok(!visible.includes(token!.split('.')[1]));
-    const code = link.split('#')[1];
-    assert.ok(!logs.printed.some(line => line.includes(token!) || line.includes(code)), logs.printed.join('\n'));
-    page.ws.close();
-  } finally {
-    logs.restore();
-    await laptop.close();
-    await mini.close();
-  }
-});
-
 test('create and delete agents on a machine and add its folder as a project; nothing lands on this Mac (ACH-92)', async () => {
   const mini = await startMini();
   const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
@@ -861,4 +753,59 @@ test('native paired devices cannot see or reach another paired machine', async c
   assert.ok(events.length > 0); assert.ok(!events.some(e => e.includes('mach_')), 'the phone feed carries no machine events');
   assert.equal((await asPhone('POST', `/api/agents/${t.agentId}/messages`, { text: 'via the laptop' })).status, 404);
   assert.equal(t.mini.engines.turns.some(turn => turn.prompt.includes('via the laptop')), false);
+});
+
+test('native pairing namespaces state and routes actions without leaking credentials', async ctx => {
+  let page: Awaited<ReturnType<import('./contract/target.ts').Target['ws']>>;
+  const t = await pairedMachines(ctx, async laptop => { page = await laptop.ws(); ctx.after(() => page.close()); });
+  const { mini, laptop, view } = t;
+  assert.equal(t.added.status, 201);
+  assert.match(view.id, /^mach_[0-9a-f]{8}$/); assert.equal(view.host, '100.64.0.7'); assert.equal(view.port, t.remotePort);
+  const devices = (await mini.http('GET', '/api/remote/devices')).json;
+  assert.equal(devices[0].name, os.hostname().replace(/\.local$/i, ''), 'paired under this machine name'); assert.equal(view.deviceId, devices[0].id);
+  const connected = await t.machine();
+  assert.equal(connected.apiVersion, REMOTE_API_VERSION); assert.equal(connected.agents, 1); assert.ok(connected.models);
+  const state = await laptop.api.state();
+  const agent = state.agents.find((a: Agent) => a.machine) as Agent, project = state.projects.find((p: Project) => p.machine) as Project;
+  assert.equal(agent.id, t.agentId); assert.deepEqual(agent.machine, { id: view.id, name: view.name });
+  assert.deepEqual(agent.projectIds, [t.projectId]); assert.equal(project.id, t.projectId); assert.equal(state.machines?.[0].state, 'connected');
+  // Exact private paired() output is independently checked in native_paired_objects_are_namespaced.
+  await waitFor('merged snapshot', () => page.messages.some(e => e.type === 'snapshot' && e.data.agents.some((a: Agent) => a.id === agent.id)));
+  assert.ok(page!.messages.some(e => e.type === 'machines'));
+  const sent = await laptop.http('POST', `/api/agents/${agent.id}/messages`, { text: 'Hello from the laptop' });
+  assert.equal(sent.status, 202, sent.text);
+  const turn = await mini.engines.nextTurn({ text: 'Hello from the laptop' }); assert.match(turn.prompt, /Hello from the laptop/);
+  await waitFor('working agent event', () => page.messages.some(e => e.type === 'agent' && e.agent.id === agent.id && e.agent.status === 'working'));
+  const entries = (await laptop.http('GET', `/api/agents/${agent.id}/entries`)).json;
+  assert.ok(entries.length > 0); assert.ok(entries.every((e: { agentId: string }) => e.agentId === agent.id));
+  assert.equal((await laptop.http('POST', `/api/agents/${agent.id}/stop`)).status, 200);
+  await waitFor('remote turn canceled', () => turn.cancelled); assert.equal(turn.ended, true);
+  const patched = await laptop.http('PATCH', `/api/agents/${agent.id}`, { model: 'claude-opus-5-5', effort: 'high' });
+  assert.equal(patched.status, 200, patched.text); assert.equal(patched.json.id, agent.id);
+  assert.equal((await mini.api.state()).agents[0].model, 'claude-opus-5-5');
+  assert.equal((await laptop.http('PATCH', `/api/agents/${agent.id}`, { home: '/tmp' })).status, 403);
+  const status = await laptop.http('GET', `/api/git/status?project=${encodeURIComponent(project.id)}`);
+  assert.equal(status.status, 200, status.text); assert.ok(JSON.stringify(status.json).includes('a.txt'));
+  const diff = await laptop.http('GET', `/api/git/diff?project=${encodeURIComponent(project.id)}&path=a.txt`);
+  assert.equal(diff.status, 200, diff.text); assert.match(JSON.stringify(diff.json), /two/);
+  assert.equal((await laptop.http('GET', `/api/files/read?agent=${encodeURIComponent(agent.id)}&path=a.txt`)).json.text, 'two\n');
+  const work = await laptop.http('GET', `/api/work?project=${encodeURIComponent(project.id)}`);
+  assert.equal(work.status, 200, work.text); assert.equal(work.json.projects[0].projectId, project.id);
+  for (const [method, route] of [['PATCH', `/api/channels/${view.id}--c1`], ['DELETE', `/api/channels/${view.id}--c1`], ['POST', `/api/super/issues/${view.id}--i1/move`]]) {
+    const before = t.seen.length; const refused = await laptop.http(method, route);
+    assert.equal(refused.status, 403, `${method} ${route}`); assert.equal(refused.json.code, 'remote-not-allowed');
+    assert.ok(refused.json.error.includes(friendlyMachineName(view.name))); assert.equal(t.seen.length, before);
+  }
+  assert.equal((await laptop.http('POST', '/api/agents/nope/messages', { text: 'x' })).status, 404);
+  assert.ok(t.seen.length > 5);
+  for (const headers of t.seen) {
+    assert.equal(headers['x-podcode-user'], undefined); assert.equal(headers.cookie, undefined); assert.equal(headers.origin, undefined);
+    assert.equal(headers.host, `100.64.0.7:${t.remotePort}`);
+  }
+  const token = JSON.parse(fs.readFileSync(path.join(laptop.home, 'machines.json'), 'utf8')).machines[0].token as string;
+  assert.ok(token);
+  const visible = [JSON.stringify(await laptop.api.state()), JSON.stringify((await laptop.http('GET', '/api/machines')).json), ...page!.raw].join('\n');
+  assert.ok(!visible.includes(token)); assert.ok(!visible.includes(token.split('.')[1]));
+  const logs = [mini, laptop].map(h => fs.readFileSync(path.join(h.run, 'server.log'), 'utf8')).join('\n');
+  assert.ok(!logs.includes(token) && !logs.includes(t.usedLink.split('#')[1]), 'no token or pairing code in native process logs');
 });

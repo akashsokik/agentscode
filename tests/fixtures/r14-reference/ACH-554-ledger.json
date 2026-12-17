@@ -6,10 +6,11 @@
     "SuperAgent 7d3e315a-eb17-4186-911c-40a23c2e945b: test-only main.rs registration and retention of unmatched manager/claim/paired-machine cases"
   ],
   "counts": {
-    "ported-rust": 478,
+    "ported-rust": 481,
     "retained-tooling": 13,
-    "ported-native-http": 451,
-    "retained-backend": 212,
+    "ported-native-http": 498,
+    "retained-backend": 161,
+    "retired-by-design-ACH279": 1,
     "retained-electron": 40,
     "retired-by-design-J": 11,
     "retained-shared": 5,
@@ -3302,14 +3303,18 @@
             {
               "line": 488,
               "column": 3,
-              "expression": "assert.equal(fs.existsSync(path.join(dir, 'issue-links', 'fast-forwards.json')), false)"
+              "expression": "assert.equal(fs.existsSync(path.join(dir, 'issue-links', 'fast-forwards.json')), false)",
+              "target": {
+                "kind": "retired-by-design-ACH279",
+                "reason": "TS standalone Work without IssueLinks (test-only construction); production always wires it; Rust records FFs by design; retired with server/ (ACH-279). Approved SuperAgent message f1067e98-27b5-4384-820a-2056cd4a182c; native probe confirms the two retained outcomes and intentional issue-links record."
+              }
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
-            "test": "Work without issue links never records fast-forward evidence in either store",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: Work without issue links never records fast-forward evidence in either store. No runtime gap is claimed without a reproduction."
+            "test": "native Work with empty issue links keeps fast-forwards out of Work records",
+            "reason": "Native WorkView with empty IssueLinks preserves an empty merged list and absence of work/merges.json."
           }
         },
         {
@@ -4579,7 +4584,13 @@
             {
               "line": 175,
               "column": 5,
-              "expression": "assert.equal(mini.access.devices()[0].name, 'M3 laptop', 'listed on the mini under this Mac\\'s name')"
+              "expression": "assert.equal(mini.access.devices()[0].name, 'M3 laptop', 'listed on the mini under this Mac\\'s name')",
+              "target": {
+                "kind": "ported-rust",
+                "file": "rust/podcode-core/tests/r14_g_o.rs",
+                "test": "machine_identity_ports::native_paired_objects_are_namespaced",
+                "reason": "Same injected M3 laptop device name and exact paired() agent IDs/machine references and project IDs. The HTTP case separately exercises the actual hostname and dynamic listener port."
+              }
             },
             {
               "line": 176,
@@ -4629,12 +4640,24 @@
             {
               "line": 192,
               "column": 5,
-              "expression": "assert.deepEqual(laptop.machines.paired().agents.map(a => [a.id, a.machine]), [[agent.id, agent.machine]])"
+              "expression": "assert.deepEqual(laptop.machines.paired().agents.map(a => [a.id, a.machine]), [[agent.id, agent.machine]])",
+              "target": {
+                "kind": "ported-rust",
+                "file": "rust/podcode-core/tests/r14_g_o.rs",
+                "test": "machine_identity_ports::native_paired_objects_are_namespaced",
+                "reason": "Same injected M3 laptop device name and exact paired() agent IDs/machine references and project IDs. The HTTP case separately exercises the actual hostname and dynamic listener port."
+              }
             },
             {
               "line": 193,
               "column": 5,
-              "expression": "assert.deepEqual(laptop.machines.paired().projects.map(p => p.id), [project.id])"
+              "expression": "assert.deepEqual(laptop.machines.paired().projects.map(p => p.id), [project.id])",
+              "target": {
+                "kind": "ported-rust",
+                "file": "rust/podcode-core/tests/r14_g_o.rs",
+                "test": "machine_identity_ports::native_paired_objects_are_namespaced",
+                "reason": "Same injected M3 laptop device name and exact paired() agent IDs/machine references and project IDs. The HTTP case separately exercises the actual hostname and dynamic listener port."
+              }
             },
             {
               "line": 196,
@@ -4798,10 +4821,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "pair with a machine; its agents show here namespaced, and actions on them reach it",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: pair with a machine; its agents show here namespaced, and actions on them reach it. No runtime gap is claimed without a reproduction."
+            "test": "native pairing namespaces state and routes actions without leaking credentials",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {

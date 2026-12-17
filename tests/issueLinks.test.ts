@@ -238,15 +238,17 @@ test('a later fast-forward to a known merge commit preserves the existing Work m
   assert.equal(fs.readFileSync(path.join(t.home, 'work', 'merges.json'), 'utf8'), before, 'FF never rewrites Work merge records');
 });
 
-test('Work without issue links never records fast-forward evidence in either store', async () => {
-  const t = setup();
-  git(t.repo, 'checkout', '-b', 'feat/ACH-1-standalone');
-  git(t.repo, 'commit', '--allow-empty', '-m', 'Ship');
-  git(t.repo, 'checkout', 'main');
-  git(t.repo, 'merge', '--ff-only', 'feat/ACH-1-standalone');
-  const dir = path.join(t.dir, 'standalone');
-  const work = new WorkService(new MergeRecords(path.join(dir, 'work')), { agents: () => [], messages: () => [], agentsDir: path.join(dir, 'agents'), dataDir: dir, knownRef: () => true });
-  assert.deepEqual((await work.view([t.project], true)).projects[0].merged, []);
-  assert.equal(fs.existsSync(path.join(dir, 'work', 'merges.json')), false);
-  assert.equal(fs.existsSync(path.join(dir, 'issue-links', 'fast-forwards.json')), false);
+// ACH-554: production always has IssueLinks; retain both Work outcomes from the standalone fixture.
+test('native Work with empty issue links keeps fast-forwards out of Work records', async ctx => {
+  let repo = '';
+  const h = await startRust({ seed(home, run) {
+    repo = path.join(run, 'repo'); fs.mkdirSync(repo); git(repo, 'init'); git(repo, 'commit', '--allow-empty', '-m', 'base');
+    fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify({ projects: [{ id: 'p1', code: 'ACH', name: 'app', path: repo }], settings: { superPaused: true } }));
+  } }); ctx.after(() => h.stop());
+  git(repo, 'checkout', '-b', 'feat/ACH-1-standalone'); git(repo, 'commit', '--allow-empty', '-m', 'Ship');
+  git(repo, 'checkout', 'main'); git(repo, 'merge', '--ff-only', 'feat/ACH-1-standalone');
+  assert.deepEqual((await h.api.call('GET', '/api/work?project=p1&fresh=1')).projects[0].merged, []);
+  assert.equal(fs.existsSync(path.join(h.home, 'work', 'merges.json')), false);
+  // SuperAgent f1067e98: FF records in issue-links are intended even with an empty backlog.
+  // The legacy optional-constructor-only absence assertion is retired in the per-site ledger.
 });

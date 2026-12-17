@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
+import { execFileSync } from 'node:child_process';
 import type { TestContext } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -125,7 +126,10 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
   const mini = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } });
   ctx.after(() => mini.stop());
   await mini.api.settings({ superPaused: true });
-  const project = await mini.api.addProject({ path: mini.dir('app') });
+  const repo = mini.dir('app');
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: repo, env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), stdio: 'pipe' });
+  git('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n'); git('add', '.'); git('commit', '-q', '-m', 'first'); fs.writeFileSync(path.join(repo, 'a.txt'), 'two\n');
+  const project = await mini.api.addProject({ path: repo });
   const agent: Agent = await mini.api.createAgent({ name: 'Mo', engine: 'claude', projectId: project.id });
   const remotePort = await freePort();
   const enabled = await mini.http('PATCH', '/api/remote', { enabled: true, port: remotePort });
@@ -160,10 +164,11 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
   ctx.after(() => laptop.stop());
   await laptop.api.settings({ superPaused: true });
   await beforePair?.(laptop);
-  const added = await laptop.http('POST', '/api/machines', { link: await link() });
+  const usedLink = await link();
+  const added = await laptop.http('POST', '/api/machines', { link: usedLink });
   if (added.status !== 201) throw new Error(added.text);
   const view = added.json;
   const machine = async () => (await laptop.http('GET', '/api/machines')).json.find((m: any) => m.id === view.id);
   await waitFor(async () => (await machine())?.state === 'connected', 'native paired machine connected');
-  return { mini, laptop, project, agent, remotePort, view, machine, link, seen, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
+  return { mini, laptop, project, agent, repo, remotePort, view, machine, link, usedLink, added, seen, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
 }

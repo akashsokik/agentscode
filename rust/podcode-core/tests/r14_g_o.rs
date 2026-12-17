@@ -1381,6 +1381,43 @@ mod machine_identity_ports {
         s
     }
     #[tokio::test]
+    async fn native_paired_objects_are_namespaced() {
+        let (_dir, m, p) = rig();
+        let view = add(&m, p.link("100.64.0.7", 0)).await;
+        assert_eq!(
+            p.access[0]
+                .lock()
+                .unwrap()
+                .devices()
+                .iter()
+                .find(|device| device.id == view["deviceId"].as_str().unwrap())
+                .unwrap()
+                .name,
+            "M3 laptop"
+        );
+        let id = view["id"].as_str().unwrap();
+        m.feed_event(id, None, json!({"type":"snapshot","data":{"agents":[{"id":"mo","name":"Mo","engine":"claude","status":"idle","projectIds":["app"]}],"projects":[{"id":"app","name":"App"}]}})).await;
+        let paired = m.paired();
+        let agents: Vec<_> = paired["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| json!([a["id"], a["machine"]]))
+            .collect();
+        assert_eq!(
+            agents,
+            vec![json!([format!("{id}--mo"),{"id":id,"name":view["name"]}])]
+        );
+        let projects: Vec<_> = paired["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].clone())
+            .collect();
+        assert_eq!(projects, vec![json!(format!("{id}--app"))]);
+        m.close();
+    }
+    #[tokio::test]
     async fn one_instance_reached_by_lan_then_tailscale_is_one_machine_and_one_agent() {
         let (dir, m, p) = rig();
         let first = add(&m, p.link("192.168.0.200", 0)).await;
