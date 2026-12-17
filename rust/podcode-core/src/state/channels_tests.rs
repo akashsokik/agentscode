@@ -170,3 +170,32 @@ fn channel_names_as_the_typescript_makes_them() {
     }
     assert_eq!(channel_name(None).unwrap_err().status, 400);
 }
+
+/// tests/threadAnswers.test.ts:140-154 (R14 final, ACH-556): answeringInThread lists the queued or
+/// working deliveries in the thread, once each, working first, never yourself. The same five posts.
+#[test]
+fn answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself() {
+    let post = |id: &str, thread: Option<&str>, to: Value| {
+        let mut p = json!({ "id": id, "channelId": "c", "ts": 1, "from": "agent", "fromName": "X", "kind": "post", "text": "", "to": to });
+        if let Some(thread) = thread { p["threadId"] = json!(thread); }
+        p
+    };
+    let to = |id: &str, name: &str, status: &str| json!({ "agentId": id, "name": name, "status": status });
+    let list = [
+        post("root", None, json!([to("a", "Ada", "replied"), to("b", "Bo", "queued")])),
+        post("r1", Some("root"), json!([to("b", "Bo", "working"), to("s", "Me", "working")])),
+        post("r2", Some("root"), json!([to("c", "Cy", "queued"), to("d", "Dee", "failed")])),
+        post("other", None, json!([to("e", "Eli", "working")])),
+        post("o1", Some("other"), json!([to("f", "Fay", "working")])),
+    ];
+    let set = |ids: &[&str]| -> HashSet<String> { ids.iter().map(|i| i.to_string()).collect() };
+    let me = set(&["s"]);
+    let none = HashSet::new();
+    let rows = |found: Vec<(String, Value, String, Value)>| -> Vec<(String, String, String)> { found.into_iter().map(|(_, name, status, post)| (name.as_str().unwrap().to_string(), status, post["id"].as_str().unwrap().to_string())).collect() };
+    let names = |found: Vec<(String, Value, String, Value)>| -> Vec<String> { rows(found).into_iter().map(|r| r.0).collect() };
+    assert_eq!(rows(answering_in_thread(&list, "root", &me, &none)), [("Bo".to_string(), "working".to_string(), "r1".to_string()), ("Cy".to_string(), "queued".to_string(), "r2".to_string())]);
+    assert_eq!(names(answering_in_thread(&list, "root", &me, &set(&["r2"]))), ["Bo"]);
+    assert_eq!(names(answering_in_thread(&list, "root", &set(&["s", "b"]), &none)), ["Cy"], "the asker is left out");
+    assert_eq!(names(answering_in_thread(&list, "other", &me, &none)), ["Eli", "Fay"]);
+    assert!(answering_in_thread(&list, "missing", &me, &none).is_empty());
+}
