@@ -53,30 +53,6 @@ async function team(options: { claimClock?: () => number } = {}) {
 
 const sentTo = (runner: FakeRunner, pattern: RegExp) => runner.sent.filter(s => s.task?.summary === CLAIM_PROMPT_SUMMARY && pattern.test(s.text));
 
-test('L2: a review handed to its builder, a developer or a reviewer the SuperAgent made is sent, but takes no review and gives no verdict', async () => {
-  const t = await team();
-  const x = t.add('Ship dark mode');
-  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
-  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'On its branch.' });
-  const review = { kind: 'review', task: 'Review it.', acceptance_criteria: 'Findings ranked.', issue: x.key };
-  for (const [agent, why] of [[t.ada, /Ada built/], [t.bo, /Bo is not a reviewer the user made/], [t.sam, /Sam is not a reviewer the user made/]] as const) {
-    const receipt = await t.call(t.lea, 'delegate_task', { ...review, to_agent_id: agent.id });
-    assert.match(String(receipt.issueNote), why);
-    assert.match(String(receipt.issueNote), /takes no review/);
-    assert.equal(t.issue(x.id).review, undefined, `${agent.name} holds no review`);
-    assert.ok((await t.ready(t.rhea)).includes(x.key), `a reviewer the user made is still offered it after the handoff to ${agent.name}`);
-  }
-  // The builder's report on her own review gives no verdict.
-  const own = t.store.messages.find(m => m.toAgentId === t.ada.id && m.delegation?.kind === 'review')!;
-  await t.call(t.ada, 'report_result', { message_id: own.id, outcome: 'passed', summary: 'Looks fine to me.', evidence: 'Read it.' });
-  assert.equal(t.issue(x.id).status, 'in_review');
-  assert.equal(t.issue(x.id).review, undefined);
-  // A reviewer the user made still takes it by handoff.
-  await t.call(t.lea, 'delegate_task', { ...review, to_agent_id: t.rex.id });
-  assert.equal(t.issue(x.id).review?.agentId, t.rex.id);
-  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
-});
-
 test('H2: the split notice carries each sub-issue\'s brief, and the batch records the parent it splits', async () => {
   const t = await team();
   const parent = t.add('The whole engine');

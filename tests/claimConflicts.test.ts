@@ -1,3 +1,4 @@
+import { nativeCases } from './fixtures/r14-reference/native560.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HttpError } from '../server/errors.ts';
@@ -50,50 +51,6 @@ async function team() {
   return { ...h, web, ada, rhea, rex, lea, call, ready, idle, issue, submitted, work };
 }
 
-test('a reviewer gives a review back with release_issue: it stays in review, the developer keeps the claim, another reviewer takes it', async () => {
-  const t = await team();
-  const x = await t.submitted('Add the export button');
-  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
-  assert.equal(t.issue(x.id).review?.agentId, t.rhea.id);
-  assert.ok(!(await t.ready(t.rex)).includes(x.key), 'not offered while Rhea holds the review');
-
-  const out = await t.call(t.rhea, 'release_issue', { issue_id: x.key, note: 'Kai already reviewed it.' });
-  assert.match(String(out.note), /review is given back: the issue stays in review for another reviewer/);
-  const now = t.issue(x.id);
-  assert.equal(now.status, 'in_review');
-  assert.equal(now.review, undefined);
-  assert.equal(now.claim?.agentId, t.ada.id, 'the developer keeps her claim');
-  assert.equal(now.agentId, t.ada.id);
-  const last = now.activity.at(-1)!;
-  assert.equal(last.kind, 'release');
-  assert.equal(last.from, t.rhea.id);
-  assert.equal(last.text, 'review Kai already reviewed it.');
-
-  // Nothing left for Rhea to give back.
-  await assert.rejects(t.call(t.rhea, 'release_issue', { issue_id: x.key }), e => status(e) === 409);
-  // It waits for a reviewer again: Rex is offered it and takes it.
-  assert.ok((await t.ready(t.rex)).includes(x.key));
-  await t.call(t.rex, 'claim_issue', { issue_id: x.key });
-  assert.equal(t.issue(x.id).review?.agentId, t.rex.id);
-});
-
-test('a passed review cannot be given back, and a developer\'s release is unchanged', async () => {
-  const t = await team();
-  const x = await t.submitted('Add the import button');
-  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
-  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'passed', findings: 'Looks right.' });
-  await assert.rejects(t.call(t.rhea, 'release_issue', { issue_id: x.key }), e => status(e) === 409);
-  assert.equal(t.issue(x.id).review?.verdict, 'passed', 'the verdict stands');
-
-  // The developer releasing her own issue still sends it back to todo, as before.
-  t.manager.addIssue({ text: 'Fix the date', projectId: t.web.id });
-  const y = storeOf(t).issues().find(i => i.text === 'Fix the date')!;
-  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
-  const out = await t.call(t.ada, 'release_issue', { issue_id: y.key });
-  assert.equal(t.issue(y.id).status, 'todo');
-  assert.equal(out.note, 'It is back in the queue for another agent.');
-});
-
 test('a review a lead delegated to a named reviewer is not offered to idle reviewers; a resubmission is', async () => {
   const t = await team();
   const x = await t.submitted('Rate limits on every route');
@@ -133,161 +90,7 @@ function consistent(issue: SuperIssue, step: string) {
   if (!open) assert.ok(!issue.claim && !issue.review, `${step}: a closed issue holds nothing`);
 }
 
-test('#1 a handoff on an issue takes the claim for its recipient: implementation the claim, review the review', async () => {
-  const t = await team();
-  t.manager.addIssue({ text: 'Ship dark mode', projectId: t.web.id });
-  const x = storeOf(t).issues().find(i => i.text === 'Ship dark mode')!;
-  await t.call(t.lea, 'delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Build it.', acceptance_criteria: 'Tests pass.', issue: x.key });
-  let now = t.issue(x.id);
-  assert.equal(now.status, 'in_progress');
-  assert.equal(now.claim?.agentId, t.ada.id);
-  consistent(now, 'delegated');
-  assert.ok(now.activity.some(e => e.kind === 'claim' && e.to === t.ada.id && e.text === 'delegated'));
-  // Nobody else is offered it or can claim it.
-  await assert.rejects(t.call(t.rex, 'claim_issue', { issue_id: x.key }), e => status(e) === 409);
-
-  // Submitted, then a lead hands the review to Rex: he holds the review.
-  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
-  await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'Findings ranked.', issue: x.key });
-  now = t.issue(x.id);
-  assert.equal(now.review?.agentId, t.rex.id);
-  assert.equal(now.claim?.agentId, t.ada.id, 'the developer keeps her claim');
-  consistent(now, 'review delegated');
-  assert.ok(!(await t.ready(t.rhea)).includes(x.key), 'Rhea is not offered the review Rex has');
-  await assert.rejects(t.call(t.rhea, 'claim_issue', { issue_id: x.key }), e => status(e) === 409 && /review is claimed by Rex/.test((e as Error).message));
-
-  // A review handed to the issue's own developer takes no review: no one reviews its own work.
-  const y = await t.submitted('Cache the session');
-  await t.call(t.lea, 'delegate_task', { to_agent_id: t.ada.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'x', issue: y.key });
-  assert.equal(t.issue(y.id).review, undefined);
-});
-
-test('#3 a delegated reviewer\'s report is the verdict: passed waits for the merge, failed goes back; neither is offered again until a resubmission', async () => {
-  const t = await team();
-  const x = await t.submitted('Rate limits');
-  const handoff = await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'Findings.', issue: x.key }) as unknown as { id: string };
-  // Rex's turn ends; the handoff is delivered as his next turn, and he reports from it.
-  await t.idle(t.rex);
-  const rexToken = t.runner(t.rex.id).ctx.commsToken!;
-  await t.manager.commsTool(rexToken, 'report_result', { message_id: handoff.id, outcome: 'failed', summary: 'The 429 has no Retry-After.', evidence: 'curl -i' });
-  let now = t.issue(x.id);
-  assert.equal(now.status, 'in_progress', 'failed: back to the developer');
-  assert.equal(now.claim?.agentId, t.ada.id);
-  assert.equal(now.review, undefined);
-  consistent(now, 'review failed');
-  assert.ok(!(await t.ready(t.rhea)).includes(x.key), 'not in review now');
-
-  // Resubmitted: it waits for a review again.
-  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'Added Retry-After.' });
-  assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered again after the resubmission');
-  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
-  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'passed', findings: 'Fixed.' });
-  now = t.issue(x.id);
-  assert.equal(now.review?.verdict, 'passed');
-  consistent(now, 'review passed');
-  assert.ok(!(await t.ready(t.rex)).includes(x.key), 'a passed review is not offered again');
-});
-
-test('#2 a parent split into sub-issues: its claim is released, and it cannot be claimed or offered while any is open', async () => {
-  const t = await team();
-  t.manager.addIssue({ text: 'Antigravity engine', projectId: t.web.id });
-  const parent = storeOf(t).issues().find(i => i.text === 'Antigravity engine')!;
-  await t.call(t.ada, 'claim_issue', { issue_id: parent.key });
-  assert.equal(t.issue(parent.id).claim?.agentId, t.ada.id);
-
-  // The lead splits it with create_issues, naming it as the parent.
-  const out = await t.call(t.lea, 'create_issues', { parent: parent.key, issues: [{ ref: 'note', text: 'Design note' }, { ref: 'adapter', text: 'The adapter', needs: ['note'] }] }) as unknown as { created: { key: string; id: string }[] };
-  const kids = out.created;
-  assert.equal(kids.length, 2);
-  for (const kid of kids) assert.equal(t.issue(kid.id).parentId, parent.id);
-  let now = t.issue(parent.id);
-  assert.equal(now.claim, undefined, 'Ada\'s claim on the whole is released');
-  assert.equal(now.status, 'todo');
-  consistent(now, 'split');
-  const note = now.activity.at(-1)!;
-  assert.equal(note.kind, 'release');
-  assert.match(note.text!, new RegExp(`split into ${kids[0].key}, ${kids[1].key}; claim one of those instead`));
-  // Not offered, and not claimable; its first part is.
-  assert.ok(!(await t.ready(t.ada)).includes(parent.key));
-  assert.ok((await t.ready(t.ada)).includes(kids[0].key));
-  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: parent.key }), e => status(e) === 409 && /split into/.test((e as Error).message));
-
-  // A parent given by update_issue counts the same: the claim on the new parent goes.
-  t.manager.addIssue({ text: 'Settings page', projectId: t.web.id });
-  t.manager.addIssue({ text: 'Settings: the theme row', projectId: t.web.id });
-  const page = storeOf(t).issues().find(i => i.text === 'Settings page')!;
-  const row = storeOf(t).issues().find(i => i.text === 'Settings: the theme row')!;
-  await t.call(t.ada, 'claim_issue', { issue_id: page.key });
-  t.manager.updateIssue(row.id, { parentId: page.id });
-  assert.equal(t.issue(page.id).claim, undefined);
-  consistent(t.issue(page.id), 'parent by update');
-
-  // Once every part is closed, the parent can be taken again.
-  for (const kid of kids) t.manager.updateIssue(kid.id, { status: 'done' });
-  assert.ok((await t.ready(t.ada)).includes(parent.key));
-  now = t.issue(parent.id);
-  consistent(now, 'parts done');
-});
-
-test('#5 the ACH-143 sequence (claim, cancel, reopen, submit, release, moved back to review, delegated review) leaves no stale claim or review', async () => {
-  const t = await team();
-  t.manager.addIssue({ text: 'Design note', projectId: t.web.id });
-  const x = storeOf(t).issues().find(i => i.text === 'Design note')!;
-  const step = async (name: string, act: () => unknown) => { await act(); consistent(t.issue(x.id), name); return t.issue(x.id); };
-
-  await step('claimed', () => t.call(t.ada, 'claim_issue', { issue_id: x.key }));
-  let now = await step('canceled', () => t.call(t.ada, 'cancel_issue', { issue_id: x.key, reason: 'Duplicate.' }));
-  assert.equal(now.status, 'canceled');
-  assert.equal(now.agentId, undefined);
-  now = await step('reopened', () => t.call(t.ada, 'reopen_issue', { issue_id: x.key, note: 'Not a duplicate after all.' }));
-  assert.equal(now.status, 'todo');
-  assert.ok((await t.ready(t.ada)).includes(x.key), 'ready again, for anyone');
-  await step('claimed again', () => t.call(t.ada, 'claim_issue', { issue_id: x.key }));
-  now = await step('submitted', () => t.call(t.ada, 'submit_issue', { issue_id: x.key }));
-  assert.equal(now.status, 'in_review');
-  now = await step('released', () => t.call(t.ada, 'release_issue', { issue_id: x.key, note: 'Covered elsewhere.' }));
-  assert.equal(now.status, 'todo');
-  assert.equal(now.agentId, undefined);
-  // The SuperAgent cannot put it back in review with nobody holding it (M1, the SuperAgent's decision)...
-  const sup = await t.manager.createSuper();
-  t.manager.send(sup.id, 'Watch.');
-  await settle();
-  const supCall = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(t.runner(sup.id).ctx.commsToken!, tool, args);
-  await assert.rejects(supCall('update_issue', { issue_id: x.key, status: 'in_review', why: 'x' }), e => status(e) === 409 && /no one holding it/.test((e as Error).message));
-  assert.equal(t.issue(x.id).status, 'todo');
-  // ...only with its developer named, whose claim it becomes.
-  now = await step('back in review', () => supCall('update_issue', { issue_id: x.key, assignee: t.ada.id, status: 'in_review', why: 'Ada built it.' }));
-  assert.equal(now.claim?.agentId, t.ada.id);
-  assert.equal(now.review, undefined);
-  // A lead hands the review to Rex: he holds it, so Rhea is not offered it as well.
-  now = await step('review delegated', () => t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'x', issue: x.key }));
-  assert.equal(now.review?.agentId, t.rex.id);
-  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
-  // Moved to todo by hand: the review ends with it.
-  now = await step('requeued', () => t.manager.updateIssue(x.id, { status: 'todo' }));
-  assert.equal(now.review, undefined);
-});
-
 // ---- Rhea's review of the claim logic (review-claim-logic-335fdc8.md) ----
-
-test('H3: a review handed out before the issue went into review holds until its report, through an unchanged resubmit and a flip by hand', async () => {
-  const t = await team();
-  t.manager.addIssue({ text: 'agy design note', projectId: t.web.id });
-  const x = storeOf(t).issues().find(i => i.text === 'agy design note')!;
-  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
-  // ACH-143's order: the lead hands the review to Rex while Ada is still building it.
-  await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review the note.', acceptance_criteria: 'x', issue: x.key });
-  assert.equal(t.issue(x.id).review, undefined, 'nothing to review yet');
-  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
-  assert.equal(t.issue(x.id).review?.agentId, t.rex.id, 'going into review gives Rex the review he was handed');
-  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
-  // Flipped out and back by hand, then resubmitted unchanged: still Rex's, still not offered.
-  t.manager.updateIssue(x.id, { status: 'in_progress' });
-  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
-  assert.equal(t.issue(x.id).review?.agentId, t.rex.id);
-  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
-  consistent(t.issue(x.id), 'H3');
-});
 
 test('M1: the SuperAgent cannot put an issue nobody holds into review; its assignment gives the assignee the claim', async () => {
   const t = await team();
@@ -350,27 +153,6 @@ test('M3: an issue let pass is offered once, not again for each status flip; a n
   assert.equal(prompts(), 2);
 });
 
-test('M4: canceled as a duplicate, an issue passes what it blocked to the one it duplicates, so its dependents stay blocked', async () => {
-  const t = await team();
-  t.manager.addIssue({ text: 'The original note', projectId: t.web.id });
-  const original = storeOf(t).issues().find(i => i.text === 'The original note')!;
-  const out = await t.call(t.lea, 'create_issues', { issues: [{ ref: 'note', text: 'Another note' }, { ref: 'adapter', text: 'The adapter', needs: ['note'] }] }) as unknown as { created: { key: string; id: string }[] };
-  const [dup, adapter] = out.created;
-  assert.ok(!(await t.ready(t.ada)).includes(adapter.key), 'blocked by the note');
-  await t.call(t.ada, 'claim_issue', { issue_id: dup.key });
-  await t.call(t.ada, 'cancel_issue', { issue_id: dup.key, reason: 'Duplicate.', duplicate_of: original.key });
-  assert.equal(t.issue(dup.id).status, 'canceled');
-  assert.ok(t.issue(dup.id).relations.some(r => r.type === 'duplicate_of' && r.issueId === original.id));
-  assert.ok(t.issue(original.id).relations.some(r => r.type === 'blocks' && r.issueId === adapter.id), 'the original blocks it now');
-  assert.ok(!(await t.ready(t.ada)).includes(adapter.key), 'still blocked');
-  assert.match(t.issue(adapter.id).activity.at(-1)!.text!, new RegExp(`canceled as a duplicate of ${original.key}`));
-  // A plain cancel still frees what it blocked, as before.
-  const more = await t.call(t.lea, 'create_issues', { issues: [{ ref: 'a', text: 'Step one' }, { ref: 'b', text: 'Step two', needs: ['a'] }] }) as unknown as { created: { key: string; id: string }[] };
-  await t.call(t.ada, 'claim_issue', { issue_id: more.created[0].key });
-  await t.call(t.ada, 'cancel_issue', { issue_id: more.created[0].key, reason: 'Not needed.' });
-  assert.ok((await t.ready(t.ada)).includes(more.created[1].key));
-});
-
 test('H2: the developer holding a parent that is split is told, once, with the sub-issues to read before going on', async () => {
   const t = await team();
   t.manager.addIssue({ text: 'The whole engine', projectId: t.web.id });
@@ -387,17 +169,6 @@ test('H2: the developer holding a parent that is split is told, once, with the s
   t.manager.updateIssue(parent.id, { priority: 'high' });
   await settle();
   assert.equal(t.runner(t.ada.id).sent.filter(s => /was split into/.test(s.text)).length, 1);
-});
-
-test('readyIssues\' reviewTaken filter: a review the caller says is taken is never offered, the rest are', async () => {
-  const t = await team();
-  const x = await t.submitted('Taken elsewhere');
-  const y = await t.submitted('Free to review');
-  const store = storeOf(t);
-  const scope = () => true;
-  const offered = (taken?: (i: SuperIssue) => boolean) => store.readyIssues(scope, [], { agentId: t.rhea.id, role: 'reviewer', reviews: true, ...(taken ? { reviewTaken: taken } : {}) }).ready.map(i => i.key);
-  assert.deepEqual(offered().filter(k => k === x.key || k === y.key).sort(), [x.key, y.key].sort(), 'both wait for a reviewer');
-  assert.deepEqual(offered(i => i.id === x.id).filter(k => k === x.key || k === y.key), [y.key], 'the taken one is left out');
 });
 
 test('H3, the exact order the SuperAgent named: claim, delegate the review, submit, release, flip to in_review: not offered to anyone else', async () => {
@@ -450,3 +221,5 @@ test('notices keep the claim-prompt holds: paused, nothing is sent; resumed, the
   await settle();
   assert.equal(told(), 1, 'and not again');
 });
+
+nativeCases('claimConflicts');

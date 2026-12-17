@@ -242,3 +242,6 @@ fn whole_issue_keys_in_branches_and_text() {
     assert!(!names_key("feat/ACH-150-x", "ACH-15"));
     assert!(!names_key("XACH-15 done", "ACH-15"));
 }
+
+#[path = "ach560_claims.rs"]
+mod ach560_claims;

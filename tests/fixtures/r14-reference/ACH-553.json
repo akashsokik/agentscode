@@ -1088,21 +1088,99 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [57, 58, 61, 63, 64, 65, 66, 68, 69, 70, 73, 75, 77, 85, 86, 93, 94, 100, 104, 105, 110, 116, 121, 122, 129, 130, 132, 133, 142, 143, 145, 147, 153, 154, 156, 157, 162, 174, 175, 176, 178, 182, 186, 188, 196, 201, 202, 204, 205, 208, 209, 211, 212, 213, 222, 227],
+          "lines": [100, 104, 105, 110, 116, 121, 122, 129, 130, 132, 133],
           "reason": "Exercise competing claim, review and handoff transitions in SuperStore and the exact manager notices and recipients for each race."
         },
         {
-          "lines": [240, 241, 243, 244, 247, 249, 250, 256, 257, 260, 261, 264, 265, 268, 280, 282, 283, 287, 288, 300, 301, 305, 306, 313, 321, 322, 328, 336, 344, 350, 359, 362, 363, 364, 365, 366, 371, 383, 384, 385, 389, 399, 400, 415, 419, 422, 426, 440, 443, 447, 451],
+          "lines": [300, 301, 305, 306, 313, 321, 322, 328, 336, 344, 350, 383, 384, 385, 389, 415, 419, 422, 426, 440, 443, 447, 451],
           "reason": "Reproduce duplicate reviews and stale holder races across manager ticks and delegation results, including the order of releases and subsequent prompts."
         }
-      ]
+      ],
+      "ports": [
+        {
+          "lines": [57, 58, 61, 63, 64, 65, 66, 68, 69, 70, 73, 75, 77],
+          "fixture": "test('a reviewer gives a review back with release_issue: it stays in review, the developer keeps the claim, another reviewer takes it', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::reviewer_releases_only_the_review"
+          ]
+        },
+        {
+          "lines": [85, 86, 93, 94],
+          "fixture": "test('a passed review cannot be given back, and a developer\\'s release is unchanged', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::verdict_survives_release_but_developer_can_requeue"
+          ]
+        },
+        {
+          "lines": [142, 143, 145, 147, 153, 154, 156, 157, 162],
+          "fixture": "test('#1 a handoff on an issue takes the claim for its recipient: implementation the claim, review the review', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::assigned_review_is_exclusive_and_builder_cannot_review"
+          ]
+        },
+        {
+          "lines": [174, 175, 176, 178, 182, 186, 188],
+          "fixture": "test('#3 a delegated reviewer\\'s report is the verdict: passed waits for the merge, failed goes back; neither is offered again until a resubmission', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::failed_report_returns_to_builder_until_resubmission"
+          ]
+        },
+        {
+          "lines": [196, 201, 202, 204, 205, 208, 209, 211, 212, 213, 222, 227],
+          "fixture": "test('#2 a parent split into sub-issues: its claim is released, and it cannot be claimed or offered while any is open', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::split_parent_waits_until_all_parts_close"
+          ]
+        },
+        {
+          "lines": [240, 241, 243, 244, 247, 249, 250, 256, 257, 260, 261, 264, 265, 268],
+          "fixture": "test('#5 the ACH-143 sequence (claim, cancel, reopen, submit, release, moved back to review, delegated review) leaves no stale claim or review', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::cancel_reopen_release_reassign_and_requeue"
+          ]
+        },
+        {
+          "lines": [280, 282, 283, 287, 288],
+          "fixture": "test('H3: a review handed out before the issue went into review holds until its report, through an unchanged resubmit and a flip by hand', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::named_review_survives_an_unchanged_resubmit"
+          ]
+        },
+        {
+          "lines": [359, 362, 363, 364, 365, 366, 371],
+          "fixture": "test('M4: canceled as a duplicate, an issue passes what it blocked to the one it duplicates, so its dependents stay blocked', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::duplicate_transfers_blocks_and_plain_cancel_frees_them"
+          ]
+        },
+        {
+          "lines": [399, 400],
+          "fixture": "test('readyIssues\\' reviewTaken filter: a review the caller says is taken is never offered, the rest are', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::review_taken_filter_excludes_only_the_designated_issue"
+          ]
+        }
+      ],
+      "nativeCases": {
+        "bin-podcode-core": [
+          "core_runtime::issue_tools::tests::ach560_claims::reviewer_releases_only_the_review",
+          "core_runtime::issue_tools::tests::ach560_claims::verdict_survives_release_but_developer_can_requeue",
+          "core_runtime::issue_tools::tests::ach560_claims::assigned_review_is_exclusive_and_builder_cannot_review",
+          "core_runtime::issue_tools::tests::ach560_claims::failed_report_returns_to_builder_until_resubmission",
+          "core_runtime::issue_tools::tests::ach560_claims::split_parent_waits_until_all_parts_close",
+          "core_runtime::issue_tools::tests::ach560_claims::cancel_reopen_release_reassign_and_requeue",
+          "core_runtime::issue_tools::tests::ach560_claims::named_review_survives_an_unchanged_resubmit",
+          "core_runtime::issue_tools::tests::ach560_claims::duplicate_transfers_blocks_and_plain_cancel_frees_them",
+          "core_runtime::issue_tools::tests::ach560_claims::review_taken_filter_excludes_only_the_designated_issue"
+        ]
+      }
     },
     "tests/claimFollowups.test.ts": {
       "sha256": "758d88c1105c3ad0fe779e5639cfac7c6b5d28b0a3964cddc895a7f0a74f908d",
       "coverage": [],
       "retained": [
         {
-          "lines": [61, 62, 63, 64, 69, 70, 73, 74, 87, 88, 89, 90, 91, 120, 121, 122, 123, 125, 127, 128, 131, 148, 160, 164, 165, 168, 170, 174],
+          "lines": [87, 88, 89, 90, 91, 120, 121, 122, 123, 125, 127, 128, 131, 148, 160, 164, 165, 168, 170, 174],
           "reason": "Keep the original review handback, split notifications and key parsing fixtures plus manager selection among concurrent claims."
         },
         {
@@ -1125,11 +1203,19 @@
           "cases": [
             "core_runtime::issue_tools::tests::whole_issue_keys_in_branches_and_text"
           ]
+        },
+        {
+          "lines": [61, 62, 63, 64, 69, 70, 73, 74],
+          "fixture": "test('L2: a review handed to its builder, a developer or a reviewer the SuperAgent made is sent, but takes no review and gives no verdict', async () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::ach560_claims::ineligible_reviewers_take_no_review_or_verdict"
+          ]
         }
       ],
       "nativeCases": {
         "bin-podcode-core": [
-          "core_runtime::issue_tools::tests::whole_issue_keys_in_branches_and_text"
+          "core_runtime::issue_tools::tests::whole_issue_keys_in_branches_and_text",
+          "core_runtime::issue_tools::tests::ach560_claims::ineligible_reviewers_take_no_review_or_verdict"
         ]
       }
     },
@@ -3405,8 +3491,8 @@
     }
   },
   "totals": {
-    "ports": 1008,
-    "retained": 783,
+    "ports": 1089,
+    "retained": 702,
     "coverage": 136,
     "pending": 18,
     "retired": 229
