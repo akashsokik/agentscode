@@ -1,9 +1,7 @@
 tests/agentHome.test.ts
 tests/antigravity.test.ts
-tests/dreaming.test.ts
 tests/externalClaude.test.ts
 tests/externalEngines.test.ts
-tests/fileCache.test.ts
 tests/heavyFollowups.test.ts
 tests/issueClaimHardening.test.ts
 tests/issueClaimPrompts.test.ts

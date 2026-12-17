@@ -2717,20 +2717,8 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [19],
-          "reason": "Pin the original TS digest strings, UTF-16 clipping, ordering, message omissions and checkpoint rules on the fixture transcripts."
-        },
-        {
-          "lines": [861, 864, 893, 900, 902, 903, 904, 905, 906, 907, 908, 909, 914, 921, 922, 927, 928, 932, 933, 937, 938, 939, 940, 941, 942, 972, 973],
-          "reason": "Preserve injected race order, model-call counts and idle/new-session triggers against the running TS dreamer."
-        },
-        {
-          "lines": [993, 996, 997, 998, 999, 1001, 1002, 1003, 1004, 1005, 1008, 1009, 1010, 1011, 1014, 1015, 1016, 1017],
-          "reason": "Exercise the mounted dream HTTP routes with proposal, stats and undo responses."
-        },
-        {
-          "lines": [1061, 1064],
-          "reason": "Retain the in-flight cancellation, disable and removal races so late model results cannot write back."
+          "lines": [861, 864],
+          "reason": "Run a claude and a codex dream through startRust: the Rust core reaches only the harness's stub engines (their own invocation log), and the dreams fail as the stubs answer none."
         }
       ],
       "nativeCases": {
@@ -2751,10 +2739,14 @@
           "dreams::lifecycle_tests::ach560_dreams::concurrent_turns_and_rejection_survive_completion",
           "dreams::lifecycle_tests::ach560_dreams::standalone_dream_skips_empty_sessions_and_removed_agents",
           "dreams::lifecycle_tests::ach560_dreams::teammate_only_session_never_reaches_the_model",
-          "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note"
+          "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note",
+          "dreams::lifecycle_tests::timeout_records_failure_but_keeps_cursor_and_turns"
         ],
         "bin-podcode-core": [
-          "core_runtime::dreams::tests::a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed"
+          "core_runtime::dreams::tests::a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed",
+          "core_runtime::turns::tests::queue_recovery::ach560_dream_runs::a_new_session_after_three_turns_dreams_and_the_switch_turns_it_off",
+          "core_runtime::turns::tests::queue_recovery::ach560_dream_runs::an_idle_agent_dreams_when_its_process_closes",
+          "core_runtime::turns::tests::queue_recovery::ach560_dream_runs::the_dream_routes_list_dream_now_undo_soul_proposal_and_stats"
         ]
       },
       "ports": [
@@ -2977,6 +2969,34 @@
             "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note",
             "core_runtime::dreams::tests::a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed"
           ]
+        },
+        {
+          "lines": [19, 893, 900, 902, 903, 904, 905, 906, 907, 908, 909, 914, 921, 922, 927, 928, 932, 933, 937, 938, 939, 940, 941, 942],
+          "fixture": "test('a new session after three turns starts a dream; the toggle turns dreaming off', async t => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_dream_runs::a_new_session_after_three_turns_dreams_and_the_switch_turns_it_off"
+          ]
+        },
+        {
+          "lines": [972, 973],
+          "fixture": "test('an idle agent dreams when its process closes', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_dream_runs::an_idle_agent_dreams_when_its_process_closes"
+          ]
+        },
+        {
+          "lines": [993, 996, 997, 998, 999, 1001, 1002, 1003, 1004, 1005, 1008, 1009, 1010, 1011, 1014, 1015, 1016, 1017],
+          "fixture": "test('the dream routes: list, Dream now, undo, soul proposal and the stats report', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_dream_runs::the_dream_routes_list_dream_now_undo_soul_proposal_and_stats"
+          ]
+        },
+        {
+          "lines": [1061],
+          "fixture": "test('an aborted dream says why it stopped, not the CLI abort text', () => {",
+          "cases": [
+            "dreams::lifecycle_tests::timeout_records_failure_but_keeps_cursor_and_turns"
+          ]
         }
       ],
       "recording": {
@@ -2985,7 +3005,14 @@
         "sha256": "5d4184066d65c66353e28163bd15c38d101c1de84a5b19a1cc0159e507653109",
         "calls": 71,
         "note": "Captured arguments and results of 14 passing TypeScript tests by wrapping the original exports. Group numbers name the first line of the original test. For applyDream only, freeze Date.now at 1796489000000 and number UUIDs from 1 for each call. Compare the full result, backup and memory text."
-      }
+      },
+      "retired": [
+        {
+          "line": 1064,
+          "assertion": "assert.equal(abortedMessage(stopped.signal), 'The dream was stopped before it finished.')",
+          "reason": "Slice J, PLAN section 7. abortedMessage read a JavaScript AbortSignal reason. dream.ts returned null for every abort other than the timeout, so this wording was never recorded or shown. Rust drops the model future instead; cancelled_dream_has_no_result_record_or_transcript_note and a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed check that nothing is written."
+        }
+      ]
     },
     "tests/engineLimitRouting.test.ts": {
       "sha256": "b7e8bd42e7b043f64cc8a165ef0b5661613f2613b3544735e325ba2dfbd46e2e",
@@ -3458,14 +3485,142 @@
     "tests/fileCache.test.ts": {
       "sha256": "d1263bdb00fce89aa683a2bcd1ee1b19ce60d2e1dca337dafef029032376639f",
       "coverage": [],
-      "retained": [
+      "retained": [],
+      "nativeCases": {
+        "test-ach560_homes": [
+          "replacement_same_size_and_atomic_soul_edits_are_seen_immediately",
+          "memory_is_detached_and_writes_survive_a_new_reader",
+          "profile_and_ref_readers_see_external_and_internal_edits"
+        ]
+      },
+      "ports": [
         {
-          "lines": [30, 33, 39, 40, 46, 47, 49, 54, 67, 71, 77, 81, 82, 90, 91, 92, 93],
-          "reason": "Count TS FileCache parser calls for inode changes, equal-size rewrites and racy timestamps. Preserve missing-file and deep-freeze semantics."
+          "lines": [104, 105, 110, 113],
+          "fixture": "test('soul.md and memory.md: read once per version, hand edits and the app\\'s own writes seen at once', () => {",
+          "cases": [
+            "replacement_same_size_and_atomic_soul_edits_are_seen_immediately"
+          ]
         },
         {
-          "lines": [104, 105, 106, 110, 113, 119, 120, 121, 123, 126, 146, 148, 150, 152, 155, 157, 158],
-          "reason": "Check live TS home, profile and project-reference cache reads and invalidations after in-process and external writes."
+          "lines": [119, 120, 123, 126],
+          "fixture": "test('soul.md and memory.md: read once per version, hand edits and the app\\'s own writes seen at once', () => {",
+          "cases": [
+            "memory_is_detached_and_writes_survive_a_new_reader"
+          ]
+        },
+        {
+          "lines": [148, 150, 152, 157, 158],
+          "fixture": "test('user.md and the notes and decisions: read once per version, writes and hand edits seen at once', () => {",
+          "cases": [
+            "profile_and_ref_readers_see_external_and_internal_edits"
+          ]
+        }
+      ],
+      "pending": [
+        {
+          "line": 30,
+          "assertion": "assert.deepEqual(cache.read(file, p.parse), { lines: ['one', 'two', ''] })",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 33,
+          "assertion": "assert.equal(p.parses, 1, 'unchanged: parsed once')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 39,
+          "assertion": "assert.deepEqual(cache.read(file, p.parse).lines, ['three', ''])",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 40,
+          "assertion": "assert.equal(p.parses, 2)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 46,
+          "assertion": "assert.deepEqual(cache.read(file, p.parse).lines, ['THREE', ''])",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 47,
+          "assertion": "assert.equal(p.parses, 3)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 49,
+          "assertion": "assert.equal(p.parses, 3)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 54,
+          "assertion": "assert.equal(p.parses, 4)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 67,
+          "assertion": "assert.equal(p.parses, 2, 'too fresh to keep')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 71,
+          "assertion": "assert.equal(p.parses, 3, 'kept once it settled')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 77,
+          "assertion": "assert.throws(() => cache.read(path.join(dir, 'nope.md'), text => text), { code: 'ENOENT' })",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 81,
+          "assertion": "assert.deepEqual(cache.read(path.join(dir, 'nope.md'), text => [text], []), [])",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 82,
+          "assertion": "assert.equal(reads.of(path.join(dir, 'nope.md')), 0, 'not even tried')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 90,
+          "assertion": "assert.throws(() => { value.push({ a: [] }); }, TypeError)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 91,
+          "assertion": "assert.throws(() => { value[0].a.push(2); }, TypeError)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 92,
+          "assertion": "assert.deepEqual(cache.read(file, text => JSON.parse(text)), [{ a: [1] }])",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 93,
+          "assertion": "assert.equal(deepFreeze('text'), 'text')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 106,
+          "assertion": "assert.equal(reads.of(soul), 1, 'one read for two prompts')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 121,
+          "assertion": "assert.equal(reads.of(memory) - before, 1, 'one read for two prompts')",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 146,
+          "assertion": "assert.equal(reads.of(userMd), 1)",
+          "issue": "ACH-570"
+        },
+        {
+          "line": 155,
+          "assertion": "assert.equal(reads.of(notes), 1, 'the prompt index and the list share one read')",
+          "issue": "ACH-570"
         }
       ]
     },
@@ -3828,10 +3983,10 @@
     }
   },
   "totals": {
-    "ports": 1371,
-    "retained": 418,
+    "ports": 1429,
+    "retained": 338,
     "coverage": 136,
-    "pending": 18,
-    "retired": 231
+    "pending": 39,
+    "retired": 232
   }
 }
