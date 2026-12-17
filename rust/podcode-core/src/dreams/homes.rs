@@ -192,7 +192,8 @@ pub struct PreparedSoul {
 
 impl PreparedSoul {
     pub fn commit(self) -> Result<String> {
-        self.file.persist(self.target).map_err(|e| e.error)?;
+        self.file.persist(&self.target).map_err(|e| e.error)?;
+        crate::file_cache::shared().forget(&self.target);
         Ok(self.text)
     }
 }
@@ -232,15 +233,20 @@ impl AgentHomes {
         fs::create_dir_all(&dir)?;
         Ok(dir)
     }
+    /// soul.md's text, read again only when the file changed (ACH-570).
     pub fn soul_file(&self, agent: &Agent) -> Result<String> {
-        Ok(read(&self.ensure(agent)?.join("soul.md")))
+        let file = self.ensure(agent)?.join("soul.md");
+        Ok(crate::file_cache::shared().read_or(&file, str::to_string, String::new).map(|text| text.as_ref().clone()).unwrap_or_default())
     }
     pub fn read_soul(&self, agent: &Agent) -> Result<String> {
         Ok(slice(trim(&self.soul_file(agent)?), SOUL_LIMIT))
     }
     pub fn write_soul(&self, agent: &Agent, text: &str) -> Result<String> {
         let (text, contents) = soul_text(text);
-        fs::write(self.ensure(agent)?.join("soul.md"), contents)?;
+        let file = self.ensure(agent)?.join("soul.md");
+        fs::write(&file, contents)?;
+        // Written in place: the stamp may not move within one mtime tick.
+        crate::file_cache::shared().forget(&file);
         Ok(text)
     }
 
@@ -266,8 +272,10 @@ impl AgentHomes {
         Ok(PreparedSoul { file, target, text })
     }
 
+    /// memory.md's entries, parsed again only when the file changed (ACH-570).
     pub fn memory(&self, agent: &Agent) -> Result<Vec<Entry>> {
-        Ok(parse_memory(&self.memory_text(agent)?))
+        let file = self.path(&agent.id)?.join("memory.md");
+        Ok(crate::file_cache::shared().read_or(&file, parse_memory, Vec::new).map(|entries| entries.as_ref().clone()).unwrap_or_default())
     }
     pub fn memory_text(&self, agent: &Agent) -> Result<String> {
         Ok(read(&self.path(&agent.id)?.join("memory.md")))

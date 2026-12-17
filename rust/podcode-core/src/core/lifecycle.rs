@@ -226,12 +226,112 @@ fn math_random() -> f64 {
 /// anything reads the Store (and before the issues service keys issues by code); state.json is
 /// written only when something changed (ACH-380).
 pub fn at_boot(store: &mut crate::state::store::Store, data_dir: &Path) {
+    let homes = settle_homes(store, data_dir);
     let looks = settle_looks(store);
     let codes = assign_project_codes(store, &RefFiles::new(data_dir.join("projects")));
     let leads = reconcile_leads(None, store, None);
-    if looks || codes || leads {
+    let agents = settle_agents(store);
+    if homes || looks || codes || leads || agents {
         persist(store);
     }
+}
+
+/// init's per-agent defaults (manager.ts init, ACH-571): the legacy promptKey goes (it is kept in the
+/// home now, .prompt.json), dreaming is on unless it was turned off, and the SuperAgent never edits,
+/// whatever a hand-edited state file says. Whether an agent changed.
+fn settle_agents(store: &mut crate::state::store::Store) -> bool {
+    let ids: Vec<String> = store.agents().filter_map(|a| a.get("id").and_then(Value::as_str).map(str::to_owned)).collect();
+    let mut changed = false;
+    for id in ids {
+        let Some(Value::Object(agent)) = store.agent_mut(&id) else { continue };
+        if agent.shift_remove("promptKey").is_some() {
+            changed = true;
+        }
+        if !agent.get("dreaming").is_some_and(Value::is_boolean) {
+            agent.insert("dreaming".into(), Value::Bool(true));
+            changed = true;
+        }
+        if agent.get("role").and_then(Value::as_str) == Some("super") && agent.get("autonomy").and_then(Value::as_str) != Some("readonly") {
+            agent.insert("autonomy".into(), Value::from("readonly"));
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// init's homes (ACH-566): each agent's home is `<data dir>/agents/<id>`. One from before homes
+/// existed gets it now, soul.md seeded from its instructions; an existing soul.md, hand edits and
+/// all, is kept, and is what its instructions read. An agent with no start folder (every project,
+/// or none) then works from the workspace in its home (moveToWorkspace). A home that cannot be made
+/// is logged and the agent loads as it is. Whether an agent changed.
+fn settle_homes(store: &mut crate::state::store::Store, data_dir: &Path) -> bool {
+    use podcode_core::dreams::{homes::AgentHomes, Agent};
+    let homes = AgentHomes::new(data_dir.join("agents"), Arc::new(SystemClock));
+    let ids: Vec<String> = store.agents().filter_map(|a| a.get("id").and_then(Value::as_str).map(String::from)).collect();
+    let mut changed = false;
+    for id in ids {
+        let Some(before) = store.agent(&id).filter(|a| a.is_object()).cloned() else { continue };
+        let home = match homes.path(&id) {
+            Ok(home) => home,
+            Err(e) => {
+                eprintln!("[agents] {id:?} has no home: {}", e.message);
+                continue;
+            }
+        };
+        let mut agent = before.clone();
+        agent["home"] = json!(home.to_string_lossy());
+        let mut who = Agent { id: id.clone(), name: text(agent.get("name")), instructions: text(agent.get("instructions")) };
+        let mut note = None;
+        let prepared = homes.read_soul(&who).and_then(|soul| {
+            agent["instructions"] = json!(soul);
+            who.instructions = soul;
+            if start_project_id(&agent).is_none() { note = move_to_workspace(&homes, &who, &home, &mut agent)?; }
+            Ok(())
+        });
+        if let Err(e) = prepared { eprintln!("[agents] could not prepare {}: {}", home.display(), e.message); }
+        if agent != before {
+            if let Some(slot) = store.agent_mut(&id) { *slot = agent; }
+            changed = true;
+        }
+        if let Some(entry) = note {
+            if let Err(e) = store.append_entry(&super::entries::prepare(&id, entry, super::entries::now())) {
+                eprintln!("[transcript] could not write {id}'s entry: {e}");
+            }
+        }
+    }
+    changed
+}
+
+/// manager.ts moveToWorkspace: an agent with no start folder works from `<home>/workspace`, so its
+/// edit tools cannot rewrite soul.md and memory.md. Claude Code keeps a session per working folder,
+/// so a session that started anywhere else (sessionCwd; one from before it was recorded started in
+/// the home) cannot resume: it is ended, and the note to write is returned. A session that started
+/// in the workspace is kept, so a restart ends nothing twice; so is a Codex thread, which resumes
+/// from any folder. Files saved in the home before stay there.
+fn move_to_workspace(
+    homes: &podcode_core::dreams::homes::AgentHomes,
+    who: &podcode_core::dreams::Agent,
+    home: &Path,
+    agent: &mut Value,
+) -> podcode_core::dreams::Result<Option<Value>> {
+    let workspace = std::fs::canonicalize(homes.workspace(who)?)?;
+    if agent.get("engine").and_then(Value::as_str) == Some("codex")
+        || !truthy(agent.get("sessionId"))
+        || agent.get("sessionCwd").and_then(Value::as_str) == Some(&*workspace.to_string_lossy())
+    {
+        return Ok(None);
+    }
+    agent["sessionId"] = Value::Null;
+    if let Some(m) = agent.as_object_mut() {
+        for key in ["sessionCwd", "context", "threadUsage"] { m.shift_remove(key); }
+    }
+    let text = format!(
+        "{} now works from {}, so soul.md and memory.md are outside its working folder. The next message starts a fresh session; files saved before are still in {}, and it can still edit them there.",
+        who.name,
+        home.join("workspace").display(),
+        home.display(),
+    );
+    Ok(Some(json!({ "id": new_id(), "kind": "system", "sessionStart": true, "text": text })))
 }
 
 /// init's looks: a look stored under a first-set shape name moves to its new name, colour and eyes

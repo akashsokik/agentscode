@@ -118,6 +118,13 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
                 Ok(response) => return Ok(response),
                 Err(declined) => req = declined,
             }
+        } else if front.upstream == NO_TYPESCRIPT {
+            // With no TypeScript server behind, its guards answer here (server/app.ts, in its order:
+            // a localhost Host, a local Origin, then the user): a family's route without the user's key
+            // is refused with their 403 or 401, never handed to nobody as a 503 (ACH-562).
+            if let Some(refusal) = crate::core_runtime::router::refuse(&req, &front.context, false) {
+                return Ok(refusal);
+            }
         }
     }
     if front.upstream == NO_TYPESCRIPT {

@@ -3,10 +3,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { HEAVY_STARTED, HEAVY_WAITING, heavyAwareExec, runCheck } from '../server/checks.ts';
 import { tempDir } from './helpers.ts';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import * as heavy from '../scripts/heavy.mjs';
+const { HEAVY_STARTED, HEAVY_WAITING } = heavy;
 
 // ACH-166, Rhea's lows on ACH-165: run_check's timeout runs from when its job gets a slot, not while it
 // queues (L1); a slot's owner is its pid and its start time, so a reused pid holds nothing (L2).
@@ -17,41 +17,7 @@ const envFor = () => {
   delete env.PODCODE_HEAVY_HELD;
   return env;
 };
-/** A node one-liner as a check's command: stderr lines and sleeps, in order. */
-const script = (steps: string) => [process.execPath, ['-e', `(async () => { const s = ms => new Promise(r => setTimeout(r, ms)); ${steps} })()`]] as const;
-
-test('L1: the lines heavy.mjs prints are the ones run_check reads', () => {
-  assert.equal(heavy.HEAVY_WAITING, HEAVY_WAITING);
-  assert.equal(heavy.HEAVY_STARTED, HEAVY_STARTED);
-});
-
-test('L1: time queued for a slot does not count against the check\'s own timeout; it starts again with the slot', async () => {
-  const exec = heavyAwareExec(2_000);
-  const [bin, args] = script(`console.error('${HEAVY_WAITING} suite slot (2 of 2 running, 0 ahead)'); await s(400); console.error('${HEAVY_STARTED} suite slot after 0s'); await s(150); console.log('ran');`);
-  const result = await exec(bin, [...args], { cwd: process.cwd(), timeout: 300, env: process.env });
-  assert.equal(result.timedOut, false, '400 ms queued and 150 ms run, against a 300 ms timeout');
-  assert.equal(result.code, 0);
-  assert.match(result.stdout, /ran/);
-});
-
-test('L1: a check still queued at the queue limit times out as queued; one that runs too long times out as before', async () => {
-  const exec = heavyAwareExec(200);
-  const [qbin, qargs] = script(`console.error('${HEAVY_WAITING} suite slot (2 of 2 running, 3 ahead)'); await s(5_000);`);
-  const queued = await exec(qbin, [...qargs], { cwd: process.cwd(), timeout: 5_000, env: process.env });
-  assert.deepEqual([queued.timedOut, queued.queued], [true, true]);
-  const [rbin, rargs] = script(`console.error('${HEAVY_WAITING} suite slot'); await s(50); console.error('${HEAVY_STARTED} suite slot after 0s'); await s(5_000);`);
-  const ran = await exec(rbin, [...rargs], { cwd: process.cwd(), timeout: 200, env: process.env });
-  assert.deepEqual([ran.timedOut, ran.queued], [true, false]);
-});
-
-test('L1: run_check says which: timed out while queued, or stopped after its timeout', async () => {
-  const dir = tempDir('check-queue');
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e ""' } }));
-  const queued = await runCheck(dir, 'npm test', { scripts: true }, async () => ({ code: -1, stdout: '', stderr: `${HEAVY_WAITING} suite slot`, timedOut: true, queued: true }));
-  assert.match(queued.note ?? '', /^Timed out while queued for a heavy-job slot .*: it never started\. Try again later\./);
-  const ran = await runCheck(dir, 'npm test', { scripts: true }, async () => ({ code: -1, stdout: '', stderr: '', timedOut: true }));
-  assert.match(ran.note ?? '', /^Stopped after 300s\./);
-});
+// ACH-554: slot marker and timeout vectors are in native r14_g_o_tests.rs.
 
 test('L1: a run that waited prints when it got its slot', async () => {
   const env = envFor();

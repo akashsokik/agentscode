@@ -1008,6 +1008,8 @@ async fn live_access_stages_instructions_before_contacting_the_provider() {
     core.store.lock().await.agent_mut("r").unwrap()["autonomy"] = json!("ask");
     let home = dir.path().join("agents/r");
     let soul = home.join("soul.md");
+    // Boot made Rex's home (ACH-566); a folder where soul.md belongs makes the write fail.
+    std::fs::remove_file(&soul).unwrap();
     std::fs::create_dir_all(&soul).unwrap();
     let patch = json!({"autonomy":"edits","instructions":"  revised  "});
     assert_eq!(update_agent(&core, "r", &patch).await.unwrap_err().status, 500);
@@ -1030,7 +1032,9 @@ async fn live_access_stages_instructions_before_contacting_the_provider() {
             assert_eq!(result.unwrap_err().status, 502);
             assert_eq!(std::fs::read_to_string(&soul).unwrap(), "previous\n");
         }
-        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "no staged file left behind");
+        // Beside soul.md, only the workspace boot made for an agent on all projects (ACH-566).
+        let left: Vec<String> = std::fs::read_dir(&home).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n != "workspace").collect();
+        assert_eq!(left, ["soul.md"], "no staged file left behind");
     }
 }
 
@@ -1043,6 +1047,8 @@ async fn live_access_keeps_a_linked_instructions_file() {
     let target = dir.path().join("custom.md");
     std::fs::write(&target, "old").unwrap();
     let link = home.join("soul.md");
+    // Boot seeded Rex's soul.md (ACH-566); a linked one replaces it.
+    std::fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink("../../custom.md", &link).unwrap();
     let agent = podcode_core::dreams::Agent { id: "r".into(), name: "Rex".into(), instructions: "old".into() };
     let staged = super::super::lifecycle::homes(&core).prepare_soul(&agent, "new").unwrap();
@@ -1527,4 +1533,39 @@ async fn turn_usage_is_stored_on_done_and_a_new_session_clears_thread_totals() {
     while let Some(w) = actor.st.work.pop_front() { actor.work(&mut store, w); }
     result.await.unwrap().unwrap();
     assert!(store.agent("r").unwrap().get("threadUsage").is_none());
+}
+
+/// ACH-566, manager.ts extraDirectories: an agent on all projects reaches every project folder that
+/// exists, by real path and in order, Codex included (its workspace-write sandbox gets them as
+/// writable roots, agentHome.test.ts "Codex with no project can write to every project"). Codex on a
+/// chosen list, or on none, stays in its start folder; other engines reach their other projects.
+#[test]
+fn codex_on_all_projects_reaches_every_project_and_stays_confined_on_a_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for name in ["web", "api"] { std::fs::create_dir(root.join(name)).unwrap(); }
+    std::fs::write(root.join("notes.txt"), "not a folder").unwrap();
+    let (store, data) = store_with(json!({
+        "projects": [
+            { "id": "web", "name": "web", "path": root.join("web") },
+            { "id": "gone", "name": "gone", "path": root.join("gone") },
+            { "id": "file", "name": "file", "path": root.join("notes.txt") },
+            { "id": "api", "name": "api", "path": root.join("api") },
+        ],
+        "agents": [
+            { "id": "nova", "name": "Nova", "engine": "codex", "projectIds": null },
+            { "id": "cy", "name": "Cy", "engine": "codex", "projectIds": ["web", "api"] },
+            { "id": "ned", "name": "Ned", "engine": "codex", "projectIds": [] },
+            { "id": "ada", "name": "Ada", "engine": "claude", "projectIds": ["web", "api"] },
+            { "id": "fen", "name": "Fen", "engine": "claude", "projectIds": null },
+        ],
+    }));
+    let real = |name: &str| root.join(name).canonicalize().unwrap().to_string_lossy().into_owned();
+    let dirs = |id: &str| extra_directories(&store, store.agent(id).unwrap());
+    assert_eq!(dirs("nova"), vec![real("web"), real("api")], "Codex on all projects gets every project folder");
+    assert_eq!(dirs("fen"), vec![real("web"), real("api")]);
+    assert!(dirs("cy").is_empty(), "Codex on a chosen list writes only in its start folder");
+    assert!(dirs("ned").is_empty(), "no projects is no access");
+    assert_eq!(dirs("ada"), vec![real("api")], "other engines reach their other projects");
+    let _ = std::fs::remove_dir_all(&data);
 }
