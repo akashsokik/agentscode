@@ -2298,11 +2298,7 @@
           "reason": "Pin the original TS digest strings, UTF-16 clipping, ordering, message omissions and checkpoint rules on the fixture transcripts."
         },
         {
-          "lines": [588, 590, 592, 593, 594, 595, 598, 599, 604, 606, 610, 611, 613, 614, 615, 617, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 650, 651, 652, 653, 654, 657, 658, 665, 666, 667, 668, 670, 671, 672, 680, 681, 683, 684, 685, 686, 688, 689, 690, 695, 696, 698, 700, 705, 706, 707, 718, 720, 721, 722, 723, 724, 725, 729, 731, 733, 734, 740, 743, 744, 745, 753, 754, 756, 759, 761, 762, 764, 765, 766, 768, 780, 781, 782, 784, 786, 787, 794, 796, 798, 799, 800, 801],
-          "reason": "Exercise fake-model scheduling, failed results, proposal acceptance and undo with real on-disk files and manager locks."
-        },
-        {
-          "lines": [814, 815, 816, 817, 820, 821, 828, 839, 840, 848, 849, 850, 853, 854, 857, 861, 864, 893, 900, 902, 903, 904, 905, 906, 907, 908, 909, 914, 921, 922, 927, 928, 932, 933, 937, 938, 939, 940, 941, 942, 958, 959, 960, 961, 962, 972, 973],
+          "lines": [861, 864, 893, 900, 902, 903, 904, 905, 906, 907, 908, 909, 914, 921, 922, 927, 928, 932, 933, 937, 938, 939, 940, 941, 942, 972, 973],
           "reason": "Preserve injected race order, model-call counts and idle/new-session triggers against the running TS dreamer."
         },
         {
@@ -2310,7 +2306,7 @@
           "reason": "Exercise the mounted dream HTTP routes with proposal, stats and undo responses."
         },
         {
-          "lines": [1035, 1036, 1037, 1038, 1053, 1054, 1055, 1061, 1064, 1081, 1082],
+          "lines": [1061, 1064],
           "reason": "Retain the in-flight cancellation, disable and removal races so late model results cannot write back."
         }
       ],
@@ -2319,6 +2315,23 @@
           "digest_clipping_counts_utf16_without_leaving_half_a_pair",
           "evidence_must_share_distinctive_words",
           "recorded_digest_prompt_approval_soul_and_metrics_match_typescript"
+        ],
+        "lib-podcode_core": [
+          "dreams::lifecycle_tests::ach560_dreams::manual_only_bypasses_turn_count_and_cooldown",
+          "dreams::lifecycle_tests::ach560_dreams::dream_records_metrics_actions_and_broadcasts",
+          "dreams::lifecycle_tests::ach560_dreams::failed_or_malformed_dream_preserves_cursor",
+          "dreams::lifecycle_tests::ach560_dreams::accept_backs_up_and_rejection_reaches_one_prompt",
+          "dreams::lifecycle_tests::ach560_dreams::undo_is_ordered_and_preserves_later_edits",
+          "dreams::lifecycle_tests::ach560_dreams::stale_proposal_broadcasts_hand_edit_and_preserves_file",
+          "dreams::lifecycle_tests::ach560_dreams::long_soul_is_never_truncated_on_accept",
+          "dreams::lifecycle_tests::ach560_dreams::exclusive_dream_lock_refuses_races_and_recovers_after_expiry",
+          "dreams::lifecycle_tests::ach560_dreams::concurrent_turns_and_rejection_survive_completion",
+          "dreams::lifecycle_tests::ach560_dreams::standalone_dream_skips_empty_sessions_and_removed_agents",
+          "dreams::lifecycle_tests::ach560_dreams::teammate_only_session_never_reaches_the_model",
+          "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note"
+        ],
+        "bin-podcode-core": [
+          "core_runtime::dreams::tests::a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed"
         ]
       },
       "ports": [
@@ -2440,6 +2453,106 @@
           "fixture": "test('sessions are counted from transcripts by code: a new session or an hour of quiet ends one', () => {",
           "cases": [
             "recorded_digest_prompt_approval_soul_and_metrics_match_typescript"
+          ]
+        },
+        {
+          "lines": [588, 590, 592, 593, 594, 595, 598, 599, 604, 606, 610, 611, 613, 614, 615, 617],
+          "fixture": "test('the gate: off, busy, locked, too soon and too few turns each stop a dream; Dream now skips only the last two', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::manual_only_bypasses_turn_count_and_cooldown"
+          ]
+        },
+        {
+          "lines": [634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 650, 651, 652, 653, 654, 657, 658],
+          "fixture": "test('a dream records itself, tells the app, writes the transcript line, and resets the gate', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::dream_records_metrics_actions_and_broadcasts"
+          ]
+        },
+        {
+          "lines": [665, 666, 667, 668, 670, 671, 672],
+          "fixture": "test('a failed or unparseable dream is recorded as failed and keeps its place in the transcript', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::failed_or_malformed_dream_preserves_cursor"
+          ]
+        },
+        {
+          "lines": [680, 681, 683, 684, 685, 686, 688, 689, 690, 695, 696, 698, 700, 705, 706, 707],
+          "fixture": "test('soul proposals: accept writes soul.md with a backup; reject reaches the next dream so it is not proposed again', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::accept_backs_up_and_rejection_reaches_one_prompt"
+          ]
+        },
+        {
+          "lines": [718, 720, 721, 722, 723, 724, 725, 729, 731, 733, 734, 740, 743, 744, 745],
+          "fixture": "test('undo puts memory back for the latest dream only, and only while memory is as the dream left it', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::undo_is_ordered_and_preserves_later_edits"
+          ]
+        },
+        {
+          "lines": [753, 754, 756, 759, 761, 762, 764, 765, 766, 768],
+          "fixture": "test('accept refuses (409) once soul.md changed since the proposal; the proposal carries soul.md as it is now', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::stale_proposal_broadcasts_hand_edit_and_preserves_file"
+          ]
+        },
+        {
+          "lines": [780, 781, 782, 784, 786, 787, 794, 796, 798, 799, 800, 801],
+          "fixture": "test('a soul.md past 8000 characters is never cut: no proposal is made for it, and a hand edit past the cap makes a proposal stale', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::long_soul_is_never_truncated_on_accept"
+          ]
+        },
+        {
+          "lines": [814, 815, 816, 817, 820, 821],
+          "fixture": "test('the lock is taken with wx: a live lock from another process refuses the dream; a stale one is replaced', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::exclusive_dream_lock_refuses_races_and_recovers_after_expiry"
+          ]
+        },
+        {
+          "lines": [828, 839, 840],
+          "fixture": "test('turns that end, and a soul proposal rejected, while a dream thinks are kept', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::concurrent_turns_and_rejection_survive_completion"
+          ]
+        },
+        {
+          "lines": [848, 849, 850, 853, 854, 857],
+          "fixture": "test('the dream function stands alone for the offline eval, and stops without writing if the agent is gone', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::standalone_dream_skips_empty_sessions_and_removed_agents"
+          ]
+        },
+        {
+          "lines": [958, 959, 960, 961, 962],
+          "fixture": "test('teammate-only sessions never reach the model: no trusted item, no model call, recorded as nothing', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::teammate_only_session_never_reaches_the_model"
+          ]
+        },
+        {
+          "lines": [1035, 1036, 1037, 1038],
+          "fixture": "test('turning dreaming off stops a dream that is thinking, and it writes nothing', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note",
+            "core_runtime::dreams::tests::a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed"
+          ]
+        },
+        {
+          "lines": [1053, 1054, 1055],
+          "fixture": "test('a dream stopped because PodCode is closing records no failure', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note"
+          ]
+        },
+        {
+          "lines": [1081, 1082],
+          "fixture": "test('removing an agent mid-dream writes nothing back into its deleted home', async () => {",
+          "cases": [
+            "dreams::lifecycle_tests::ach560_dreams::cancelled_dream_has_no_result_record_or_transcript_note",
+            "core_runtime::dreams::tests::a_dream_stops_and_writes_nothing_when_dreaming_goes_off_or_the_agent_is_removed"
           ]
         }
       ],
@@ -3292,8 +3405,8 @@
     }
   },
   "totals": {
-    "ports": 881,
-    "retained": 910,
+    "ports": 1008,
+    "retained": 783,
     "coverage": 136,
     "pending": 18,
     "retired": 229
