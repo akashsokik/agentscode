@@ -174,24 +174,8 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 61, 62, 64, 68, 69, 70, 71, 75, 78, 79, 122, 123, 125, 130, 134, 135, 137, 138, 139, 140, 141, 142, 165, 166, 167, 190, 192, 193, 194, 195, 196, 202, 203],
-          "reason": "Assert the actual workspace, generated prompt and on-disk soul seen by AgentManager, including legacy agents without a project."
-        },
-        {
-          "lines": [250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 341, 345, 348, 349, 366, 371, 372, 373, 375, 376, 377, 379],
-          "reason": "Exercise live manager memory changes, session invalidation, old files and home path refusal at the manager boundary."
-        },
-        {
-          "lines": [411, 414, 416, 417, 418, 421, 423, 424, 425, 426, 428, 429, 430, 431, 432],
-          "reason": "Check read, edit and delete through the original memory HTTP adapter."
-        },
-        {
-          "lines": [487, 489, 490],
-          "reason": "Cover projectless manager access, channel visibility, Codex launch arguments and transcript rendering in the TS adapters."
-        },
-        {
-          "lines": [618, 619, 620, 624, 627, 628, 629, 630, 631],
-          "reason": "Preserve exact memory round trips, new Codex session context and over-limit recovery through the original file and runner interfaces."
+          "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 62, 64, 68, 69, 70, 71, 78, 79, 122, 123, 125, 130, 134, 135, 137, 138, 139, 142, 250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 345, 348, 349, 366, 371, 372, 373, 377, 379, 411, 414, 416, 417, 418, 421, 423, 424, 425, 426, 428, 429, 430, 431, 432, 618, 619, 620, 627, 628, 629, 630],
+          "reason": "Run on the native core (startRust with the contract stub engines): homes and workspaces, soul.md and its cap, remember and forget through the agent's own comms token during its turn, the prompt refresh sections the stub engine receives, memory over HTTP and the app's memory events, and a Codex thread's fresh and resumed prompts."
         }
       ],
       "nativeCases": {
@@ -213,6 +197,9 @@
           "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_home_ids_cannot_archive_a_sibling_or_the_agents_folder",
           "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::all_projects_visibility_and_messages_follow_awareness",
           "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer"
+        ],
+        "bin-podcode-engines": [
+          "codex::tests::ach560_no_project_codex_writes_to_every_project"
         ]
       },
       "ports": [
@@ -292,6 +279,117 @@
           "cases": [
             "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer"
           ]
+        },
+        {
+          "lines": [487, 489, 490],
+          "fixture": "test('Codex with no project can write to every project in workspace-write mode', () => {",
+          "cases": [
+            "codex::tests::ach560_no_project_codex_writes_to_every_project"
+          ]
+        }
+      ],
+      "pending": [
+        {
+          "line": 61,
+          "assertion": "assert.deepEqual(runner.ctx.directories!(), [fs.realpathSync(h.web.path), fs.realpathSync(h.api.path)])",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 75,
+          "assertion": "assert.deepEqual(runner.ctx.directories!(), [fs.realpathSync(h.web.path)])",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 165,
+          "assertion": "assert.equal(agent.home, path.join(dataDir, 'agents', 'a1'))",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 166,
+          "assertion": "assert.equal(fs.readFileSync(path.join(agent.home, 'soul.md'), 'utf8'), 'Keep the changelog current.\\n')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 167,
+          "assertion": "assert.equal(agent.instructions, 'Keep the changelog current.')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 190,
+          "assertion": "assert.equal(fen.sessionId, null, 'Claude keeps a session per folder, so it cannot resume from the new one, even though a workspace folder was already there')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 192,
+          "assertion": "assert.equal(note.sessionStart, true)",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 193,
+          "assertion": "assert.match(note.text, /now works from .*workspace, so soul\\.md and memory\\.md are outside its working folder/)",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 194,
+          "assertion": "assert.ok(fs.existsSync(path.join(fen.home, 'report.md')), 'files saved before stay where they were')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 195,
+          "assertion": "assert.ok(fs.statSync(path.join(fen.home, 'workspace')).isDirectory())",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 196,
+          "assertion": "assert.equal(store.agents.get('x1')!.sessionId, 'codex-thread', 'a Codex thread resumes from any folder')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 202,
+          "assertion": "assert.equal(store.agents.get('c1')!.sessionId, 'next-session')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 203,
+          "assertion": "assert.equal(store.readEntries('c1').filter(e => /now works from/.test(e.text)).length, 1, 'one note')",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 341,
+          "assertion": "assert.ok(runner.ctx.directories!().includes(fs.realpathSync(docs.path)))",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 631,
+          "assertion": "assert.match(fs.readFileSync(path.join(dir, 'args-0'), 'utf8'), /writable_roots=\\[\"\\/work\\/web\",\"\\/work\\/api\"\\]/)",
+          "issue": "ACH-566"
+        },
+        {
+          "line": 140,
+          "assertion": "assert.equal(h.store.agents.get(h.ada.id)!.instructions, 'Always run the linter.', 'the hand edit is mirrored')",
+          "issue": "ACH-574"
+        },
+        {
+          "line": 141,
+          "assertion": "assert.ok(h.events.some(e => e.type === 'agent' && e.agent.id === h.ada.id && e.agent.instructions === 'Always run the linter.'))",
+          "issue": "ACH-574"
+        },
+        {
+          "line": 375,
+          "assertion": "assert.equal(memoryEvents.length, 1, 'the app hears that memory.md changed on disk')",
+          "issue": "ACH-574"
+        },
+        {
+          "line": 376,
+          "assertion": "assert.equal(memoryEvents[0].type === 'memory' && memoryEvents[0].entries.length, 30)",
+          "issue": "ACH-574"
+        }
+      ],
+      "retired": [
+        {
+          "line": 624,
+          "assertion": "assert.deepEqual(calls, ['instructions', 'prepare', 'prepare'], 'a new thread notes its instructions before the turn text is prepared')",
+          "reason": "Slice J, PLAN section 7. The TS CodexRunner called the manager's instructions() and preparePrompt() callbacks, in that order, for a new thread. The Rust core builds a new thread's prompt in one step (turns_engine.rs: instructions, the separator, then the prepared text), so there is no callback order to observe; the order shows in the prompt itself, which the test still checks (the fresh prompt carries the instructions before the prepared text)."
         }
       ]
     },
@@ -4083,10 +4181,10 @@
     }
   },
   "totals": {
-    "ports": 1479,
-    "retained": 288,
+    "ports": 1482,
+    "retained": 265,
     "coverage": 136,
-    "pending": 39,
-    "retired": 232
+    "pending": 58,
+    "retired": 233
   }
 }

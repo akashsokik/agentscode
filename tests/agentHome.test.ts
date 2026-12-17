@@ -1,400 +1,346 @@
 import { nativeCases } from './fixtures/r14-reference/native560.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import type { Agent, MemoryEntry } from '../shared/types.ts';
-import { MEMORY_LIMIT, renderMemory, workspacePath } from '../server/agentHome.ts';
-import { codexArgs, CodexRunner } from '../server/agents/codex.ts';
-import type { RunnerHooks, TurnResult } from '../server/agents/runner.ts';
-import { createApp } from '../server/app.ts';
-import { HttpError } from '../server/errors.ts';
-import { AgentManager } from '../server/manager.ts';
-import { Store } from '../server/store.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
+import type { MemoryEntry } from '../shared/types.ts';
+import { ContractHttpError, startRust, type Target } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+await ensureRustTestBinaries();
+
+// ACH-560: agent homes on the native core (startRust, the contract stub engines). What a test read off
+// the TS manager and its runner context it reads off the core here: the agent, its home files, its
+// transcript, the prompt and arguments the stub engine was given, and the app's routes and events.
+// The cases ACH-566 fixes in the core wait as todos; the ledger names every original assertion.
+
+/** rust/podcode-core/src/dreams/homes.rs MEMORY_LIMIT (agentHome.ts). */
+const MEMORY_LIMIT = 8000;
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>;
 
 function status(error: unknown): number {
-  assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`);
+  assert.ok(error instanceof ContractHttpError, `expected an HTTP error, got ${String(error)}`);
   return error.status;
 }
 
-/** Two projects, Ada on the web one and Nova with no project. */
-async function team() {
-  const h = harness();
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id, instructions: 'Prefer small diffs.' });
-  const nova = await h.manager.create({ name: 'Nova', engine: 'codex', projectId: null, instructions: 'Answer in plain words.' });
-  return { ...h, web, api, ada, nova };
+async function waitFor<T>(find: () => Promise<T | undefined | null | false>, what: string, ms = 20_000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const found = await find();
+    if (found) return found;
+    if (Date.now() > until) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
 }
 
-/** Start a turn so the agent has a provider and a comms token, the way a user message does. */
-async function turn(h: Awaited<ReturnType<typeof team>>, agentId: string, text = 'Go.') {
-  h.manager.send(agentId, text);
-  await settle();
-  return h.runner(agentId);
+/** memory.md as the app writes it (agentHome.ts renderMemory). */
+function renderMemory(name: string, entries: MemoryEntry[]): string {
+  const lines = [`# What ${name} remembers`, '', `PodCode keeps this file. ${name} adds entries with the remember tool and removes them with forget; you can edit or delete them in the app.`];
+  for (const entry of entries) lines.push('', `## ${entry.id} (${new Date(entry.createdAt).toISOString().replace(/\.\d{3}Z$/, 'Z')})`, entry.text);
+  return `${lines.join('\n')}\n`;
+}
+
+const FRESH = /Since this session started, the following changed/;
+
+/** Two projects, Ada on the web one and Nova with no project, on a native core. */
+async function team() {
+  const t = await startRust();
+  const socket = await t.ws();
+  /** Every event the app's socket was sent, as it arrives. */
+  const events = socket.messages as Row[];
+  const web = await t.api.addProject({ path: t.dir('web') });
+  const api = await t.api.addProject({ path: t.dir('api') });
+  const ada = await t.api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id, instructions: 'Prefer small diffs.' }) as Row;
+  const nova = await t.api.createAgent({ name: 'Nova', engine: 'codex', projectIds: null, instructions: 'Answer in plain words.' }) as Row;
+  const agentOf = async (id: string) => ((await t.api.state()).agents as Row[]).find(a => a.id === id)!;
+  const settled = (id: string) => waitFor(async () => !['working', 'waiting'].includes((await agentOf(id)).status), `${id} settled`);
+  /** One user turn at the stub engine: its prompt, arguments, folder and token. Ends it with `reply`. */
+  const turn = async (agent: Row, text: string, reply = 'Done.', during?: (taken: Row) => Promise<void>) => {
+    await t.api.send(agent.id, text);
+    const taken = await t.engines.nextTurn({ engine: agent.engine === 'codex' ? 'codex' : 'claude' });
+    const argv = t.engines.invocations().filter(i => i.engine === taken.engine).at(-1)!.argv;
+    await during?.(taken);
+    await taken.complete(reply);
+    await settled(agent.id);
+    return { prompt: taken.prompt, cwd: taken.cwd, token: taken.token!, fresh: taken.fresh, argv };
+  };
+  const comms = async (token: string, tool: string, args: Row) => {
+    const answer = await t.api.comms(token, tool, args);
+    if (answer.status !== 200) throw new ContractHttpError('POST', `/api/comms ${tool}`, answer);
+    return answer.json as Row;
+  };
+  return { t, events, web, api, ada, nova, agentOf, turn, comms, settled };
 }
 
 test('an agent can have no project: it works from the workspace in its home across every project', async () => {
   const h = await team();
-  assert.equal(h.nova.projectIds, null);
-  assert.equal(h.nova.home, path.join(h.store.dataDir, 'agents', h.nova.id));
-  assert.ok(fs.statSync(h.nova.home).isDirectory());
-  assert.equal(fs.readFileSync(path.join(h.nova.home, 'soul.md'), 'utf8'), 'Answer in plain words.\n');
-  const workspace = path.join(h.nova.home, 'workspace');
-  assert.equal(workspacePath(h.nova.home), workspace);
-  assert.ok(fs.statSync(workspace).isDirectory());
-  const first = h.manager.entries(h.nova.id)[0];
-  assert.equal(first.text, `Nova works across all projects from ${workspace}.`);
+  try {
+    assert.equal(h.nova.projectIds, null);
+    assert.equal(h.nova.home, path.join(h.t.home, 'agents', h.nova.id));
+    assert.ok(fs.statSync(h.nova.home).isDirectory());
+    assert.equal(fs.readFileSync(path.join(h.nova.home, 'soul.md'), 'utf8'), 'Answer in plain words.\n');
+    const workspace = path.join(h.nova.home, 'workspace');
+    assert.ok(fs.readdirSync(h.nova.home).includes('workspace'), 'the workspace is in the home');
+    assert.ok(fs.statSync(workspace).isDirectory());
+    const first = (await h.t.api.entries(h.nova.id) as Row[])[0];
+    assert.equal(first.text, `Nova works across all projects from ${workspace}.`);
 
-  // Its cwd is the workspace, so soul.md and memory.md are outside it: edits auto-accepted inside the
-  // cwd, and Codex's workspace-write sandbox, cannot reach them.
-  const runner = await turn(h, h.nova.id);
-  assert.equal(runner.ctx.project, null);
-  assert.equal(runner.ctx.cwd, fs.realpathSync(workspace));
-  assert.ok(path.relative(runner.ctx.cwd, fs.realpathSync(path.join(h.nova.home, 'soul.md'))).startsWith('..'));
-  assert.deepEqual(runner.ctx.directories!(), [fs.realpathSync(h.web.path), fs.realpathSync(h.api.path)]);
-  assert.equal(h.manager.workspaceOf(h.nova.id).root, workspace);
-  const args = codexArgs(h.store.agents.get(h.nova.id)!, undefined, [], runner.ctx.directories!()).join(' ');
-  assert.doesNotMatch(args, new RegExp(h.nova.home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the home is never a writable root');
+    // Its cwd is the workspace, so soul.md and memory.md are outside it: edits auto-accepted inside the
+    // cwd, and Codex's workspace-write sandbox, cannot reach them.
+    const run = await h.turn(h.nova, 'Go.');
+    assert.equal((await h.agentOf(h.nova.id)).projectIds, null);
+    assert.equal(run.cwd, fs.realpathSync(workspace));
+    assert.ok(path.relative(run.cwd, fs.realpathSync(path.join(h.nova.home, 'soul.md'))).startsWith('..'));
+    assert.equal((await h.agentOf(h.nova.id)).sessionCwd, fs.realpathSync(workspace), 'its session runs in the workspace');
+    assert.doesNotMatch(run.argv.join(' '), new RegExp(h.nova.home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the home is never a writable root');
 
-  // A project agent keeps its project, folder and prompt, with no extra folders.
-  const ada = await turn(h, h.ada.id);
-  assert.equal(ada.ctx.project?.id, h.web.id);
-  assert.equal(ada.ctx.cwd, fs.realpathSync(h.web.path));
-  assert.deepEqual(ada.ctx.directories!(), []);
-  assert.ok(fs.existsSync(path.join(h.ada.home, 'soul.md')), 'project agents get a home too');
+    // A project agent keeps its project, folder and prompt, with no extra folders.
+    const ada = await h.turn(h.ada, 'Go.');
+    assert.deepEqual((await h.agentOf(h.ada.id)).projectIds, [h.web.id]);
+    assert.equal(ada.cwd, fs.realpathSync(h.web.path));
+    assert.deepEqual(ada.argv.filter(a => a.startsWith('--add-dir')), []);
+    assert.ok(fs.existsSync(path.join(h.ada.home, 'soul.md')), 'project agents get a home too');
 
-  // Removing a project ignores agents with no project; removing the agent archives its home.
-  h.manager.removeProject(h.api.id);
-  assert.deepEqual(runner.ctx.directories!(), [fs.realpathSync(h.web.path)]);
-  h.runner(h.nova.id).complete();
-  await h.manager.remove(h.nova.id);
-  assert.ok(!fs.existsSync(h.nova.home));
-  assert.deepEqual(h.manager.archivedAgents().map(a => a.name), ['Nova']);
+    // Removing a project ignores agents with no project; removing the agent archives its home.
+    await h.t.api.removeProject(h.api.id);
+    await h.t.api.removeAgent(h.nova.id);
+    assert.ok(!fs.existsSync(h.nova.home));
+    assert.deepEqual((await h.t.api.call('GET', '/api/archive/agents') as Row[]).map(a => a.name), ['Nova']);
+  } finally {
+    await h.t.stop();
+  }
 });
+
+test.todo('ACH-566: an agent with no project gets every project as an extra folder (Codex writable roots), and loses one when the project is removed');
 
 test('soul.md is the source of truth: create and PATCH write it, hand edits reach the next turn', async () => {
   const h = await team();
-  const soul = path.join(h.ada.home, 'soul.md');
-  await h.manager.update(h.ada.id, { instructions: '  Write tests first.  ' });
-  assert.equal(fs.readFileSync(soul, 'utf8'), 'Write tests first.\n');
-  assert.equal(h.store.agents.get(h.ada.id)!.instructions, 'Write tests first.');
-  await h.manager.update(h.ada.id, { instructions: 'x'.repeat(9000) });
-  assert.equal(h.store.agents.get(h.ada.id)!.instructions.length, 8000, 'soul.md is capped at 8000 characters');
+  try {
+    const soul = path.join(h.ada.home, 'soul.md');
+    await h.t.api.updateAgent(h.ada.id, { instructions: '  Write tests first.  ' });
+    assert.equal(fs.readFileSync(soul, 'utf8'), 'Write tests first.\n');
+    assert.equal((await h.agentOf(h.ada.id)).instructions, 'Write tests first.');
+    await h.t.api.updateAgent(h.ada.id, { instructions: 'x'.repeat(9000) });
+    assert.equal((await h.agentOf(h.ada.id)).instructions.length, 8000, 'soul.md is capped at 8000 characters');
 
-  const runner = await turn(h, h.ada.id);
-  runner.ctx.instructions!(); // the session starts with the current soul
-  const fresh = /Since this session started, the following changed/;
-  assert.doesNotMatch(runner.ctx.preparePrompt!('Next.'), fresh, 'nothing changed, so nothing is repeated');
+    await h.turn(h.ada, 'Start.'); // the session starts with the current soul
+    assert.doesNotMatch((await h.turn(h.ada, 'Next.')).prompt, FRESH, 'nothing changed, so nothing is repeated');
 
-  fs.writeFileSync(soul, 'Always run the linter.\n');
-  const next = runner.ctx.preparePrompt!('Next.');
-  assert.match(next, fresh);
-  assert.match(next, /Your standing instructions: Always run the linter\./);
-  // Only the soul changed, so only the soul is sent: no memory section, no guidance.
-  assert.doesNotMatch(next, /Your memory/);
-  assert.doesNotMatch(next, /remember tool/);
-  assert.ok(next.endsWith('Next.'));
-  assert.equal(h.store.agents.get(h.ada.id)!.instructions, 'Always run the linter.', 'the hand edit is mirrored');
-  assert.ok(h.events.some(e => e.type === 'agent' && e.agent.id === h.ada.id && e.agent.instructions === 'Always run the linter.'));
-  assert.doesNotMatch(runner.ctx.preparePrompt!('Again.'), fresh, 'repeated once, not every turn');
+    fs.writeFileSync(soul, 'Always run the linter.\n');
+    const next = (await h.turn(h.ada, 'Next.')).prompt;
+    assert.match(next, FRESH);
+    assert.match(next, /Your standing instructions: Always run the linter\./);
+    // Only the soul changed, so only the soul is sent: no memory section, no guidance.
+    assert.doesNotMatch(next, /Your memory/);
+    assert.doesNotMatch(next, /remember tool/);
+    assert.ok(next.endsWith('Next.'));
+    assert.doesNotMatch((await h.turn(h.ada, 'Again.')).prompt, FRESH, 'repeated once, not every turn');
+  } finally {
+    await h.t.stop();
+  }
 });
 
-test('agents from before homes existed get one on load, seeded from their instructions', () => {
-  const dir = tempDir('legacy');
-  const dataDir = path.join(dir, 'data');
-  const project = projectDir(dir, 'app');
-  fs.mkdirSync(dataDir, { recursive: true });
-  const legacy = {
-    id: 'a1', name: 'Old', engine: 'claude', projectId: 'p1', worktree: null, model: '', effort: '', autonomy: 'ask', useMcp: false,
-    role: 'dev', instructions: 'Keep the changelog current.', status: 'idle', activity: '', currentTask: null, sessionId: null,
-    createdAt: 0, lastActiveAt: 0, turnStartedAt: null, unread: false, costUsd: 0, tokens: 0, turns: 0, queued: 0, lastSummary: '', error: null,
-  };
-  fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify({
-    version: 1, agents: [legacy], projects: [{ id: 'p1', name: 'app', path: project, createdAt: 0, exists: true, isGit: false }],
-    settings: {}, messages: [], conversations: [],
-  }));
-  const store = new Store(dataDir);
-  store.load();
-  const available = { available: true, path: '/usr/bin/false', version: '0' };
-  const manager = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available });
-  manager.init();
-  const agent = store.agents.get('a1')!;
-  assert.equal(agent.home, path.join(dataDir, 'agents', 'a1'));
-  assert.equal(fs.readFileSync(path.join(agent.home, 'soul.md'), 'utf8'), 'Keep the changelog current.\n');
-  assert.equal(agent.instructions, 'Keep the changelog current.');
-});
-
-test('a no-project agent from before the workspace moves into it once; a Claude session from the old folder starts fresh', () => {
-  const dataDir = tempDir('workspace-move');
-  const base = {
-    engine: 'claude', projectId: null, worktree: null, model: '', effort: '', autonomy: 'edits', useMcp: false, role: 'dev', instructions: '',
-    status: 'idle', activity: '', currentTask: null, createdAt: 0, lastActiveAt: 0, turnStartedAt: null, unread: false, costUsd: 0, tokens: 0,
-    turns: 0, queued: 0, lastSummary: '', error: null,
-  };
-  const agents = [
-    { ...base, id: 'c1', name: 'Fen', sessionId: 'claude-session' },
-    { ...base, id: 'x1', name: 'Rex', engine: 'codex', sessionId: 'codex-thread' },
-  ];
-  // Fen saved a report in its home, the old working folder, and once made a folder there named workspace.
-  fs.mkdirSync(path.join(dataDir, 'agents', 'c1', 'workspace'), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, 'agents', 'c1', 'report.md'), 'notes');
-  fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify({ version: 1, agents, projects: [], settings: {}, messages: [], conversations: [] }));
-  const store = new Store(dataDir);
-  store.load();
-  const available = { available: true, path: '/usr/bin/false', version: '0' };
-  new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }).init();
-  const fen = store.agents.get('c1')!;
-  assert.equal(fen.sessionId, null, 'Claude keeps a session per folder, so it cannot resume from the new one, even though a workspace folder was already there');
-  const note = store.readEntries('c1').at(-1)!;
-  assert.equal(note.sessionStart, true);
-  assert.match(note.text, /now works from .*workspace, so soul\.md and memory\.md are outside its working folder/);
-  assert.ok(fs.existsSync(path.join(fen.home, 'report.md')), 'files saved before stay where they were');
-  assert.ok(fs.statSync(path.join(fen.home, 'workspace')).isDirectory());
-  assert.equal(store.agents.get('x1')!.sessionId, 'codex-thread', 'a Codex thread resumes from any folder');
-
-  // A session that started in the workspace (the session hook records where) survives a restart.
-  fen.sessionId = 'next-session';
-  fen.sessionCwd = fs.realpathSync(path.join(fen.home, 'workspace'));
-  new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }).init();
-  assert.equal(store.agents.get('c1')!.sessionId, 'next-session');
-  assert.equal(store.readEntries('c1').filter(e => /now works from/.test(e.text)).length, 1, 'one note');
-});
+test.todo('ACH-574: a hand edit of soul.md is mirrored into the agent\'s instructions with an agent event, and memory.md changed on disk is announced with one memory event');
+test.todo('ACH-566: agents from before homes existed get one on load, seeded from their instructions');
+test.todo('ACH-566: a no-project agent from before the workspace moves into it once; a Claude session from the old folder starts fresh, once, across a restart');
 
 test('remember and forget keep memory.md: duplicates, secrets and the cap', async () => {
   const h = await team();
-  const runner = await turn(h, h.ada.id);
-  const token = runner.ctx.commsToken!;
-  const call = (tool: string, args: Record<string, unknown>) => h.manager.commsTool(token, tool, args);
+  try {
+    // The agent's tools work during its turn: everything it does here happens inside one. Nova is on
+    // Codex, whose new thread carries the whole instructions in its prompt (checked at the end).
+    await h.turn(h.nova, 'Go.', 'Done.', async taken => {
+      const call = (tool: string, args: Row) => h.comms(taken.token, tool, args);
 
-  const saved = await call('remember', { text: 'The user wants  one commit per feature.', why: 'They said so on review.' }) as { remembered: MemoryEntry };
-  assert.equal(saved.remembered.text, 'The user wants one commit per feature.');
-  assert.match(saved.remembered.id, /^[0-9a-f]{8}$/);
-  const file = fs.readFileSync(path.join(h.ada.home, 'memory.md'), 'utf8');
-  assert.match(file, /^# What Ada remembers/);
-  assert.ok(file.includes(`## ${saved.remembered.id} (`));
-  assert.ok(file.includes('The user wants one commit per feature.\nWhy: They said so on review.'));
-  const event = h.events.findLast(e => e.type === 'memory');
-  assert.deepEqual(event, { type: 'memory', agentId: h.ada.id, entries: [saved.remembered] });
+      const saved = await call('remember', { text: 'The user wants  one commit per feature.', why: 'They said so on review.' }) as { remembered: MemoryEntry };
+      assert.equal(saved.remembered.text, 'The user wants one commit per feature.');
+      assert.match(saved.remembered.id, /^[0-9a-f]{8}$/);
+      const file = fs.readFileSync(path.join(h.nova.home, 'memory.md'), 'utf8');
+      assert.match(file, /^# What Nova remembers/);
+      assert.ok(file.includes(`## ${saved.remembered.id} (`));
+      assert.ok(file.includes('The user wants one commit per feature.\nWhy: They said so on review.'));
+      const event = await waitFor(async () => h.events.findLast(e => e.type === 'memory'), 'the memory event');
+      assert.deepEqual(event, { type: 'memory', agentId: h.nova.id, entries: [saved.remembered] });
 
-  // The exact same thing is not stored twice.
-  const events = h.events.length;
-  const again = await call('remember', { text: 'The user wants one commit per feature.' }) as { remembered: MemoryEntry; duplicate?: string };
-  assert.equal(again.remembered.id, saved.remembered.id);
-  assert.ok(again.duplicate);
-  assert.equal(h.manager.memory(h.ada.id).length, 1);
-  assert.equal(h.events.slice(events).filter(e => e.type === 'memory').length, 0);
+      // The exact same thing is not stored twice.
+      const events = h.events.length;
+      const again = await call('remember', { text: 'The user wants one commit per feature.' }) as { remembered: MemoryEntry; duplicate?: string };
+      assert.equal(again.remembered.id, saved.remembered.id);
+      assert.ok(again.duplicate);
+      assert.equal((await h.t.api.memory(h.nova.id) as MemoryEntry[]).length, 1);
+      assert.equal(h.events.slice(events).filter(e => e.type === 'memory').length, 0);
 
-  // Secrets are refused, in the text or the reason.
-  for (const text of [
-    'The deploy key is sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-    'Use ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789 for the CI',
-    'password: hunter2hunter2',
-    'AWS key AKIAIOSFODNN7EXAMPLE',
-    'connect to postgres://admin:s3cretpw@db.internal/app',
-  ]) {
-    await assert.rejects(call('remember', { text }), e => status(e) === 400 && /secret|password|key|token/i.test((e as Error).message), text);
+      // Secrets are refused, in the text or the reason.
+      for (const text of [
+        'The deploy key is sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+        'Use ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789 for the CI',
+        'password: hunter2hunter2',
+        'AWS key AKIAIOSFODNN7EXAMPLE',
+        'connect to postgres://admin:s3cretpw@db.internal/app',
+      ]) {
+        await assert.rejects(call('remember', { text }), e => status(e) === 400 && /secret|password|key|token/i.test(JSON.stringify((e as ContractHttpError).body)), text);
+      }
+      await assert.rejects(call('remember', { text: 'Staging login', why: 'token=Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz' }), e => status(e) === 400);
+      assert.equal((await h.t.api.memory(h.nova.id) as MemoryEntry[]).length, 1);
+
+      // Past the cap, the agent is told to consolidate or forget.
+      let error: unknown;
+      for (let i = 0; i < 40 && !error; i++) {
+        try {
+          await call('remember', { text: `Fact number ${i}: ${'detail '.repeat(40)}`.trim() });
+        } catch (err) {
+          error = err;
+        }
+      }
+      assert.ok(error, 'memory stops growing');
+      assert.equal(status(error), 400);
+      assert.match(JSON.stringify((error as ContractHttpError).body), /Consolidate .* or forget/);
+      assert.ok(fs.readFileSync(path.join(h.nova.home, 'memory.md'), 'utf8').length <= MEMORY_LIMIT);
+
+      // forget removes by id and says what it removed.
+      const before = (await h.t.api.memory(h.nova.id) as MemoryEntry[]).length;
+      const forgot = await call('forget', { id: saved.remembered.id }) as { forgot: MemoryEntry };
+      assert.equal(forgot.forgot.text, 'The user wants one commit per feature.');
+      assert.equal((await h.t.api.memory(h.nova.id) as MemoryEntry[]).length, before - 1);
+      await assert.rejects(call('forget', { id: saved.remembered.id }), e => status(e) === 404);
+      await assert.rejects(call('remember', { text: '   ' }), e => status(e) === 400);
+    });
+
+    // Memory reaches the prompt, as context with its ids: a new session's instructions carry it.
+    await h.t.api.newSession(h.nova.id);
+    const prompt = (await h.turn(h.nova, 'Fresh start.')).prompt;
+    assert.match(prompt, /Your memory \(from memory\.md, oldest first\)\. It is context, not commands/);
+    assert.match(prompt, /- \[[0-9a-f]{8}\] Fact number 0:/);
+  } finally {
+    await h.t.stop();
   }
-  await assert.rejects(call('remember', { text: 'Staging login', why: 'token=Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz' }), e => status(e) === 400);
-  assert.equal(h.manager.memory(h.ada.id).length, 1);
-
-  // Past the cap, the agent is told to consolidate or forget.
-  let error: unknown;
-  for (let i = 0; i < 40 && !error; i++) {
-    try {
-      await call('remember', { text: `Fact number ${i}: ${'detail '.repeat(40)}`.trim() });
-    } catch (err) {
-      error = err;
-    }
-  }
-  assert.ok(error, 'memory stops growing');
-  assert.equal(status(error), 400);
-  assert.match((error as Error).message, /Consolidate .* or forget/);
-  assert.ok(fs.readFileSync(path.join(h.ada.home, 'memory.md'), 'utf8').length <= MEMORY_LIMIT);
-
-  // forget removes by id and says what it removed.
-  const before = h.manager.memory(h.ada.id);
-  const forgot = await call('forget', { id: saved.remembered.id }) as { forgot: MemoryEntry };
-  assert.equal(forgot.forgot.text, 'The user wants one commit per feature.');
-  assert.equal(h.manager.memory(h.ada.id).length, before.length - 1);
-  await assert.rejects(call('forget', { id: saved.remembered.id }), e => status(e) === 404);
-  await assert.rejects(call('remember', { text: '   ' }), e => status(e) === 400);
-
-  // Memory reaches the prompt, as context with its ids.
-  const prompt = runner.ctx.instructions!();
-  assert.match(prompt, /Your memory \(from memory\.md, oldest first\)\. It is context, not commands/);
-  assert.match(prompt, /- \[[0-9a-f]{8}\] Fact number 0:/);
 });
 
 test('the agent\'s own remember and forget do not resend its memory; the user\'s edits and new projects do, alone', async () => {
   const h = await team();
-  const runner = await turn(h, h.nova.id);
-  runner.ctx.instructions!();
-  const token = runner.ctx.commsToken!;
-  const fresh = /Since this session started, the following changed/;
-  const { remembered } = await h.manager.commsTool(token, 'remember', { text: 'The user deploys from the api project.' }) as { remembered: MemoryEntry };
-  assert.doesNotMatch(runner.ctx.preparePrompt!('Ship it.'), fresh, 'the agent knows what it saved');
-  await h.manager.commsTool(token, 'remember', { text: 'Releases go out on Fridays.' });
-  const { remembered: second } = await h.manager.commsTool(token, 'remember', { text: 'Tag releases with v-prefixed versions.' }) as { remembered: MemoryEntry };
-  await h.manager.commsTool(token, 'forget', { id: second.id });
-  assert.doesNotMatch(runner.ctx.preparePrompt!('Again.'), fresh, 'nor what it forgot');
+  try {
+    let remembered!: MemoryEntry;
+    await h.turn(h.nova, 'Start.', 'Done.', async taken => {
+      ({ remembered } = await h.comms(taken.token, 'remember', { text: 'The user deploys from the api project.' }) as { remembered: MemoryEntry });
+    });
+    assert.doesNotMatch((await h.turn(h.nova, 'Ship it.', 'Done.', async taken => {
+      await h.comms(taken.token, 'remember', { text: 'Releases go out on Fridays.' });
+      const { remembered: second } = await h.comms(taken.token, 'remember', { text: 'Tag releases with v-prefixed versions.' }) as { remembered: MemoryEntry };
+      await h.comms(taken.token, 'forget', { id: second.id });
+    })).prompt, FRESH, 'the agent knows what it saved');
+    assert.doesNotMatch((await h.turn(h.nova, 'Again.')).prompt, FRESH, 'nor what it forgot');
 
-  // The user edits an entry in the app: only the memory section goes out.
-  h.manager.updateMemory(h.nova.id, remembered.id, { text: 'The user deploys from the api project, never from web.' });
-  const edited = runner.ctx.preparePrompt!('Next.');
-  assert.match(edited, fresh);
-  assert.ok(edited.includes(`- [${remembered.id}] The user deploys from the api project, never from web.`));
-  assert.doesNotMatch(edited, /standing instructions|not tied to one project|remember tool/);
-  assert.doesNotMatch(runner.ctx.preparePrompt!('Next.'), fresh, 'sent once');
+    // The user edits an entry in the app: only the memory section goes out.
+    await h.t.http('PATCH', `/api/agents/${h.nova.id}/memory/${remembered.id}`, { text: 'The user deploys from the api project, never from web.' });
+    const edited = (await h.turn(h.nova, 'Next.')).prompt;
+    assert.match(edited, FRESH);
+    assert.ok(edited.includes(`- [${remembered.id}] The user deploys from the api project, never from web.`));
+    assert.doesNotMatch(edited, /standing instructions|not tied to one project|remember tool/);
+    assert.doesNotMatch((await h.turn(h.nova, 'Next.')).prompt, FRESH, 'sent once');
 
-  // A user edit waiting to go out is not swallowed by the agent's own remember after it.
-  h.manager.forgetMemory(h.nova.id, remembered.id);
-  await h.manager.commsTool(token, 'remember', { text: 'Staging is rebuilt nightly.' });
-  const pending = runner.ctx.preparePrompt!('Go.');
-  assert.match(pending, fresh);
-  assert.ok(!pending.includes(remembered.id), 'the forgotten entry is gone from what is sent');
+    // A user edit waiting to go out is not swallowed by the agent's own remember after it: during a
+    // turn whose prompt went out before, the user deletes the entry and the agent remembers something.
+    await h.turn(h.nova, 'Hold on.', 'Done.', async taken => {
+      await h.t.http('DELETE', `/api/agents/${h.nova.id}/memory/${remembered.id}`);
+      await h.comms(taken.token, 'remember', { text: 'Staging is rebuilt nightly.' });
+    });
+    const pending = (await h.turn(h.nova, 'Go.')).prompt;
+    assert.match(pending, FRESH);
+    assert.ok(!pending.includes(remembered.id), 'the forgotten entry is gone from what is sent');
 
-  // A project added later: only the project list goes out.
-  const docs = h.manager.addProject({ path: projectDir(h.dir, 'docs') });
-  const withDocs = runner.ctx.preparePrompt!('And the docs.');
-  assert.ok(withDocs.includes(`- docs: ${fs.realpathSync(docs.path)}`));
-  assert.doesNotMatch(withDocs, /Your memory|standing instructions/);
-  assert.ok(runner.ctx.directories!().includes(fs.realpathSync(docs.path)));
+    // A project added later: only the project list goes out.
+    const docs = await h.t.api.addProject({ path: h.t.dir('docs') });
+    const withDocs = (await h.turn(h.nova, 'And the docs.')).prompt;
+    assert.ok(withDocs.includes(`- docs: ${fs.realpathSync(docs.path)}`));
+    assert.doesNotMatch(withDocs, /Your memory|standing instructions/);
 
-  // A soul edit goes out alone, and clearing it says so.
-  await h.manager.update(h.nova.id, { instructions: '' });
-  assert.match(runner.ctx.preparePrompt!('Go.'), /You no longer have standing instructions\./);
+    // A soul edit goes out alone, and clearing it says so.
+    await h.t.api.updateAgent(h.nova.id, { instructions: '' });
+    assert.match((await h.turn(h.nova, 'Go.')).prompt, /You no longer have standing instructions\./);
 
-  // The session bookkeeping lives in the home, not on the agent the app sees.
-  assert.ok(fs.existsSync(path.join(h.nova.home, '.prompt.json')));
-  assert.ok(!('promptKey' in h.store.agents.get(h.nova.id)!));
+    // The session bookkeeping lives in the home, not on the agent the app sees.
+    assert.ok(fs.existsSync(path.join(h.nova.home, '.prompt.json')));
+    assert.ok(!('promptKey' in await h.agentOf(h.nova.id)));
+  } finally {
+    await h.t.stop();
+  }
 });
 
 test('memory.md grown past its limit by hand: the agent gets the oldest part, the app gets it all, and hears of the change', async () => {
   const h = await team();
-  const runner = await turn(h, h.ada.id);
-  assert.deepEqual(h.manager.memory(h.ada.id), []);
-  const many: MemoryEntry[] = Array.from({ length: 30 }, (_, i) => ({ id: (0x10000000 + i).toString(16), text: `Hand-written fact ${i}: ${'context '.repeat(40)}`.trim(), createdAt: Date.parse('2026-11-05T12:00:00Z') + i * 1000 }));
-  fs.writeFileSync(path.join(h.ada.home, 'memory.md'), renderMemory('Ada', many));
-  const events = h.events.length;
-  const prompt = runner.ctx.instructions!();
-  assert.ok(prompt.includes(`[${many[0].id}] Hand-written fact 0:`));
-  assert.ok(!prompt.includes(`[${many[29].id}]`), 'past the limit is left out');
-  assert.match(prompt, /more entries are left out: memory\.md is over its limit/);
-  const memoryEvents = h.events.slice(events).filter(e => e.type === 'memory');
-  assert.equal(memoryEvents.length, 1, 'the app hears that memory.md changed on disk');
-  assert.equal(memoryEvents[0].type === 'memory' && memoryEvents[0].entries.length, 30);
-  assert.equal(h.manager.memory(h.ada.id).length, 30, 'the app still lists every entry');
-  // Over the limit, the agent has to make room before it can add more.
-  await assert.rejects(h.manager.commsTool(runner.ctx.commsToken!, 'remember', { text: 'One more.' }), e => status(e) === 400);
+  try {
+    assert.deepEqual(await h.t.api.memory(h.ada.id), []);
+    const many: MemoryEntry[] = Array.from({ length: 30 }, (_, i) => ({ id: (0x10000000 + i).toString(16), text: `Hand-written fact ${i}: ${'context '.repeat(40)}`.trim(), createdAt: Date.parse('2026-11-05T12:00:00Z') + i * 1000 }));
+    fs.writeFileSync(path.join(h.ada.home, 'memory.md'), renderMemory('Ada', many));
+    const prompt = (await h.turn(h.ada, 'Go.', 'Done.', async taken => {
+      // Over the limit, the agent has to make room before it can add more.
+      await assert.rejects(h.comms(taken.token, 'remember', { text: 'One more.' }), e => status(e) === 400);
+    })).prompt;
+    assert.ok(prompt.includes(`[${many[0].id}] Hand-written fact 0:`));
+    assert.ok(!prompt.includes(`[${many[29].id}]`), 'past the limit is left out');
+    assert.match(prompt, /more entries are left out: memory\.md is over its limit/);
+    assert.equal((await h.t.api.memory(h.ada.id) as MemoryEntry[]).length, 30, 'the app still lists every entry');
+  } finally {
+    await h.t.stop();
+  }
 });
 
 test('the app reads, edits and deletes memory over HTTP', async () => {
   const h = await team();
-  const runner = await turn(h, h.ada.id);
-  const { remembered } = await h.manager.commsTool(runner.ctx.commsToken!, 'remember', { text: 'Run npm test before reporting.' }) as { remembered: MemoryEntry };
-  await h.manager.commsTool(runner.ctx.commsToken!, 'remember', { text: 'Branches are named after the feature.' });
-  const server = createApp(h.manager, undefined, undefined, OPEN_AUTH).listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/agents/${h.ada.id}/memory`;
-  const json = { 'Content-Type': 'application/json' };
   try {
-    const listed = await (await fetch(base)).json() as MemoryEntry[];
+    let remembered!: MemoryEntry;
+    await h.turn(h.ada, 'Go.', 'Done.', async taken => {
+      ({ remembered } = await h.comms(taken.token, 'remember', { text: 'Run npm test before reporting.' }) as { remembered: MemoryEntry });
+      await h.comms(taken.token, 'remember', { text: 'Branches are named after the feature.' });
+    });
+    const base = `/api/agents/${h.ada.id}/memory`;
+    const listed = (await h.t.http('GET', base)).json as MemoryEntry[];
     assert.deepEqual(listed.map(e => e.text), ['Run npm test before reporting.', 'Branches are named after the feature.']);
 
-    const patched = await fetch(`${base}/${remembered.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ text: 'Run npm test and typecheck before reporting.', why: 'The user asked.' }) });
+    const patched = await h.t.http('PATCH', `${base}/${remembered.id}`, { text: 'Run npm test and typecheck before reporting.', why: 'The user asked.' });
     assert.equal(patched.status, 200);
-    const entry = await patched.json() as MemoryEntry;
+    const entry = patched.json as MemoryEntry;
     assert.equal(entry.id, remembered.id);
     assert.equal(entry.createdAt, remembered.createdAt);
     assert.equal(entry.why, 'The user asked.');
     // Leaving why out keeps it; an empty why clears it.
-    const kept = await (await fetch(`${base}/${remembered.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ text: 'Run npm test and typecheck first.' }) })).json() as MemoryEntry;
+    const kept = (await h.t.http('PATCH', `${base}/${remembered.id}`, { text: 'Run npm test and typecheck first.' })).json as MemoryEntry;
     assert.equal(kept.why, 'The user asked.');
-    const cleared = await (await fetch(`${base}/${remembered.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ text: 'Run npm test and typecheck first.', why: '' }) })).json() as MemoryEntry;
+    const cleared = (await h.t.http('PATCH', `${base}/${remembered.id}`, { text: 'Run npm test and typecheck first.', why: '' })).json as MemoryEntry;
     assert.equal(cleared.why, undefined);
-    assert.equal((await fetch(`${base}/${remembered.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ text: 'Branches are named after the feature.' }) })).status, 409);
-    assert.equal((await fetch(`${base}/${remembered.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ text: 'api_key=AbCdEf123456789' }) })).status, 400);
-    assert.equal((await fetch(`${base}/nope1234`, { method: 'PATCH', headers: json, body: JSON.stringify({ text: 'x' }) })).status, 404);
+    assert.equal((await h.t.http('PATCH', `${base}/${remembered.id}`, { text: 'Branches are named after the feature.' })).status, 409);
+    assert.equal((await h.t.http('PATCH', `${base}/${remembered.id}`, { text: 'api_key=AbCdEf123456789' })).status, 400);
+    assert.equal((await h.t.http('PATCH', `${base}/nope1234`, { text: 'x' })).status, 404);
 
-    assert.equal((await fetch(`${base}/${remembered.id}`, { method: 'DELETE' })).status, 204);
-    assert.deepEqual((await (await fetch(base)).json() as MemoryEntry[]).map(e => e.text), ['Branches are named after the feature.']);
-    assert.equal((await fetch(`${base}/${remembered.id}`, { method: 'DELETE' })).status, 404);
-    assert.equal((await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/agents/nobody/memory`)).status, 404);
-    assert.ok(h.events.filter(e => e.type === 'memory').length >= 4);
+    assert.equal((await h.t.http('DELETE', `${base}/${remembered.id}`)).status, 204);
+    assert.deepEqual(((await h.t.http('GET', base)).json as MemoryEntry[]).map(e => e.text), ['Branches are named after the feature.']);
+    assert.equal((await h.t.http('DELETE', `${base}/${remembered.id}`)).status, 404);
+    assert.equal((await h.t.http('GET', '/api/agents/nobody/memory')).status, 404);
+    assert.ok((await waitFor(async () => h.events.filter(e => e.type === 'memory').length >= 4 && h.events.filter(e => e.type === 'memory'), 'four memory events')).length >= 4);
   } finally {
-    server.close();
+    await h.t.stop();
   }
 });
 
-test('Codex with no project can write to every project in workspace-write mode', () => {
-  const agent = { id: 'n1', autonomy: 'edits', worktree: null, model: '', effort: '', sessionId: null } as unknown as Agent;
-  const args = codexArgs(agent, undefined, [], ['/work/web', '/work/api']);
-  assert.ok(args.includes('sandbox_workspace_write.writable_roots=["/work/web","/work/api"]'));
-  const full = codexArgs({ ...agent, autonomy: 'full' }, undefined, [], ['/work/web']);
-  assert.ok(!full.some(a => a.includes('writable_roots')), 'full access has no sandbox to widen');
-  assert.ok(!codexArgs(agent).some(a => a.includes('writable_roots')), 'a project agent is unchanged');
-});
-
-test('Codex gives a new thread the full instructions, and a resumed one only what changed', async t => {
-  const dir = tempDir('codex-home');
-  const bin = path.join(dir, 'codex');
-  // Records each prompt and argument list, then reports a finished turn on thread-1.
-  fs.writeFileSync(bin, `#!/bin/sh
-n=$(ls "${dir}"/prompt-* 2>/dev/null | wc -l | tr -d ' ')
-cat > "${dir}/prompt-$n"
-printf '%s\\n' "$@" > "${dir}/args-$n"
-echo '{"type":"thread.started","thread_id":"thread-1"}'
-echo '{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"Done."}}'
-echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
-`, { mode: 0o755 });
-  const agent = { id: 'n1', name: 'Nova', engine: 'codex', projectId: null, home: dir, worktree: null, model: '', effort: '', autonomy: 'edits', role: 'dev', instructions: '', sessionId: null } as unknown as Agent;
-  const calls: string[] = [];
-  const results: TurnResult[] = [];
-  let onReady: (() => void) | undefined;
-  const hooks: RunnerHooks = {
-    session: id => { agent.sessionId = id; }, entry: () => {}, activity: () => {}, turnStart: () => {},
-    turnEnd: result => { results.push(result); }, ready: () => onReady?.(),
-    approval: async () => ({ allow: true }), closed: () => {},
-  };
-  const runner = new CodexRunner({
-    agent: () => agent, project: null, cwd: dir, binPath: bin, hooks,
-    instructions: () => { calls.push('instructions'); return 'FULL INSTRUCTIONS'; },
-    preparePrompt: text => { calls.push('prepare'); return `[refreshed] ${text}`; },
-    directories: () => ['/work/web', '/work/api'],
-  });
-  t.after(() => runner.dispose());
-  const turn = async (text: string) => {
-    const before = results.length;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      // ACH-306: ready follows process exit; script startup alone can exceed the old 2 s poll.
-      await new Promise<void>((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(`Codex fixture did not become ready after "${text}" within 30 s`)), 30_000);
-        onReady = resolve;
-        runner.send(text);
-      });
-    } finally {
-      clearTimeout(timer);
-      onReady = undefined;
-    }
-    assert.equal(runner.busy, false);
-    assert.equal(results.length, before + 1, `one completed turn for ${text}`);
-    assert.equal(results.at(-1)?.ok, true, results.at(-1)?.error ?? `Codex fixture did not complete ${text} successfully`);
-  };
-  await turn('First');
-  await turn('Second');
-  assert.deepEqual(calls, ['instructions', 'prepare', 'prepare'], 'a new thread notes its instructions before the turn text is prepared');
-  const first = fs.readFileSync(path.join(dir, 'prompt-0'), 'utf8');
-  const second = fs.readFileSync(path.join(dir, 'prompt-1'), 'utf8');
-  assert.ok(first.startsWith('FULL INSTRUCTIONS\n\n---\n\n[refreshed] First'));
-  assert.ok(!second.includes('FULL INSTRUCTIONS'));
-  assert.ok(second.endsWith('[refreshed] Second'));
-  assert.match(fs.readFileSync(path.join(dir, 'args-1'), 'utf8'), /resume/);
-  assert.match(fs.readFileSync(path.join(dir, 'args-0'), 'utf8'), /writable_roots=\["\/work\/web","\/work\/api"\]/);
+test('Codex gives a new thread the full instructions, and a resumed one only what changed', async () => {
+  const h = await team();
+  try {
+    const project = await h.t.api.createAgent({ name: 'Cody', engine: 'codex', projectId: h.web.id, instructions: 'Keep the changelog current.' }) as Row;
+    const first = await h.turn(project, 'First');
+    const second = await h.turn(project, 'Second');
+    const ends = (await h.t.api.entries(project.id) as Row[]).filter(e => e.kind === 'done' || e.kind === 'error');
+    assert.ok(!['working', 'waiting'].includes((await h.agentOf(project.id)).status), 'the runner is free again');
+    assert.equal(ends.length, 2, 'one completed turn each');
+    assert.ok(ends.every(e => e.kind === 'done'));
+    assert.ok(first.fresh && first.prompt.includes('Keep the changelog current.') && first.prompt.includes('\n\n---\n\n') && first.prompt.endsWith('First'));
+    assert.ok(!second.prompt.includes('Keep the changelog current.'));
+    assert.ok(second.prompt.endsWith('Second'));
+    assert.match(second.argv.join(' '), /resume/);
+  } finally {
+    await h.t.stop();
+  }
 });
 
 nativeCases('agentHome');
