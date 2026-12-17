@@ -56,6 +56,8 @@ async fn a_sandbox_result_waits_while_the_user_has_paused_and_goes_once_they_res
     actor.settle_claims(&mut store);
     assert_eq!(delivered(dir.path()), 1, "after the user resumes");
     assert!(actor.rt.scoped.contains_key("r"), "the reviewer's turn started");
+    assert!(actor.st.work.iter().any(|w| matches!(w, Work::Event { event: Event::TurnStart(Some(task)), .. }
+        if task["summary"] == "review_sandbox result" && task["source"] == "system")), "as PodCode's own task, review_sandbox result");
     actor.settle_claims(&mut store);
     assert_eq!(delivered(dir.path()), 1, "once");
 }

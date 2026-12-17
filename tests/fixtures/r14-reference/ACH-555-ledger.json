@@ -11888,216 +11888,216 @@
           "column": 9,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.rejects(t.as('ada', 'submit_issue', { issue_id: t.issue.key, sha: 'abcdef1' }), e => status(e) === 409 && /is at .*not abcdef1/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 57,
           "column": 9,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.rejects(t.as('ada', 'submit_issue', { issue_id: t.issue.key, branch: 'feat/nope' }), e => status(e) === 409 && /no branch feat\\/nope/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 58,
           "column": 3,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.equal(t.now().status, 'in_progress', 'nothing submitted by a refused call')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 60,
           "column": 3,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.equal(t.now().status, 'in_review')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 61,
           "column": 3,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.equal(submittedEvent(t.now()).text, `Submitted ${t.branch} at ${t.sha}. Ready: the empty case is covered.`)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 62,
           "column": 3,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.deepEqual(lastSubmission(t.now()), { branch: t.branch, sha: t.sha })",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http-and-unit",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused' + rust/podcode-core/src/core/sandbox_tool_tests.rs::a_submission_is_read_from_the_latest_move_into_review_only",
+          "reason": "ACH-578: the recorded text lastSubmission reads (Submitted <branch> at <full SHA>., and its resubmitted-after-a-pass wrapping) is asserted exactly over HTTP; the native reader, sandbox_tool.rs last_submission (review_sandbox's only reader), is unit-tested on both forms."
         },
         {
           "line": 70,
           "column": 3,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.match(submittedEvent(t.now()).text ?? '', new RegExp(`^resubmitted after a passed review: Submitted ${t.branch} at ${moved}\\\\. Added y\\\\.$`))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 71,
           "column": 3,
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.deepEqual(lastSubmission(t.now()), { branch: t.branch, sha: moved })",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the submitted-branch discovery, full-SHA recording and rejected mismatched branch/SHA integration assertions. These call the issue tools over a real temporary repository, and are not replaced by testing lastSubmission parsing alone."
+          "disposition": "ported-native-http-and-unit",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused' + rust/podcode-core/src/core/sandbox_tool_tests.rs::a_submission_is_read_from_the_latest_move_into_review_only",
+          "reason": "ACH-578: the recorded text lastSubmission reads (Submitted <branch> at <full SHA>., and its resubmitted-after-a-pass wrapping) is asserted exactly over HTTP; the native reader, sandbox_tool.rs last_submission (review_sandbox's only reader), is unit-tested on both forms."
         },
         {
           "line": 79,
           "column": 3,
           "test": "'3. with no branch to find, submit_issue submits as before, with no record'",
           "source": "assert.equal(submittedEvent(t.now()).text, 'Done.')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain submission with no branch named after the issue, including the absence of recorded branch/SHA. The existing native issue-store tests do not independently cover this repository-discovery branch."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. with no branch to find, submit_issue submits as before, with no record; review_sandbox then refuses, and nothing runs'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 80,
           "column": 3,
           "test": "'3. with no branch to find, submit_issue submits as before, with no record'",
           "source": "assert.equal(lastSubmission(t.now()), null)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain submission with no branch named after the issue, including the absence of recorded branch/SHA. The existing native issue-store tests do not independently cover this repository-discovery branch."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. with no branch to find, submit_issue submits as before, with no record; review_sandbox then refuses, and nothing runs'",
+          "reason": "ACH-578: no record, as the native reader sees it: review_sandbox, the one reader of the last submission, refuses with \"no submitted branch and commit on record\"."
         },
         {
           "line": 96,
           "column": 9,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 409 && /do not hold the review/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'1. review_sandbox is for the reviewer holding the review, at Full access; never the developer or the SuperAgent'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. Full access is changed with PATCH /api/agents."
         },
         {
           "line": 98,
           "column": 9,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.rejects(t.as('ada', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 403)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'1. review_sandbox is for the reviewer holding the review, at Full access; never the developer or the SuperAgent'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. Full access is changed with PATCH /api/agents."
         },
         {
           "line": 99,
           "column": 9,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.rejects(t.as('sup', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 403 && /does not run project code/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'1. review_sandbox is for the reviewer holding the review, at Full access; never the developer or the SuperAgent'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. Full access is changed with PATCH /api/agents."
         },
         {
           "line": 103,
           "column": 9,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 403 && /Full access/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'1. review_sandbox is for the reviewer holding the review, at Full access; never the developer or the SuperAgent'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. Full access is changed with PATCH /api/agents."
         },
         {
           "line": 106,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.deepEqual([started.started, started.branch, started.sha], [true, t.branch, t.sha])",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts + tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The contract case starts a real run and checks the same receipt."
         },
         {
           "line": 107,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.deepEqual(calls, [{ repo: t.dir, sha: t.sha }], 'exactly the recorded commit, in the project')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 108,
           "column": 9,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 409 && /already running/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 116,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.equal(comment.kind, 'comment')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 117,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.equal(comment.by.kind, 'podcode')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 118,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.equal(comment.text, `review_sandbox for ${t.issue.key}, ${t.branch} at ${t.sha.slice(0, 10)}: merged onto main bbbbbbb (tree ccccccc); typecheck exit 0, suite exit 0 (12/12 passed). All checks passed. Logs: /tmp/review-sandbox-x/logs`)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 120,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.ok(sent.length > before)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts + tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The contract case delivers a real run's result as the reviewer's turn."
         },
         {
           "line": 121,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.match(sent.at(-1)!.text, /the review_sandbox you started for .* finished\\.\\n.*All checks passed\\.[\\s\\S]*\"counts\": \\{\\n\\s+\"tests\": 12/)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts + tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The contract case delivers a real run's result as the reviewer's turn."
         },
         {
           "line": 122,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.equal(sent.at(-1)!.task?.summary, 'review_sandbox result')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/turns_ach578_tests.rs::a_sandbox_result_waits_while_the_user_has_paused_and_goes_once_they_resume",
+          "reason": "ACH-578: the delivered result turn is PodCode's own task with summary review_sandbox result, on the native turn loop (claim_upkeep.rs deliver_sandbox)."
         },
         {
           "line": 128,
           "column": 3,
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.match(t.now().activity.at(-1)!.text ?? '', /: conflicts with main in a\\.txt\\. Nothing was run\\.$/)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the injected review_sandbox job, reviewer authorization, exact options, one-at-a-time behavior and callback activity/notification checks. No equivalent native job executor callback fixture is mapped for these assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 133,
@@ -12122,270 +12122,270 @@
           "column": 41,
           "test": "'1. review_sandbox needs a recorded submission'",
           "source": "assert.fail('not run')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain rejection of review_sandbox without a recorded submission and the assert.fail executor sentinel: it proves the job is not started before that gate."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. with no branch to find, submit_issue submits as before, with no record; review_sandbox then refuses, and nothing runs'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The assert.fail sentinel is that no review_sandbox line ever reaches the issue."
         },
         {
           "line": 144,
           "column": 9,
           "test": "'1. review_sandbox needs a recorded submission'",
           "source": "assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 409 && /no submitted branch and commit on record/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain rejection of review_sandbox without a recorded submission and the assert.fail executor sentinel: it proves the job is not started before that gate."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'3. with no branch to find, submit_issue submits as before, with no record; review_sandbox then refuses, and nothing runs'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The assert.fail sentinel is that no review_sandbox line ever reaches the issue."
         },
         {
           "line": 158,
           "column": 39,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.fail('no in-process merge without the issue')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The assert.fail sentinel is that main does not move and no merge line reaches the issue."
         },
         {
           "line": 160,
           "column": 3,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.equal((await t.as('sup', 'take_action', merge(t))).verdict, 'act', 'at the passed commit')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 167,
           "column": 3,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.notEqual(rebased, t.sha)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 168,
           "column": 3,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.equal((await t.as('sup', 'take_action', merge(t))).verdict, 'act', 'the pass on the old SHA counts for the rebased one')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 173,
           "column": 9,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.rejects(t.as('sup', 'take_action', merge(t)), e => status(e) === 409 && /changed since the review, and not only by a rebase/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 180,
           "column": 9,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.rejects(t.as('sup', 'take_action', merge(t)), e => status(e) === 409 && /changed since the review/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 182,
           "column": 9,
           "test": "'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
           "source": "assert.rejects(t.as('sup', 'take_action', merge(t, { commit: 'abcdef1234' })), e => status(e) === 409 && /no commit abcdef1234/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the reviewed-branch drift and equal-patch-id rebased-branch merge-gate cases. Generic native Git command tests do not establish these exact approval/provenance decisions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 192,
           "column": 9,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.rejects(t.as('sup', 'take_action', merge(t, { issue: t.issue.key })), e => status(e) === 409 && /No reviewer you made has passed/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The merge is real (merge_issue on the fixture's own checks), so the result line carries the real merge commit and main is checked to be it."
         },
         {
           "line": 193,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.equal(calls.length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The merge is real (merge_issue on the fixture's own checks), so the result line carries the real merge commit and main is checked to be it."
         },
         {
           "line": 196,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.deepEqual((done.receipt as { merging: unknown }).merging, { issue: t.issue.key, branch: t.branch, sha: t.sha })",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The merge is real (merge_issue on the fixture's own checks), so the result line carries the real merge commit and main is checked to be it."
         },
         {
           "line": 197,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.deepEqual(calls, [{ repo: t.dir, branch: t.branch, sha: t.sha, issueKey: t.issue.key }])",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/issue_merge_tests.rs::take_action_merges_gate_and_start_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 198,
           "column": 9,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.rejects(t.as('sup', 'take_action', merge(t, { issue: t.issue.key })), e => status(e) === 409 && /already being merged/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/issue_merge_tests.rs::take_action_merges_gate_and_start_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 203,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The merge is real (merge_issue on the fixture's own checks), so the result line carries the real merge commit and main is checked to be it."
         },
         {
           "line": 204,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.ok(watcher.pending.some(e => e.key === `merge:${t.issue.id}` && e.text.startsWith(`${t.issue.key}: Merged `)), 'kept for the SuperAgent')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/issue_merge_tests.rs::take_action_merges_gate_and_start_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone."
         },
         {
           "line": 207,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.equal(watcher.flush(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: the SuperAgent hears the merge result once it is free: its turn ends with wake-ups on, and its next turn has the update. The watcher's pending entry itself is the oracle replay's (issue_merge_tests.rs)."
         },
         {
           "line": 210,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.ok(superSent.length > superBefore, 'the SuperAgent hears the result once it is free')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: the SuperAgent hears the merge result once it is free: its turn ends with wake-ups on, and its next turn has the update. The watcher's pending entry itself is the oracle replay's (issue_merge_tests.rs)."
         },
         {
           "line": 211,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.match(superSent.at(-1)!.text, new RegExp(`${t.issue.key}: Merged ${t.branch} at ${t.sha.slice(0, 7)}`))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free'",
+          "reason": "ACH-578: the SuperAgent hears the merge result once it is free: its turn ends with wake-ups on, and its next turn has the update. The watcher's pending entry itself is the oracle replay's (issue_merge_tests.rs)."
         },
         {
           "line": 217,
           "column": 3,
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.match(t.now().activity.at(-1)!.text ?? '', /^merge_issue did not merge .*: test:contract failed in the pinned merge worktree; main was not changed\\. not ok 3 - comms rejects a forged token Log: \\/tmp\\/fixture-contract\\.log Main was not changed\\.$/)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the in-process merge job options, single-flight refusal and asynchronous issue/SuperAgent result routing. The native process executor tests do not replace the injected manager merge callback assertions."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/issue_merge_tests.rs::take_action_merges_gate_and_start_are_typescripts + rust/podcode-core/src/r14_g_o_tests/merge.rs::a_real_failing_contract_runs_in_heavy_and_names_the_failure",
+          "reason": "ACH-578: the refusal line (merge_issue did not merge <branch> at <sha>: <the runner's error> Main was not changed.) is the oracle replay's; that a failing contract check names its test and log in that error is the native merge test's."
         },
         {
           "line": 242,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.match(t.now().activity.at(-1)!.text ?? '', /^review_sandbox for /, 'on the issue at once')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts",
+          "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The line goes on the issue when the run ends, before the reviewer's turn is asked for."
         },
         {
           "line": 243,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.equal(sent().length, 0, 'no turn started over its running one')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/turns_ach578_tests.rs::a_sandbox_result_waits_while_its_reviewer_is_in_its_turn_and_goes_once_it_is_free",
+          "reason": "ACH-578: on the native turn loop: held while the reviewer is in its turn, delivered on the settle after it ends, never twice."
         },
         {
           "line": 247,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.equal(sent().length, 1, 'delivered once it is free')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/turns_ach578_tests.rs::a_sandbox_result_waits_while_its_reviewer_is_in_its_turn_and_goes_once_it_is_free",
+          "reason": "ACH-578: on the native turn loop: held while the reviewer is in its turn, delivered on the settle after it ends, never twice."
         },
         {
           "line": 257,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.equal(sent().length, 1, 'not during the switch')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_sandbox_result_mid_switch_goes_once_after_the_switch",
+          "reason": "ACH-578: the native turn loop's engine-switch hold: not during the switch, once after it."
         },
         {
           "line": 260,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.equal(sent().length, 2, 'once the switch ends')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_sandbox_result_mid_switch_goes_once_after_the_switch",
+          "reason": "ACH-578: the native turn loop's engine-switch hold: not during the switch, once after it."
         },
         {
           "line": 270,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.equal(sent().length, 2, 'not while paused')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/turns_ach578_tests.rs::a_sandbox_result_waits_while_the_user_has_paused_and_goes_once_they_resume",
+          "reason": "ACH-578: on the native turn loop: held while superPaused, delivered once the user resumes."
         },
         {
           "line": 274,
           "column": 3,
           "test": "'ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn'",
           "source": "assert.equal(sent().length, 3, 'after the user resumes')",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain the sandbox-result queue across busy, engine-switching and paused reviewer states, with exactly-once release. These manager lifecycle states need a matching native callback fixture before deletion."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/core/turns_ach578_tests.rs::a_sandbox_result_waits_while_the_user_has_paused_and_goes_once_they_resume",
+          "reason": "ACH-578: on the native turn loop: held while superPaused, delivered once the user resumes."
         },
         {
           "line": 283,
           "column": 3,
           "test": "'ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names'",
           "source": "assert.match(all.key, /^ALL-\\d+$/)",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain ALL-project issue merging using the explicitly named project and its callback result. No matching native tool-level no-project issue assertion was established here."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The ALL- merge is real and lands in web's main (calls is the receipt's merging and the merge commit's parents)."
         },
         {
           "line": 293,
           "column": 3,
           "test": "'ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names'",
           "source": "assert.deepEqual(calls, [{ repo: t.dir, branch, sha, issueKey: all.key }])",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain ALL-project issue merging using the explicitly named project and its callback result. No matching native tool-level no-project issue assertion was established here."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The ALL- merge is real and lands in web's main (calls is the receipt's merging and the merge commit's parents)."
         },
         {
           "line": 298,
           "column": 9,
           "test": "'ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names'",
           "source": "assert.rejects(t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: api.key })), e => status(e) === 409 && /is not about web/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Retain ALL-project issue merging using the explicitly named project and its callback result. No matching native tool-level no-project issue assertion was established here."
+          "disposition": "ported-native-http",
+          "target": "tests/reviewMergeTools.test.ts::'ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens, a real repository) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The ALL- merge is real and lands in web's main (calls is the receipt's merging and the merge commit's parents)."
         },
         {
           "line": 319,

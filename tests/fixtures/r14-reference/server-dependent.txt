@@ -31,7 +31,6 @@ tests/providerResources.test.ts
 tests/remoteHardening.test.ts
 tests/remoteMessaging.test.ts
 tests/remotePrsUsage.test.ts
-tests/reviewMergeTools.test.ts
 tests/sideAnswers.test.ts
 tests/superAgent.test.ts
 tests/superAutonomy.test.ts
