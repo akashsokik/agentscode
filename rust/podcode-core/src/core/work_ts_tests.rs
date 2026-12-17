@@ -133,7 +133,7 @@ fn strs(value: &Value) -> Vec<String> {
     value.as_array().map(|list| list.iter().map(|v| v.as_str().unwrap_or_default().to_string()).collect()).unwrap_or_default()
 }
 
-fn find<'a>(list: &'a Value, test: impl Fn(&Value) -> bool) -> Option<&'a Value> {
+fn find(list: &Value, test: impl Fn(&Value) -> bool) -> Option<&Value> {
     list.as_array().and_then(|l| l.iter().find(|v| test(v)))
 }
 
