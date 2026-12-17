@@ -3,10 +3,8 @@ tests/agentHome.test.ts
 tests/antigravity.test.ts
 tests/askUserGuard.test.ts
 tests/attachments.test.ts
-tests/batchedMail.test.ts
 tests/browserBridge.test.ts
 tests/channels.test.ts
-tests/checks.test.ts
 tests/claimConflicts.test.ts
 tests/claimFollowups.test.ts
 tests/claude-runner.test.ts

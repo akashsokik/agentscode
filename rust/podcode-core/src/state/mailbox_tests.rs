@@ -395,3 +395,6 @@ fn paired_conversation_reuses_the_stopped_record_and_checks_reply_identity() {
     assert_eq!(m.conversation_for(&mut cx, "local", "remote", Some("second")).unwrap_err().status, 409);
     assert_eq!(m.conversation_for(&mut cx, "other", "remote", Some("first")).unwrap_err().status, 403);
 }
+
+#[path = "ach553_batched_mail.rs"]
+mod ach553_batched_mail;

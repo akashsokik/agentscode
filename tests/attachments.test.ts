@@ -17,29 +17,8 @@ function status(fn: () => unknown): number {
 }
 
 // ACH-543: byte/store and engine vectors now run in native r14_e3d tests.
-// Pending: these two manager cases still require equivalent runner-field observation.
-test('a message can be images alone; the engine still gets a line of text', async () => {
-  const h = harness();
-  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
-  assert.equal(status(() => h.manager.send(ada.id, '  ')), 400);
-  const image = h.manager.saveAttachment(ada.id, PNG, 'screen.png');
-  h.manager.send(ada.id, '', [{ id: image.id, name: image.name }]);
-  await settle();
-  const sent = h.runner(ada.id).sent[0];
-  assert.match(sent.text, /sent an image/);
-  assert.equal(sent.images?.length, 1);
-  assert.equal(sent.images?.[0].mediaType, 'image/png');
-  assert.equal(sent.task?.summary, 'Sent an image');
-  const entry = h.manager.entries(ada.id).find(e => e.kind === 'user');
-  assert.equal(entry?.text, '');
-  assert.deepEqual(entry?.images?.map(i => i.name), ['screen.png']);
-  const file = h.manager.attachmentFile(ada.id, image.id);
-  assert.ok(fs.existsSync(file.path));
-  await h.manager.remove(ada.id);
-  assert.ok(!fs.existsSync(file.path), 'removing the agent deletes its images');
-});
-
+// ACH-553: direct messages now run in core/ach553_attachments.rs. Keep the channel
+// case until the native host adopts images into each recipient’s attachment store.
 test('a channel post can carry images: each mentioned agent gets its own copy, and they go with the channel', async () => {
   const h = harness();
   const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
