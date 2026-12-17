@@ -93,6 +93,11 @@ fn tool_output(update: &Json) -> Option<String> {
     Some(if utf16_len(&raw) > 4000 { format!("{}\n...", utf16_prefix(&raw, 4000)) } else { raw })
 }
 
+/// `agy acp`, in its sandbox for a read-only agent (antigravity.ts antigravityArgs).
+fn acp_args(autonomy: &str) -> Vec<&'static str> {
+    if autonomy == "readonly" { vec!["acp", "--sandbox"] } else { vec!["acp"] }
+}
+
 /// The comms server in ACP's mcpServers shape: env as a list of name and value.
 fn acp_mcp_servers(spec: &TurnSpec) -> Value {
     Value::Array(spec.mcp_servers.iter().map(|m| json!({
@@ -376,7 +381,7 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, commands: mpsc::
     let end = |result: Value| out.hook("turnEnd", &runner, json!({ "result": result }));
     if spec.bin.is_empty() { return end(json!({ "ok": false, "summary": "", "error": NOT_INSTALLED })); }
     let start = spec.antigravity.clone().unwrap_or_default();
-    let args: Vec<&str> = if spec.autonomy == "readonly" { vec!["acp", "--sandbox"] } else { vec!["acp"] };
+    let args = acp_args(&spec.autonomy);
     let mut command = Command::new(&spec.bin);
     command.args(&args).current_dir(&spec.cwd).env_clear().envs(&spec.env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     let mut child = match command.spawn() {
@@ -528,6 +533,39 @@ mod tests {
         assert_eq!(agy_usage(Some(&json!({ "inputTokens": 5, "cachedReadTokens": 7 }))), Some(TurnUsage { input_tokens: 5, cache_read_tokens: 7, ..Default::default() }));
         assert!(friendly_error("Authentication required").starts_with("Antigravity is not signed in."));
         assert_eq!(friendly_error("boom"), "boom");
+    }
+
+    /// ACH-560: antigravity.test.ts "agy's pieces", with its original inputs and expected values.
+    #[test]
+    fn ach560_pieces_match_the_typescript_adapter() {
+        let input = |v: Value| v.as_object().unwrap().clone();
+        let tool = |name: &str, v: Value| {
+            let (name, input) = normalize_tool(name, &input(v));
+            (name, Value::Object(input))
+        };
+        assert_eq!(tool("read_file", json!({ "Path": "/a.ts", "StartLine": 1 })), ("Read".into(), json!({ "file_path": "/a.ts" })));
+        assert_eq!(tool("run_command", json!({ "CommandLine": "npm test" })), ("Bash".into(), json!({ "command": "npm test" })));
+        assert_eq!(tool("edit_file", json!({ "Path": "/a.ts", "Target": "x", "Replacement": "y" })), ("Edit".into(), json!({ "file_path": "/a.ts", "old_string": "x", "new_string": "y" })));
+        assert_eq!(tool("write_file", json!({ "Path": "/a.ts", "Content": "z" })), ("Write".into(), json!({ "file_path": "/a.ts", "content": "z" })));
+        assert_eq!(tool("search_web", json!({ "query": "q" })), ("WebSearch".into(), json!({ "query": "q" })));
+        assert_eq!(tool("invoke_subagent", json!({ "Prompt": "p", "TypeName": "researcher" })), ("Agent".into(), json!({ "description": "researcher", "prompt": "p" })));
+        assert_eq!(tool("mcp_podcode_list_agents", json!({})).0, "mcp__podcode__list_agents");
+        assert_eq!(tool("manage_task", json!({})).0, "manage_task");
+        // The cancelled turn's recorded usage: 2230 + 243 + 13243 = 15716, agy's own total.
+        let usage = agy_usage(Some(&json!({ "inputTokens": 2230, "outputTokens": 243, "cachedReadTokens": 13243, "cachedWriteTokens": 0, "thoughtTokens": 138, "totalTokens": 15716 }))).unwrap();
+        assert_eq!(usage, TurnUsage { input_tokens: 2230, output_tokens: 243, cache_read_tokens: 13243, cache_write_tokens: 0 });
+        assert_eq!(usage.input_tokens + usage.output_tokens + usage.cache_read_tokens, 15716);
+        assert_eq!(agy_usage(Some(&json!("nope"))), None);
+        assert_eq!(friendly_error("model overloaded"), "model overloaded");
+        assert!(friendly_error("401 Unauthorized").starts_with(NOT_SIGNED_IN));
+        assert_eq!(acp_args("ask"), ["acp"]);
+        assert_eq!(acp_args("readonly"), ["acp", "--sandbox"]);
+        let spec = |v: Value| serde_json::from_value::<TurnSpec>(v).unwrap();
+        assert_eq!(acp_mcp_servers(&spec(json!({}))), json!([]));
+        let servers = acp_mcp_servers(&spec(json!({ "mcpServers": [{ "name": "podcode", "command": "podcode-mcp", "args": [], "env": { "PODCODE_TOKEN": "tok-9", "PODCODE_READONLY": true, "PODCODE_SUPER": 1 } }] })));
+        let env = servers[0]["env"].as_array().unwrap();
+        assert!(!env.is_empty());
+        assert!(env.iter().all(|e| e["name"].is_string() && e["value"].is_string()), "{env:?}");
     }
 
     #[test]

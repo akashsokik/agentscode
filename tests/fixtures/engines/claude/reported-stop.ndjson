@@ -1,0 +1,8 @@
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-1","response":{"commands":[],"models":[]}}}
+{"$prompt":true}
+{"type":"system","subtype":"init","session_id":"sess-stop","uuid":"u0"}
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-2","response":{}}}
+{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[],"session_id":"sess-stop","duration_ms":10,"total_cost_usd":0}
+{"$hang":true}

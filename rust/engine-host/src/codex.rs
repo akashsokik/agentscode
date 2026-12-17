@@ -347,6 +347,17 @@ mod tests {
         TurnSpec { engine: "codex".into(), autonomy: "edits".into(), ..Default::default() }
     }
 
+    /// ACH-560: agentHome.test.ts "Codex with no project can write to every project in workspace-write mode".
+    #[test]
+    fn ach560_no_project_codex_writes_to_every_project() {
+        let mut s = spec();
+        s.writable_roots = vec!["/work/web".into(), "/work/api".into()];
+        assert!(codex_args(&s, &[]).contains(&r#"sandbox_workspace_write.writable_roots=["/work/web","/work/api"]"#.to_string()));
+        s.autonomy = "full".into();
+        assert!(!codex_args(&s, &[]).iter().any(|a| a.contains("writable_roots")), "full access has no sandbox to widen");
+        assert!(!codex_args(&spec(), &[]).iter().any(|a| a.contains("writable_roots")), "a project agent is unchanged");
+    }
+
     #[test]
     fn args_for_a_new_thread_and_a_resumed_one() {
         let mut s = spec();

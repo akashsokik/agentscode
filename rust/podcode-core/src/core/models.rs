@@ -199,3 +199,7 @@ fn is_executable(meta: &std::fs::Metadata) -> bool {
 }
 #[cfg(not(unix))]
 fn is_executable(_meta: &std::fs::Metadata) -> bool { true }
+
+#[cfg(test)]
+#[path = "ach560_models.rs"]
+mod ach560_models;
