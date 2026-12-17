@@ -138,3 +138,25 @@ async fn the_minute_tick_starts_the_refresh() {
     assert_eq!(r.status(), "done", "the tick's refresh closed the merged issue");
     r.core.shutdown();
 }
+
+/// Kai's review of e38ee59a: a merge whose issue could not be saved is not consumed. The next idle
+/// refresh, with Git unchanged, builds again and closes it once the issues' file can be written.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_issue_write_is_retried_on_the_next_refresh_without_new_git_changes() {
+    let r = rig("root");
+    r.inner.refresh_merges(&r.core).await;
+    merge_branch(&r.repo, "feat/ACH-1-detect", "main");
+    let blocked = r.core.data_dir.join("super.json.tmp");
+    std::fs::create_dir(&blocked).unwrap();
+    r.inner.refresh_merges(&r.core).await;
+    assert_eq!(r.status(), "todo", "the write failed before closing the issue");
+    std::fs::remove_dir(&blocked).unwrap();
+    let failed_builds = r.builds();
+    r.inner.refresh_merges(&r.core).await;
+    assert_eq!(r.status(), "done", "the next idle refresh retries once the disk recovers, with no new commit");
+    assert!(r.builds() > failed_builds);
+    let settled = r.builds();
+    r.inner.refresh_merges(&r.core).await;
+    assert_eq!(r.builds(), settled, "applied: idle again, no Git");
+    r.core.shutdown();
+}

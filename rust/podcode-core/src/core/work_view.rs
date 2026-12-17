@@ -407,6 +407,7 @@ impl Inner {
                     Err(declined) => (error_row(&project, &declined.0), None),
                 };
                 // onMerges: the verified records, as the stores hold them, close their issues now.
+                let mut applied = true;
                 if let Some((root, hashes)) = merges {
                     let chosen: HashSet<&str> = hashes.iter().map(String::as_str).collect();
                     let mut records = writer.merges.list(&root).unwrap_or_default();
@@ -414,9 +415,12 @@ impl Inner {
                     records.retain(|r| r.get("hash").and_then(Value::as_str).is_some_and(|h| chosen.contains(h)));
                     if let Some(Err((_, message))) = self.links.local_merges(&project.id, &records).await {
                         eprintln!("[issue-links] Work's merges did not close their issues: {message}");
+                        applied = false;
                     }
                 }
-                if row.get("error").is_none_or(Value::is_null) {
+                // A build whose merges could not close their issues (the issues' file did not save) is
+                // not this version's last word: the next idle refresh builds again and retries.
+                if applied && row.get("error").is_none_or(Value::is_null) {
                     self.merge_versions.lock().unwrap_or_else(|e| e.into_inner()).insert(project.id.clone(), version);
                 }
                 row
