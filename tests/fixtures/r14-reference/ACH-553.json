@@ -2736,7 +2736,7 @@
       "retained": [
         {
           "lines": [861, 864],
-          "reason": "Run a claude and a codex dream through startRust: the Rust core reaches only the harness's stub engines (their own invocation log), and the dreams fail as the stubs answer none."
+          "reason": "The TS guard refused real engines when NODE_TEST_CONTEXT was set. The test harness removes that variable from the Rust core's environment, so an equivalent refusal could never fire there; the guarantee is the harness's stub-first PATH and isolated HOME. The test runs a claude and a codex dream through startRust and checks that each record carries the stub's own answer (and, for codex, that the stub's turn held the dream's digest)."
         }
       ],
       "nativeCases": {
