@@ -6,7 +6,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { claudeToolPolicy, superMayUse } from '../server/agents/claude.ts';
 import { HttpError } from '../server/errors.ts';
-import { Store } from '../server/store.ts';
 import { SuperStore } from '../server/superAgent.ts';
 import { ACTION_KINDS, actionVerdict, ALL_ASK_FIRST, autonomyInstructions, cleanAutonomy, createCapText, SOUL_LINE_FROM, SOUL_LINE_TO, suggestedSoul, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
@@ -46,15 +45,8 @@ test('defaults and stored settings: Full with all four ask-first switches on; ol
   assert.equal(DEFAULT_SETTINGS.superPaused, false);
   assert.deepEqual(cleanAutonomy({}), { superAutonomy: 'full', superAskFirst: ALL_ASK_FIRST });
   assert.deepEqual(cleanAutonomy({ superAutonomy: 'yolo', superAskFirst: { deleteData: false, forcePush: 'x' } }), { superAutonomy: 'full', superAskFirst: { ...ALL_ASK_FIRST, deleteData: false } });
-  // A state.json from before the setting existed loads as Full, every switch on, not paused.
-  const dir = tempDir('autonomy-store');
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ agents: [], projects: [], settings: { superWake: true, superDailyBudgetUsd: 5 } }));
-  const store = new Store(dir);
-  store.load();
-  assert.equal(store.settings.superAutonomy, 'full');
-  assert.deepEqual(store.settings.superAskFirst, ALL_ASK_FIRST);
-  assert.equal(store.settings.superPaused, false);
-  assert.equal(store.settings.superDailyBudgetUsd, 5, 'other settings untouched');
+  // Native legacy state loading is covered by r14_ach555/store_save.rs.
+
 });
 
 test('the engine lets the SuperAgent use take_action (Claude policy), and nobody else', () => {

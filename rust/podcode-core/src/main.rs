@@ -673,3 +673,5 @@ mod tests {
 // ACH-532: retained top-level TypeScript assertion ports.
 #[cfg(test)]
 mod r14_e5_tests;
+#[cfg(test)]
+mod r14_ach555;

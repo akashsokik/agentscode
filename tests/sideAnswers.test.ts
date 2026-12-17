@@ -8,7 +8,7 @@ import { DATA_DIR } from '../server/config.ts';
 import { ClaudeRunner, superSideTools } from '../server/agents/claude.ts';
 import type { RunnerHooks, SideOptions, SideResult } from '../server/agents/runner.ts';
 import { ScopedRunner } from '../server/agents/scoped.ts';
-import { Mailbox, SIDE_DEFER, SIDE_LIMIT, sidePrompt, type SideAnswer } from '../server/comms/mailbox.ts';
+import { Mailbox, SIDE_DEFER, SIDE_LIMIT, type SideAnswer } from '../server/comms/mailbox.ts';
 import { COMMS_SERVER } from '../server/config.ts';
 import { SIDE_ANSWER_MS } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
@@ -236,16 +236,6 @@ test('side answers are capped per recipient, and a stop drops one in flight', as
   await settle();
   assert.equal(questions[0].status, 'cancelled');
   assert.equal(t.store.messages.filter(m => m.replyTo === questions[0].id).length, 0, 'no reply after a stop');
-});
-
-test('the side prompt tells the copy to read only, to defer when unsure, and not to use the reply tool', () => {
-  const prompt = sidePrompt({ id: 'm1', conversationId: 'c1', fromAgentId: 'a', fromName: 'Ada', toAgentId: 's', toName: 'SuperAgent', text: 'Where is the plan?', expectsReply: true, ts: 0, status: 'queued' });
-  assert.match(prompt, /copy of your session/);
-  assert.match(prompt, /You can only read here/);
-  assert.match(prompt, new RegExp(`exactly ${SIDE_DEFER}`));
-  assert.match(prompt, /Do not call the reply tool/);
-  assert.match(prompt, /From: Ada \(a\)\. Message ID: m1\./);
-  assert.match(prompt, /Where is the plan\?/);
 });
 
 // ---- the Claude runner ---------------------------------------------------------

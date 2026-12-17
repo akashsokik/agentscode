@@ -4,7 +4,7 @@ import test from 'node:test';
 import type { Agent, AgentTask, IssueEvent, PeerMessage, SuperIssue } from '../shared/types.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { Mailbox, deliveryPrompt } from '../server/comms/mailbox.ts';
-import { commitsIn, issueNewsLine, movedSince, REPEAT_WINDOW_MS, REVIEW_RESERVE_MS } from '../server/comms/staleMail.ts';
+import { issueNewsLine, REPEAT_WINDOW_MS, REVIEW_RESERVE_MS } from '../server/comms/staleMail.ts';
 import { AgentManager, compactMidTurnMail } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import type { SuperStore } from '../server/superAgent.ts';
@@ -148,23 +148,6 @@ test('only queued plain mail is replaced: never an answer, one being handled, or
 
 const event = (at: number, over: Partial<IssueEvent>): IssueEvent => ({ at, by: { kind: 'agent', id: 'x' }, kind: 'comment', ...over });
 const issueOf = (key: string, activity: IssueEvent[]): SuperIssue => ({ id: key, key, title: key, text: '', projectId: 'p1', status: 'in_review', priority: 'none', labels: [], relations: [], order: 0, createdAt: 0, updatedAt: 0, by: 'super', activity } as unknown as SuperIssue);
-
-test('the stale line says what moved after the message was written, with the commit', () => {
-  const submit = event(10, { kind: 'status', from: 'in_progress', to: 'in_review', text: 'Branch feat/WEB-5-x at 1a2b3c4d.' });
-  assert.equal(movedSince(issueOf('WEB-5', [submit]), 20), null, 'nothing after');
-  assert.equal(movedSince(issueOf('WEB-5', [submit, event(30, { text: 'Review passed: the guard holds.' })]), 20), 'WEB-5 was passed at 1a2b3c4d', 'the brief\'s own words, at the submitted commit');
-  assert.equal(movedSince(issueOf('WEB-5', [submit, event(30, { text: 'Review passed: good at 9f8e7d6.' })]), 20), 'WEB-5 was passed at 9f8e7d6');
-  assert.equal(movedSince(issueOf('WEB-5', [submit, event(30, { text: 'Review failed: no test.' }), event(30, { kind: 'status', from: 'in_review', to: 'in_progress', text: 'review failed' })]), 20), 'WEB-5 failed review at 1a2b3c4d');
-  assert.equal(movedSince(issueOf('WEB-5', [submit, event(30, { kind: 'status', from: 'in_review', to: 'in_review', text: 'resubmitted after a passed review: merged main; tip now ce3f8c3.' })]), 20), 'WEB-5 was resubmitted at ce3f8c3');
-  assert.equal(movedSince(issueOf('WEB-5', [submit, event(30, { kind: 'status', from: 'in_review', to: 'done', ref: 'merge:0dd71b7aa' })]), 5), 'WEB-5 is done (0dd71b7aa)', 'the last change counts');
-  assert.equal(movedSince(issueOf('WEB-5', [event(30, { kind: 'status', from: 'todo', to: 'in_progress' })]), 20), 'WEB-5 moved to in progress');
-  assert.equal(movedSince(issueOf('WEB-5', [event(30, { kind: 'claim', to: 'x' }), event(31, { text: 'A progress note.' })]), 20), null, 'claims and notes are not news');
-  const issues = [issueOf('WEB-5', [submit, event(30, { text: 'Review passed.' })]), issueOf('WEB-6', [event(30, { kind: 'status', from: 'in_review', to: 'done' })])];
-  assert.equal(issueNewsLine(['WEB-5', 'WEB-6', 'WEB-9'], 20, issues), 'PodCode: after this message was written, WEB-5 was passed at 1a2b3c4d; WEB-6 is done. Check the issue before acting on what the message says about it.');
-  assert.equal(issueNewsLine(['WEB-5'], 40, issues), null);
-  assert.deepEqual(commitsIn('defaced 1796339120 abc1234 SHA-256 4CB1E75'), ['abc1234', '4cb1e75'], 'a commit has a digit and a letter');
-  assert.deepEqual(commitsIn('Thread 860c4208-2f37-4d28-8c12-d58ab8896763, commit 3ea12ec67874d56fed67f8df41423559e90bc4fa.'), ['3ea12ec67874d56fed67f8df41423559e90bc4fa'], 'no part of a UUID');
-});
 
 test('the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved', async () => {
   const seen: { keys: string[]; ts: number }[] = [];

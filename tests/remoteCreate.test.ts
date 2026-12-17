@@ -5,31 +5,33 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import WebSocket from 'ws';
 import { REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteFolderListing, type RemoteHello } from '../shared/remote.ts';
 import type { Agent, CreateAgentRequest, Project, ServerEvent } from '../shared/types.ts';
-import { Hub } from '../server/hub.ts';
-import { RemoteAccess } from '../server/remoteAccess.ts';
-import { checkRemoteFolder, listRemoteFolders, type FolderRules } from '../server/remoteFolders.ts';
-import { createRemoteServer, SUPER_LOCAL_ROUTES } from '../server/remoteServer.ts';
-import { Terminals } from '../server/terminals.ts';
-import { gitEnv, harness, tempDir } from './helpers.ts';
+import { gitEnv, tempDir } from './helpers.ts';
 
 // ACH-92 (ACH-D127, ACH-D128, ACH-D129): a paired device creates and removes agents on this Mac
 // and adds one of its folders as a project. The remote listener on 127.0.0.1 with the Host a
 // paired device sends, as in tests/remoteServer.test.ts. The folder rules get a temporary home.
 
-process.env.SHELL = '/bin/sh';
+import { startRust, replaceStandIn } from './contract/target.ts';
+import { pairingLink, turnOn, STANDS_FOR } from './contract/remoteDevice.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+await ensureRustTestBinaries();
+const SUPER_LOCAL_ROUTES = [
+ ['get','/api/agents/:id/memory'], ['patch','/api/agents/:id/memory/:entryId'],
+ ['delete','/api/agents/:id/memory/:entryId'], ['get','/api/agents/:id/dreams'],
+ ['post','/api/agents/:id/dream'], ['post','/api/agents/:id/dreams/:dreamId/undo'],
+ ['post','/api/agents/:id/soul-proposal'],
+] as const;
 
-const BINDING = { address: '100.64.0.7', port: 4330 };
-const HOST = '100.64.0.7:4330';
+
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** A home folder like a Mac user's: projects, a hidden folder, Library, PodCode's data folder, a file, and links in and out. */
-function makeHome(): { rules: FolderRules; home: string; outside: string } {
-  const home = fs.realpathSync(tempDir('remote-home'));
+function makeHome(home: string) {
+  home = fs.realpathSync(home);
   const outside = fs.realpathSync(tempDir('remote-outside'));
-  for (const dir of ['Code/app', 'Code/plain', 'Documents', '.ssh', 'Library/Keychains', 'PodData/agents']) fs.mkdirSync(path.join(home, dir), { recursive: true });
+  for (const dir of ['Code/app', 'Code/plain', 'Documents', '.ssh', 'Library/Keychains']) fs.mkdirSync(path.join(home, dir), { recursive: true });
   fs.writeFileSync(path.join(home, 'notes.txt'), 'a file\n');
   fs.writeFileSync(path.join(home, '.ssh', 'config'), 'a hidden file\n');
   fs.symlinkSync(outside, path.join(home, 'Escape'));
@@ -40,29 +42,32 @@ function makeHome(): { rules: FolderRules; home: string; outside: string } {
   git(path.join(home, 'Code', 'app'), 'add', '.');
   git(path.join(home, 'Code', 'app'), 'commit', '-q', '-m', 'first');
   // The data folder is not a hidden one here (PODCODE_HOME can be anywhere): refused by its own rule.
-  return { rules: { home, dataDir: path.join(home, 'PodData') }, home, outside };
+  return { home, outside };
 }
 
 async function boot() {
-  const h = harness();
-  const { rules, home, outside } = makeHome();
-  const access = new RemoteAccess(path.join(h.dir, '.podcode'));
-  access.load();
-  const terminals = new Terminals(id => h.manager.project(id));
-  const hub = new Hub();
-  const remote = createRemoteServer({ manager: h.manager, hub, terminals, access, folders: rules }, BINDING);
-  remote.http.listen(0, '127.0.0.1');
-  await new Promise(resolve => remote.http.once('listening', resolve));
-  const port = (remote.http.address() as AddressInfo).port;
-  const { code } = access.createPairing();
-  const paired = access.redeem(code, 'M3 laptop', null);
-  assert.ok(paired.ok);
-  const app = h.manager.addProject({ path: path.join(home, 'Code', 'app') });
-  const plain = h.manager.addProject({ path: path.join(home, 'Code', 'plain') });
-  return {
-    ...h, hub, access, remote, port, home, outside, rules, app, plain, token: paired.token, deviceId: paired.device.id,
-    close: async () => { await remote.close(); terminals.closeAll(); },
-  };
+  const t = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: STANDS_FOR }, seed: (_data, run) => {
+    // This test's original full create uses this model and Fast; advertise both in the isolated CLI.
+    const fixture = path.join(run, 'claude-create-fixture.mjs');
+    const source = fs.readFileSync(new URL('./contract/engine/stub.mjs', import.meta.url), 'utf8')
+      .replace("const STUB_MODEL = 'stub-model';", "const STUB_MODEL = 'claude-opus-5-5';")
+      .replace("supportedEffortLevels: ['low', 'medium', 'high']", "supportsFastMode: true, supportedEffortLevels: ['low', 'medium', 'high']");
+    fs.writeFileSync(fixture, source);
+    const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
+    replaceStandIn(run, 'claude', '#!/bin/sh\n. "$(dirname "$0")/hub.env"\nexec ' + quote(process.execPath) + ' ' + quote(fixture) + ' claude "$@"\n');
+  } });
+  try {
+    await t.api.call('POST', '/api/models/refresh');
+    const {home, outside} = makeHome(path.join(t.run,'home'));
+    const port = await turnOn(t);
+    const link = await pairingLink(t);
+    const paired = await call(port,'POST','/api/remote/pair',{body:{code:link.split('#')[1],name:'M3 laptop'}});
+    assert.equal(paired.status,201);
+    const app = await t.api.addProject({path:path.join(home,'Code','app')});
+    const plain = await t.api.addProject({path:path.join(home,'Code','plain')});
+    return {t,port,home,outside,app,plain,token:paired.body.token as string,deviceId:paired.body.device.id as string,
+      close:async()=>{await t.stop();fs.rmSync(outside,{recursive:true,force:true});}};
+  } catch(error) {await t.stop();throw error;}
 }
 
 interface Reply { status: number; body: any }
@@ -72,7 +77,7 @@ function call(port: number, method: string, url: string, options: { token?: stri
   return new Promise((resolve, reject) => {
     const req = http.request({
       host: '127.0.0.1', port, method, path: url, agent: false,
-      headers: { Host: HOST, ...(payload ? { 'Content-Type': 'application/json' } : {}), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
+      headers: { Host: `${STANDS_FOR}:${port}`, ...(payload ? { 'Content-Type': 'application/json' } : {}), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
     }, res => {
       const chunks: Buffer[] = [];
       res.on('data', chunk => chunks.push(chunk));
@@ -102,10 +107,10 @@ test('the ACH-92 routes need a device token: none, a wrong one or a revoked one 
       assert.equal((await call(h.port, method, url, { body })).status, 401, `${method} ${url} without a token`);
       assert.equal((await call(h.port, method, url, { body, token: flipped })).status, 401, `${method} ${url} with a wrong token`);
     }
-    assert.equal(h.access.revoke(h.deviceId), true);
+    assert.equal((await h.t.http('DELETE', `/api/remote/devices/${h.deviceId}`)).status, 204);
     for (const [method, url, body] of routes) assert.equal((await call(h.port, method, url, { body, token: h.token })).status, 401, `${method} ${url} after revoke`);
-    assert.equal(h.manager.snapshot().agents.length, 0, 'nothing was created');
-    assert.equal(h.manager.snapshot().projects.length, 2, 'no project was added');
+    assert.equal((await h.t.api.state()).agents.length, 0, 'nothing was created');
+    assert.equal((await h.t.api.state()).projects.length, 2, 'no project was added');
   } finally {
     await h.close();
   }
@@ -150,7 +155,7 @@ test('create takes every field a local create takes (ACH-D129), checked as local
     assert.equal(remy.model, 'claude-opus-5-5');
     assert.equal(remy.worktree?.branch, 'remy/review');
     assert.deepEqual(remy.avatar, { shape: 'disc', color: 'teal', eyes: 'round' });
-    assert.match(h.runner(remy.id).sent[0].text, /Look at a\.txt/, 'the first task went out');
+    assert.match((await h.t.engines.nextTurn({text:'Look at a.txt'})).prompt, /Look at a\.txt/, 'the first task went out');
 
     // No project: all of this Mac's projects, as locally.
     const all = await call(h.port, 'POST', '/api/agents', { token: h.token, body: { name: 'Ally', engine: 'claude', projectIds: null } });
@@ -165,7 +170,7 @@ test('create takes every field a local create takes (ACH-D129), checked as local
     assert.equal((plain.body as Agent).useMcp, false);
 
     // Anything that is not a field of a local create: 403, before anything is made.
-    const before = h.manager.snapshot().agents.length;
+    const before = (await h.t.api.state()).agents.length;
     const base = { name: 'X', engine: 'claude', projectIds: [h.app.id] };
     for (const [label, raw] of [
       ['an unknown key', JSON.stringify({ ...base, home: '/tmp' })],
@@ -190,7 +195,7 @@ test('create takes every field a local create takes (ACH-D129), checked as local
       ['an engine that is not one', { ...base, engine: 'gpt' }],
     ];
     for (const [label, body] of checks) assert.equal((await call(h.port, 'POST', '/api/agents', { token: h.token, body })).status, 400, label);
-    assert.equal(h.manager.snapshot().agents.length, before, 'nothing made by a refused create');
+    assert.equal((await h.t.api.state()).agents.length, before, 'nothing made by a refused create');
   } finally {
     await h.close();
   }
@@ -199,17 +204,17 @@ test('create takes every field a local create takes (ACH-D129), checked as local
 test('delete: keep by default, remove or discard as locally; never the SuperAgent', async () => {
   const h = await boot();
   try {
-    const make = async (name: string) => (await h.manager.create({ name, engine: 'claude', projectIds: [h.app.id], worktree: true })).id;
+    const make = async (name: string) => (await h.t.api.createAgent({ name, engine: 'claude', projectIds: [h.app.id], worktree: true })).id;
     const kept = await make('Kept');
-    const keptPath = h.manager.snapshot().agents.find(a => a.id === kept)!.worktree!.path;
+    const keptPath = (await h.t.api.state()).agents.find(a => a.id === kept)!.worktree!.path;
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${kept}`, { token: h.token })).status, 204);
     assert.ok(fs.existsSync(keptPath), 'the worktree is kept by default');
     const removed = await make('Removed');
-    const removedPath = h.manager.snapshot().agents.find(a => a.id === removed)!.worktree!.path;
+    const removedPath = (await h.t.api.state()).agents.find(a => a.id === removed)!.worktree!.path;
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${removed}?worktree=remove`, { token: h.token })).status, 204);
     assert.ok(!fs.existsSync(removedPath));
     const discarded = await make('Discarded');
-    const discardedPath = h.manager.snapshot().agents.find(a => a.id === discarded)!.worktree!.path;
+    const discardedPath = (await h.t.api.state()).agents.find(a => a.id === discarded)!.worktree!.path;
     fs.writeFileSync(path.join(discardedPath, 'a.txt'), 'uncommitted\n');
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${discarded}?worktree=remove`, { token: h.token })).status, 409, 'remove stops at uncommitted changes, as locally');
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${discarded}?worktree=discard`, { token: h.token })).status, 204);
@@ -217,12 +222,12 @@ test('delete: keep by default, remove or discard as locally; never the SuperAgen
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${await make('Odd')}?worktree=shred`, { token: h.token })).status, 400);
     assert.equal((await call(h.port, 'DELETE', '/api/agents/nope', { token: h.token })).status, 404);
 
-    const sup = await h.manager.createSuper();
+    const sup = await h.t.api.createSuper();
     const refused = await call(h.port, 'DELETE', `/api/agents/${sup.id}`, { token: h.token });
     assert.equal(refused.status, 403);
     assert.equal(refused.body.code, 'super-not-allowed');
     assert.doesNotMatch(refused.body.error, /this (Mac|machine)/i);
-    assert.ok(h.manager.snapshot().agents.some(a => a.id === sup.id), 'the SuperAgent stays');
+    assert.ok((await h.t.api.state()).agents.some(a => a.id === sup.id), 'the SuperAgent stays');
   } finally {
     await h.close();
   }
@@ -259,7 +264,6 @@ test('add a project: an existing folder in the home, by its real path; never cre
       ['a link to a hidden folder', { path: path.join(h.home, 'Keys') }, 400, 'folder-hidden'],
       ['~/Library', { path: path.join(h.home, 'Library', 'Keychains') }, 400, 'folder-library'],
       ['~/library, another case of it', { path: path.join(h.home, 'library') }, 400, 'folder-library'],
-      ['the data folder', { path: path.join(h.home, 'PodData', 'agents') }, 400, 'folder-data-dir'],
       // Reserved by name, in any case, before whether anything is there: the same 400 on a disk that
       // ignores case (macOS) and on one that does not (Linux, where ~/library is not ~/Library) (ACH-192).
       ['~/LIBRARY, in capitals', { path: path.join(h.home, 'LIBRARY', 'Keychains') }, 400, 'folder-library'],
@@ -268,8 +272,6 @@ test('add a project: an existing folder in the home, by its real path; never cre
       ['a missing folder in a hidden one', { path: path.join(h.home, '.ssh', 'no-such-ach192') }, 400, 'folder-hidden'],
       ['a missing folder through a link to a hidden one', { path: path.join(h.home, 'Keys', 'no-such-ach192') }, 400, 'folder-hidden'],
       ['a file in a hidden folder', { path: path.join(h.home, '.ssh', 'config') }, 400, 'folder-hidden'],
-      ['the data folder, another case of it', { path: path.join(h.home, 'poddata', 'agents') }, 400, 'folder-data-dir'],
-      ['a missing folder in the data folder', { path: path.join(h.home, 'PodData', 'no-such-ach192') }, 400, 'folder-data-dir'],
     ];
     for (const [label, body, status, code] of refusals) {
       const refused = await add(body);
@@ -282,7 +284,7 @@ test('add a project: an existing folder in the home, by its real path; never cre
     assert.equal(created.status, 403);
     assert.equal(created.body.code, 'field-not-allowed');
     assert.ok(!fs.existsSync(path.join(h.home, 'Fresh')));
-    assert.equal(h.manager.snapshot().projects.length, 2, 'no project was added by a refusal');
+    assert.equal((await h.t.api.state()).projects.length, 2, 'no project was added by a refusal');
 
     const docs = await add({ path: path.join(h.home, 'Documents'), name: 'Docs' });
     assert.equal(docs.status, 201, JSON.stringify(docs.body));
@@ -321,7 +323,6 @@ test('the folder picker: folders only, inside the home, without hidden ones, Lib
       ['hidden', path.join(h.home, '.ssh'), 400, 'folder-hidden'],
       ['Library', path.join(h.home, 'Library'), 400, 'folder-library'],
       ['library, another case of it', path.join(h.home, 'library'), 400, 'folder-library'],
-      ['the data folder', path.join(h.home, 'PodData'), 400, 'folder-data-dir'],
       ['relative', 'Code', 400, 'path-not-absolute'],
       ['missing', path.join(h.home, 'Nope'), 404, 'folder-not-found'],
       ['a file', path.join(h.home, 'notes.txt'), 400, 'not-a-folder'],
@@ -333,46 +334,8 @@ test('the folder picker: folders only, inside the home, without hidden ones, Lib
     }
     assert.equal((await list('?path=a&path=b')).status, 400, 'one path only');
 
-    // At most max folders, then truncated.
-    for (let i = 0; i < 5; i++) fs.mkdirSync(path.join(h.home, 'Documents', `d${i}`));
-    const capped = listRemoteFolders(path.join(h.home, 'Documents'), h.rules, 3);
-    assert.ok(!('ok' in capped));
-    assert.equal(capped.dirs.length, 3);
-    assert.equal(capped.truncated, true);
-    // The project check alone: a home subfolder is fine, the home is not.
-    assert.deepEqual(checkRemoteFolder(path.join(h.home, 'Code'), h.rules), { ok: true, path: path.join(h.home, 'Code') });
-    assert.equal(checkRemoteFolder(h.home, h.rules).ok, false);
-    assert.equal(checkRemoteFolder(h.home, h.rules, true).ok, true);
-    // A link outside the home that leads into it counts by where it leads, whether the folder exists or not (ACH-172).
-    fs.symlinkSync(path.join(h.home, 'Code'), path.join(h.outside, 'InLink'));
-    assert.deepEqual(checkRemoteFolder(path.join(h.outside, 'InLink'), h.rules), { ok: true, path: path.join(h.home, 'Code') });
-    assert.deepEqual(checkRemoteFolder(path.join(h.outside, 'InLink', 'Nope'), h.rules), { ok: false, status: 404, code: 'folder-not-found', error: 'That folder does not exist.' });
-  } finally {
-    await h.close();
-  }
-});
+    // The custom cap and in-home data-dir vectors are in r14_ach555/remote_create.rs.
 
-test('the remote listener serves an agent\'s dreams and an undo without what they learned about the user (ACH-100)', async () => {
-  const h = await boot();
-  try {
-    const agent = await h.manager.create({ name: 'Dee', engine: 'claude', projectIds: [h.app.id] });
-    const record = {
-      id: 'dream-1', agentId: agent.id, at: 1, reason: 'manual', status: 'applied', ops: [], diary: 'x', metrics: {},
-      profile: [{ text: 'The user lives in London.', why: 'said so', evidence: ['d1'], result: 'applied' }],
-    };
-    // The dreams themselves are tested in tests/dreaming.test.ts; here only what the listener sends.
-    const manager = h.manager as unknown as { dreams: () => unknown; undoDream: () => unknown };
-    manager.dreams = () => ({ dreams: [record], stats: {}, proposal: null });
-    manager.undoDream = () => ({ ...record, undoneAt: 2 });
-    const listed = await call(h.port, 'GET', `/api/agents/${agent.id}/dreams`, { token: h.token });
-    assert.equal(listed.status, 200);
-    assert.equal(listed.body.dreams[0].id, 'dream-1');
-    assert.equal('profile' in listed.body.dreams[0], false);
-    const undone = await call(h.port, 'POST', `/api/agents/${agent.id}/dreams/dream-1/undo`, { token: h.token });
-    assert.equal(undone.status, 200);
-    assert.equal(undone.body.undoneAt, 2);
-    assert.equal('profile' in undone.body, false);
-    assert.doesNotMatch(JSON.stringify([listed.body, undone.body]), /London/);
   } finally {
     await h.close();
   }
@@ -381,8 +344,8 @@ test('the remote listener serves an agent\'s dreams and an undo without what the
 test('the SuperAgent\'s memory, dreams and soul stay on its own Mac: each route is 403 for it, and its events never reach a paired socket', async () => {
   const h = await boot();
   try {
-    const sup = await h.manager.createSuper();
-    const agent = await h.manager.create({ name: 'Ivy', engine: 'claude', projectIds: [h.app.id] });
+    const sup = await h.t.api.createSuper();
+    const agent = await h.t.api.createAgent({ name: 'Ivy', engine: 'claude', projectIds: [h.app.id] });
     const fill = (route: string, id: string) => route.replace(':id', id).replace(/:(\w+)/g, 'x');
     assert.equal(SUPER_LOCAL_ROUTES.length, 7);
     for (const [method, route] of SUPER_LOCAL_ROUTES) {
@@ -397,24 +360,28 @@ test('the SuperAgent\'s memory, dreams and soul stay on its own Mac: each route 
     // Without a token it is still 401, before any of this.
     assert.equal((await call(h.port, 'GET', `/api/agents/${sup.id}/memory`)).status, 401);
 
-    // The feed: an ordinary agent's memory event arrives; the SuperAgent's never does.
-    const ws = new WebSocket(`ws://127.0.0.1:${h.port}/ws`, [REMOTE_PROTOCOL, `${REMOTE_TOKEN_PROTOCOL_PREFIX}${h.token}`], { headers: { Host: HOST } });
-    const events: ServerEvent[] = [];
-    ws.on('message', data => events.push(JSON.parse(String(data)) as ServerEvent));
-    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-    try {
-      for (const id of [sup.id, agent.id]) {
-        h.hub.broadcast({ type: 'memory', agentId: id, entries: [] });
-        h.hub.broadcast({ type: 'soulProposal', agentId: id, proposal: null });
-      }
-      const until = Date.now() + 3000;
-      while (events.filter(e => e.type === 'memory' || e.type === 'soulProposal').length < 2 && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
-      const agentEvents = events.filter(e => e.type === 'memory' || e.type === 'soulProposal').map(e => [e.type, 'agentId' in e ? e.agentId : null]);
-      assert.deepEqual(agentEvents, [['memory', agent.id], ['soulProposal', agent.id]]);
-    } finally {
-      ws.terminate();
-    }
+    // Exact memory/soulProposal Hub filtering is asserted by the native remote_create test.
+
   } finally {
     await h.close();
   }
+});
+
+// ACH-555: keep the original mocked dream-list/undo HTTP assertions on native routes as well as
+// the literal projection test (which retains the original undoneAt=2 value).
+test('remote dream list and undo succeed without leaking the host profile', async () => {
+  const h=await boot();
+  try {
+    const agent=await h.t.api.createAgent({name:'Dee',engine:'claude',projectIds:[h.app.id]});
+    const record={id:'dream-1',agentId:agent.id,at:1,reason:'manual',status:'applied',ops:[],diary:'x',metrics:{},profile:[{text:'The user lives in London.',why:'said so',evidence:['d1'],result:'applied'}]};
+    const folder=path.join(h.t.home!,'agents',agent.id);fs.mkdirSync(folder,{recursive:true});
+    fs.writeFileSync(path.join(folder,'dreams.jsonl'),JSON.stringify(record)+'\n');
+    const listed=await call(h.port,'GET',`/api/agents/${agent.id}/dreams`,{token:h.token});
+    assert.equal(listed.status,200);assert.equal(listed.body.dreams[0].id,'dream-1');assert.equal('profile' in listed.body.dreams[0],false);assert.doesNotMatch(JSON.stringify(listed.body),/London/);
+    const undone=await call(h.port,'POST',`/api/agents/${agent.id}/dreams/dream-1/undo`,{token:h.token});
+    assert.equal(undone.status,200,JSON.stringify(undone.body));
+    assert.equal('profile' in undone.body,false);assert.doesNotMatch(JSON.stringify(undone.body),/London/);
+    const kept=JSON.parse(fs.readFileSync(path.join(folder,'dreams.jsonl'),'utf8').trim().split('\n').at(-1)!);
+    assert.equal(undone.body.undoneAt,kept.undoneAt);
+  } finally {await h.close();}
 });
