@@ -680,89 +680,6 @@ async function restartMini(mini: Awaited<ReturnType<typeof startMini>>, port: nu
   return { close: async () => { await remote.close(); mini.terminals.closeAll(); } };
 }
 
-test('no chaining: a device paired with the laptop never sees or reaches the laptop\'s machines', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  // The laptop also offers remote access, and a phone is paired with it.
-  const access = new RemoteAccess(path.join(laptop.dir, '.podcode'));
-  const laptopRemote = createRemoteServer({ manager: laptop.manager, hub: laptop.hub, terminals: laptop.terminals, access }, { address: '100.64.0.9', port: 4330 });
-  laptopRemote.http.listen(0, '127.0.0.1');
-  await new Promise(resolve => laptopRemote.http.once('listening', resolve));
-  const phonePort = (laptopRemote.http.address() as AddressInfo).port;
-  const { code } = access.createPairing();
-  const phone = access.redeem(code, 'Phone', null);
-  assert.ok(phone.ok);
-  const asPhone = (method: string, url: string, body?: unknown) => new Promise<{ status: number; text: string }>((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const req = http.request({ host: '127.0.0.1', port: phonePort, method, path: url, headers: { Host: '100.64.0.9:4330', Authorization: `Bearer ${phone.token}`, ...(payload ? { 'Content-Type': 'application/json' } : {}) } }, res => {
-      let text = '';
-      res.on('data', c => { text += c; });
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
-    });
-    req.on('error', reject);
-    req.end(payload);
-  });
-  try {
-    const phoneFeed = new WebSocket(`ws://127.0.0.1:${phonePort}/ws`, { headers: { Host: '100.64.0.9:4330', Authorization: `Bearer ${phone.token}` } });
-    const phoneEvents: string[] = [];
-    phoneFeed.on('message', data => phoneEvents.push(String(data)));
-    await new Promise((resolve, reject) => { phoneFeed.once('open', resolve); phoneFeed.once('error', reject); });
-
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const agentId = `${view.id}--${mini.agent.id}`;
-    assert.ok(((await laptop.call('GET', '/api/state')).data as Snapshot).agents.some(a => a.id === agentId), 'the laptop\'s own window sees it');
-    // Some machine traffic while the phone listens.
-    await laptop.call('POST', `/api/agents/${agentId}/messages`, { text: 'hi' });
-    await new Promise(resolve => setTimeout(resolve, 200));
-
-    for (const url of ['/api/state', '/api/terminals']) {
-      const answer = await asPhone('GET', url);
-      assert.equal(answer.status, 200);
-      assert.ok(!answer.text.includes('mach_'), `${url} carries no machine ids`);
-    }
-    assert.ok(phoneEvents.length > 0);
-    assert.ok(!phoneEvents.some(e => e.includes('mach_')), 'the phone\'s feed carries none of the machine\'s events');
-    assert.equal((await asPhone('POST', `/api/agents/${agentId}/messages`, { text: 'via the laptop' })).status, 404, 'cannot reach the mini through the laptop');
-    assert.equal(mini.runners.get(mini.agent.id)?.sent.some(s => s.text.includes('via the laptop')) ?? false, false);
-    phoneFeed.close();
-  } finally {
-    await laptopRemote.close();
-    await laptop.close();
-    await mini.close();
-  }
-});
-
-test('only id fields choose the machine and lose its prefix; free text and @mention hints never do', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const agentId = `${view.id}--${mini.agent.id}`;
-    // A message to the machine's agent that starts with a namespaced id arrives as written.
-    const text = `${agentId} is what this agent is called on the laptop`;
-    assert.equal((await laptop.call('POST', `/api/agents/${agentId}/messages`, { text })).status, 202);
-    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
-    assert.ok(runner.sent[0].text.includes(text), 'the text kept its prefix');
-    // A message to one of this Mac's agents that mentions the machine's agent stays on this Mac:
-    // the nested @mention hint never picks the machine (this Mac has no agent "nope": 404 here).
-    const seen = mini.seen.length;
-    const local = await laptop.call('POST', '/api/agents/nope/messages', { text: `${agentId} hello`, mentionHints: [{ kind: 'agent', id: agentId, name: 'Mo', start: 0 }] });
-    assert.equal(local.status, 404);
-    assert.equal(mini.seen.length, seen, 'the mini was not asked');
-    // A route that names a machine's agent in a body list (agentIds) is routed by it: here a
-    // local-only one, so it is refused rather than run on this Mac with an id it does not know.
-    const channel = await laptop.call('POST', '/api/channels', { name: 'mixed', agentIds: [agentId] });
-    assert.equal(channel.status, 403);
-    assert.equal(channel.data.code, 'remote-not-allowed');
-    assert.equal(((await laptop.call('GET', '/api/state')).data as Snapshot).channels.length, 0);
-  } finally {
-    await laptop.close();
-    await mini.close();
-  }
-});
-
 test('with a route (the desktop app\'s relay), every connection to a machine is opened where the route says', async () => {
   const mini = await startMini();
   const targets: { id: string | null; host: string; port: number }[] = [];
@@ -905,11 +822,43 @@ test('native routing keeps text and mention hints and refuses remote-only channe
   assert.equal((await t.laptop.http('POST', `/api/agents/${t.agentId}/messages`, { text })).status, 202);
   const turn = await t.mini.engines.nextTurn({ text });
   assert.ok(turn.prompt.includes(text));
-  const before = t.mini.engines.turns.length;
+  const before = t.seen.length;
   const local = await t.laptop.http('POST', '/api/agents/nope/messages', { text: `${t.agentId} hello`, mentionHints: [{ kind: 'agent', id: t.agentId, name: 'Mo', start: 0 }] });
   assert.equal(local.status, 404);
-  assert.equal(t.mini.engines.turns.length, before, 'no remote turn was requested');
+  assert.equal(t.seen.length, before, 'the mini was not asked');
   const channel = await t.laptop.http('POST', '/api/channels', { name: 'mixed', agentIds: [t.agentId] });
   assert.equal(channel.status, 403); assert.equal(channel.json.code, 'remote-not-allowed');
   assert.equal((await t.laptop.api.state()).channels.length, 0);
+});
+
+test('native paired devices cannot see or reach another paired machine', async ctx => {
+  const { freePort } = await import('./contract/target.ts');
+  let phonePort = 0, token = '';
+  const events: string[] = [];
+  const asPhone = (method: string, route: string, body?: unknown) => new Promise<{ status: number; text: string; json: any }>((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const request = http.request({ host: '127.0.0.1', port: phonePort, method, path: route, headers: { Host: `100.64.0.9:${phonePort}`, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) } }, response => {
+      let text = ''; response.on('data', chunk => { text += chunk; }); response.on('end', () => { let json: any; try { json = JSON.parse(text); } catch {} resolve({ status: response.statusCode ?? 0, text, json }); });
+    }); request.on('error', reject); request.end(payload);
+  });
+  const t = await pairedMachines(ctx, async laptop => {
+    phonePort = await freePort();
+    await laptop.http('PATCH', '/api/remote', { enabled: true, port: phonePort });
+    const link = (await laptop.http('POST', '/api/remote/pairing')).json.link;
+    const paired = await asPhone('POST', '/api/remote/pair', { code: link.split('#')[1], name: 'Phone' });
+    assert.equal(paired.status, 201); token = paired.json.token;
+    const feed = new WebSocket(`ws://127.0.0.1:${phonePort}/ws`, { headers: { Host: `100.64.0.9:${phonePort}`, Authorization: `Bearer ${token}` } });
+    feed.on('message', data => events.push(String(data))); ctx.after(() => feed.close());
+    await new Promise<void>((resolve, reject) => { feed.once('open', () => resolve()); feed.once('error', reject); });
+  });
+  assert.ok((await t.laptop.api.state()).agents.some((a: Agent) => a.id === t.agentId), 'the laptop window sees it');
+  await t.laptop.http('POST', `/api/agents/${t.agentId}/messages`, { text: 'hi' });
+  await t.mini.engines.nextTurn({ text: 'hi' }); await t.mini.idle();
+  for (const route of ['/api/state', '/api/terminals']) {
+    const answer = await asPhone('GET', route);
+    assert.equal(answer.status, 200); assert.ok(!answer.text.includes('mach_'), `${route} carries no machine ids`);
+  }
+  assert.ok(events.length > 0); assert.ok(!events.some(e => e.includes('mach_')), 'the phone feed carries no machine events');
+  assert.equal((await asPhone('POST', `/api/agents/${t.agentId}/messages`, { text: 'via the laptop' })).status, 404);
+  assert.equal(t.mini.engines.turns.some(turn => turn.prompt.includes('via the laptop')), false);
 });

@@ -8,8 +8,8 @@
   "counts": {
     "ported-rust": 478,
     "retained-tooling": 13,
-    "ported-native-http": 432,
-    "retained-backend": 231,
+    "ported-native-http": 451,
+    "retained-backend": 212,
     "retained-electron": 40,
     "retired-by-design-J": 11,
     "retained-shared": 5,
@@ -3211,10 +3211,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "manager wires fresh PR reads to issue closure without extra GitHub polling",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: manager wires fresh PR reads to issue closure without extra GitHub polling. No runtime gap is claimed without a reproduction."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -3252,7 +3252,8 @@
             "kind": "retained-backend",
             "file": "tests/issueLinks.test.ts",
             "test": "idle local issue checks reuse Work evidence without Git reads; main changes refresh, including linked worktrees",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: idle local issue checks reuse Work evidence without Git reads; main changes refresh, including linked worktrees. No runtime gap is claimed without a reproduction."
+            "blockedOn": "ACH-567",
+            "reason": "Keep all five original sites across the six Git layouts. Native core/wakeups.rs refresh_issue_links is empty; the issue tick cannot yet refresh changed-main evidence while avoiding idle Git reads. SuperAgent filed the production parity gap as ACH-567 (message f0410fe7-4461-4b99-95df-4942f9327d61)."
           }
         },
         {
@@ -5613,7 +5614,7 @@
             "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
             "test": "native machine terminal preserves its IDs, byte stream and close lifecycle",
-            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {
@@ -5656,7 +5657,7 @@
             "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
             "test": "native revocation reports machine-revoked and re-pairing preserves the machine id",
-            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {
@@ -5689,7 +5690,7 @@
             "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
             "test": "native unreachable peer retains its agents and reconnects at the same address",
-            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {
@@ -5858,10 +5859,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "no chaining: a device paired with the laptop never sees or reaches the laptop's machines",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: no chaining: a device paired with the laptop never sees or reaches the laptop's machines. No runtime gap is claimed without a reproduction."
+            "test": "native paired devices cannot see or reach another paired machine",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {
@@ -5927,7 +5928,7 @@
             "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
             "test": "native removing a machine keeps its remote turn and pairing alive",
-            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy."
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {
@@ -6020,10 +6021,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "only id fields choose the machine and lose its prefix; free text and @mention hints never do",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: only id fields choose the machine and lose its prefix; free text and @mention hints never do. No runtime gap is claimed without a reproduction."
+            "test": "native routing keeps text and mention hints and refuses remote-only channel targets",
+            "reason": "Two isolated native cores exercise the actual remote listener, machine feed, HTTP routing and terminal WebSocket. Original status codes, namespaced IDs, terminal bytes, revoke/re-pair identity, retry/reconnect, persisted removal and continued remote turn are asserted. HTTP 204 replaces the private revoke boolean; a provider-protocol turn replaces FakeRunner.busy. A transparent loopback proxy counts actual peer HTTP/upgrades, proving free-text mention hints do not issue a request. A third device pairs before the machine and observes its filtered HTTP and WebSocket feed."
           }
         },
         {

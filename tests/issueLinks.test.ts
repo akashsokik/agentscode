@@ -49,21 +49,30 @@ function branch(repo: string, name: string, message = 'work', base = 'main') {
   return git(repo, 'rev-parse', 'HEAD');
 }
 
-
 // ACH-554: these cases exercise the shipped native Work writer through HTTP.
-async function nativeSetup(ctx: TestContext) {
+async function nativeSetup(ctx: TestContext, explicitBranches = false) {
   let repo = '';
   const h = await startRust({ seed(home, run) {
     repo = path.join(run, 'repo'); fs.mkdirSync(repo);
     git(repo, 'init'); git(repo, 'commit', '--allow-empty', '-m', 'base');
     fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify({ projects: [{ id: 'p1', code: 'ACH', name: 'app', path: repo }], settings: { superPaused: true } }));
+    if (explicitBranches) {
+      // The user PATCH route intentionally has no branch field. Seed the same store values
+      // that the original private SuperStore.updateIssue fixture supplied before starting.
+      const issues = [
+        { id: 'linked', key: 'ACH-1', projectId: 'p1', text: 'Ship the issue', status: 'todo' },
+        { id: 'other', key: 'OTHER-1', projectId: 'p2', text: 'other project', status: 'todo' },
+        { id: 'canceled', key: 'ACH-2', projectId: 'p1', text: 'canceled', status: 'canceled' },
+      ].map(i => ({ ...i, title: i.text, priority: 'normal', labels: [], relations: [], branch: 'fix/no-key', createdAt: 1000, updatedAt: 1000, order: 0, by: 'user', activity: [] }));
+      fs.writeFileSync(path.join(home, 'super.json'), JSON.stringify({ issues2: issues, asks: [], log: [], wakes: [], routines: [] }));
+    }
     for (const [code, ids] of [['ACH', [41, 43]], ['ALL', [1, 7]]] as const) {
       const folder = path.join(home, 'projects', code); fs.mkdirSync(folder, { recursive: true });
       fs.writeFileSync(path.join(folder, 'decisions.md'), `# Decisions (${code})\n\n` + ids.map(n => `## ${code}-D${n}  Original decision\n- decided by: You\n- date: 2026-11-13\n- status: active\n\nKeep it.\n`).join('\n'));
     }
   } });
   ctx.after(() => h.stop());
-  await h.api.addIssue({ text: 'Ship the issue', projectId: 'p1' });
+  if (!explicitBranches) await h.api.addIssue({ text: 'Ship the issue', projectId: 'p1' });
   const issue = (await h.api.superView()).issues.find((i: any) => i.key === 'ACH-1');
   const current = async (id = issue.id) => (await h.api.superView()).issues.find((i: any) => i.id === id);
   const view = () => h.api.call('GET', '/api/work?project=p1&fresh=1');
@@ -95,27 +104,13 @@ test('local merges close through the store with git activity; restarting and rev
 });
 
 test('explicit branch links work without a key, but canceled and other-project issues are untouched', async ctx => {
-  const t = await nativeSetup(ctx);
-  await t.api.updateIssue(t.issue.id, { branch: 'fix/no-key' });
-  const otherProject = await t.api.addProject({ path: t.dir('other') });
-  await t.api.addIssue({ text: 'other project', projectId: otherProject.id });
-  await t.api.addIssue({ text: 'canceled', projectId: 'p1' });
-  const issues = (await t.api.superView()).issues;
-  const other = issues.find((i: any) => i.text === 'other project');
-  const canceled = issues.find((i: any) => i.text === 'canceled');
-  await t.api.updateIssue(other.id, { branch: 'fix/no-key' });
-  await t.api.updateIssue(canceled.id, { branch: 'fix/no-key', status: 'canceled' });
+  const t = await nativeSetup(ctx, true);
+  const other = { id: 'other' }, canceled = { id: 'canceled' };
   branch(t.repo, 'fix/no-key'); await t.view();
   assert.equal((await t.current()).status, 'done');
   assert.equal((await t.current(other.id)).status, 'todo');
   assert.equal((await t.current(canceled.id)).status, 'canceled');
 });
-
-
-
-
-
-
 
 test('issue decisions and reverse decision issues are exposed through validated read-only APIs', async ctx => {
   const h = await startRust({ seed(home) {
@@ -135,8 +130,6 @@ test('issue decisions and reverse decision issues are exposed through validated 
   assert.equal((await h.http('POST', `/api/issues/${issue.id}/decisions`)).status, 404);
 });
 
-
-
 test('fast-forward merges use the existing reflog entries as merge evidence', async ctx => {
   const t = await nativeSetup(ctx);
   git(t.repo, 'checkout', '-b', 'feat/ACH-1-ff'); git(t.repo, 'commit', '--allow-empty', '-m', 'Ship ACH-1');
@@ -148,11 +141,6 @@ test('fast-forward merges use the existing reflog entries as merge evidence', as
   assert.equal((await t.current()).status, 'done');
   assert.match((await t.current()).activity.at(-1)?.text ?? '', new RegExp(tip));
 });
-
-
-
-
-
 
 test('fast-forward to a merge commit records its actual tip and includes both sides in citation scans', async ctx => {
   const t = await nativeSetup(ctx);
@@ -167,42 +155,32 @@ test('fast-forward to a merge commit records its actual tip and includes both si
   assert.deepEqual(links.decisions.map((d: any) => d.id), ['ACH-D43', 'ALL-D1', 'ALL-D7']);
 });
 
-
-
-
-
-
-
-
-
-
-
-test('manager wires fresh PR reads to issue closure without extra GitHub polling', async () => {
-  const t = setup();
-  const state = new Store(path.join(t.dir, 'app-state')); state.load();
-  const unavailable = { available: false, path: '', version: '' };
-  let reads = 0;
-  let issueKey = '';
-  const manager = new AgentManager(state, { broadcast: () => {} }, { claude: unavailable, codex: unavailable, orcacode: unavailable, antigravity: unavailable }, {
-    gitRemote: async () => 'https://github.com/a/b.git',
-    ghExec: async (_bin, args) => {
-      reads++;
-      return { stdout: JSON.stringify(args.includes('merged') ? [{ number: 7, title: 'Ship', body: `Closes ${issueKey}`, state: 'MERGED', headRefName: 'fix/x', mergedAt: new Date().toISOString(), mergeCommit: { oid: 'a'.repeat(40) } }] : []), stderr: '' };
-    },
-  });
-  try {
-    const project = manager.addProject({ path: t.repo });
-    manager.addIssue({ text: 'PR listener integration', projectId: project.id });
-    issueKey = manager.superView().issues[0].key;
-    await manager.prs.list();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(manager.superView().issues[0].status, 'done');
-    assert.equal(manager.superView().issues[0].activity.at(-1)?.ref, `a/b#7:${'a'.repeat(40)}`);
-    assert.equal(reads, 2);
-    await manager.prs.list();
-    await manager.issueLinks.refresh();
-    assert.equal(reads, 2, 'cache/local issue tick does not add GitHub reads');
-  } finally { await manager.shutdown(); }
+test('manager wires fresh PR reads to issue closure without extra GitHub polling', async ctx => {
+  let log = '';
+  const h = await startRust({ seed(home, run) {
+    const repo = path.join(run, 'repo'); fs.mkdirSync(repo); git(repo, 'init');
+    git(repo, 'remote', 'add', 'origin', 'https://github.com/a/b.git');
+    fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify({ projects: [{ id: 'p1', code: 'ACH', name: 'app', path: repo }], settings: { superPaused: true } }));
+    fs.writeFileSync(path.join(home, 'super.json'), JSON.stringify({ issues2: [{ id: 'linked', key: 'ACH-1', projectId: 'p1', title: 'PR listener integration', priority: 'normal', labels: [], relations: [], text: 'PR listener integration', status: 'todo', createdAt: 1000, updatedAt: 1000, order: 0, by: 'user', activity: [] }], asks: [], log: [], wakes: [], routines: [] }));
+    log = path.join(run, 'gh.jsonl');
+    const executable = path.join(run, 'bin', 'gh'); fs.rmSync(executable, { force: true });
+    const merged = [{ number: 7, title: 'Ship', body: 'Closes ACH-1', state: 'MERGED', headRefName: 'fix/x', mergedAt: new Date().toISOString(), mergeCommit: { oid: 'a'.repeat(40) } }];
+    fs.writeFileSync(executable, '#!' + process.execPath + '\n' + [
+      "import fs from 'node:fs';",
+      'const args = process.argv.slice(2);',
+      "if (args[0] !== 'pr' || args[1] !== 'list' || args[2] !== '--repo' || args[3] !== 'a/b' || args[4] !== '--state' || !['open','merged'].includes(args[5])) process.exit(64);",
+      'fs.appendFileSync(' + JSON.stringify(log) + ", JSON.stringify(args) + '\\n');",
+      'process.stdout.write(JSON.stringify(args[5] === "merged" ? ' + JSON.stringify(merged) + ' : []));',
+    ].join('\n'), { mode: 0o755 });
+  } }); ctx.after(() => h.stop());
+  const reads = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).length;
+  await h.api.call('GET', '/api/github/prs'); await h.idle();
+  const issue = (await h.api.superView()).issues.find((i: any) => i.id === 'linked');
+  assert.equal(issue.status, 'done');
+  assert.equal(issue.activity.at(-1)?.ref, `a/b#7:${'a'.repeat(40)}`);
+  assert.equal(reads(), 2);
+  await h.api.call('GET', '/api/github/prs'); await h.http('POST', '/__contract/tick'); await h.idle();
+  assert.equal(reads(), 2, 'cache/local issue tick does not add GitHub reads');
 });
 
 test('idle local issue checks reuse Work evidence without Git reads; main changes refresh, including linked worktrees', async () => {
@@ -272,6 +250,3 @@ test('Work without issue links never records fast-forward evidence in either sto
   assert.equal(fs.existsSync(path.join(dir, 'work', 'merges.json')), false);
   assert.equal(fs.existsSync(path.join(dir, 'issue-links', 'fast-forwards.json')), false);
 });
-
-
-

@@ -2,11 +2,13 @@
 // contract/target.ts's existing startRust; cached views only make the original assertions readable.
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import net from 'node:net';
 import type { TestContext } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { Agent, AgentTask, SuperIssue } from '../shared/types.ts';
-import { startRust, ContractHttpError } from './contract/target.ts';
+import { startRust, ContractHttpError, type Target } from './contract/target.ts';
 import { waitFor } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 export const status = (error: unknown) => error instanceof ContractHttpError ? error.status : -1;
@@ -117,7 +119,7 @@ export async function claimTeam(ctx: TestContext, prompts = false) {
 }
 
 /** Two native cores for the remaining machine contracts; only provider CLIs and LAN addresses are stand-ins. */
-export async function pairedMachines(ctx: TestContext) {
+export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Target) => Promise<void>) {
   await ensureRustTestBinaries();
   const { freePort } = await import('./contract/target.ts');
   const mini = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } });
@@ -129,13 +131,39 @@ export async function pairedMachines(ctx: TestContext) {
   const enabled = await mini.http('PATCH', '/api/remote', { enabled: true, port: remotePort });
   if (enabled.status !== 200) throw new Error(enabled.text);
   const link = async () => (await mini.http('POST', '/api/remote/pairing')).json.link as string;
-  const laptop = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.9', PODCODE_CONTRACT_MACHINES_DIAL: `100.64.0.7=${remotePort}` } });
+  // Observe the real peer boundary, including upgrades. The proxy preserves the wire Host
+  // and headers and lets tests distinguish "no request" from merely "no engine turn".
+  const seen: http.IncomingHttpHeaders[] = [];
+  const sockets = new Set<net.Socket>();
+  const proxy = http.createServer((req, res) => {
+    seen.push({ ...req.headers });
+    const upstream = http.request({ host: '127.0.0.1', port: remotePort, method: req.method, path: req.url, headers: req.headers }, answer => {
+      res.writeHead(answer.statusCode ?? 502, answer.headers); answer.pipe(res);
+    });
+    upstream.on('error', () => res.destroy()); req.on('error', () => upstream.destroy()); req.pipe(upstream);
+  });
+  proxy.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+  proxy.on('upgrade', (req, socket, head) => {
+    seen.push({ ...req.headers });
+    const upstream = net.connect({ host: '127.0.0.1', port: remotePort }, () => {
+      upstream.write(req.method + ' ' + req.url + ' HTTP/' + req.httpVersion + '\r\n' + req.rawHeaders.reduce((out, value, i) => out + value + (i % 2 ? '\r\n' : ': '), '') + '\r\n');
+      if (head.length) upstream.write(head);
+      socket.pipe(upstream).pipe(socket);
+    });
+    upstream.on('error', () => socket.destroy()); socket.on('error', () => upstream.destroy());
+    socket.on('close', () => upstream.destroy()); upstream.on('close', () => socket.destroy());
+  });
+  await new Promise<void>((resolve, reject) => { proxy.once('error', reject); proxy.listen(0, '127.0.0.1', resolve); });
+  ctx.after(() => new Promise<void>(resolve => { for (const socket of sockets) socket.destroy(); proxy.close(() => resolve()); proxy.closeAllConnections(); }));
+  const dialPort = (proxy.address() as net.AddressInfo).port;
+  const laptop = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.9', PODCODE_CONTRACT_MACHINES_DIAL: `100.64.0.7=${dialPort}` } });
   ctx.after(() => laptop.stop());
   await laptop.api.settings({ superPaused: true });
+  await beforePair?.(laptop);
   const added = await laptop.http('POST', '/api/machines', { link: await link() });
   if (added.status !== 201) throw new Error(added.text);
   const view = added.json;
   const machine = async () => (await laptop.http('GET', '/api/machines')).json.find((m: any) => m.id === view.id);
   await waitFor(async () => (await machine())?.state === 'connected', 'native paired machine connected');
-  return { mini, laptop, project, agent, remotePort, view, machine, link, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
+  return { mini, laptop, project, agent, remotePort, view, machine, link, seen, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
 }
