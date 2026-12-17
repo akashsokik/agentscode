@@ -203,6 +203,8 @@ test('a follow-up to a busy member is answered on the follow-up, and its turn se
   assert.match(boSent[1].text, /Bo \(reply\): Bo: the UI\. .*\[posted after the message you are answering\]/);
   assert.doesNotMatch(boSent[1].text, /Ada: Bo, your part\?.*\[posted after/, 'what came before is not marked');
   await bo.complete('Bo: docs too.');
+  // idle() can return before the host's turn end reaches the core under load: wait for the reply itself.
+  await until(async () => Boolean(await h.replyTo(follow.post_id, 'Bo')), "Bo's reply on the follow-up");
   const second = (await h.replyTo(follow.post_id, 'Bo'))!;
   assert.equal(second.text, 'Bo: docs too.');
   assert.equal(second.threadId, kickoff.id);
