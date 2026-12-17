@@ -421,6 +421,8 @@ fn alive(pid: u32) -> bool {
     { let _ = pid; false }
 }
 
+/// Unix only, as its one caller above (ACH-573: unused on Windows).
+#[cfg(unix)]
 fn zombie(pid: u32) -> bool {
     if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
         // pid (comm) state ...: the state follows the last ')'.

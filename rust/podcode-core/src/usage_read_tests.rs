@@ -193,8 +193,10 @@ async fn antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed() {
     assert!(read_antigravity(None, LOAD_BUDGET).await.unwrap_err().unavailable);
 }
 
-/// usage.test.ts:192-194.
+/// usage.test.ts:192-194. Unix only, as the one test that reads them (ACH-573: unused on Windows).
+#[cfg(unix)]
 const AGY_QUOTA_LINE: &str = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h28m15s.";
+#[cfg(unix)]
 const QUOTA_MS: i64 = (121 * 3600 + 28 * 60 + 15) * 1000;
 
 /// usage.test.ts:196-211.
