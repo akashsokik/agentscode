@@ -1,6 +1,6 @@
 {
   "issue": "ACH-556",
-  "scope": "R14 final, the server-dependent top-level tests whose names start t-z (Cy's dec16 inventory at 275139ec: terminals, threadAnswers, usage, usageContract, usageRust, userAuth, wakeups, work). This ledger maps five of the eight; userAuth, wakeups and work keep every assertion and stay in server-dependent.txt.",
+  "scope": "R14 final, the server-dependent top-level tests whose names start t-z (Cy's dec16 inventory at 275139ec: terminals, threadAnswers, usage, usageContract, usageRust, userAuth, wakeups, work). This ledger maps six of the eight. usageContract and usageRust are slice J (TypeScript rollback) and stay as they are until server/ goes. wakeups and work keep every assertion and stay in server-dependent.txt for the next batch.",
   "assertionConvention": "Original source lines at `source` identify each assertion call site (assert.* calls). A loop's assertion covers every original loop input. A range's reason applies to each site in it.",
   "validationRequired": [
     "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
