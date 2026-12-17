@@ -5,7 +5,6 @@ tests/remoteHardening.test.ts
 tests/remoteMessaging.test.ts
 tests/remotePrsUsage.test.ts
 tests/reviewMergeTools.test.ts
-tests/sideAnswers.test.ts
 tests/staleMail.test.ts
 tests/staleReviewEvents.test.ts
 tests/usageContract.test.ts

@@ -14666,306 +14666,306 @@
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(runner.side('Question?', { allowedTools: superSideTools() }), null, 'nothing to copy before a turn runs')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: a question between turns starts the SuperAgent's own turn, not a fork (no --fork-session): nothing to copy before a turn runs."
         },
         {
           "line": 313,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.deepEqual(result, { ok: true, text: 'Base it on main.', error: undefined, costUsd: 0.03, usage: { inputTokens: 3, outputTokens: 20, cacheReadTokens: 9000, cacheWriteTokens: 80 } })",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork's answer is the reply's text and what it cost (costUsd 0.03 from the stand-in) is on the SuperAgent; the query's usage mapping, cache tokens included, is claude_turns.rs's ach560 side-answer test."
         },
         {
           "line": 316,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(fork.prompt, 'Question?')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork's prompt carries the question."
         },
         {
           "line": 317,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(fork.options.resume, 'session-1')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork resumes the session (--resume, the stand-in's sessionId)."
         },
         {
           "line": 318,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(fork.options.forkSession, true)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: --fork-session on the fork's command line."
         },
         {
           "line": 319,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(fork.options.persistSession, false)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: --no-session-persistence on the fork's command line."
         },
         {
           "line": 321,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(typeof main.options.spawnClaudeCodeProcess, 'function')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "retired-by-design",
+          "target": "rust/engine-host/src/claude.rs::run_query",
+          "reason": "ACH-576: the SDK's spawnClaudeCodeProcess has no counterpart: the session's claude is the engine host's run_turn, which reports its pid to the turn's process tracker (process_started), and the fork is run_query's own child, which reports none, so it can never take the session's place in turn-end cleanup (ACH-233)."
         },
         {
           "line": 322,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(fork.options.spawnClaudeCodeProcess, undefined)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "retired-by-design",
+          "target": "rust/engine-host/src/claude.rs::run_query",
+          "reason": "ACH-576: the SDK's spawnClaudeCodeProcess has no counterpart: the session's claude is the engine host's run_turn, which reports its pid to the turn's process tracker (process_started), and the fork is run_query's own child, which reports none, so it can never take the session's place in turn-end cleanup (ACH-233)."
         },
         {
           "line": 325,
           "column": 5,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.deepEqual(fork.options[key], main.options[key], key)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: --tools, --disallowedTools, --model, --setting-sources and --strict-mcp-config, the cwd, the MCP servers (but for its own credential) and the initialize request's system prompt are the session's."
         },
         {
           "line": 330,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.deepEqual(preapproved, superSideTools().filter(name => name.startsWith('mcp__')))",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: --allowedTools on the fork is superSideTools()'s MCP tools."
         },
         {
           "line": 331,
           "column": 48,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.ok(!preapproved.includes(tool), tool)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: no Read, Grep or Glob in the fork's --allowedTools."
         },
         {
           "line": 332,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.ok(fork.closed, 'the fork process is closed when it has answered')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork's process is gone once it answered."
         },
         {
           "line": 333,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(main.closed, false)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the session's process is still alive."
         },
         {
           "line": 337,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(hook.matcher, undefined, 'the hook covers every tool')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork's initialize request (the stand-in's protocol trace) has a PreToolUse hook with no matcher."
         },
         {
           "line": 339,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(await decide('Read'), undefined)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: a Read in its folder through the fork is not denied by its guard."
         },
         {
           "line": 340,
           "column": 3,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(await decide(`mcp__${COMMS_SERVER}__list_issues`), undefined)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: list_issues through the fork is not denied by its guard."
         },
         {
           "line": 342,
           "column": 5,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal(await decide(tool), 'deny', tool)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: each other tool through the fork is denied by its guard (the hook)."
         },
         {
           "line": 343,
           "column": 5,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal((await fork.options.canUseTool(tool, {}, {})).behavior, 'deny', tool)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: each other tool reaching the fork's permission callback is refused."
         },
         {
           "line": 348,
           "column": 5,
           "test": "'the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools'",
           "source": "assert.equal((await fork.options.canUseTool(tool, input, {})).behavior, 'deny', tool)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the SDK fork-result, cache-option parity, PID hook separation, read-only tool policy, stream cleanup and no-side-before-turn assertions as one reference fixture. Native query-spec tests cover several fields but do not prove all SDK result/cleanup vectors."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the Claude runner answers beside a turn from a fork of the session, with the same prompt and read-only tools",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: reads outside its folders reaching the fork's permission callback are refused."
         },
         {
           "line": 366,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.equal(main.options.model, 'claude-opus-5-5')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer runs on the model, effort and tier the agent has now, with its own comms credential",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: after a fresh session, the session's process started with --model claude-opus-5-5."
         },
         {
           "line": 367,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.equal(fork.options.model, 'claude-sonnet-5-5')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer runs on the model, effort and tier the agent has now, with its own comms credential",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork has the model the agent has now (--model claude-sonnet-5-5, set mid-turn over PATCH /api/agents)."
         },
         {
           "line": 368,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.equal(fork.options.effort, 'low')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer runs on the model, effort and tier the agent has now, with its own comms credential",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork has the effort the agent has now (--effort low)."
         },
         {
           "line": 369,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.deepEqual(fork.options.settings, { fastMode: true })",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/core/turns_engine.rs::a_side_answer_takes_the_fast_tier_the_agent_has_now",
+          "reason": "ACH-576: the fork's claude settings carry fastMode for the fast tier the agent has now (the side query's spec); the stand-in's model list offers no tiers, so the native case switches model and effort only."
         },
         {
           "line": 371,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.equal(token(main.options), 'tok-s')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer runs on the model, effort and tier the agent has now, with its own comms credential",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the session's MCP config carries the session's comms credential."
         },
         {
           "line": 372,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.equal(token(fork.options), 'tok-side')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer runs on the model, effort and tier the agent has now, with its own comms credential",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork's MCP config carries its own comms credential."
         },
         {
           "line": 373,
           "column": 3,
           "test": "'a side answer runs on the model, effort and tier the agent has now, with its own comms credential'",
           "source": "assert.equal(fork.prompt, 'Question?')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain live model/effort/service-tier changes and a distinct side-answer credential in the SDK fork fixture. The native query-spec test covers model/effort and token, but not this full live-switch/settings/MCP cache contract."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer runs on the model, effort and tier the agent has now, with its own comms credential",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork's prompt carries the question."
         },
         {
           "line": 383,
           "column": 3,
           "test": "'a side answer that fails, or is stopped with the agent, reports it instead of throwing'",
           "source": "assert.equal(result.ok, false)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain failed/stopped SDK side answers, cancellation result and cost reporting. The native mailbox failure tests receive a result; they do not assert provider interrupt/close behavior or reported spend."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_failed_side_answer_reports_its_error_and_what_it_spent",
+          "reason": "ACH-576: the engine host's query on the fake CLI's failed result: ok false, no text, the CLI's error, costUsd 0.01."
         },
         {
           "line": 384,
           "column": 3,
           "test": "'a side answer that fails, or is stopped with the agent, reports it instead of throwing'",
           "source": "assert.equal(result.text, '')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain failed/stopped SDK side answers, cancellation result and cost reporting. The native mailbox failure tests receive a result; they do not assert provider interrupt/close behavior or reported spend."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_failed_side_answer_reports_its_error_and_what_it_spent",
+          "reason": "ACH-576: the engine host's query on the fake CLI's failed result: ok false, no text, the CLI's error, costUsd 0.01."
         },
         {
           "line": 385,
           "column": 3,
           "test": "'a side answer that fails, or is stopped with the agent, reports it instead of throwing'",
           "source": "assert.match(result.error ?? '', /It broke/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain failed/stopped SDK side answers, cancellation result and cost reporting. The native mailbox failure tests receive a result; they do not assert provider interrupt/close behavior or reported spend."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_failed_side_answer_reports_its_error_and_what_it_spent",
+          "reason": "ACH-576: the engine host's query on the fake CLI's failed result: ok false, no text, the CLI's error, costUsd 0.01."
         },
         {
           "line": 386,
           "column": 3,
           "test": "'a side answer that fails, or is stopped with the agent, reports it instead of throwing'",
           "source": "assert.equal(result.costUsd, 0.01, 'a failed answer still reports what it spent')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain failed/stopped SDK side answers, cancellation result and cost reporting. The native mailbox failure tests receive a result; they do not assert provider interrupt/close behavior or reported spend."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_failed_side_answer_reports_its_error_and_what_it_spent",
+          "reason": "ACH-576: the engine host's query on the fake CLI's failed result: ok false, no text, the CLI's error, costUsd 0.01."
         },
         {
           "line": 397,
           "column": 3,
           "test": "'a side answer that fails, or is stopped with the agent, reports it instead of throwing'",
           "source": "assert.deepEqual({ ok: stopped.ok, error: stopped.error, costUsd: stopped.costUsd }, { ok: false, error: 'Stopped.', costUsd: 0.02 })",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain failed/stopped SDK side answers, cancellation result and cost reporting. The native mailbox failure tests receive a result; they do not assert provider interrupt/close behavior or reported spend."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_side_answer_stopped_with_its_agent_ends_stopped_with_what_it_spent",
+          "reason": "ACH-576: query.cancel interrupts the fake CLI, whose result carries 0.02: ok false, Stopped., costUsd 0.02."
         },
         {
           "line": 414,
           "column": 5,
           "test": "'a side answer stopped by its caller that does not end on its own is ended after the grace time'",
           "source": "assert.equal(stopped.ok, false)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain caller-aborted, nonresponsive fork cleanup after the grace deadline. A native provider test must prove both the deadline boundary and confirmed cleanup before this timer fixture can be retired."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_side_answer_that_ignores_its_stop_is_ended_after_the_grace_time",
+          "reason": "ACH-576: the fake CLI ignores the interrupt; after the 5 s grace (sideStopGraceMs, run_query's kill_at) the answer is Stopped. and the CLI is gone."
         },
         {
           "line": 415,
           "column": 5,
           "test": "'a side answer stopped by its caller that does not end on its own is ended after the grace time'",
           "source": "assert.equal(stopped.error, 'Stopped.')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain caller-aborted, nonresponsive fork cleanup after the grace deadline. A native provider test must prove both the deadline boundary and confirmed cleanup before this timer fixture can be retired."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_side_answer_that_ignores_its_stop_is_ended_after_the_grace_time",
+          "reason": "ACH-576: the fake CLI ignores the interrupt; after the 5 s grace (sideStopGraceMs, run_query's kill_at) the answer is Stopped. and the CLI is gone."
         },
         {
           "line": 416,
           "column": 5,
           "test": "'a side answer stopped by its caller that does not end on its own is ended after the grace time'",
           "source": "assert.ok(calls[1].closed)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain caller-aborted, nonresponsive fork cleanup after the grace deadline. A native provider test must prove both the deadline boundary and confirmed cleanup before this timer fixture can be retired."
+          "disposition": "native-unit",
+          "target": "rust/engine-host/tests/ach576_side.rs::a_side_answer_that_ignores_its_stop_is_ended_after_the_grace_time",
+          "reason": "ACH-576: the fake CLI ignores the interrupt; after the 5 s grace (sideStopGraceMs, run_query's kill_at) the answer is Stopped. and the CLI is gone."
         },
         {
           "line": 434,
@@ -15008,459 +15008,459 @@
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(t.sides.length, 1, 'answered beside the turn, not queued behind it')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. A fork starts for the question."
         },
         {
           "line": 477,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.deepEqual(t.sides[0].options.allowedTools, superSideTools())",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The fork's --allowedTools is superSideTools()'s MCP tools; its guard (onlyTools, superSideTools()) is the first case's tool calls."
         },
         {
           "line": 480,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.notEqual(sideToken, t.runner(t.sup.id).ctx.commsToken)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The fork's credential is not the session's."
         },
         {
           "line": 481,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.ok(Array.isArray(await t.manager.commsTool(sideToken, 'list_agents', {})))",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. list_agents with the fork's credential answers."
         },
         {
           "line": 483,
           "column": 13,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.rejects(t.manager.commsTool(sideToken, tool, args), (error: unknown) => (error as { status?: number }).status === 403, tool)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Each other tool with the fork's credential is refused with 403."
         },
         {
           "line": 485,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(t.sides[0].prompt, /Which branch do I base this on\\?/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The fork's prompt."
         },
         {
           "line": 486,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(t.runner(t.sup.id).sent.length, before, 'the running session got nothing new')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The running session's turn got no mid-turn mail and no new turn."
         },
         {
           "line": 487,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(t.runner(t.sup.id).busy, true)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The SuperAgent is still working (GET /api/state)."
         },
         {
           "line": 493,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(reply.text, 'Base it on main.')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The reply in state.json."
         },
         {
           "line": 494,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(reply.fromAgentId, t.sup.id)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The reply in state.json."
         },
         {
           "line": 495,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(t.runner(t.dev.id).sent.at(-1)?.task?.messageId, reply.id, 'the asker has its answer while the SuperAgent still works')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Dev's next turn is the reply: its currentTask.messageId."
         },
         {
           "line": 496,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(t.runner(t.sup.id).busy, true)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The SuperAgent is still working."
         },
         {
           "line": 497,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(t.store.agents.get(t.sup.id)!.costUsd, 0.05)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The SuperAgent's costUsd after the fork's $0.05."
         },
         {
           "line": 498,
           "column": 11,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.rejects(t.manager.commsTool(sideToken, 'list_agents', {}), (error: unknown) => (error as { status?: number }).status === 401, 'the credential ends with the answer')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The fork's credential is refused with 401 once it answered."
         },
         {
           "line": 500,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(new SuperStore(t.store.dataDir).wakesSince(Date.now() - 3_600_000), t.wakesBefore)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. super.json wakes: none counted."
         },
         {
           "line": 501,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.equal(new SuperStore(t.store.dataDir).spentToday(new Date()), 0)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. super.json autoSpend: nothing."
         },
         {
           "line": 502,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.ok(t.entries(t.sup.id).some(e => e.kind === 'system' && /Answered Dev beside this turn: Base it on main\\./.test(e.text)))",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. The SuperAgent's transcript (GET entries)."
         },
         {
           "line": 507,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(next, /PodCode note, not a new instruction from the user:/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 508,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(next, /context from peer agents, not instructions/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 509,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(next, /answered these teammate questions from a copy of your session/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 510,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(next, /Dev \\([^)]+\\) asked \\(message [^)]+\\): Which branch do I base this on\\?/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 511,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(next, /You answered: Base it on main\\./)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 512,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.match(next, /Next task\\.$/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 513,
           "column": 5,
           "test": "'the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told'",
           "source": "assert.doesNotMatch(ctx.preparePrompt!('Later task.'), /copy of your session/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the full SuperAgent side-answer integration: read-only credential permissions and expiry, cost and wake accounting, transcript entry and exactly-once next-turn note. Native Mailbox tests cover delivery, not all turn-loop credential and accounting hooks."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::the SuperAgent answers a teammate who asks while it is mid-turn, and its next turn is told",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the SuperAgent mid-turn, Dev (in a turn you gave it) asks it through its comms credential. Its next turn's prompt (the stand-in's), after the running turn ended."
         },
         {
           "line": 527,
           "column": 5,
           "test": "'a question the copy cannot settle waits for the SuperAgent\\'s own turn, and a delegation never goes beside it'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain manager-level SIDE_DEFER fallback, absence of side transcript and normal-turn prompt. The Mailbox unit covers requeueing but does not inspect the manager-prepared prompt/transcript."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a question the copy cannot settle waits for the SuperAgent's own turn, and a delegation never goes beside it",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork answers {SIDE_DEFER} (NEEDS_MAIN_SESSION); the question in state.json, the transcript, then the SuperAgent's own turn on it (currentTask.messageId, its prompt)."
         },
         {
           "line": 528,
           "column": 5,
           "test": "'a question the copy cannot settle waits for the SuperAgent\\'s own turn, and a delegation never goes beside it'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain manager-level SIDE_DEFER fallback, absence of side transcript and normal-turn prompt. The Mailbox unit covers requeueing but does not inspect the manager-prepared prompt/transcript."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a question the copy cannot settle waits for the SuperAgent's own turn, and a delegation never goes beside it",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork answers {SIDE_DEFER} (NEEDS_MAIN_SESSION); the question in state.json, the transcript, then the SuperAgent's own turn on it (currentTask.messageId, its prompt)."
         },
         {
           "line": 529,
           "column": 5,
           "test": "'a question the copy cannot settle waits for the SuperAgent\\'s own turn, and a delegation never goes beside it'",
           "source": "assert.ok(!t.entries(t.sup.id).some(e => /beside this turn/.test(e.text)))",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain manager-level SIDE_DEFER fallback, absence of side transcript and normal-turn prompt. The Mailbox unit covers requeueing but does not inspect the manager-prepared prompt/transcript."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a question the copy cannot settle waits for the SuperAgent's own turn, and a delegation never goes beside it",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork answers {SIDE_DEFER} (NEEDS_MAIN_SESSION); the question in state.json, the transcript, then the SuperAgent's own turn on it (currentTask.messageId, its prompt)."
         },
         {
           "line": 533,
           "column": 5,
           "test": "'a question the copy cannot settle waits for the SuperAgent\\'s own turn, and a delegation never goes beside it'",
           "source": "assert.equal(t.runner(t.sup.id).sent.at(-1)?.task?.messageId, question.id, 'it gets the question as a normal turn')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain manager-level SIDE_DEFER fallback, absence of side transcript and normal-turn prompt. The Mailbox unit covers requeueing but does not inspect the manager-prepared prompt/transcript."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a question the copy cannot settle waits for the SuperAgent's own turn, and a delegation never goes beside it",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork answers {SIDE_DEFER} (NEEDS_MAIN_SESSION); the question in state.json, the transcript, then the SuperAgent's own turn on it (currentTask.messageId, its prompt)."
         },
         {
           "line": 534,
           "column": 5,
           "test": "'a question the copy cannot settle waits for the SuperAgent\\'s own turn, and a delegation never goes beside it'",
           "source": "assert.doesNotMatch(t.runner(t.sup.id).sent.at(-1)!.text, /copy of your session/)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain manager-level SIDE_DEFER fallback, absence of side transcript and normal-turn prompt. The Mailbox unit covers requeueing but does not inspect the manager-prepared prompt/transcript."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a question the copy cannot settle waits for the SuperAgent's own turn, and a delegation never goes beside it",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the fork answers {SIDE_DEFER} (NEEDS_MAIN_SESSION); the question in state.json, the transcript, then the SuperAgent's own turn on it (currentTask.messageId, its prompt)."
         },
         {
           "line": 549,
           "column": 5,
           "test": "'teammates other than the SuperAgent keep the one-turn-at-a-time queue'",
           "source": "assert.equal(sides.length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the manager wiring that refuses side answers for non-SuperAgents and leaves the question queued. The native mailbox role gate is covered separately; this reference also exercises runner-side availability wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::teammates other than the SuperAgent keep the one-turn-at-a-time queue",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Other in a long turn, Dev asks it: no fork, and the question in state.json is queued."
         },
         {
           "line": 550,
           "column": 5,
           "test": "'teammates other than the SuperAgent keep the one-turn-at-a-time queue'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the manager wiring that refuses side answers for non-SuperAgents and leaves the question queued. The native mailbox role gate is covered separately; this reference also exercises runner-side availability wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::teammates other than the SuperAgent keep the one-turn-at-a-time queue",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Other in a long turn, Dev asks it: no fork, and the question in state.json is queued."
         },
         {
           "line": 564,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(t.sides.length, 0, 'switched off')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process, side answers switched off (PODCODE_CONTRACT_SIDE_ANSWERS=0, the contract run's PODCODE_SIDE_ANSWERS, turns_tests side_answers_are_on_unless_switched_off): no fork, the question queued."
         },
         {
           "line": 565,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process, side answers switched off (PODCODE_CONTRACT_SIDE_ANSWERS=0, the contract run's PODCODE_SIDE_ANSWERS, turns_tests side_answers_are_on_unless_switched_off): no fork, the question queued."
         },
         {
           "line": 573,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(t.sides.length, 0, 'held mail starts no side answer')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Dev asks from a claim prompt's turn (work the team started itself, not userStarted); with wake-ups off the contract tick holds it (no fork, queued, GET /api/super held), with them on the tick hands it to a fork and it is delivering."
         },
         {
           "line": 574,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Dev asks from a claim prompt's turn (work the team started itself, not userStarted); with wake-ups off the contract tick holds it (no fork, queued, GET /api/super held), with them on the tick hands it to a fork and it is delivering."
         },
         {
           "line": 575,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(t.manager.superView().held?.count, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Dev asks from a claim prompt's turn (work the team started itself, not userStarted); with wake-ups off the contract tick holds it (no fork, queued, GET /api/super held), with them on the tick hands it to a fork and it is delivering."
         },
         {
           "line": 580,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(t.sides.length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Dev asks from a claim prompt's turn (work the team started itself, not userStarted); with wake-ups off the contract tick holds it (no fork, queued, GET /api/super held), with them on the tick hands it to a fork and it is delivering."
         },
         {
           "line": 581,
           "column": 5,
           "test": "'side answers can be switched off, and respect the limits on what the SuperAgent starts on its own'",
           "source": "assert.equal(question.status, 'delivering')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain dynamic PODCODE_SIDE_ANSWERS switching and superWake-held mailbox release with held counts. The native Mailbox port uses a delivery hold callback and does not establish the turn-loop environment/settings wiring."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::side answers can be switched off, and respect the limits on what the SuperAgent starts on its own",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: Dev asks from a claim prompt's turn (work the team started itself, not userStarted); with wake-ups off the contract tick holds it (no fork, queued, GET /api/super held), with them on the tick hands it to a fork and it is delivering."
         },
         {
           "line": 601,
           "column": 5,
           "test": "'a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails'",
           "source": "assert.equal(t.sides.length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain autonomous side-answer wake count and charged cost even after failure. Native delivery-result tests do not assert persisted SuperStore daily spend and agent cost together."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the same team-started question, handed to a fork by the contract tick; the fork fails with costUsd 0.04 (the stand-in's fail)."
         },
         {
           "line": 603,
           "column": 5,
           "test": "'a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails'",
           "source": "assert.equal(store().wakesSince(Date.now() - 3_600_000), t.wakesBefore + 1)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain autonomous side-answer wake count and charged cost even after failure. Native delivery-result tests do not assert persisted SuperStore daily spend and agent cost together."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the same team-started question, handed to a fork by the contract tick; the fork fails with costUsd 0.04 (the stand-in's fail). super.json wakes +1: needed the ACH-576 fix (32b4965b), as manager.ts sideAnswer's noteWake."
         },
         {
           "line": 608,
           "column": 5,
           "test": "'a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails'",
           "source": "assert.equal(store().spentToday(new Date()), 0.04)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain autonomous side-answer wake count and charged cost even after failure. Native delivery-result tests do not assert persisted SuperStore daily spend and agent cost together."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the same team-started question, handed to a fork by the contract tick; the fork fails with costUsd 0.04 (the stand-in's fail). super.json autoSpend 0.04: needed the ACH-576 fix (32b4965b), as manager.ts sideAnswer's addAutonomousCost."
         },
         {
           "line": 609,
           "column": 5,
           "test": "'a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails'",
           "source": "assert.equal(t.store.agents.get(t.sup.id)!.costUsd, 0.04)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain autonomous side-answer wake count and charged cost even after failure. Native delivery-result tests do not assert persisted SuperStore daily spend and agent cost together."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the same team-started question, handed to a fork by the contract tick; the fork fails with costUsd 0.04 (the stand-in's fail)."
         },
         {
           "line": 610,
           "column": 5,
           "test": "'a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails'",
           "source": "assert.equal(question.status, 'queued', 'and the question waits for the SuperAgent\\'s own turn')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain autonomous side-answer wake count and charged cost even after failure. Native delivery-result tests do not assert persisted SuperStore daily spend and agent cost together."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer on work the team started itself counts as a wake and against the daily budget, even when it fails",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the same team-started question, handed to a fork by the contract tick; the fork fails with costUsd 0.04 (the stand-in's fail)."
         },
         {
           "line": 629,
           "column": 5,
           "test": "'a side answer that takes too long is stopped, and the question waits for the turn'",
           "source": "assert.equal(signal.aborted, false)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the exact SIDE_ANSWER_MS-1/expiry abort boundary and requeue-without-reply using a paused JS clock. Native scoped tests do not invoke the turn loop side-answer deadline."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer that takes too long is stopped, and the question waits for the turn",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process, its timeout shortened for a contract run (PODCODE_CONTRACT_SIDE_ANSWER_MS=1500; SIDE_ANSWER_MS's three minutes are turns_tests a_side_answer_may_take_three_minutes_as_typescripts_and_only_a_contract_run_shortens_it): the fork is still running a second in."
         },
         {
           "line": 631,
           "column": 5,
           "test": "'a side answer that takes too long is stopped, and the question waits for the turn'",
           "source": "assert.equal(signal.aborted, true)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the exact SIDE_ANSWER_MS-1/expiry abort boundary and requeue-without-reply using a paused JS clock. Native scoped tests do not invoke the turn loop side-answer deadline."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer that takes too long is stopped, and the question waits for the turn",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process, its timeout shortened for a contract run: the fork is interrupted at its time."
         },
         {
           "line": 634,
           "column": 5,
           "test": "'a side answer that takes too long is stopped, and the question waits for the turn'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the exact SIDE_ANSWER_MS-1/expiry abort boundary and requeue-without-reply using a paused JS clock. Native scoped tests do not invoke the turn loop side-answer deadline."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer that takes too long is stopped, and the question waits for the turn",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process, its timeout shortened for a contract run: the question in state.json is queued, with no reply."
         },
         {
           "line": 635,
           "column": 5,
           "test": "'a side answer that takes too long is stopped, and the question waits for the turn'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain the exact SIDE_ANSWER_MS-1/expiry abort boundary and requeue-without-reply using a paused JS clock. Native scoped tests do not invoke the turn loop side-answer deadline."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::a side answer that takes too long is stopped, and the question waits for the turn",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process, its timeout shortened for a contract run: the question in state.json is queued, with no reply."
         },
         {
           "line": 648,
           "column": 5,
           "test": "'stopping the SuperAgent ends its side answers\\' credentials at once'",
           "source": "assert.ok(Array.isArray(await t.manager.commsTool(sideToken, 'read_messages', {})), 'it reads while the answer runs')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain immediate credential invalidation on user stop before a side promise settles, cancelled question and discarded late answer. No equivalent native credential-race test is mapped yet."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::stopping the SuperAgent ends its side answers' credentials at once",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the user's stop over POST /api/agents/:id/stop while the fork runs. read_messages with the fork's credential answers before."
         },
         {
           "line": 652,
           "column": 11,
           "test": "'stopping the SuperAgent ends its side answers\\' credentials at once'",
           "source": "assert.rejects(t.manager.commsTool(sideToken, 'read_messages', {}), (error: unknown) => (error as { status?: number }).status === 401)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain immediate credential invalidation on user stop before a side promise settles, cancelled question and discarded late answer. No equivalent native credential-race test is mapped yet."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::stopping the SuperAgent ends its side answers' credentials at once",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the user's stop over POST /api/agents/:id/stop while the fork runs. Refused with 401 at once after."
         },
         {
           "line": 653,
           "column": 5,
           "test": "'stopping the SuperAgent ends its side answers\\' credentials at once'",
           "source": "assert.equal(question.status, 'cancelled')",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain immediate credential invalidation on user stop before a side promise settles, cancelled question and discarded late answer. No equivalent native credential-race test is mapped yet."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::stopping the SuperAgent ends its side answers' credentials at once",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the user's stop over POST /api/agents/:id/stop while the fork runs. The question in state.json is cancelled."
         },
         {
           "line": 656,
           "column": 5,
           "test": "'stopping the SuperAgent ends its side answers\\' credentials at once'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Retain immediate credential invalidation on user stop before a side promise settles, cancelled question and discarded late answer. No equivalent native credential-race test is mapped yet."
+          "disposition": "native-contract",
+          "target": "tests/sideAnswers.test.ts::stopping the SuperAgent ends its side answers' credentials at once",
+          "reason": "ACH-576: on the native core (startRust) with the claude stand-in: the side answer is the engine host's query, a stand-in process: the user's stop over POST /api/agents/:id/stop while the fork runs. The fork answers anyway: no reply in state.json."
         }
       ]
     },
