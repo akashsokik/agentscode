@@ -229,9 +229,33 @@ pub fn at_boot(store: &mut crate::state::store::Store, data_dir: &Path) {
     let looks = settle_looks(store);
     let codes = assign_project_codes(store, &RefFiles::new(data_dir.join("projects")));
     let leads = reconcile_leads(None, store, None);
-    if looks || codes || leads {
+    let agents = settle_agents(store);
+    if looks || codes || leads || agents {
         persist(store);
     }
+}
+
+/// init's per-agent defaults (manager.ts init, ACH-571): the legacy promptKey goes (it is kept in the
+/// home now, .prompt.json), dreaming is on unless it was turned off, and the SuperAgent never edits,
+/// whatever a hand-edited state file says. Whether an agent changed.
+fn settle_agents(store: &mut crate::state::store::Store) -> bool {
+    let ids: Vec<String> = store.agents().filter_map(|a| a.get("id").and_then(Value::as_str).map(str::to_owned)).collect();
+    let mut changed = false;
+    for id in ids {
+        let Some(Value::Object(agent)) = store.agent_mut(&id) else { continue };
+        if agent.shift_remove("promptKey").is_some() {
+            changed = true;
+        }
+        if !agent.get("dreaming").is_some_and(Value::is_boolean) {
+            agent.insert("dreaming".into(), Value::Bool(true));
+            changed = true;
+        }
+        if agent.get("role").and_then(Value::as_str) == Some("super") && agent.get("autonomy").and_then(Value::as_str) != Some("readonly") {
+            agent.insert("autonomy".into(), Value::from("readonly"));
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// init's looks: a look stored under a first-set shape name moves to its new name, colour and eyes
