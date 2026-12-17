@@ -82,7 +82,6 @@ tests/superAgent.test.ts
 tests/superAutonomy.test.ts
 tests/superIssues.test.ts
 tests/superPrompt.test.ts
-tests/terminals.test.ts
 tests/usageContract.test.ts
 tests/usageRust.test.ts
 tests/userAuth.test.ts
