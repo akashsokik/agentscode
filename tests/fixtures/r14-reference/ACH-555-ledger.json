@@ -20181,9 +20181,9 @@
           "column": 3,
           "test": "shared fixture/helper",
           "source": "assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::status",
+          "reason": "ACH-576: the HttpError helper went with the harness; status() reads the HTTP status the native core answers a refused comms call with."
         },
         {
           "line": 25,
@@ -20487,108 +20487,108 @@
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.equal(t.watcher.waiting(), 2, 'the issue you added, and Ada finishing, but no issue line')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): state.json superPending holds the issue the user added (issue:<id>) and Ada's finished turn, no issue line. The issue note needed the ACH-576 fix: Answers::issue_added now notes it (manager.ts addIssue's watcher.note)."
         },
         {
           "line": 128,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.equal(t.watcher.waiting(), 3, 'now the issue line')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): after Ada's turn on Bo's question ends, superPending has the issue line too (the issue note from the ACH-576 issue_added fix)."
         },
         {
           "line": 133,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.equal(t.watcher.flush(), false)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins), wake-ups on and quiet hours around now: the contract tick flushes nothing: superPending keeps its entries and no turn starts."
         },
         {
           "line": 137,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.notEqual(t.watcher.blocked(), 'the hourly wake budget is used')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "existing-rust",
+          "target": "rust/podcode-core/src/superwatch/tests.rs::the_watcher_matches_typescript",
+          "reason": "ACH-576: blocked() with superMaxWakesPerHour 0 is the recorded watcher's \"held updates wait\" steps 20-21 (0 is no cap: blocked null), replayed against the native SuperWatcher; the native test then sees the update go."
         },
         {
           "line": 140,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.equal(t.watcher.flush(), false)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins), wake-ups off: the contract tick flushes nothing: superPending keeps its entries and no turn starts."
         },
         {
           "line": 143,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.equal(t.watcher.flush(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins), wake-ups on: the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 146,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.equal(sent.task?.source, 'system')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's currentTask.source is system for that turn."
         },
         {
           "line": 147,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.match(sent.text, /Ada is free and 1 issue waits in Todo/)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the same pattern on the prompt the native core sent."
         },
         {
           "line": 148,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.match(sent.text, /Open issues, in order[^\\n]*\\n1\\. \\[\\w+\\] WEB-1 todo: Write the release notes/, 'keyed by its project\\'s code')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the same pattern on the prompt the native core sent, keyed WEB-1."
         },
         {
           "line": 149,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.match(sent.text, /The user added an issue: \"Write the release notes\"/)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the same pattern on the prompt; it needed the ACH-576 fix (Answers::issue_added)."
         },
         {
           "line": 157,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.ok(t.watcher.flush())",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): after the issue is done and Bo's turn ends, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 159,
           "column": 3,
           "test": "'an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks'",
           "source": "assert.doesNotMatch(t.runner.sent.at(-1)!.text, /issue waits|Open issues/)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain idle-lead issue news flowing through quiet/hourly/wake switches into one keyed update prompt, then disappearing when Todo is empty. Native watcher and prompt units cover components separately, not this completion-to-issue-news wiring."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): that update's prompt has no issue line."
         },
         {
           "line": 166,
@@ -20640,63 +20640,63 @@
           "column": 3,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.ok(listed.filter(a => a.name === 'Ada' || a.name === 'Bo').every(a => a.canMessage), 'read-only, yet it can message everyone')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's own comms calls with awareness off, the user's stop over POST /api/agents/:id/stop and Bo's turns from state.json."
         },
         {
           "line": 181,
           "column": 3,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.equal((await t.call('list_agents', {}) as { name: string; canMessage: boolean }[]).find(a => a.name === 'Bo')!.canMessage, false)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's own comms calls with awareness off, the user's stop over POST /api/agents/:id/stop and Bo's turns from state.json."
         },
         {
           "line": 182,
           "column": 9,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.rejects(t.call('send_message', { to_agent_id: t.bo.id, text: 'Pick this back up.' }), e => status(e) === 409)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's own comms calls with awareness off, the user's stop over POST /api/agents/:id/stop and Bo's turns from state.json."
         },
         {
           "line": 183,
           "column": 9,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.rejects(t.call('new_session', { agent_id: 'Bo', why: 'Unstick him.' }), e => status(e) === 409 && /The user stopped Bo, so restarting it needs their yes\\. If the work needs it, ask once with ask_user and stopped_agent \\{agent_id\\}/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's own comms calls with awareness off, the user's stop over POST /api/agents/:id/stop and Bo's turns from state.json."
         },
         {
           "line": 184,
           "column": 3,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.equal(t.store.agents.get(t.bo.id)!.turns, 0, 'no turn started')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's own comms calls with awareness off, the user's stop over POST /api/agents/:id/stop and Bo's turns from state.json."
         },
         {
           "line": 191,
           "column": 9,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.rejects(t.call('send_message', { to_agent_id: t.ada.id, text: 'One too many' }), e => status(e) === 409 && /budget/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's own comms calls with awareness off, the user's stop over POST /api/agents/:id/stop and Bo's turns from state.json."
         },
         {
           "line": 199,
           "column": 9,
           "test": "'the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules'",
           "source": "assert.rejects(t.manager.commsTool(t.runners.get(t.ada.id)!.at(-1)!.ctx.commsToken!, 'send_message', { to_agent_id: t.bo.id, text: 'Hi' }), e => status(e) === 403)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain SuperAgent awareness bypass, user-stopped target gating and restart consent, per-turn message-budget reset, and ordinary-agent project restriction. The native general mail fixture does not match this combined authorization lifecycle."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): Ada's send_message through her own comms credential (her turn on the SuperAgent's message) is refused with 403."
         },
         {
           "line": 204,
@@ -20856,342 +20856,342 @@
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the conversation read from state.json."
         },
         {
           "line": 264,
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.notEqual(first.status, 'queued', 'delivered despite every wake-up limit')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the report read from state.json is not queued despite wake-ups off, quiet hours and no cap."
         },
         {
           "line": 265,
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.equal(t.runner.sent.at(-1)!.task?.messageId, first.id)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's currentTask.messageId on the turn that report started."
         },
         {
           "line": 275,
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.notEqual(second.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): Bo's report, second hop, read from state.json is not queued."
         },
         {
           "line": 276,
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.equal(t.runner.sent.at(-1)!.task?.messageId, second.id)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's currentTask.messageId on the turn Bo's report started."
         },
         {
           "line": 277,
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.equal(new SuperStore(t.store.dataDir).wakesSince(Date.now() - 60_000), 0, 'none of it counts as a wake-up')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): super.json wakes since the case began: none."
         },
         {
           "line": 278,
           "column": 3,
           "test": "'work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop'",
           "source": "assert.equal(t.manager.superView().held, null)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain multi-hop user-started reports bypassing wake/quiet/spend caps without consuming wake budget. Native policy tests do not verify conversation provenance across every hop."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): GET /api/super's held."
         },
         {
           "line": 286,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(t.watcher.flush(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): its own turn is an update: the day's morning brief, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 289,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, undefined)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the conversation read from state.json."
         },
         {
           "line": 299,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(report.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the report read from state.json is queued."
         },
         {
           "line": 300,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(t.runner.sent.length, sentBefore, 'no turn starts')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): no stand-in turn started (the hub's turn count)."
         },
         {
           "line": 301,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.deepEqual(t.manager.superView().held, { count: 1, reason: 'wake-ups are off' })",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): GET /api/super's held."
         },
         {
           "line": 307,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(report.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): still queued in state.json after your own turn."
         },
         {
           "line": 311,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(t.watcher.flush(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): after Bo's turn ends and wake-ups are on, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 312,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.match(t.runner.sent.at(-1)!.text, /While you could not take a turn \\(wake-ups are off\\), 1 message to you waited/)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the same pattern on that update's prompt; it needed the ACH-576 fix: CoreHost::hold notes each held message (manager.ts's hold, watcher.noteHeld) and the wake step's flush tells it."
         },
         {
           "line": 315,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(report.status, 'delivering')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the report read from state.json is delivering once its turn starts."
         },
         {
           "line": 316,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(t.runner.sent.filter(x => x.task?.messageId === report.id).length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): one stand-in turn carries the report's message id."
         },
         {
           "line": 317,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(new SuperStore(t.store.dataDir).wakesSince(Date.now() - 60_000), 3, 'two updates and the report')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): super.json wakes since the case began: the morning brief, Bo's update and the report."
         },
         {
           "line": 325,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.equal(t.watcher.flush(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): after Bo's next turn ends, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 326,
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.doesNotMatch(t.runner.sent.at(-1)!.text, /waited/, 'delivered since, so no longer waiting')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain autonomous mail held/released by wake and hourly caps, held display and next update text. This checks mailbox-to-watcher persisted state and wake accounting, beyond isolated mailbox hold callbacks."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): that update's prompt does not say waited. The harness re-noted the delivered report with noteHeld, which no native path does; natively the held list is cleared when its update told it, and the watcher counts only mail still queued (mail_queued), so the delivered report is no news."
         },
         {
           "line": 338,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.ok(t.watcher.flush())",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): its own turn is an update: the day's morning brief, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 354,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.notEqual(fromAda.status, 'queued', 'your work goes past the daily budget, ahead of held mail')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): Ada's report read from state.json is not queued, though its own spending ($5, its own turn's cost from the claude stand-in, the store's addAutonomousCost) passes the budget."
         },
         {
           "line": 355,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.equal(fromBo.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): Bo's report read from state.json is queued."
         },
         {
           "line": 356,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.deepEqual(t.manager.superView().held, { count: 1, reason: 'the daily budget is used' })",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): GET /api/super's held."
         },
         {
           "line": 362,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.equal(fromBo.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): after the native core restarts (Target.restart), Bo's report in state.json is still queued."
         },
         {
           "line": 363,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.equal(t.store.conversations.find(c => c.id === fromBo.conversationId)!.stopped, false)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): after the restart its conversation in state.json is not stopped."
         },
         {
           "line": 367,
           "column": 3,
           "test": "'the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart'",
           "source": "assert.equal(fromBo.status, 'delivering')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain budget-held autonomous work versus user-started work and held-mail restoration after manager restart. No matching native restart fixture with the same budget provenance was established."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): with a bigger budget the next minute tick hands it on: delivering in state.json."
         },
         {
           "line": 384,
           "column": 3,
           "test": "'issues are handed out only in update turns, never from mail about work you asked for'",
           "source": "assert.equal(t.runner.sent.at(-1)!.task?.source, 'agent')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain issue handout only from an update turn, excluding mail about user-requested work. Native issue assignment tests do not establish this task-source gate."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::issues are handed out only in update turns, never from mail about work you asked for",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's currentTask.source on the turn Ada's report started."
         },
         {
           "line": 385,
           "column": 9,
           "test": "'issues are handed out only in update turns, never from mail about work you asked for'",
           "source": "assert.rejects(t.call('update_issue', { issue_id: added.id, status: 'in_progress', agent_id: 'Bo', why: 'Bo is free.' }), e => status(e) === 409 && /update turns/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain issue handout only from an update turn, excluding mail about user-requested work. Native issue assignment tests do not establish this task-source gate."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::issues are handed out only in update turns, never from mail about work you asked for",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): update_issue in that turn is refused with 409 naming update turns."
         },
         {
           "line": 386,
           "column": 9,
           "test": "'issues are handed out only in update turns, never from mail about work you asked for'",
           "source": "assert.rejects(t.call('update_issue', { issue_id: added.id, agent_id: 'Bo', why: 'x' }), e => status(e) === 409)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain issue handout only from an update turn, excluding mail about user-requested work. Native issue assignment tests do not establish this task-source gate."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::issues are handed out only in update turns, never from mail about work you asked for",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): update_issue in that turn is refused with 409."
         },
         {
           "line": 392,
           "column": 3,
           "test": "'issues are handed out only in update turns, never from mail about work you asked for'",
           "source": "assert.ok(t.watcher.flush())",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain issue handout only from an update turn, excluding mail about user-requested work. Native issue assignment tests do not establish this task-source gate."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::issues are handed out only in update turns, never from mail about work you asked for",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): its own turn is an update: the day's morning brief, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 394,
           "column": 3,
           "test": "'issues are handed out only in update turns, never from mail about work you asked for'",
           "source": "assert.equal(t.manager.superView().issues[0].status, 'in_progress')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain issue handout only from an update turn, excluding mail about user-requested work. Native issue assignment tests do not establish this task-source gate."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::issues are handed out only in update turns, never from mail about work you asked for",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): GET /api/super's issue."
         },
         {
           "line": 405,
           "column": 3,
           "test": "'the app hears about the SuperAgent only when something changed'",
           "source": "assert.equal(sent(), before, 'an unchanged view is not sent again')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain hub event suppression for unchanged SuperAgent state and publication when settings, issues or autonomous state changes. Snapshot correctness alone does not prove no redundant events."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app hears about the SuperAgent only when something changed",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the app's socket (/ws): super and superPatch messages across contract ticks and the user's new issue."
         },
         {
           "line": 407,
           "column": 3,
           "test": "'the app hears about the SuperAgent only when something changed'",
           "source": "assert.equal(sent(), before + 1)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain hub event suppression for unchanged SuperAgent state and publication when settings, issues or autonomous state changes. Snapshot correctness alone does not prove no redundant events."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app hears about the SuperAgent only when something changed",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the app's socket (/ws): super and superPatch messages across contract ticks and the user's new issue."
         },
         {
           "line": 410,
           "column": 3,
           "test": "'the app hears about the SuperAgent only when something changed'",
           "source": "assert.equal(patch.type, 'superPatch')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain hub event suppression for unchanged SuperAgent state and publication when settings, issues or autonomous state changes. Snapshot correctness alone does not prove no redundant events."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app hears about the SuperAgent only when something changed",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the last message on the app's socket is a superPatch."
         },
         {
           "line": 412,
           "column": 5,
           "test": "'the app hears about the SuperAgent only when something changed'",
           "source": "assert.deepEqual(Object.keys(patch.patch), ['issues'])",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain hub event suppression for unchanged SuperAgent state and publication when settings, issues or autonomous state changes. Snapshot correctness alone does not prove no redundant events."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app hears about the SuperAgent only when something changed",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): that superPatch changes only issues."
         },
         {
           "line": 413,
           "column": 5,
           "test": "'the app hears about the SuperAgent only when something changed'",
           "source": "assert.deepEqual(patch.patch.issues!.upsert.map(i => i.text), ['Something new'])",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain hub event suppression for unchanged SuperAgent state and publication when settings, issues or autonomous state changes. Snapshot correctness alone does not prove no redundant events."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app hears about the SuperAgent only when something changed",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): that superPatch's upserts."
         },
         {
           "line": 415,
           "column": 3,
           "test": "'the app hears about the SuperAgent only when something changed'",
           "source": "assert.deepEqual(superViews(t.events).at(-1)!.issues, t.manager.superView().issues, 'the app ends up with the view')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain hub event suppression for unchanged SuperAgent state and publication when settings, issues or autonomous state changes. Snapshot correctness alone does not prove no redundant events."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app hears about the SuperAgent only when something changed",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the view the app's own reducer builds from the socket's snapshot and patches (EventStream.superView, receiveSuperPatch) has GET /api/super's issues."
         },
         {
           "line": 424,
@@ -21288,135 +21288,135 @@
           "column": 3,
           "test": "'an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent'",
           "source": "assert.equal(t.runner.sent.at(-1)!.task?.source, 'user')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain ask_user answer provenance as a user turn, including delegated return mail bypassing wake and daily caps. The native ask-answer test covers delivery, but not downstream budget classification."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's currentTask.source on the turn your answer (POST /api/super/asks) started."
         },
         {
           "line": 466,
           "column": 3,
           "test": "'an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent'",
           "source": "assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain ask_user answer provenance as a user turn, including delegated return mail bypassing wake and daily caps. The native ask-answer test covers delivery, but not downstream budget classification."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the conversation read from state.json."
         },
         {
           "line": 474,
           "column": 3,
           "test": "'an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent'",
           "source": "assert.notEqual(report.status, 'queued', 'delivered at once')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain ask_user answer provenance as a user turn, including delegated return mail bypassing wake and daily caps. The native ask-answer test covers delivery, but not downstream budget classification."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the report read from state.json is not queued, with wake-ups off, no cap, quiet hours and the day spent ($5, its own turn's cost from the claude stand-in)."
         },
         {
           "line": 475,
           "column": 3,
           "test": "'an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent'",
           "source": "assert.equal(t.runner.sent.at(-1)!.task?.messageId, report.id)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain ask_user answer provenance as a user turn, including delegated return mail bypassing wake and daily caps. The native ask-answer test covers delivery, but not downstream budget classification."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the SuperAgent's currentTask.messageId on the turn that report started."
         },
         {
           "line": 476,
           "column": 3,
           "test": "'an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent'",
           "source": "assert.equal(t.manager.superView().held, null)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain ask_user answer provenance as a user turn, including delegated return mail bypassing wake and daily caps. The native ask-answer test covers delivery, but not downstream budget classification."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): GET /api/super's held."
         },
         {
           "line": 492,
           "column": 3,
           "test": "'the daily budget counts only its own turns: what you start, and mail on your work, never use it up'",
           "source": "assert.equal(store.spentToday(new Date()), 0)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain separate own-turn versus user-turn cost accounting and user-started return mail, with persisted daily spend. Native direct SuperStore cost tests do not establish turn attribution."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget counts only its own turns: what you start, and mail on your work, never use it up",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): super.json's autoSpend after a $40 turn you started (the claude stand-in's cost): nothing counted."
         },
         {
           "line": 493,
           "column": 3,
           "test": "'the daily budget counts only its own turns: what you start, and mail on your work, never use it up'",
           "source": "assert.equal(t.watcher.dailyHeld(), null)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain separate own-turn versus user-turn cost accounting and user-started return mail, with persisted daily spend. Native direct SuperStore cost tests do not establish turn attribution."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget counts only its own turns: what you start, and mail on your work, never use it up",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the daily budget holds nothing then: the day's morning brief goes on the next tick (the exact dailyHeld string is the recorded watcher's, superwatch tests steps 14-15)."
         },
         {
           "line": 496,
           "column": 3,
           "test": "'the daily budget counts only its own turns: what you start, and mail on your work, never use it up'",
           "source": "assert.ok(t.watcher.flush())",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain separate own-turn versus user-turn cost accounting and user-started return mail, with persisted daily spend. Native direct SuperStore cost tests do not establish turn attribution."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget counts only its own turns: what you start, and mail on your work, never use it up",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): its own update turn: the day's morning brief, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 500,
           "column": 3,
           "test": "'the daily budget counts only its own turns: what you start, and mail on your work, never use it up'",
           "source": "assert.equal(Math.round(store.spentToday(new Date())), 12)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain separate own-turn versus user-turn cost accounting and user-started return mail, with persisted daily spend. Native direct SuperStore cost tests do not establish turn attribution."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget counts only its own turns: what you start, and mail on your work, never use it up",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): super.json's autoSpend after that turn ends at a cumulative $52 for its process: 12 counted."
         },
         {
           "line": 501,
           "column": 3,
           "test": "'the daily budget counts only its own turns: what you start, and mail on your work, never use it up'",
           "source": "assert.equal(t.watcher.dailyHeld(), 'the daily budget is used')",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain separate own-turn versus user-turn cost accounting and user-started return mail, with persisted daily spend. Native direct SuperStore cost tests do not establish turn attribution."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the daily budget counts only its own turns: what you start, and mail on your work, never use it up",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the daily budget now holds updates: after Ada's turn ends, the contract tick flushes nothing: superPending keeps its entries and no turn starts (the exact dailyHeld string is the recorded watcher's, superwatch tests steps 14-15)."
         },
         {
           "line": 509,
           "column": 3,
           "test": "'the creation cap stops only agents it makes on its own: never in your turn or on your work'",
           "source": "assert.ok(t.store.agents.has(made.created.id))",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain creation cap on autonomous updates and bypass in user/returned-user-work turns. Native direct command cap tests do not establish all conversation/task-source transitions."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the creation cap stops only agents it makes on its own: never in your turn or on your work",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): the agent read from state.json."
         },
         {
           "line": 510,
           "column": 3,
           "test": "'the creation cap stops only agents it makes on its own: never in your turn or on your work'",
           "source": "assert.equal(t.manager.superView().log[0].forUser, true)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain creation cap on autonomous updates and bypass in user/returned-user-work turns. Native direct command cap tests do not establish all conversation/task-source transitions."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the creation cap stops only agents it makes on its own: never in your turn or on your work",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): GET /api/super's log."
         },
         {
           "line": 515,
           "column": 3,
           "test": "'the creation cap stops only agents it makes on its own: never in your turn or on your work'",
           "source": "assert.ok(t.watcher.flush())",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain creation cap on autonomous updates and bypass in user/returned-user-work turns. Native direct command cap tests do not establish all conversation/task-source transitions."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the creation cap stops only agents it makes on its own: never in your turn or on your work",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): its own turn is an update: the day's morning brief, the contract tick (POST /__contract/tick) delivers the update: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 516,
           "column": 9,
           "test": "'the creation cap stops only agents it makes on its own: never in your turn or on your work'",
           "source": "assert.rejects(t.call('create_agent', { name: 'Auto', why: 'More hands.' }), e => status(e) === 429)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain creation cap on autonomous updates and bypass in user/returned-user-work turns. Native direct command cap tests do not establish all conversation/task-source transitions."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the creation cap stops only agents it makes on its own: never in your turn or on your work",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): create_agent in that turn is refused with 429."
         },
         {
           "line": 520,
           "column": 9,
           "test": "'the creation cap stops only agents it makes on its own: never in your turn or on your work'",
           "source": "assert.rejects(t.call('create_agent', { name: 'Auto2', why: 'More hands.' }), e => status(e) === 429)",
-          "disposition": "retained-reference",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Retain creation cap on autonomous updates and bypass in user/returned-user-work turns. Native direct command cap tests do not establish all conversation/task-source transitions."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the creation cap stops only agents it makes on its own: never in your turn or on your work",
+          "reason": "ACH-576: on the native core (startRust, engine stand-ins): create_agent in that turn is refused with 429."
         },
         {
           "line": 533,

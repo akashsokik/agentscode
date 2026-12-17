@@ -303,7 +303,8 @@ test('mail about work it began on its own waits on the wake-up limits, is shown 
   await tick(t);
   const update = await t.next(/Bo finished a turn/);
   assert.match(update.prompt, /While you could not take a turn \(wake-ups are off\), 1 message to you waited/);
-  await t.done();
+  // The held report is its next turn, at once.
+  await t.runner.complete();
   await t.next(/Tidied\./);
   await t.t.api.settings({ superWake: false });
   assert.equal((await reportTo(t, t.sup.id, t.ada.id))!.status, 'delivering');
