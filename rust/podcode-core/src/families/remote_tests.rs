@@ -476,12 +476,8 @@ async fn turning_it_off_ends_every_terminal_a_device_opened() {
     for (device, terminal) in [("dev_a", "t1"), ("dev_a", "t2"), ("dev_b", "t3")] { remote.devices.note_terminal(device, terminal); }
     let (status, state) = d.local("PATCH", "/api/remote", Some(json!({ "enabled": false }))).await;
     assert_eq!((status, state["state"].clone()), (200, json!("off")));
-    let mut ended = Vec::new();
-    for _ in 0..200 {
-        ended = d.reached("/api/terminals/");
-        if ended.len() >= 3 { break }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    // Ended by the time "off" is answered, as TypeScript's closeAll ended them before it answered.
+    let ended = d.reached("/api/terminals/");
     let mut asked: Vec<(String, String, String)> = ended.iter().map(|(method, target, headers)| (method.clone(), target.clone(), header_of(headers, "x-podcode-device").join(","))).collect();
     asked.sort();
     assert_eq!(asked, [("DELETE", "/api/terminals/t1", "dev_a"), ("DELETE", "/api/terminals/t2", "dev_a"), ("DELETE", "/api/terminals/t3", "dev_b")].map(|(m, t, d)| (m.to_string(), t.to_string(), d.to_string())));
