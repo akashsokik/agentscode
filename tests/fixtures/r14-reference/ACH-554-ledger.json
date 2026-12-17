@@ -8605,8 +8605,8 @@
           "target": {
             "kind": "ported-native-http",
             "file": "tests/midTurnMail.test.ts",
-            "test": "the comms MCP server shows the mail as a second text block",
-            "reason": "Same assertions through native core, actual Claude hook protocol and native MCP transport. Empty hook arrays mean no mail (null in the original test adapter). The harness records all process tokens across redirects and waits for actual next-turn delivery."
+            "test": "the native comms MCP server shows the mail as a second text block and leaves plain arrays plain",
+            "reason": "Original MCP result envelope and mail text are checked with the shipped native MCP executable over its real stdio transport; ordinary arrays remain arrays."
           }
         },
         {
