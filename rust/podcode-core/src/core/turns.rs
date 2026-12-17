@@ -689,6 +689,9 @@ struct Shared {
     queues: PromptQueues,
     #[cfg(test)]
     capture_inputs: Option<Vec<Input>>,
+    // Stop immediately before the provider boundary, after preparing the real prompt.
+    #[cfg(test)]
+    capture_contexts: Option<Vec<TurnContext>>,
     taken: Taken,
     /// Each agent's runner's identity (manager.ts compares runners by object).
     runner_ids: HashMap<String, u64>,
@@ -735,6 +738,9 @@ impl Shared {
         self.switching.remove(id);
         let mut out = vec![Work::Mail(Mail::Drain(id.into()))];
         if self.after_switch.remove(id) { out.push(Work::AfterSwitch(id.into())); }
+        if let Some(reviews) = self.upkeep.sent_back_waits.remove(id) {
+            out.extend(reviews.into_iter().map(Work::Cmd));
+        }
         if let Some(text) = self.batch_waits.remove(id) { out.push(Work::Cmd(Cmd::BatchOver { agent: id.into(), text })); }
         if self.sandbox_waits.remove(id) { out.push(Work::Cmd(Cmd::SandboxResult { agent: id.into(), result: None })); }
         out
@@ -868,7 +874,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { #[cfg(test)] capture_inputs: None, work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), processes: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
+            st: Shared { #[cfg(test)] capture_inputs: None, #[cfg(test)] capture_contexts: None, work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), processes: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), paired_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new(), sandbox_waits: HashSet::new(), autonomous_cost_unavailable_noted: false },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -1579,10 +1585,12 @@ impl Loop {
         use podcode_core::turns::handoff::{handoff_body, switched_text, Held};
         self.st.tokens.remove(agent);
         self.rt.scoped.remove(agent);
+        self.glue.reset_process_cost(agent);
         self.st.runner_ids.remove(agent);
         self.st.processes.remove(agent);
         let Some(record) = store.agent(agent).cloned() else {
             self.st.switching.remove(agent);
+            self.st.upkeep.sent_back_waits.remove(agent);
             self.st.batch_waits.remove(agent);
             self.st.sandbox_waits.remove(agent);
             let _ = reply.send(Err((404, "No agent with that id.".into())));
@@ -1996,6 +2004,7 @@ impl Loop {
             }
             Hook::Retired => {
                 self.st.tokens.remove(agent);
+                self.glue.reset_process_cost(agent);
             }
         }
     }
@@ -2553,6 +2562,12 @@ impl ScopedHost for SHost<'_> {
             mcp: self.mcp.cloned().unwrap_or_else(|| engine::mcp_launch(&self.core.data_dir, self.core.public_port())),
             prepared,
         };
+        #[cfg(test)]
+        if let Some(contexts) = &mut self.st.capture_contexts {
+            contexts.push(cx);
+            self.turn_start(input.task.as_ref());
+            return Ok(());
+        }
         let mut out = Vec::new();
         if let Some(provider) = self.providers.get_mut(&(self.agent.to_string(), generation)) {
             provider.send(input.clone(), &cx, self.back, &mut out);

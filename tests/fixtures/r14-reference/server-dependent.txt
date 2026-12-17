@@ -5,7 +5,6 @@ tests/claimConflicts.test.ts
 tests/claimFollowups.test.ts
 tests/claude-runner.test.ts
 tests/dreaming.test.ts
-tests/engineSwitch.test.ts
 tests/externalClaude.test.ts
 tests/externalEngines.test.ts
 tests/externalRunner.test.ts

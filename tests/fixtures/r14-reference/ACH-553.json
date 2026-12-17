@@ -2162,31 +2162,26 @@
     "tests/engineSwitch.test.ts": {
       "sha256": "588a4142b17aa04230aeb6c274b4dbf57010ea7efe519aa2de741060095cac41",
       "coverage": [],
-      "retained": [
-        {
-          "lines": [42, 49, 71, 74, 76, 77, 78, 82, 83, 84, 89, 91, 92, 102, 107, 108, 109, 110, 111, 112, 113, 114, 117, 118, 119, 120, 121, 127, 128, 129, 132, 134, 135, 136, 137, 138, 139],
-          "reason": "Verify runner disposal and cost baselines as the TS manager switches, including mail and user sends racing the switch."
-        },
-        {
-          "lines": [147, 148, 149, 150, 153, 157, 162, 164, 165, 171, 173, 176, 178, 179, 185, 186, 188, 189, 190, 202, 203, 204, 206, 217, 218, 219, 220, 221, 222],
-          "reason": "Keep active-session refusal, unavailable engines, stopped status and model-only updates against the same runner instance."
-        },
-        {
-          "lines": [231, 235, 236, 237, 256, 257, 258, 261, 262, 270, 274, 275, 293, 294, 295, 298, 310, 312, 313, 315, 316, 319, 323],
-          "reason": "Inspect all engine pairs and persisted handoff state after consecutive switches and reload, including manager update_agent."
-        },
-        {
-          "lines": [381, 382, 386, 387, 389, 390, 407, 408, 409, 413, 415, 416, 417],
-          "reason": "Assert exact handoff contents and late mid-turn history behavior with the TS manager and transcript fixtures."
-        }
-      ],
+      "retained": [],
       "nativeCases": {
         "bin-podcode-core": [
           "core_runtime::turns::tests::queue_recovery::ach560_switch::a_busy_or_reserved_switch_refuses_without_changing_the_session",
           "core_runtime::turns::tests::queue_recovery::ach560_switch::a_second_switch_and_reboot_keep_the_original_handoff",
           "core_runtime::turns::tests::queue_recovery::ach560_switch::all_engine_pairs_reset_runner_state_and_preserve_identity",
           "core_runtime::turns::tests::queue_recovery::ach560_switch::lifecycle_rejects_an_invalid_target_without_changing_the_agent",
-          "core_runtime::turns::tests::queue_recovery::ach560_switch::only_the_latest_session_is_handed_off_in_order_and_within_budget"
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::only_the_latest_session_is_handed_off_in_order_and_within_budget",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::a_returning_engine_starts_with_a_fresh_cost_baseline",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::queued_mail_waits_for_the_new_engine",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::a_racing_prompt_cannot_enter_a_reserved_switch",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::switching_keeps_memory_membership_and_a_single_use_handoff",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::model_updates_reach_the_live_runner_without_a_switch",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::lifecycle_checks_the_target_and_its_new_projects_together",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::switching_a_stopped_agent_does_not_restart_work",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::reboot_preserves_the_new_model_and_first_prompt",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::a_claim_survives_the_switch_and_appears_in_the_prompt",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::update_agent_validates_the_engine_and_replays_undo",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::a_review_and_a_batch_wait_for_switch_completion_without_polling",
+          "core_runtime::turns::tests::queue_recovery::ach560_switch::a_deferred_question_runs_once_after_switching_engines"
         ]
       },
       "ports": [
@@ -2195,6 +2190,121 @@
           "fixture": "test('the handoff: only the last session, its messages oldest first, bounded, the newest kept', () => {",
           "cases": [
             "core_runtime::turns::tests::queue_recovery::ach560_switch::only_the_latest_session_is_handed_off_in_order_and_within_budget"
+          ]
+        },
+        {
+          "lines": [42, 49],
+          "fixture": "test('switching back to an engine resets its process-cost baseline', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_returning_engine_starts_with_a_fresh_cost_baseline"
+          ]
+        },
+        {
+          "lines": [71, 74, 76, 77, 78, 82, 83, 84],
+          "fixture": "test('mail queued during an engine switch waits and starts on the new engine', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::queued_mail_waits_for_the_new_engine"
+          ]
+        },
+        {
+          "lines": [89, 91, 92],
+          "fixture": "test('an engine switch reserves the agent before awaiting, so a turn cannot start in the gap', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_racing_prompt_cannot_enter_a_reserved_switch"
+          ]
+        },
+        {
+          "lines": [102, 107, 108, 109, 110, 111, 112, 113, 114, 117, 118, 119, 120, 121, 127, 128, 129, 132, 134, 135, 136, 137, 138, 139],
+          "fixture": "test('a switch keeps the agent itself, drops the old session, disposes the runner, and logs one marked entry', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::all_engine_pairs_reset_runner_state_and_preserve_identity",
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::switching_keeps_memory_membership_and_a_single_use_handoff"
+          ]
+        },
+        {
+          "lines": [147, 148, 149, 150, 153, 157],
+          "fixture": "test('refused mid-turn, with the reason: nothing changes until the turn ends', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_busy_or_reserved_switch_refuses_without_changing_the_session",
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::model_updates_reach_the_live_runner_without_a_switch"
+          ]
+        },
+        {
+          "lines": [162, 164, 165, 171, 173, 176, 178, 179],
+          "fixture": "test('an engine that is not installed or not usable is refused with its reason', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::lifecycle_rejects_an_invalid_target_without_changing_the_agent",
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::lifecycle_checks_the_target_and_its_new_projects_together"
+          ]
+        },
+        {
+          "lines": [185, 186, 188, 189, 190],
+          "fixture": "test('the SuperAgent cannot switch to Antigravity; to another engine it can', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::lifecycle_checks_the_target_and_its_new_projects_together"
+          ]
+        },
+        {
+          "lines": [202, 203, 204, 206],
+          "fixture": "test('an agent the user stopped stays stopped: no runner starts, no mail flows', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::switching_a_stopped_agent_does_not_restart_work"
+          ]
+        },
+        {
+          "lines": [217, 218, 219, 220, 221, 222],
+          "fixture": "test('a same-engine model change behaves exactly as today: the runner is told, nothing restarts', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::model_updates_reach_the_live_runner_without_a_switch"
+          ]
+        },
+        {
+          "lines": [231, 235, 236, 237],
+          "fixture": "test('every engine pair goes in and out: the runner is rebuilt on the new engine and the old one disposed', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::all_engine_pairs_reset_runner_state_and_preserve_identity"
+          ]
+        },
+        {
+          "lines": [256, 257, 258, 261, 262],
+          "fixture": "test('a restart after a switch keeps the new engine, and the handoff waits for the first prompt', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::reboot_preserves_the_new_model_and_first_prompt"
+          ]
+        },
+        {
+          "lines": [270, 274, 275],
+          "fixture": "test('two switches before a turn: the handoff still summarises the session that last ran', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_second_switch_and_reboot_keep_the_original_handoff"
+          ]
+        },
+        {
+          "lines": [293, 294, 295, 298],
+          "fixture": "test('a switch keeps the issues it holds, names them in the handoff, and clears an old engine\\'s error', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_claim_survives_the_switch_and_appears_in_the_prompt"
+          ]
+        },
+        {
+          "lines": [310, 312, 313, 315, 316, 319, 323],
+          "fixture": "test('update_agent switches the engine, validated against ALL_ENGINES, and its undo switches back', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::update_agent_validates_the_engine_and_replays_undo"
+          ]
+        },
+        {
+          "lines": [381, 382, 386, 387, 389, 390],
+          "fixture": "test('ACH-161: a turn start held by a switch waits for its end, with no setImmediate spin, then runs once', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_review_and_a_batch_wait_for_switch_completion_without_polling"
+          ]
+        },
+        {
+          "lines": [407, 408, 409, 413, 415, 416, 417],
+          "fixture": "test('ACH-162: a mid-turn follow-up held by a switch waits for its end, then runs on the new engine', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_switch::a_deferred_question_runs_once_after_switching_engines"
           ]
         }
       ]
@@ -2702,8 +2812,8 @@
     }
   },
   "totals": {
-    "ports": 499,
-    "retained": 1295,
+    "ports": 601,
+    "retained": 1193,
     "coverage": 136,
     "pending": 18,
     "retired": 226
