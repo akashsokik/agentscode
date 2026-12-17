@@ -126,3 +126,20 @@ fn page_sockets_are_the_paths_app_ts_takes() {
         assert_eq!(page_socket(none), None, "{none}");
     }
 }
+
+/// tests/userAuth.test.ts:168-185, its ticket lines (R14 final, ACH-556): socket tickets are
+/// short-lived, single-use, path and Origin bound. The original's own paths and Origins.
+#[test]
+fn socket_tickets_are_short_lived_single_use_path_and_origin_bound() {
+    let tickets = SocketTickets::default();
+    let ticket = tickets.issue("/ws", "http://127.0.0.1:5174");
+    assert!(!tickets.redeem(&ticket, "/ws/terminal/x", Some("http://127.0.0.1:5174")));
+    assert!(!tickets.redeem(&ticket, "/ws", Some("http://127.0.0.1:9999")));
+    assert!(!tickets.redeem(&ticket, "/ws", None));
+    assert!(tickets.redeem(&ticket, "/ws", Some("http://127.0.0.1:5174")));
+    assert!(!tickets.redeem(&ticket, "/ws", Some("http://127.0.0.1:5174")));
+    // 12 hours and a millisecond later, as the original moved its clock.
+    let at = Instant::now();
+    let expires = tickets.issue_at("/ws", "http://localhost:5174", at);
+    assert!(!tickets.redeem_at(&expires, "/ws", Some("http://localhost:5174"), at + Duration::from_millis(12 * 60 * 60 * 1000 + 1)));
+}

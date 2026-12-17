@@ -121,3 +121,7 @@ fn the_override_names_are_envhygienes() {
     assert_eq!(&names[..4], ["PODCODE_APP", "AGENTSCODE_APP", "PODCODE_PREV", "AGENTSCODE_PREV"]);
     assert!(names.contains(&"PODCODE_NEW_BUILD".to_string()) && names.contains(&"AGENTSCODE_NO_OPEN".to_string()));
 }
+
+#[cfg(unix)]
+#[path = "ach553_checks.rs"]
+mod ach553_checks;

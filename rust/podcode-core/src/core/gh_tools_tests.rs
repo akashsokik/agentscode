@@ -249,3 +249,43 @@ async fn gh_runs_as_a_process_with_its_prompts_off() {
     assert_eq!(run_gh(&through, strings(&["pr", "view", "fail"])).await, Err("gh is not logged in. The user can run `gh auth login`.".to_string()));
     assert_eq!(run_gh(&through, strings(&["pr", "view", "quiet"])).await, Err("gh failed: Command failed: gh pr view quiet\n".to_string()));
 }
+
+// ACH-553: former eyes.test.ts error paths are local and deterministic.
+#[tokio::test]
+async fn ach553_gh_failure_guidance() {
+    for (failure, expected) in [
+        (ExecFail { missing: true, ..Default::default() }, "not installed"),
+        (ExecFail { stderr: "To get started with GitHub CLI, please run:  gh auth login".into(), ..Default::default() }, "not logged in"),
+        (ExecFail { killed: true, ..Default::default() }, "longer than"),
+    ] {
+        let missing = failure.missing;
+        let exec: GhExec = Arc::new(move |_| {
+            let failure = failure.clone();
+            Box::pin(async move { Err(failure) })
+        });
+        let text = run_gh(&exec, prs_args("me/web")).await.unwrap_err();
+        assert!(text.contains(expected), "{text}");
+        if missing { assert!(text.contains("gh auth login")); }
+    }
+}
+
+#[test]
+fn ach553_github_remotes_and_output_budget() {
+    for (remote, expected) in [
+        ("https://github.com/akashsokik/agentscode.git", Some("akashsokik/agentscode")),
+        ("git@github.com:akashsokik/agentscode.git", Some("akashsokik/agentscode")),
+        ("https://github.com/me/site", Some("me/site")),
+        ("https://gitlab.com/me/site.git", None),
+    ] {
+        assert_eq!(crate::prs::repo_from_remote(remote).as_deref(), expected);
+    }
+    let items: Vec<_> = (0..500).map(|number| json!({"number":number, "title":"x".repeat(200)})).collect();
+    let (data, note) = cap_json(&json!(items).to_string());
+    assert!(data.to_string().len() <= OUTPUT_CAP);
+    let kept = data.as_array().unwrap().len();
+    assert!(note.unwrap().contains(&format!("Showing {kept} of 500")));
+    assert_eq!(cap_json("[1,2]").1, None);
+    let (tail, note) = log_tail(&"a".repeat(LOG_TAIL + 100));
+    assert_eq!(tail.len(), LOG_TAIL);
+    assert!(note.is_some());
+}

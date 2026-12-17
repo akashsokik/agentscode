@@ -155,3 +155,58 @@ async fn autonomous_cost_without_issues_logs_once() {
     }
     core.shutdown();
 }
+
+/// tests/usage.test.ts:213-246 (R14 final, ACH-556): an agy turn that hits the quota shows the limit
+/// in the footer at once; the next read of agy usage replaces it. A Claude agent saying the same
+/// words is not agy's quota, and an agy turn that went well notes nothing. The turn's end goes
+/// through the core's own GlueHost to the usage board, as manager.ts engineLimitNoted was wired.
+#[tokio::test]
+async fn an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it() {
+    use super::super::usage_tracker::{Reader, UsageTracker};
+    use futures_util::FutureExt;
+    const AGY_QUOTA_LINE: &str = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h28m15s.";
+    const QUOTA_MS: i64 = (121 * 3600 + 28 * 60 + 15) * 1000;
+    let (_dir, core, issues, comms, _turns) = core_with_mail_and_comms().await;
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = reads.clone();
+    let reader: Reader = Arc::new(move |_engine: &str| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        async { Ok(vec![crate::usage::UsageWindow { used_percent: 38.0, minutes: 10_080, resets_at: None, model: None }]) }.boxed()
+    });
+    let wall = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    let tracker = UsageTracker::new(reader, Arc::new(wall));
+    assert!(comms.comms().expect("mail is up").usage.set(super::super::engine_usage::Board::new(tracker.clone())).is_ok());
+    let slot = || tracker.cached("antigravity").map(|usage| usage["windows"].clone());
+    let (back, _cmds) = tokio::sync::mpsc::unbounded_channel();
+    let mut turn_loop = Loop::new(core.clone(), comms.comms(), issues.clone(), back, Arc::new(RwLock::new(View::default())));
+    // Vic runs agy (the rig's d1); Ada runs Claude.
+    core.store.lock().await.set_agent(json!({ "id": "ada", "name": "Ada", "engine": "claude", "role": "dev", "autonomy": "full", "projectIds": null, "status": "idle" }));
+    let end = |turn_loop: &mut Loop, store: &mut Store, id: &str, result: Value| {
+        let agent = store.agent_mut(id).unwrap();
+        js::set(agent, "status", json!("working"));
+        js::set(agent, "turnStartedAt", json!(now_ms()));
+        js::set(agent, "currentTask", json!({ "summary": "Run it.", "source": "user" }));
+        turn_loop.glue_call(store, |glue, host, agents| glue.turn_end(host, agents, id, &result));
+    };
+    {
+        let mut store = core.store.lock().await;
+        assert_eq!(store.agent("d1").unwrap()["engine"], "antigravity");
+        end(&mut turn_loop, &mut store, "ada", json!({ "ok": false, "summary": "", "error": AGY_QUOTA_LINE }));
+        end(&mut turn_loop, &mut store, "d1", json!({ "ok": true, "summary": "Done." }));
+    }
+    assert_eq!(slot(), None);
+    let before = wall();
+    {
+        let mut store = core.store.lock().await;
+        end(&mut turn_loop, &mut store, "d1", json!({ "ok": false, "summary": "", "error": AGY_QUOTA_LINE }));
+    }
+    let noted = slot().expect("the limit is noted")[0].clone();
+    assert_eq!(noted["usedPercent"], 100.0, "limit reached, at once");
+    let resets_at = noted["resetsAt"].as_i64().expect("a reset time");
+    assert!(resets_at >= before + QUOTA_MS && resets_at <= wall() + QUOTA_MS, "{resets_at}");
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0, "from the turn, not a read");
+    // The footer's next read is agy's own figure.
+    let usage = tracker.usage("antigravity", false).await;
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(usage["windows"], json!([{ "usedPercent": 38.0, "minutes": 10_080 }]));
+}

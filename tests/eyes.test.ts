@@ -5,7 +5,7 @@ import { claudeToolPolicy } from '../server/agents/claude.ts';
 import { codexArgs } from '../server/agents/codex.ts';
 import type { BrowserBridge } from '../server/browserBridge.ts';
 import { HttpError } from '../server/errors.ts';
-import { capJson, ghAllowed, GhError, ghArgs, LOG_TAIL, logTail, OUTPUT_CAP, repoFromRemote, runGh, type Exec } from '../server/github.ts';
+import { ghAllowed, GhError, ghArgs, LOG_TAIL, runGh, type Exec } from '../server/github.ts';
 import type { Agent } from '../shared/types.ts';
 import { harness, projectDir, settle } from './helpers.ts';
 
@@ -39,27 +39,7 @@ test('only read-only gh commands pass; anything that writes is refused before gh
   assert.throws(() => ghArgs.run('me/web', '1;rm -rf /'), GhError);
 });
 
-test('gh missing, logged out or slow: a clear message, never a crash', async () => {
-  const fail = (error: object): Exec => async () => { throw Object.assign(new Error('failed'), error); };
-  await assert.rejects(runGh(ghArgs.prs('me/web'), fail({ code: 'ENOENT' })), /not installed.*gh auth login/);
-  await assert.rejects(runGh(ghArgs.prs('me/web'), fail({ stderr: 'To get started with GitHub CLI, please run:  gh auth login' })), /not logged in/);
-  await assert.rejects(runGh(ghArgs.prs('me/web'), fail({ killed: true })), /longer than/);
-});
-
-test('repos come from GitHub remotes; output and logs are capped with a note', () => {
-  assert.equal(repoFromRemote('https://github.com/akashsokik/agentscode.git'), 'akashsokik/agentscode');
-  assert.equal(repoFromRemote('git@github.com:akashsokik/agentscode.git'), 'akashsokik/agentscode');
-  assert.equal(repoFromRemote('https://github.com/me/site'), 'me/site');
-  assert.equal(repoFromRemote('https://gitlab.com/me/site.git'), null);
-  const big = JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ number: i, title: 'x'.repeat(200) })));
-  const capped = capJson(big);
-  assert.ok(JSON.stringify(capped.data).length <= OUTPUT_CAP);
-  assert.match(capped.note!, /Showing \d+ of 500/);
-  assert.equal(capJson('[1,2]').note, undefined);
-  const tail = logTail('a'.repeat(LOG_TAIL + 100));
-  assert.equal(tail.log.length, LOG_TAIL);
-  assert.ok(tail.note);
-});
+// ACH-553: gh failures, remote parsing and output caps run in core/gh_tools_tests.rs.
 
 // ---- who has them --------------------------------------------------------------------------------
 
