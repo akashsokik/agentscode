@@ -16156,63 +16156,63 @@
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.deepEqual(t.notices(), [], 'not given to her engine while her turn runs')",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 65,
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.equal(t.now().status, 'done')",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 72,
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.ok(notice, 'the waiting prompt reached her engine')",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 74,
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.doesNotMatch(delivered, /in progress with you again/)",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 76,
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.ok(delivered.endsWith(`\\n\\nCurrent request:\\nPodCode (ACH-436): an earlier notice that ${t.issue.key} failed review is out of date, so it was not delivered: ${t.issue.key} is done now. Nothing to do for it.`), delivered.slice(-300))",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 78,
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.equal(t.now().status, 'done', 'the issue stays done')",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 79,
           "column": 3,
           "test": "'a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done'",
           "source": "assert.equal(t.notices().length, 1, 'and no new sent-back prompt was made')",
-          "disposition": "blocked-runtime-gap",
-          "target": "tests/staleReviewEvents.test.ts; ACH-564",
-          "reason": "Native HTTP reproduction preserves this case and currently fails because a completed issue still delivers a queued failed-review notice. ACH-564 owns the production fix."
+          "disposition": "ported-native-http",
+          "target": "tests/staleReviewEvents.test.ts::'a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done'",
+          "reason": "The same case on the native core over HTTP with stub providers. It failed until ACH-564 (merged into main as aa6beba0) made the core check a waiting failed-review notice against the issue at delivery; it passes now."
         },
         {
           "line": 91,
@@ -18043,144 +18043,144 @@
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.equal(result.created.autonomy, 'edits', 'a tester\\'s default, never Full access')",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain autonomous update-turn creation-cap integration after a user-requested creation. Native policy tests cover cap decisions, but not the watcher.flush transition that establishes the counted autonomous turn."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 107,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.deepEqual(result.created.projectIds, [t.web.id])",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain autonomous update-turn creation-cap integration after a user-requested creation. Native policy tests cover cap decisions, but not the watcher.flush transition that establishes the counted autonomous turn."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 109,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.equal(tess.instructions, ROLES.find(r => r.id === 'tester')!.instructions, 'no instructions of its own')",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain autonomous update-turn creation-cap integration after a user-requested creation. Native policy tests cover cap decisions, but not the watcher.flush transition that establishes the counted autonomous turn."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 110,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.equal(t.runner.ctx.agent().role, 'super')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 112,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.equal(entry.tool, 'create_agent')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 113,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.equal(entry.why, 'The user wants tests before merging.')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 114,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.match(entry.summary, /Created Tess \\(Tester, Claude Code\\) on web, first task: Run the tests\\./)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 115,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.deepEqual(entry.undo, { kind: 'removeAgent', agentId: tess.id })",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 116,
           "column": 9,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), e => status(e) === 404 && /^No project called mobile\\. Use one of the user's projects; (adding a new one is an ask-first step at your Autonomy level \\(ask_user with for_action, kind project\\)|add a new one yourself with take_action \\(kind project\\))/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 117,
           "column": 9,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.rejects(t.call('create_agent', { name: 'Root', autonomy: 'full', why: 'x', role: 'super' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 120,
           "column": 9,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.rejects(t.manager.undoSuper(entry.id), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 123,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.ok(!t.store.agents.has(tess.id))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 124,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.ok(t.view().log[0].undoneAt)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 125,
           "column": 9,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.rejects(t.manager.undoSuper(entry.id), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 132,
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.ok(watcher.flush())",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain autonomous update-turn creation-cap integration after a user-requested creation. Native policy tests cover cap decisions, but not the watcher.flush transition that establishes the counted autonomous turn."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 134,
           "column": 9,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.rejects(t.call('create_agent', { name: 'OneTooMany', why: 'Load.' }), e => status(e) === 429)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain autonomous update-turn creation-cap integration after a user-requested creation. Native policy tests cover cap decisions, but not the watcher.flush transition that establishes the counted autonomous turn."
+          "disposition": "ported-native-http",
+          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
+          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
         },
         {
           "line": 140,
