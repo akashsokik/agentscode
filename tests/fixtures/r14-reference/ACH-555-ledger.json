@@ -17746,9 +17746,9 @@
           "column": 3,
           "test": "shared fixture/helper",
           "source": "assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/fixtures/r14-reference/ach555-native.ts::refused",
+          "reason": "ACH-576: the HttpError helper left with the last harness cases; every refusal in the file is now checked as the native core's HTTP status through refused()."
         },
         {
           "line": 29,
@@ -18169,18 +18169,18 @@
           "column": 3,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.ok(watcher.flush())",
-          "disposition": "ported-native-http",
-          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
-          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::the autonomous update turn enforces its creation cap after a user-requested creation",
+          "reason": "ACH-576: a real native update turn instead of watcher.flush(): Ada's finished turn waits in superPending with wake-ups off, then the contract tick delivers it as the SuperAgent's turn (matched on the update text)."
         },
         {
           "line": 134,
           "column": 9,
           "test": "'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
           "source": "assert.rejects(t.call('create_agent', { name: 'OneTooMany', why: 'Load.' }), e => status(e) === 429)",
-          "disposition": "ported-native-http",
-          "target": "tests/superAgent.test.ts::'create_agent: the role\\'s own permissions, a project by name, a daily cap, logged with an undo'",
-          "reason": "The same case on the native core over /api/comms and HTTP (superTeam, ach555-native.ts): the created agent's autonomy, projects and instructions, the SuperAgent's own role, the log entry's tool, why, summary and undo, the 404 for an unknown project and the 400 for the super role, and undo refused with 409 while the agent is busy, done once it is stopped, and refused again."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::the autonomous update turn enforces its creation cap after a user-requested creation",
+          "reason": "ACH-576: in that native update turn, after Tess was created in the user's turn (logged forUser, not counted), three creations pass and the fourth is refused with 429."
         },
         {
           "line": 140,
@@ -18610,63 +18610,63 @@
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.equal(watcher.waiting(), 1)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
+          "reason": "ACH-576: the native watcher's queue, state.json superPending, holds the one update while wake-ups are off."
         },
         {
           "line": 280,
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.equal(watcher.flush(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
+          "reason": "ACH-576: with wake-ups on, the contract tick delivers it: the engine stand-in receives the SuperAgent's update turn."
         },
         {
           "line": 283,
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.equal(sent.task?.source, 'system')",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
+          "reason": "ACH-576: the native SuperAgent's currentTask.source is system for that turn."
         },
         {
           "line": 284,
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.match(sent.text, /Ada finished a turn: <untrusted>Task: Fix the header\\. Result: Fixed the header\\./)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
+          "reason": "ACH-576: the same pattern on the prompt the native core sent the engine stand-in."
         },
         {
           "line": 286,
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.equal(entries.filter(e => e.kind === 'system' && e.text === 'Update: Ada finished a turn').length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
+          "reason": "ACH-576: the native transcript (GET entries) has exactly one system line Update: Ada finished a turn."
         },
         {
           "line": 287,
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.ok(!buildDigest(entries).items.some(i => i.source === 'user' && i.text.includes('emojis')), 'agent text never becomes user evidence')",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach576/super_agent.rs::a_system_update_is_never_user_evidence",
+          "reason": "ACH-576: build_digest over a transcript carrying the agent's words in system entries yields no user item with them (a user instruction after a reply still does); the TypeScript file checks on the native core that the update reaches the transcript only as system entries, never as a user entry."
         },
         {
           "line": 298,
           "column": 3,
           "test": "'an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it'",
           "source": "assert.equal(watcher.waiting(), 0)",
-          "disposition": "retained-reference",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Retain completion news, system-task identity, transcript entry, dream-digest exclusion and no recursive SuperAgent wake. Native watcher units do not prove manager-to-dream evidence wiring."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it",
+          "reason": "ACH-576: after the SuperAgent delegates a review in its own turn and Ada reports, the native superPending stays empty: work it asked for is not news."
         },
         {
           "line": 303,
