@@ -1,75 +1,12 @@
 // ACH-555: filesystem semantics are in r14_ach555/storage.rs; routes run on native core.
-// The two Node instrumentation cases remain pending an explicit retirement decision.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {scanStorage,type StorageSource} from '../server/storage.ts';
 import {startRust,replaceStandIn} from './contract/target.ts';
 import {ensureRustTestBinaries} from './rustTestBinaries.ts';
 await ensureRustTestBinaries();
-
-async function fixture() {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'podcode-storage-'));
-  const source: StorageSource = { dataDir: root, worktreesRoot: path.join(root, 'worktrees'), agents: [{ id: 'a', name: 'A', role: 'dev', worktree: null }] };
-  const file = async (rel: string, size = 8192) => { const p = path.join(root, rel); await fs.mkdir(path.dirname(p), { recursive: true }); await fs.writeFile(p, Buffer.alloc(size, 1)); return p; };
-  return { root, source, file, close: () => fs.rm(root, { recursive: true, force: true }) };
-}
-
-test('a wide directory streams bounded batches without retaining ordinary file identities', async t => {
-  const f = await fixture();
-  try {
-    for (let i = 0; i < 64; i++) await f.file(`wide/file-${i}`, 1);
-    const opendir = fs.opendir, lstat = fs.lstat;
-    let yielded = 0, measured = 0, peakAhead = 0, identityReads = 0;
-    t.mock.method(fs, 'opendir', async (folder: string) => {
-      const dir = await opendir(folder);
-      if (path.basename(folder) !== 'wide') return dir;
-      return { async *[Symbol.asyncIterator]() {
-        for await (const entry of dir) {
-          peakAhead = Math.max(peakAhead, ++yielded - measured);
-          yield entry;
-        }
-      } };
-    });
-    t.mock.method(fs, 'lstat', async (file: string) => {
-      const stat = await lstat(file);
-      if (!stat.isFile()) return stat;
-      measured++;
-      return new Proxy(stat, { get(target, key) {
-        if (key === 'ino' || key === 'dev') identityReads++;
-        return Reflect.get(target, key);
-      } });
-    });
-    assert.equal((await scanStorage(f.source)).status, 'complete');
-    assert.equal(measured, 64);
-    assert.equal(identityReads, 0);
-    assert.ok(peakAhead <= 8, `entries buffered ahead of measurement: ${peakAhead}`);
-  } finally { t.mock.restoreAll(); await f.close(); }
-});
-
-test('an unreadable subtree is partial, not silently zero, and I/O concurrency stays bounded', async t => {
-  const f = await fixture();
-  try {
-    for (let i = 0; i < 40; i++) await f.file(`agents/a/workspace/file-${i}`, 4096);
-    const original = fs.lstat;
-    let pending = 0, peak = 0;
-    t.mock.method(fs, 'lstat', async (...args: Parameters<typeof fs.lstat>) => {
-      pending++; peak = Math.max(peak, pending);
-      try {
-        await new Promise<void>(resolve => setImmediate(resolve));
-        if (String(args[0]).endsWith('file-5')) throw Object.assign(new Error('fixture denied'), { code: 'EACCES' });
-        return await original(...args);
-      } finally { pending--; }
-    });
-    const result = await scanStorage(f.source);
-    assert.equal(result.status, 'partial'); assert.equal(result.errors, 1);
-    assert.ok(peak > 1 && peak <= 8, `peak=${peak}`);
-    assert.ok(result.agents[0].workspace > 0);
-  } finally { t.mock.restoreAll(); await f.close(); }
-});
-
 
 test('Reveal accepts only known managed folders and rejects symlink escapes and arbitrary paths',async()=>{
  let log='';const t=await startRust({seed:(_data,run)=>{

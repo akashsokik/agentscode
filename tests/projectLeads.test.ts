@@ -175,7 +175,7 @@ test('issue reports reach a picked lead once, stay as mail when addressed to it,
   await h.lead(h.web.id,h.dee.id);const x=await h.add('Ship dark mode');
   const receipt=await h.call(h.sup,'delegate_task',{to_agent_id:h.ada.id,kind:'implementation',task:'Build it',acceptance_criteria:'Tests pass',issue:x.key});
   await h.call(h.ada,'report_result',{message_id:receipt.id,outcome:'done',summary:'Built on feat/dark-mode.',evidence:'npm test'});
-  assert.ok((await h.updates(h.dee)).some((u:string)=>u.includes(`Ada on ${x.key} "Ship dark mode": Reported done: Built on feat/dark-mode.`)));
+  assert.ok((await h.updates(h.dee)).some((u:string)=>u.includes(`Ada on ${x.key} "Ship dark mode": Reported done: Built on feat/dark-mode.`)), JSON.stringify({updates:await h.updates(h.dee),issue:await h.issue(x.id),receipt}));
   assert.deepEqual(await h.feed(),[]);
   const y=await h.add('Ship the toggle');
   await assert.rejects(h.call(h.dee,'delegate_task',{to_agent_id:h.bo.id,kind:'implementation',task:'Build the toggle',acceptance_criteria:'Tests pass',issue:y.key}),refused(403));

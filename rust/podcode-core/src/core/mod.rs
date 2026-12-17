@@ -88,3 +88,8 @@ pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
 pub mod local_update;
 
 #[cfg(test)] #[path = "../r14_ach555/leads.rs"] mod r14_ach555_leads; // ACH-555
+
+// ACH-555: native restart entry wiring; the slot is a test stand-in.
+#[cfg(test)]
+#[path = "../r14_ach555/restart_wiring.rs"]
+mod r14_ach555_restart_wiring;

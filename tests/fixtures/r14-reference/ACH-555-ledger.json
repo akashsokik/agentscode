@@ -8550,1026 +8550,1026 @@
           "column": 5,
           "test": "shared fixture/helper",
           "source": "assert.ok(result.ok)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::boot/pair",
+          "reason": "Pairing is accepted only when the native listener returns 201 and the typed token/device response."
         },
         {
           "line": 132,
           "column": 5,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/state', { headers: auth(token) })).status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 136,
           "column": 7,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal(reply.status, 403, `Host ${host}`)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 140,
           "column": 7,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal(reply.status, 403, `Origin ${origin}`)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 141,
           "column": 7,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal(reply.headers['access-control-allow-origin'], undefined, 'no CORS headers')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 143,
           "column": 5,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/state', { headers: { ...auth(token), Origin: 'http://100.64.0.7:4330' } })).status, 200, 'its own page')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 145,
           "column": 5,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal((await call(h.port, 'POST', '/api/remote/pair', { host: 'evil.example', body: {} })).status, 403)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 146,
           "column": 5,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal((await call(h.port, 'POST', '/api/remote/pair', { headers: { Origin: 'http://evil.example' }, body: {} })).status, 403)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 149,
           "column": 5,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal(preflight.status, 403)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 150,
           "column": 5,
           "test": "'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
           "source": "assert.equal(preflight.headers['access-control-allow-origin'], undefined)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the remote listener answers only on its own Host, to callers without an Origin or with its own'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 159,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal(missing.status, 401)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 160,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal(missing.headers['www-authenticate'], 'Bearer realm=\"PodCode\"')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 177,
           "column": 7,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/state', { headers })).status, 401, JSON.stringify(headers))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 180,
           "column": 7,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal((await call(h.port, 'GET', url)).status, 401, url)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 183,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal(ok.status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 184,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.ok(Array.isArray((ok.body as { agents: unknown[] }).agents))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 187,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal('profile' in state, false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 188,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal('super' in state, false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 189,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.deepEqual(Object.keys(state.settings as object).filter(k => k.startsWith('super')), [])",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 190,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal(typeof state.home, 'string')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 192,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal(hello.status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 193,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal((hello.body as { device: { id: string } }).device.id, id)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 194,
           "column": 5,
           "test": "'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
           "source": "assert.equal(hello.headers['cache-control'], 'no-store')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every HTTP request needs the device token in the Authorization header: never a query, cookie or the local key'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 203,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws')).status, 401, 'no token')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 204,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, `/ws?token=${token}`)).status, 401, 'query')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 205,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws', { headers: auth(bad) })).status, 401, 'bad header token')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 206,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws', { protocols: [REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX + bad] })).status, 401, 'bad subprotocol token')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 207,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws', { protocols: [REMOTE_TOKEN_PROTOCOL_PREFIX + token] })).status, 400, 'token protocol alone would have to be echoed')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 208,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws', { headers: auth(token), origin: 'http://evil.example' })).status, 403, 'foreign Origin')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 209,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws', { headers: auth(token), host: 'evil.example' })).status, 403, 'rebound Host')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 210,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws/terminal/term_x')).status, 401, 'terminal without a token')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 211,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/browser-bridge', { headers: auth(token) })).status, 404, 'the desktop browser bridge is never remote')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 212,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await connect(h.port, '/ws/other', { headers: auth(token) })).status, 404)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 215,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.ok(viaHeader.ws)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 217,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal(first.type, 'snapshot')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 218,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal('profile' in first.data, false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 219,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal('super' in first.data, false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 220,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.deepEqual(Object.keys(first.data.settings as object).filter(k => k.startsWith('super')), [])",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 222,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.ok(viaProtocol.ws)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 223,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal(viaProtocol.ws.protocol, REMOTE_PROTOCOL)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 224,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal((await viaProtocol.next()).type, 'snapshot')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 225,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.deepEqual(await viaProtocol.next(), { type: 'terminals', terminals: [] })",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 227,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.deepEqual(await viaProtocol.next(), { type: 'browserTabs', tabs: [] })",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 238,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.deepEqual(await viaProtocol.next(), { type: 'refs' })",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/remote_server.rs::both_device_feeds_drop_private_events_and_receive_only_the_following_refs_event",
+          "reason": "The actual native Hub with both device views drops profile/super/full snapshot/settings and produces only refs."
         },
         {
           "line": 239,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal(await viaHeader.next().then(e => e.type), 'terminals')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 240,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.equal(await viaHeader.next().then(e => e.type), 'browserTabs')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 241,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.deepEqual(await viaHeader.next(), { type: 'refs' }, 'the other device\\'s socket the same')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/remote_server.rs::both_device_feeds_drop_private_events_and_receive_only_the_following_refs_event",
+          "reason": "Both native device queues contain exactly one refs frame and no preceding private frames or extra events."
         },
         {
           "line": 242,
           "column": 5,
           "test": "'every WebSocket needs the device token in a header or its subprotocol, never the query; the server never echoes it'",
           "source": "assert.deepEqual([...viaProtocol.events, ...viaHeader.events], [], 'nothing else queued')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/remote_server.rs::both_device_feeds_drop_private_events_and_receive_only_the_following_refs_event",
+          "reason": "Both native device queues contain exactly one refs frame and no preceding private frames or extra events."
         },
         {
           "line": 252,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal((await call(h.port, 'POST', '/api/remote/pair', { body: { code: 'A'.repeat(43), name: 'Guess' } })).status, 403)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 254,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(paired.status, 201)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 255,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(paired.headers['cache-control'], 'no-store')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 257,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(apiVersion, REMOTE_API_VERSION, 'the client learns the API version when it pairs')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 258,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(typeof server.version, 'string')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 259,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(device.name, 'M3 laptop')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 260,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(device.lastAddress, '127.0.0.1')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 261,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/remote/hello', { headers: auth(token) })).status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 262,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal((await call(h.port, 'POST', '/api/remote/pair', { body: { code, name: 'Again' } })).status, 403, 'single use')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 265,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal((await call(h.port, 'POST', `/api/remote/pair?code=${next}`, { body: {} })).status, 403)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 266,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal((await call(h.port, 'POST', '/api/remote/pair', { body: { code: 'B'.repeat(43) } })).status, 403)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 268,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(PAIR_LIMIT_PER_PEER, 5)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/remote_server.rs::remote_listener_uses_the_frozen_complete_route_inventory_and_five_pairing_attempts",
+          "reason": "Asserts the exact native pairing limit 5; the listener test also exercises five requests and refuses the sixth."
         },
         {
           "line": 270,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(limited.status, 429)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 271,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.ok(Number(limited.headers['retry-after']) >= 1)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 272,
           "column": 5,
           "test": "'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
           "source": "assert.equal(h.access.devices().length, 1)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'pairing over the listener: the code becomes a working token once, and attempts are rate-limited'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 287,
           "column": 5,
           "test": "'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
           "source": "assert.deepEqual(served, [], 'none reachable remotely')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 294,
           "column": 7,
           "test": "'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
           "source": "assert.ok(!(withToken.status === 404 && (withToken.body as { error?: string }).error === 'Not found.'), `${key} is served`)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 295,
           "column": 7,
           "test": "'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
           "source": "assert.notEqual(withToken.status, 401, key)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 297,
           "column": 5,
           "test": "'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
           "source": "assert.deepEqual(open, [], 'every remote route needs the token')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 299,
           "column": 5,
           "test": "'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
           "source": "assert.equal((await call(h.port, 'GET', '/API/state', { headers: auth(token) })).status, 404)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 300,
           "column": 5,
           "test": "'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
           "source": "assert.equal((await call(h.port, 'GET', '/', { headers: auth(token) })).status, 404)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'default deny: every local-only route is 404 on the remote listener even with a valid token; remote routes need one'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 314,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal(kept.status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 317,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal(created.status, 201)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 324,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.ok(feed.ws && ownSocket.ws && localSocket.ws && phoneFeed.ws)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 330,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal(h.access.revoke(laptop.id), true)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 332,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal(h.terminals.has(own), false, 'the terminal the laptop opened is ended')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 333,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal(h.terminals.has(local.id), true, 'the user\\'s own terminal stays')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 334,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal(phoneFeed.ws.readyState, WebSocket.OPEN, 'another device is untouched')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 335,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/state', { headers: auth(laptop.token) })).status, 401)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 336,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal((await connect(h.port, '/ws', { headers: auth(laptop.token) })).status, 401)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 337,
           "column": 5,
           "test": "'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/state', { headers: auth(phone.token) })).status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'revoking a device closes its sockets and kept-alive connection and ends its terminals at once; others carry on'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 353,
           "column": 5,
           "test": "'closing the listener (turning remote access off) ends every remote socket and device terminal'",
           "source": "assert.ok(feed.ws && h.terminals.has(id))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'closing the listener (turning remote access off) ends every remote socket and device terminal'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 356,
           "column": 5,
           "test": "'closing the listener (turning remote access off) ends every remote socket and device terminal'",
           "source": "assert.equal(h.terminals.has(id), false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'closing the listener (turning remote access off) ends every remote socket and device terminal'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 357,
           "column": 5,
           "test": "'closing the listener (turning remote access off) ends every remote socket and device terminal'",
           "source": "assert.equal(h.remote.http.listening, false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::closing the listener",
+          "reason": "Native remote state becomes off and a fresh connection is refused with ECONNREFUSED, proving the old listener no longer listens."
         },
         {
           "line": 367,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.equal(hello.apiVersion, REMOTE_API_VERSION)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 368,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.equal(REMOTE_API_VERSION, 1)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 369,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.equal(hello.instanceId, h.access.instanceId(), 'which PodCode this is, whatever address reached it')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 371,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.deepEqual(hello.server, { version: pkg.version, commit: null, build: null })",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 372,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.equal(hello.device.name, 'M3 laptop')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 374,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.equal((await call(h.port, 'GET', '/api/health')).status, 401)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 387,
           "column": 5,
           "test": "'hello tells a paired client the remote API version and which build answers'",
           "source": "assert.deepEqual(hello.server, { version: '9.9.9', commit: 'abc1234', build: '9.9.9+abc1234@2026-11-23T21:00:00.000Z' })",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'hello tells a paired client the remote API version and which build answers'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 409,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.ok(paired.ok)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::boot/pair",
+          "reason": "Native pairing helper requires 201 before returning the device token used by all PATCH assertions."
         },
         {
           "line": 416,
           "column": 7,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(reply.status, 403, JSON.stringify(body))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 417,
           "column": 7,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((reply.body as { code?: string }).code, 'field-not-allowed', JSON.stringify(body))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 419,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((await patch(agent.id, ['model'])).status, 400, 'not an object')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 420,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: 'model' })).status, 400)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 423,
           "column": 7,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((await patch(agent.id, body)).status, 400, JSON.stringify(body))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 425,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.deepEqual(now(), before, 'nothing changed by a refused change')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 431,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(changed.status, 200, JSON.stringify(changed.body))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 433,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(after.name, 'Eve')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 434,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(after.autonomy, 'full', 'bypass, as the user accepted (ACH-D129)')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 435,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(after.role, 'reviewer')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 436,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(after.instructions, 'Review every change.')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 437,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(after.dreaming, false)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 438,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.deepEqual(after.avatar, { shape: 'kite', color: 'plum', eyes: 'tall' })",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 439,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.deepEqual(after.projectIds, [project.id, other.id])",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 440,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(after.serviceTier, 'priority')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 442,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((await patch(sup.id, { model: 'claude-opus-5-5', effort: 'low' })).status, 200)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 445,
           "column": 7,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(reply.status, 403, JSON.stringify(body))",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 446,
           "column": 7,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((reply.body as { code?: string }).code, 'super-not-allowed')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 448,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal(h.manager.snapshot().agents.find(a => a.id === sup.id)!.instructions, sup.instructions)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 449,
           "column": 5,
           "test": "'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
           "source": "assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { body: { model: 'x' } })).status, 401, 'and only with a token')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'a paired device changes an agent\\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\\'s other settings are refused'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 463,
           "column": 5,
           "test": "'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
           "source": "assert.ok(terminal.ws)",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 468,
           "column": 5,
           "test": "'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
           "source": "assert.ok(terminal.output().includes('\\u001b[?1034h'), 'the escape arrives as it is')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 469,
           "column": 5,
           "test": "'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
           "source": "assert.equal(terminal.events.length, 0, 'nothing on a terminal socket is read as an event')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         },
         {
           "line": 471,
           "column": 5,
           "test": "'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
           "source": "assert.equal((await feed.next()).type, 'snapshot', 'the feed is still JSON')",
-          "disposition": "pending",
-          "target": "tests/remoteServer.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "tests/remoteServer.test.ts::'the test socket helper keeps a terminal\\'s shell bytes raw; only the /ws feed is JSON (ACH-111)'",
+          "reason": "The original transport vectors and assertions now use an isolated Rust-only listener, native store, terminals and engine stand-in."
         }
       ]
     },
@@ -11314,567 +11314,567 @@
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(out.done, 'restart')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 69,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.match(String(out.note), /restart slot builds the newest local main/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 70,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(t.slot.starts.length, 1)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 72,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.deepEqual({ ...t.slot.starts[0], origin: undefined }, { repo: t.repoDir, dataDir: t.store.dataDir, appPath: path.join(t.dir, 'PodCode.app'), runtime: '/usr/bin/true', origin: undefined })",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 73,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.match(t.slot.starts[0].origin!, /^http:\\/\\/127\\.0\\.0\\.1:\\d+$/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 75,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(t.entries().length, 1)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 76,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(entry.tool, 'take_action')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 77,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(entry.why, 'The board is merged.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 78,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(entry.restartSlot?.id, RUN)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 79,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(entry.restartSlot?.repo, t.repoDir)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 80,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(entry.restartSlot?.done, false)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 81,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.match(entry.summary, /^Restart to the newest main: armed\\./)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 82,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal((entry.undo as { how?: string } | undefined)?.how, 'Restart onto the backup app.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 83,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.equal(t.manager.snapshot().messages.length, messages, 'no task handed to an agent')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 84,
           "column": 3,
           "test": "'take_action restart arms the slot with PodCode\\'s paths, records one Decisions entry, and hands no agent a verifier'",
           "source": "assert.ok(t.timer(), 'the entry is followed')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 92,
           "column": 3,
           "test": "'asked again while it is armed: no second slot or entry; the slot takes the newest main itself'",
           "source": "assert.equal(t.slot.starts.length, 1, 'no second slot')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 93,
           "column": 3,
           "test": "'asked again while it is armed: no second slot or entry; the slot takes the newest main itself'",
           "source": "assert.equal(t.entries().length, 1, 'no second entry')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 94,
           "column": 3,
           "test": "'asked again while it is armed: no second slot or entry; the slot takes the newest main itself'",
           "source": "assert.match(String(again.note), /armed already\\. It builds the newest local main by itself/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 98,
           "column": 3,
           "test": "'asked again while it is armed: no second slot or entry; the slot takes the newest main itself'",
           "source": "assert.equal(t.entries()[0].summary, 'Restart to bbbbbbb: building it.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 102,
           "column": 3,
           "test": "'asked again while it is armed: no second slot or entry; the slot takes the newest main itself'",
           "source": "assert.equal(t.slot.starts.length, 1)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 103,
           "column": 3,
           "test": "'asked again while it is armed: no second slot or entry; the slot takes the newest main itself'",
           "source": "assert.match(String(late.note), /under way now\\. Ask again once it is verified/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 113,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(line(), 'Restart to aaaaaaa: building it.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 116,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(line(), 'Restart to aaaaaaa: built, waiting for no agent mid-turn (2 agents mid-turn).')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 118,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.deepEqual(link.checks.map(c => c.name), NAMES, 'every check, in the slot\\'s order')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 119,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.deepEqual(link.checks.find(c => c.name === 'idle'), { name: 'idle', status: 'waiting', detail: '2 agents mid-turn' })",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 122,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(line(), 'Restart to aaaaaaa: restarting PodCode.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 125,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(line(), 'Restart to aaaaaaa: restarted, checking it (4 of 15 checks passed).')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 126,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.pending().length, 0, 'nothing told before it is final')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 129,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.entries().length, 1)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 130,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.entries()[0].id, id, 'the same entry, changed in place')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 131,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(line(), 'Restart to aaaaaaa: verified, all 15 checks passed.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 132,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.entries()[0].restartSlot?.done, true)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 133,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.entries()[0].restartSlot?.backup, '/data/restart-slot/run/previous.app')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 134,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.pending().length, 1)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 135,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.pending()[0].text, 'Restart to aaaaaaa: verified, all 15 checks passed.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 136,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.timer(), null, 'no longer followed')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 138,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.pending().length, 1, 'told once')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 141,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.slot.starts.length, 2)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 142,
           "column": 3,
           "test": "'its one entry follows the slot in place, with each check, until verified; the SuperAgent hears it once'",
           "source": "assert.equal(t.entries().length, 2)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 151,
           "column": 3,
           "test": "'a failed check says so plainly and names the last good build'",
           "source": "assert.equal(t.entries()[0].summary, 'Restart to aaaaaaa failed: the build check failed: npm run dist exited 1. Nothing was replaced: the installed app is still the last good build.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 152,
           "column": 3,
           "test": "'a failed check says so plainly and names the last good build'",
           "source": "assert.match(t.pending()[0].text, /Checks not passed: .*build: failed \\(npm run dist exited 1\\)/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 158,
           "column": 3,
           "test": "'a failed check says so plainly and names the last good build'",
           "source": "assert.equal(t.entries()[0].summary, 'Restart to bbbbbbb failed: the signature check failed: Authority changed from PodCode Dev. The last good build is the backup at /data/restart-slot/run/previous.app.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 159,
           "column": 3,
           "test": "'a failed check says so plainly and names the last good build'",
           "source": "assert.equal(t.entries()[0].restartSlot?.done, true)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry",
+          "reason": "Original paths, one entry, retargeting, phase text, all 15 checks, notification counts and undo persist on the real native desk. Paused-clock slot read counts prove follow-up starts and stops; the injected Slot never launches a worker."
         },
         {
           "line": 176,
           "column": 3,
           "test": "'a restarted server picks the open entry up again; a slot record that is gone ends it plainly'",
           "source": "assert.equal(entry().summary, 'Restart to aaaaaaa: restarted, checking it (1 of 15 checks passed).')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::a_new_desk_resumes_the_persisted_entry_then_stops_when_its_slot_is_replaced",
+          "reason": "A fresh native desk follows the same stored action and marks its replaced record final, preserving the original run IDs and summary literals."
         },
         {
           "line": 177,
           "column": 3,
           "test": "'a restarted server picks the open entry up again; a slot record that is gone ends it plainly'",
           "source": "assert.ok((fresh as unknown as { restartTimer: unknown }).restartTimer, 'followed again')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::a_new_desk_resumes_the_persisted_entry_then_stops_when_its_slot_is_replaced",
+          "reason": "A fresh native desk follows the same stored action and marks its replaced record final, preserving the original run IDs and summary literals."
         },
         {
           "line": 181,
           "column": 3,
           "test": "'a restarted server picks the open entry up again; a slot record that is gone ends it plainly'",
           "source": "assert.match(entry().summary, /^Restart: its slot record is gone or replaced by another run, so it is no longer followed\\. Check PodCode by hand\\.$/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::a_new_desk_resumes_the_persisted_entry_then_stops_when_its_slot_is_replaced",
+          "reason": "A fresh native desk follows the same stored action and marks its replaced record final, preserving the original run IDs and summary literals."
         },
         {
           "line": 182,
           "column": 3,
           "test": "'a restarted server picks the open entry up again; a slot record that is gone ends it plainly'",
           "source": "assert.equal(entry().restartSlot?.done, true)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::a_new_desk_resumes_the_persisted_entry_then_stops_when_its_slot_is_replaced",
+          "reason": "A fresh native desk follows the same stored action and marks its replaced record final, preserving the original run IDs and summary literals."
         },
         {
           "line": 183,
           "column": 3,
           "test": "'a restarted server picks the open entry up again; a slot record that is gone ends it plainly'",
           "source": "assert.equal((fresh as unknown as { restartTimer: unknown }).restartTimer, null)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::a_new_desk_resumes_the_persisted_entry_then_stops_when_its_slot_is_replaced",
+          "reason": "A fresh native desk follows the same stored action and marks its replaced record final, preserving the original run IDs and summary literals."
         },
         {
           "line": 188,
           "column": 9,
           "test": "'a restart needs its project and a Node outside PodCode; the slot failing to start is said plainly'",
           "source": "assert.rejects(t.manager.commsTool((t.runners.get(t.sup.id)!.at(-1)!.ctx.commsToken!), 'take_action', { kind: 'restart', summary: 'Restart', why: 'x', agent: 'Ada', undo: 'Back.' }), e => status(e) === 400 && /names its project/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 190,
           "column": 9,
           "test": "'a restart needs its project and a Node outside PodCode; the slot failing to start is said plainly'",
           "source": "assert.rejects(t.restart(), e => status(e) === 409 && /needs Node installed outside PodCode/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 193,
           "column": 9,
           "test": "'a restart needs its project and a Node outside PodCode; the slot failing to start is said plainly'",
           "source": "assert.rejects(t.restart(), e => status(e) === 409 && /did not start: The native desktop restart slot currently supports macOS only/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 194,
           "column": 3,
           "test": "'a restart needs its project and a Node outside PodCode; the slot failing to start is said plainly'",
           "source": "assert.equal(t.entries().length, 0, 'no entry for a restart that never started')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 201,
           "column": 9,
           "test": "'only the real server can start the slot; with no project named, PodCode\\'s own source is the one'",
           "source": "assert.rejects(t.restart(), e => status(e) === 409 && /runs only in the PodCode app/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 202,
           "column": 3,
           "test": "'only the real server can start the slot; with no project named, PodCode\\'s own source is the one'",
           "source": "assert.equal(t.entries().length, 0)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 204,
           "column": 3,
           "test": "'only the real server can start the slot; with no project named, PodCode\\'s own source is the one'",
           "source": "assert.match(fs.readFileSync(new URL('../server/index.ts', import.meta.url), 'utf8'), /^manager\\.restartSlotStart = contract \\? null : processInRust\\(\\) \\? restartSlotInRust : launchRestartWorker;$/m, 'wired where the server starts')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "The TypeScript server startup wiring and process-family bridge are retired with server/; native app-only arming is covered by the companion."
         },
         {
           "line": 213,
           "column": 3,
           "test": "'only the real server can start the slot; with no project named, PodCode\\'s own source is the one'",
           "source": "assert.equal(t.slot.starts.at(-1)?.repo, t.repoDir)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native take_action path checks the original statuses and refusal texts, produces no failed-start action, and discovers the native project marker."
         },
         {
           "line": 243,
           "column": 5,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.equal((armed.receipt as { restart: string }).restart, 'queued')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry; missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native arming receipt, single action, exact settled option object, installed app path and exact stable-Node refusal are tested without the obsolete TS HTTP handoff."
         },
         {
           "line": 244,
           "column": 5,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.equal(t.entries().length, 1, 'one Decisions entry follows it')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry; missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native arming receipt, single action, exact settled option object, installed app path and exact stable-Node refusal are tested without the obsolete TS HTTP handoff."
         },
         {
           "line": 245,
           "column": 5,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.equal(core.seen[0].path, '/__core/process/restart-slot/start')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Exact TypeScript-to-Rust private bridge URL and failed-HTTP fallback checks become unreachable when server/processCore.ts is retired. Native slot startup and its refusal remain covered."
         },
         {
           "line": 246,
           "column": 5,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.deepEqual(Object.keys(core.seen[0].body), ['repo', 'dataDir', 'appPath', 'runtime', 'origin'], 'the paths the manager settled, never an agent\\'s')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry; missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native arming receipt, single action, exact settled option object, installed app path and exact stable-Node refusal are tested without the obsolete TS HTTP handoff."
         },
         {
           "line": 247,
           "column": 5,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.equal(core.seen[0].body.appPath, path.join(t.dir, 'PodCode.app'))",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry; missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native arming receipt, single action, exact settled option object, installed app path and exact stable-Node refusal are tested without the obsolete TS HTTP handoff."
         },
         {
           "line": 251,
           "column": 11,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.rejects(t.restart(), (e: unknown) => (e as { status?: number }).status === 409 && (e as Error).message === 'The restart slot did not start: Use a stable Node runtime outside the replaceable app bundle.')",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/restart_wiring.rs::arm_retarget_verify_fail_and_resume_the_same_decisions_entry; missing_project_runtime_start_failure_and_app_switch_refuse_without_a_log_entry",
+          "reason": "The native arming receipt, single action, exact settled option object, installed app path and exact stable-Node refusal are tested without the obsolete TS HTTP handoff."
         },
         {
           "line": 254,
           "column": 11,
           "test": "'ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word'",
           "source": "assert.rejects(restartSlotInRust(core.seen[0].body), /did not start the restart worker/)",
-          "disposition": "pending",
-          "target": "tests/restartSlotWiring.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Exact TypeScript-to-Rust private bridge URL and failed-HTTP fallback checks become unreachable when server/processCore.ts is retired. Native slot startup and its refusal remain covered."
         }
       ]
     },
@@ -17183,36 +17183,36 @@
           "column": 5,
           "test": "'a wide directory streams bounded batches without retaining ordinary file identities'",
           "source": "assert.equal((await scanStorage(f.source)).status, 'complete')",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "ACH-279",
+          "reason": "Node fs async instrumentation (lstat count, ino/dev getters, buffering, concurrency peak); native scan is sequential; retired with server/ (ACH-279). Approved by SuperAgent e94d766f-5073-462c-94d9-3a9484640e11. Seven native storage cases pass in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 98,
           "column": 5,
           "test": "'a wide directory streams bounded batches without retaining ordinary file identities'",
           "source": "assert.equal(measured, 64)",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "ACH-279",
+          "reason": "Node fs async instrumentation (lstat count, ino/dev getters, buffering, concurrency peak); native scan is sequential; retired with server/ (ACH-279). Approved by SuperAgent e94d766f-5073-462c-94d9-3a9484640e11. Seven native storage cases pass in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 99,
           "column": 5,
           "test": "'a wide directory streams bounded batches without retaining ordinary file identities'",
           "source": "assert.equal(identityReads, 0)",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "ACH-279",
+          "reason": "Node fs async instrumentation (lstat count, ino/dev getters, buffering, concurrency peak); native scan is sequential; retired with server/ (ACH-279). Approved by SuperAgent e94d766f-5073-462c-94d9-3a9484640e11. Seven native storage cases pass in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 100,
           "column": 5,
           "test": "'a wide directory streams bounded batches without retaining ordinary file identities'",
           "source": "assert.ok(peakAhead <= 8, `entries buffered ahead of measurement: ${peakAhead}`)",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "ACH-279",
+          "reason": "Node fs async instrumentation (lstat count, ino/dev getters, buffering, concurrency peak); native scan is sequential; retired with server/ (ACH-279). Approved by SuperAgent e94d766f-5073-462c-94d9-3a9484640e11. Seven native storage cases pass in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 110,
@@ -17372,36 +17372,36 @@
           "column": 5,
           "test": "'an unreadable subtree is partial, not silently zero, and I/O concurrency stays bounded'",
           "source": "assert.equal(result.status, 'partial')",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/storage.rs::unreadable_subtree_is_partial_with_one_error_and_nonzero_known_bytes",
+          "reason": "Native scanner reports partial, exactly one unreadable subtree error and nonzero readable workspace bytes. Verified by seven passing native storage cases in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 173,
           "column": 45,
           "test": "'an unreadable subtree is partial, not silently zero, and I/O concurrency stays bounded'",
           "source": "assert.equal(result.errors, 1)",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/storage.rs::unreadable_subtree_is_partial_with_one_error_and_nonzero_known_bytes",
+          "reason": "Native scanner reports partial, exactly one unreadable subtree error and nonzero readable workspace bytes. Verified by seven passing native storage cases in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 174,
           "column": 5,
           "test": "'an unreadable subtree is partial, not silently zero, and I/O concurrency stays bounded'",
           "source": "assert.ok(peak > 1 && peak <= 8, `peak=${peak}`)",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "ACH-279",
+          "reason": "Node fs async instrumentation (lstat count, ino/dev getters, buffering, concurrency peak); native scan is sequential; retired with server/ (ACH-279). Approved by SuperAgent e94d766f-5073-462c-94d9-3a9484640e11. Seven native storage cases pass in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 175,
           "column": 5,
           "test": "'an unreadable subtree is partial, not silently zero, and I/O concurrency stays bounded'",
           "source": "assert.ok(result.agents[0].workspace > 0)",
-          "disposition": "pending",
-          "target": "tests/storage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/storage.rs::unreadable_subtree_is_partial_with_one_error_and_nonzero_known_bytes",
+          "reason": "Native scanner reports partial, exactly one unreadable subtree error and nonzero readable workspace bytes. Verified by seven passing native storage cases in /tmp/ach-555-checks/native-storage.log."
         },
         {
           "line": 196,
