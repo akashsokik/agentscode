@@ -457,7 +457,12 @@ test('native paired memory and dreams publish namespaced edits and proposals', a
   const memory = await laptop.http('GET', `/api/agents/${agentId}/memory`);
   assert.equal(memory.status, 200, memory.text);
   assert.deepEqual(memory.json, []);
-  assert.equal(t.requests.length, before + 2, 'both went to the mini');
+  // Both went to the mini, once each. Only these two paths are counted: the laptop also asks the mini
+  // for other things in the background (a refresh, say), which may land between the two reads (ACH-575).
+  // The mini is asked under the agent's own id there (the laptop's id for it is mach_<id>--<own id>).
+  const own = agentId.split('--').pop()!;
+  const reads = t.requests.slice(before).filter(r => r.method === 'GET' && (r.path === `/api/agents/${own}/dreams` || r.path === `/api/agents/${own}/memory`)).map(r => r.path);
+  assert.deepEqual(reads, [`/api/agents/${own}/dreams`, `/api/agents/${own}/memory`], 'both went to the mini');
   assert.equal((await laptop.http('POST', `/api/agents/${agentId}/messages`, { text: 'Always keep commits small.' })).status, 202);
   const turn = await mini.engines.nextTurn({ text: 'Always keep commits small.' });
   const saved = await mini.api.comms(turn.token!, 'remember', { text: 'The user wants small commits.', why: 'They said so.' });
