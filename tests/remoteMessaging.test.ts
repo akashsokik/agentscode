@@ -60,7 +60,7 @@ test('a Mac that is gone, removed this Mac or runs an older PodCode gives a clea
 
   // The SuperAgent there: listed, never messageable from here, and the mini refuses it too.
   const sup: Agent = await t.mini.api.createSuper();
-  listed = await waitFor(async () => { const all = await t.tool('list_agents') as Listed[]; return all.some(a => a.id === t.ns(sup.id)) && all; }, 'the mini\'s SuperAgent listed');
+  listed = await waitFor(async (): Promise<Listed[] | null> => { const all = await t.tool('list_agents') as Listed[]; return all.some(a => a.id === t.ns(sup.id)) ? all : null; }, 'the mini\'s SuperAgent listed');
   assert.equal(listed.find(a => a.id === t.ns(sup.id))?.canMessage, false);
   await assert.rejects(t.tool('send_message', { to_agent_id: t.ns(sup.id), text: 'hi' }), /SuperAgent; it takes messages only from agents on its own machine/);
   const raw = await pairDevice(t.mini, t.remotePort, 'Another laptop');
