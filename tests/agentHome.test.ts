@@ -146,7 +146,6 @@ test('soul.md is the source of truth: create and PATCH write it, hand edits reac
   }
 });
 
-test.todo('ACH-574: a hand edit of soul.md is mirrored into the agent\'s instructions with an agent event, and memory.md changed on disk is announced with one memory event');
 
 test('remember and forget keep memory.md: duplicates, secrets and the cap', async () => {
   const h = await team();
