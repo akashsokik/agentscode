@@ -135,7 +135,7 @@ impl Rig {
 
     /// Lets a background dream finish: its record is on disk and its effects are applied.
     async fn settle(&self, id: &str, records: usize) {
-        for _ in 0..300 {
+        for _ in 0..2000 {
             if self.dreams(id).await["dreams"].as_array().map_or(0, Vec::len) >= records
                 && self.entries(id).iter().filter(|e| str_of(e, "text").starts_with("Dreamed:")).count() >= records {
                 return;

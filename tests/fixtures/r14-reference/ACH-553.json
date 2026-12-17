@@ -3386,14 +3386,15 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [78, 79, 84, 93, 94, 95, 103, 106, 107, 118, 121, 122, 128, 134, 135, 136, 268, 269, 311, 313, 314, 316, 317, 320, 324, 386, 387, 388, 389, 396],
+          "lines": [78, 79, 84, 93, 94, 95, 103, 106, 107, 118, 121, 122, 128, 134, 135, 136, 268, 269, 311, 313, 314, 316, 317, 320, 386, 387, 388, 389, 396],
           "reason": "Run the stub Claude turn loop, the approval, stop and resume, the SuperAgent's side answer, the model list (against the Agent SDK's recorded list) and a CLI that dies while the user is asked on the native core (startRust), whose policy answers the CLI's control requests."
         }
       ],
       "nativeCases": {
         "test-claude_turns": [
           "ach560_commands_permission_mode_and_a_reported_interrupt",
-          "a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up"
+          "a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up",
+          "ach560_a_side_answer_forks_the_session_refuses_other_tools_and_reports_usage"
         ],
         "test-ach560_claude_records": [
           "a_recorded_session_matches_the_agent_sdk",
@@ -3432,12 +3433,19 @@
           "cases": [
             "a_silent_interrupt_times_out_and_its_late_result_cannot_end_the_follow_up"
           ]
+        },
+        {
+          "lines": [324],
+          "fixture": "test('side answers through the Rust host: a fork of the running session, guarded to its tools, its answer and usage back', { skip, timeout: 60_000 }, async () => {",
+          "cases": [
+            "ach560_a_side_answer_forks_the_session_refuses_other_tools_and_reports_usage"
+          ]
         }
       ],
       "recording": {
-        "source": "07ab0076",
+        "source": "07ab00760424ef9221e2e6cce148371accd25ee7",
         "file": "tests/fixtures/r14-reference/ach560-claude.json",
-        "sha256": "4d431d81e513dd8aeec63683ff2c9cccda0bfa23caa5344bd232c9b14095c382",
+        "sha256": "f79f8b96c51b1acefd02f22c8000db09281b7d1f2f2d578e39a37e3f56e7e518",
         "note": "The Agent SDK side (head, stdin, hooks, dream answer, model list) is the expected value; the host input ExternalRunner and claudeHostDreamEngine wrote is replay input only."
       }
     },
@@ -3479,7 +3487,7 @@
       "recording": {
         "source": "c1c609a06739609256a1219827779a5830c1d459",
         "file": "tests/fixtures/r14-reference/ach560-engines.json",
-        "sha256": "2fba6c2b2baea044c30b33223a6648f04ebf6bbd5777dfe9e92690d0b7620826",
+        "sha256": "82c68a8db88757f890185a518090dce0e36dc61fdba199930c475643561adc2c",
         "note": "The in-process runners' hooks and CLI traffic are the expected values; ExternalRunner's host input is replay input only. The replay drops the policy's approval hook and its Waiting for approval activity, which the core makes now and tests/antigravity.test.ts and tests/orcacode.test.ts check end to end."
       }
     },
@@ -4181,8 +4189,8 @@
     }
   },
   "totals": {
-    "ports": 1482,
-    "retained": 265,
+    "ports": 1483,
+    "retained": 264,
     "coverage": 136,
     "pending": 58,
     "retired": 233

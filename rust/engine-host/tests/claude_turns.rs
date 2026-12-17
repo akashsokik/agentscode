@@ -278,3 +278,43 @@ async fn ach560_commands_permission_mode_and_a_reported_interrupt() {
     drop(stdin);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// ACH-560: tests/externalClaude.test.ts "side answers": a query that forks the running session,
+/// guarded to its own tools (side-answer.ndjson asks to run Bash, which is refused), answers with
+/// its text, cost and usage.
+#[tokio::test]
+async fn ach560_a_side_answer_forks_the_session_refuses_other_tools_and_reports_usage() {
+    let dir = std::env::temp_dir().join(format!("engine-host-claude-side-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = format!("{}/../../tests/fixtures/engines/claude/side-answer.ndjson", env!("CARGO_MANIFEST_DIR"));
+    let record = dir.join("record.json");
+    let mut host = Command::new(HOST).env("FAKE_ENGINE_VERSION", "2.1.321 (Claude Code)").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+    let mut stdin = host.stdin.take().unwrap();
+    let mut lines = BufReader::new(host.stdout.take().unwrap()).lines();
+    for message in [
+        json!({ "t": "hello", "protocol": 1 }),
+        json!({ "t": "query", "id": "side-1", "query": {
+            "engine": "claude", "bin": FAKE, "cwd": dir, "prompt": "What are you on?", "autonomy": "edits", "sessionId": "sess-main",
+            "env": { "FAKE_ENGINE_SCRIPT": script, "FAKE_ENGINE_RECORD": record, "NO_COLOR": "1", "PATH": std::env::var("PATH").unwrap_or_default() },
+            "kind": "turn", "forkSession": true, "persistSession": false, "onlyTools": ["Read", "mcp__podcode__list_agents"], "refusal": "Not here.",
+            "claude": { "allowedTools": ["mcp__podcode__list_agents"] },
+        } }),
+    ] {
+        stdin.write_all(format!("{message}\n").as_bytes()).await.unwrap();
+    }
+    let answer = next_of(&mut lines, "query.result").await;
+    assert_eq!(answer["id"], "side-1");
+    assert_eq!(
+        json!({ "ok": answer["ok"], "text": answer["text"], "costUsd": answer["costUsd"], "usage": answer["usage"] }),
+        json!({ "ok": true, "text": "On the long job.", "costUsd": 0, "usage": { "inputTokens": 9, "outputTokens": 2, "cacheReadTokens": 0, "cacheWriteTokens": 0 } })
+    );
+    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+    let args: Vec<String> = serde_json::from_value(recorded["args"].clone()).unwrap();
+    assert!(args.contains(&"--fork-session".to_string()) && args.contains(&"--no-session-persistence".to_string()), "{args:?}");
+    let refused = recorded["stdin"].as_str().unwrap().lines().filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|m| m["response"]["request_id"] == "guard-1").expect("the guard answered");
+    assert_eq!(refused["response"]["response"]["hookSpecificOutput"]["permissionDecision"], "deny", "only its own tools");
+    drop(stdin);
+    let _ = std::fs::remove_dir_all(dir);
+}

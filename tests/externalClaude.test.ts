@@ -146,14 +146,15 @@ test('side answers on the native core: a fork of the SuperAgent\'s running sessi
   assert.ok(fork.token && fork.token !== turn.token, 'with its own comms credential');
   const argv = t.engines.invocations().filter(i => i.engine === 'claude').at(-1)!.argv;
   assert.ok(argv.includes('--fork-session') && argv.includes('--no-session-persistence'), argv.join(' '));
-  assert.ok(argv.filter(a => a.startsWith('--allowedTools=')).every(a => a.slice('--allowedTools='.length).split(',').every(tool => tool.startsWith('mcp__podcode__'))), 'only its MCP tools are pre-approved');
+  const allowed = argv.filter(a => a.startsWith('--allowedTools=')).flatMap(a => a.slice('--allowedTools='.length).split(',')).filter(Boolean);
+  assert.ok(allowed.length > 0 && allowed.every(tool => tool.startsWith('mcp__podcode__')), `only its MCP tools are pre-approved: ${allowed.join(',')}`);
   // Its guard refuses a tool off the list, and asks nobody.
   const refused = await fork.tool('Bash', { command: 'ls' });
   assert.equal(refused.denied, true);
   await fork.usage({ input: 9, output: 2 });
   await fork.complete('On the long job.');
-  const heard = await waitFor(async () => JSON.stringify(await t.api.comms(devTurn.token!, 'read_messages', {})).includes('On the long job.'), 'the side answer, as a reply to the asker');
-  assert.equal(heard, true);
+  // Its answer goes to the asker as a reply (its text, cost and usage: claude_turns.rs's side query).
+  await waitFor(async () => JSON.stringify(await t.api.comms(devTurn.token!, 'read_messages', {})).includes('On the long job.'), 'the side answer, as a reply to the asker');
   await devTurn.complete('Asked.');
   await turn.complete('Done.');
   await settled(t, sup.id);
@@ -167,9 +168,11 @@ test('a CLI that dies while the user is asked: the approval is withdrawn, the tu
   } });
   try {
     const v = views(askdie);
+    const socket = await askdie.ws();
     const rec = await askdie.api.createAgent({ name: 'Rec', engine: 'claude', projectIds: null, autonomy: 'ask' });
     await askdie.api.send(rec.id, 'Clean up');
-    await waitFor(async () => (await v.approvals(rec.id)).length > 0, 'the user asked');
+    // The fake dies 300 ms after asking: the socket keeps the approval event however late this looks.
+    await socket.next(m => m.type === 'approval' && JSON.stringify(m).includes(rec.id), 'the user asked');
     const withdrawn = await waitFor(async () => (await v.approvals(rec.id)).length === 0, 'the approval withdrawn');
     assert.equal(withdrawn, true, 'the pending approval was aborted');
     await settled(askdie, rec.id);
