@@ -17,6 +17,8 @@ struct Scenario<'a> {
     interrupt: bool,
     step_ms: Option<u64>,
     delay_approval: bool,
+    /// Answer each approval at once with allow_once.
+    answer: bool,
     configured: bool,
 }
 
@@ -122,8 +124,10 @@ async fn replay(name: &str, options: Scenario<'_>) -> Trace {
             match event["t"].as_str().unwrap() {
                 "hello" => assert_eq!(event["protocol"], 1),
                 "control" => {
-                    assert!(options.delay_approval, "unexpected approval: {event}");
-                    sleep(Duration::from_millis(700)).await;
+                    assert!(options.delay_approval || options.answer, "unexpected approval: {event}");
+                    if options.delay_approval {
+                        sleep(Duration::from_millis(700)).await;
+                    }
                     let reply = json!({"t":"control.result","runner":"a1","id":event["id"],"response":{"kind":"allow_once"}});
                     input
                         .write_all(format!("{reply}\n").as_bytes())
@@ -463,4 +467,27 @@ async fn interrupted_recording_cancels_the_resumed_session() {
     assert_eq!(t.result["stopped"], true);
     assert_eq!(t.result["ok"], false);
     assert!(t.result.get("error").is_none());
+}
+
+/// ACH-560: antigravity.test.ts "a resume in a new process": the saved session resumes, its one
+/// command is asked about, and the host does not announce the session again.
+#[tokio::test]
+async fn resumed_recording_asks_once_and_is_not_announced_again() {
+    let session = "74b6900e-5122-4fa5-91f2-33ad2f142c45";
+    let t = replay(
+        "resume-permission-cancel",
+        Scenario {
+            session: Some(session),
+            answer: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(t.method("session/resume")[0]["params"]["sessionId"], session);
+    assert_eq!(t.events.iter().filter(|e| e["t"] == "control").count(), 1);
+    assert_eq!(t.result["ok"], true);
+    assert!(
+        !t.events.iter().any(|e| e["t"] == "session"),
+        "a resumed session is not announced again"
+    );
 }

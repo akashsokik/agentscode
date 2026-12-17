@@ -402,3 +402,21 @@ async fn stopped_agent_approval_is_bound_to_the_super_agent_and_used_once() {
         }
     }
 }
+
+/// ACH-560: antigravity.test.ts "create_agent takes it" (createAgentInput's engine list), through the
+/// SuperAgent's own create_agent tool.
+#[tokio::test]
+async fn create_agent_takes_antigravity() {
+    let t = Team::new().await;
+    let installed = json!({"available":true,"path":"/usr/bin/false","version":"1.5.21"});
+    t.core
+        .presentation
+        .set_engines_for_test(json!({"claude":installed,"codex":installed,"orcacode":installed,"antigravity":installed}))
+        .await;
+    let made = t
+        .call("create_agent", json!({"name":"Gia","engine":"antigravity","why":"test"}))
+        .await
+        .unwrap();
+    let id = made["created"]["id"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+    assert_eq!(t.core.store.lock().await.agent(&id).unwrap()["engine"], "antigravity");
+}
