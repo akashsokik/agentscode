@@ -8,7 +8,7 @@ import { startRust } from './contract/target.ts';
 // rust/podcode-core/src/core/work_ts_tests.rs (R14 final, ACH-561); tests/fixtures/r14-reference/ach561-ledger.json
 // maps every assertion that was here. What stays is shared/ code and the HTTP route, against the Rust core.
 
-test('branch names, merge messages, task ids and worktree lists parse safely', () => {
+test('branch names and merge messages parse safely', () => {
   assert.ok(mentionsBranch('Merge your feat/notes-tab (fefb31f) into main', 'feat/notes-tab'));
   assert.ok(!mentionsBranch('feat/notes-tab-2 is new', 'feat/notes-tab'));
   assert.ok(!mentionsBranch('see x/feat/notes-tab', 'feat/notes-tab'));

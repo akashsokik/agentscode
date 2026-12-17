@@ -209,7 +209,6 @@ test('a stop cancels pending check-backs and watches, and a stopped agent is nev
   await t.t.api.stop(t.ada.id);
   assert.equal((await t.agent(t.ada)).checkbacks, undefined);
   assert.equal((await t.agent(t.ada)).watches, undefined);
-  await t.t.api.stop(t.bo.id);
   await t.t.api.removeAgent(t.bo.id);
   const agents = () => t.t.api.state().then(s => s.agents as Agent[]);
   assert.equal((await agents()).some(a => a.id === t.bo.id), false);
