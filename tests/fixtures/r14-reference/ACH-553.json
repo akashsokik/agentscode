@@ -300,11 +300,11 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [108, 110, 111, 113, 115, 116, 117, 118, 119, 121, 122, 123, 126, 127, 128, 129, 130, 133, 134, 136, 137, 138, 139, 140, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 167, 168, 169, 170, 171, 172, 178, 179, 180, 181, 187, 188, 192, 199, 200, 201, 203, 209, 210, 211, 215, 216, 224, 225, 226, 230, 231],
+          "lines": [147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 178, 179, 180, 181, 187, 188, 192, 199, 200, 201, 203, 209, 210, 211, 215, 216],
           "reason": "Compare captured ACP packets, session identity, approval callbacks and mode changes from the in-process AntigravityRunner."
         },
         {
-          "lines": [336, 337, 349, 350, 351, 355, 356, 357, 358, 359, 360, 361, 362, 365, 366, 367, 368, 369, 370, 371, 372, 374, 375],
+          "lines": [349, 350, 351, 355, 356, 357, 358, 359, 360, 361, 362, 365, 366, 367, 368, 369, 370, 371, 372, 374, 375],
           "reason": "Exercise the in-process runner scheduler, input queue, stream framing and missing executable handling."
         },
         {
@@ -410,6 +410,37 @@
           "cases": [
             "core_runtime::models::ach560_models::signed_out_agy_observes_eof_and_missing_binary_returns_none"
           ]
+        },
+        {
+          "lines": [108, 110, 111, 113, 115, 116, 117, 118, 119, 121, 122, 123, 126, 127, 128, 129, 130, 133, 134, 136, 137, 138, 139, 140],
+          "fixture": "test('a new session: the comms server travels in session/new, never argv; text, tools, touched paths, usage and context come through', async () => {",
+          "cases": [
+            "recorded_session_preserves_mcp_output_and_usage",
+            "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_builds_fresh_and_resumed_prompts_and_filters_folders"
+          ]
+        },
+        {
+          "lines": [167, 168, 169, 170, 171, 172],
+          "fixture": "test('Stop sends session/cancel first and the turn ends stopped, with no error', async () => {",
+          "cases": [
+            "interrupted_recording_cancels_the_resumed_session",
+            "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_builds_fresh_and_resumed_prompts_and_filters_folders"
+          ]
+        },
+        {
+          "lines": [224, 225, 226, 230, 231],
+          "fixture": "test('autonomy, model and effort go through set_config_option; extra folders through additionalDirectories', async () => {",
+          "cases": [
+            "recorded_session_configures_model_and_thinking_level",
+            "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_builds_fresh_and_resumed_prompts_and_filters_folders"
+          ]
+        },
+        {
+          "lines": [336, 337],
+          "fixture": "test('not installed: the turn says so and nothing is spawned', async () => {",
+          "cases": [
+            "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_missing_cli_never_starts_a_host"
+          ]
         }
       ],
       "nativeCases": {
@@ -423,11 +454,16 @@
           "explicit_stop_survives_unanswered_cancel",
           "approval_wait_pauses_watchdog",
           "schedule_tool_cancels_prompt",
-          "steady_progress_resets_watchdog"
+          "steady_progress_resets_watchdog",
+          "recorded_session_preserves_mcp_output_and_usage",
+          "interrupted_recording_cancels_the_resumed_session",
+          "recorded_session_configures_model_and_thinking_level"
         ],
         "bin-podcode-core": [
           "core_runtime::models::ach560_models::agy_groups_efforts_in_picker_order",
-          "core_runtime::models::ach560_models::signed_out_agy_observes_eof_and_missing_binary_returns_none"
+          "core_runtime::models::ach560_models::signed_out_agy_observes_eof_and_missing_binary_returns_none",
+          "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_builds_fresh_and_resumed_prompts_and_filters_folders",
+          "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_missing_cli_never_starts_a_host"
         ]
       }
     },
@@ -3792,8 +3828,8 @@
     }
   },
   "totals": {
-    "ports": 1334,
-    "retained": 455,
+    "ports": 1371,
+    "retained": 418,
     "coverage": 136,
     "pending": 18,
     "retired": 231

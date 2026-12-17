@@ -17,6 +17,7 @@ struct Scenario<'a> {
     interrupt: bool,
     step_ms: Option<u64>,
     delay_approval: bool,
+    configured: bool,
 }
 
 struct Trace {
@@ -59,6 +60,12 @@ async fn replay(name: &str, options: Scenario<'_>) -> Trace {
     };
     let mut env = json!({"PATH":std::env::var("PATH").unwrap(), "FAKE_AGY_LOG":log,
         "FAKE_AGY_FIXTURE": fixtures.join(format!("synthetic-{name}.ndjson"))});
+    if name == "turn" || name == "resume-permission-cancel" {
+        env["FAKE_AGY_FIXTURE"] = json!(fixtures.join(format!("{name}.ndjson")));
+        if options.interrupt {
+            env["FAKE_AGY_PROMPT"] = json!("1");
+        }
+    }
     if options.ignore_cancel {
         env["FAKE_AGY_IGNORE_CANCEL"] = json!("1");
     }
@@ -73,12 +80,30 @@ async fn replay(name: &str, options: Scenario<'_>) -> Trace {
         .unwrap();
     let mut input = host.stdin.take().unwrap();
     let mut lines = BufReader::new(host.stdout.take().unwrap()).lines();
-    let turn = json!({"t":"turn","runner":"a1","turn":{
+    let mut turn = json!({"t":"turn","runner":"a1","turn":{
         "engine":"antigravity","bin":fake,"cwd":dir,"env":env,"sessionId":options.session,
         "prompt":"Resume only","antigravity":{"mode":"default","freshPrompt":"FULL INSTRUCTIONS\n\n---\n\nDo the thing.",
         "startMs":if name=="hang-start"{300}else{10000},
         "watchdogMs":if options.interrupt{10000}else{300},"cancelMs":if options.ignore_cancel{300}else{2000}}
     }});
+    if name == "turn" {
+        let spec = &mut turn["turn"];
+        let reference: Value =
+            serde_json::from_str(include_str!("../../podcode-core/protocols/reference.json"))
+                .unwrap();
+        spec["antigravity"]["freshPrompt"] = json!(format!(
+            "FULL INSTRUCTIONS\n{}\n\n---\n\nDo the thing.",
+            reference["antigravityNote"].as_str().unwrap()
+        ));
+        spec["antigravity"]["watchdogMs"] = json!(10000);
+        spec["mcpServers"] = json!([{"name":"podcode","command":"podcode-mcp","args":[],"env":{"PODCODE_TOKEN":"tok-secret-1"}}]);
+        if options.configured {
+            spec["antigravity"]["mode"] = json!("accept-edits");
+            spec["antigravity"]["thoughtLevel"] = json!("high");
+            spec["model"] = json!("gemini-4-hydrogen");
+            spec["directories"] = json!([dir]);
+        }
+    }
     let mut events = Vec::new();
     let mut result = None;
     let replay_turn = async {
@@ -135,6 +160,16 @@ async fn replay(name: &str, options: Scenario<'_>) -> Trace {
         .lines()
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
+    if name == "turn" {
+        let log: &Vec<Value> = &requests;
+        let made = log.iter().find(|m| m["method"] == "session/new").unwrap();
+        assert_eq!(made["params"]["cwd"], json!(dir));
+        if options.configured {
+            assert_eq!(made["params"]["additionalDirectories"], json!([dir]));
+        } else {
+            assert!(made["params"].get("additionalDirectories").is_none());
+        }
+    }
     std::fs::remove_dir_all(dir).unwrap();
     Trace {
         requests,
@@ -296,4 +331,136 @@ async fn steady_progress_resets_watchdog() {
     assert!(t.method("session/cancel").is_empty());
     assert_eq!(t.result["ok"], true);
     assert_eq!(t.result["summary"], "1\n2\n3\n4\n5\n6\n7\n8\n");
+}
+
+#[tokio::test]
+async fn recorded_session_preserves_mcp_output_and_usage() {
+    let t = replay("turn", Scenario::default()).await;
+    assert_eq!(t.requests[0]["argv"], json!(["acp"]));
+    let methods: Vec<_> = t
+        .requests
+        .iter()
+        .filter_map(|m| m["method"].as_str())
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "initialize",
+            "session/new",
+            "session/set_config_option",
+            "session/prompt"
+        ]
+    );
+    assert_eq!(
+        t.method("initialize")[0]["params"],
+        json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}})
+    );
+    let server = &t.method("session/new")[0]["params"]["mcpServers"][0];
+    assert_eq!(server["name"], "podcode");
+    assert_eq!(server["args"], json!([]));
+    assert!(server["env"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["name"] == "PODCODE_TOKEN" && e["value"] == "tok-secret-1"));
+    assert!(!t.requests[0]["argv"].to_string().contains("tok-secret-1"));
+    let config = &t.method("session/set_config_option")[0]["params"];
+    assert_eq!(config["configId"], "mode");
+    assert_eq!(config["value"], "default");
+    let prompt = t.method("session/prompt")[0]["params"]["prompt"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(prompt
+        .starts_with("FULL INSTRUCTIONS\nIn Antigravity, PodCode's tools are named mcp_podcode_"));
+    assert!(prompt.ends_with("---\n\nDo the thing."));
+    let sessions: Vec<_> = t
+        .events
+        .iter()
+        .filter(|e| e["t"] == "session")
+        .map(|e| &e["id"])
+        .collect();
+    assert_eq!(
+        sessions,
+        vec![&json!("74b6900e-5122-4fa5-91f2-33ad2f142c45")]
+    );
+    let last = |kind: &str| {
+        t.events
+            .iter()
+            .rfind(|e| e["t"] == "entry" && e["entry"]["kind"] == kind)
+            .unwrap()["entry"]
+            .clone()
+    };
+    let tool = &last("tool")["tool"];
+    assert_eq!(tool["name"], "Read");
+    assert_eq!(tool["status"], "ok");
+    assert!(tool["output"].as_str().unwrap().contains("hello from fen"));
+    assert!(t.events.iter().any(|e| e["t"] == "touched"
+        && e["paths"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("/work/demo/note.txt"))));
+    assert_eq!(last("agent")["text"], "hello from fen");
+    assert_eq!(t.result["ok"], true);
+    assert_eq!(t.result["summary"], "hello from fen");
+    assert_eq!(
+        t.result["usage"],
+        json!({"inputTokens":16788,"outputTokens":99,"cacheReadTokens":12535,"cacheWriteTokens":0})
+    );
+    assert_eq!(t.result["tokens"], 29422);
+    assert!(t.result.get("costUsd").is_none());
+    let c = t.events.iter().rfind(|e| e["t"] == "context").unwrap();
+    assert_eq!(c["used"], 14768);
+    assert_eq!(c["window"], 1048576);
+}
+
+#[tokio::test]
+async fn recorded_session_configures_model_and_thinking_level() {
+    let t = replay(
+        "turn",
+        Scenario {
+            configured: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(t.requests[0]["argv"], json!(["acp"]));
+    let configs: Vec<_> = t
+        .method("session/set_config_option")
+        .into_iter()
+        .map(|m| {
+            format!(
+                "{}={}",
+                m["params"]["configId"].as_str().unwrap(),
+                m["params"]["value"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        configs,
+        [
+            "mode=accept-edits",
+            "model=gemini-4-hydrogen",
+            "thought_level=high"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn interrupted_recording_cancels_the_resumed_session() {
+    let session = "74b6900e-5122-4fa5-91f2-33ad2f142c45";
+    let t = replay(
+        "resume-permission-cancel",
+        Scenario {
+            session: Some(session),
+            interrupt: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    let cancel = t.method("session/cancel");
+    assert_eq!(cancel.len(), 1);
+    assert_eq!(cancel[0]["params"]["sessionId"], session);
+    assert_eq!(t.result["stopped"], true);
+    assert_eq!(t.result["ok"], false);
+    assert!(t.result.get("error").is_none());
 }

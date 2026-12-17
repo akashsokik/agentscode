@@ -15,6 +15,9 @@ struct Runner {
 
 impl Runner {
     fn new() -> Self {
+        Self::for_engine("codex")
+    }
+    fn for_engine(engine: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         #[cfg(unix)]
         let binary = PathBuf::from("/bin/cat");
@@ -25,9 +28,9 @@ impl Runner {
             path
         };
         let (tx, rx) = mpsc::unbounded_channel();
-        let provider = Provider::new("a1", 1, "/w", Some(binary), "codex");
+        let provider = Provider::new("a1", 1, "/w", Some(binary), engine);
         let cx = TurnContext {
-            agent: json!({"id":"a1","engine":"codex","role":"dev","autonomy":"edits","model":"gpt-6","threadUsage":{"thread":"thread-1","usage":{"inputTokens":1,"outputTokens":1,"cacheReadTokens":0,"cacheWriteTokens":0}}}),
+            agent: json!({"id":"a1","engine":engine,"role":"dev","autonomy":"edits","model":"gpt-6","threadUsage":{"thread":"thread-1","usage":{"inputTokens":1,"outputTokens":1,"cacheReadTokens":0,"cacheWriteTokens":0}}}),
             bin: Some("/usr/bin/codex".into()),
             cwd: "/w".into(),
             env: vec![],
@@ -251,8 +254,7 @@ fn engine_selection_and_missing_host() {
 
 #[tokio::test]
 async fn claude_reuses_its_session_until_project_folders_change() {
-    let mut r = Runner::new();
-    r.provider.claude = true;
+    let mut r = Runner::for_engine("claude");
     r.cx.bin = Some("/usr/local/bin/claude".into());
     r.cx.agent =
         json!({"id":"a1","engine":"claude","role":"dev","autonomy":"ask","projectIds":null});
@@ -303,4 +305,66 @@ async fn claude_reuses_its_session_until_project_folders_change() {
     r.provider.dispose();
     r.frame("close").await;
     assert!(matches!(r.next().await, Cmd::Exited { code: Some(0), .. }));
+}
+
+#[tokio::test]
+async fn agy_builds_fresh_and_resumed_prompts_and_filters_folders() {
+    for configured in [false, true] {
+        let mut r = Runner::for_engine("antigravity");
+        r.cx.agent["autonomy"] = json!(if configured { "edits" } else { "ask" });
+        r.cx.agent["model"] = json!(if configured { "gemini-4-hydrogen" } else { "" });
+        r.cx.agent["effort"] = json!(if configured { "high" } else { "max" });
+        r.cx.bin = Some("agy".into());
+        r.cx.instructions = "FULL INSTRUCTIONS".into();
+        r.cx.token = Some("tok-secret-1".into());
+        r.cx.directories = vec!["/no/such/folder".into(), "relative".into()];
+        if configured {
+            r.cx.directories
+                .push(r._dir.path().to_str().unwrap().into());
+        }
+        r.send("Do the thing.");
+        r.frame("hello").await;
+        let frame = r.frame("turn").await;
+        let spec = &frame["turn"];
+        assert_eq!(
+            spec["mcpServers"][0]["env"]["PODCODE_TOKEN"],
+            "tok-secret-1"
+        );
+        assert_eq!(
+            spec["antigravity"]["freshPrompt"],
+            format!("FULL INSTRUCTIONS\n{ANTIGRAVITY_COMMS_NOTE}\n\n---\n\nPREPARED Do the thing.")
+        );
+        assert_eq!(
+            spec["prompt"],
+            format!(
+                "{}\n{ANTIGRAVITY_COMMS_NOTE}\n\nPREPARED Do the thing.",
+                comms_instructions()
+            )
+        );
+        if configured {
+            assert_eq!(spec["directories"], json!([r._dir.path()]));
+            assert_eq!(spec["model"], "gemini-4-hydrogen");
+            assert_eq!(spec["antigravity"]["mode"], "accept-edits");
+            assert_eq!(spec["antigravity"]["thoughtLevel"], "high");
+        } else {
+            assert_eq!(spec["directories"], json!([]));
+            assert_eq!(spec["antigravity"]["mode"], "default");
+            assert!(spec["antigravity"].get("thoughtLevel").is_none());
+        }
+        r.receive(json!({"t":"turnEnd","result":{"ok":true}}));
+        r.receive(json!({"t":"ready"}));
+        assert!(!r.provider.busy());
+        r.close().await;
+    }
+}
+
+#[tokio::test]
+async fn agy_missing_cli_never_starts_a_host() {
+    let mut r = Runner::for_engine("antigravity");
+    r.cx.bin = None;
+    r.send("Do the thing.");
+    assert!(
+        matches!(r.events.as_slice(),[Event::TurnStart(_),Event::TurnEnd(result),Event::Ready] if result["error"]==ANTIGRAVITY_NOT_INSTALLED)
+    );
+    assert!(r.provider.host.is_none());
 }

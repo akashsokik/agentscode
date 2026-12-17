@@ -11,7 +11,7 @@ import { defaultDreamEngine } from '../server/dream.ts';
 import { discoverCommands } from '../server/skills.ts';
 import type { ApprovalRequest, RunnerHooks, TurnResult } from '../server/agents/runner.ts';
 import {
-  ANTIGRAVITY_COMMS_NOTE, ANTIGRAVITY_NO_SUPER, ANTIGRAVITY_NOT_INSTALLED, ANTIGRAVITY_NOT_SIGNED_IN, antigravityArgs, antigravityFriendlyError,
+  ANTIGRAVITY_COMMS_NOTE, ANTIGRAVITY_NO_SUPER, ANTIGRAVITY_NOT_SIGNED_IN, antigravityArgs, antigravityFriendlyError,
   antigravityMcpServers, AntigravityRunner, antigravityUsage, normalizeAntigravityTool,
 } from '../server/agents/antigravity.ts';
 import { harness, projectDir, tempDir } from './helpers.ts';
@@ -102,45 +102,6 @@ const promptText = (log: Logged[]) => ((sent(log, 'session/prompt')[0]?.params?.
 const configs = (log: Logged[]) => sent(log, 'session/set_config_option').map(m => `${m.params?.configId}=${m.params?.value}`);
 const answers = (log: Logged[]) => log.filter(m => m.result && 'outcome' in m.result).map(m => m.result!.outcome as { outcome: string; optionId?: string });
 
-test('a new session: the comms server travels in session/new, never argv; text, tools, touched paths, usage and context come through', async () => {
-  const r = runnerFor({ ...base });
-  await r.turn('turn.ndjson');
-  const log = r.log();
-  assert.deepEqual(log[0].argv, ['acp']);
-  // The order the note asks for: initialize, a new session, its mode before anything else, then the prompt.
-  assert.deepEqual(methods(log), ['initialize', 'session/new', 'session/set_config_option', 'session/prompt']);
-  assert.deepEqual(sent(log, 'initialize')[0].params, { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } });
-  const made = sent(log, 'session/new')[0].params!;
-  assert.equal(made.cwd, r.dir);
-  const [server] = made.mcpServers as { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[];
-  assert.equal(server.name, 'podcode');
-  assert.ok(server.env.some(e => e.value === 'tok-secret-1'), 'the comms token goes to agy in the session\'s MCP env');
-  assert.ok(server.args.length === 0 || server.args[0].endsWith('/server/comms/mcp.ts'));
-  assert.ok(!JSON.stringify(log[0].argv).includes('tok-secret-1'), 'and never in argv');
-  assert.deepEqual(configs(log), ['mode=default']);
-  // A new session gets the full instructions, then the agy note on tool names.
-  assert.match(promptText(log), /^FULL INSTRUCTIONS\nIn Antigravity, PodCode's tools are named mcp_podcode_/);
-  assert.ok(promptText(log).endsWith('---\n\nDo the thing.'));
-  assert.deepEqual(r.sessions, ['74b6900e-5122-4fa5-91f2-33ad2f142c45']);
-
-  const tool = r.entries.filter(e => e.kind === 'tool').at(-1)!;
-  assert.equal(tool.tool?.name, 'Read');
-  assert.equal(tool.tool?.status, 'ok');
-  assert.match(tool.tool?.output ?? '', /hello from fen/);
-  assert.ok(r.touched.includes('/work/demo/note.txt'));
-  assert.equal(r.entries.filter(e => e.kind === 'agent').at(-1)?.text, 'hello from fen');
-
-  const [result] = r.results;
-  assert.equal(result.ok, true);
-  assert.equal(result.summary, 'hello from fen');
-  // agy's totalTokens (29422) is input + output + cached reads; the usage maps straight across.
-  assert.deepEqual(result.usage, { inputTokens: 16788, outputTokens: 99, cacheReadTokens: 12535, cacheWriteTokens: 0 });
-  assert.equal(result.tokens, 29422);
-  assert.equal(result.costUsd, undefined);
-  assert.deepEqual(r.contexts.at(-1), { used: 14768, window: 1048576 });
-  assert.equal(r.runner.busy, false);
-});
-
 test('a resume in a new process: session/resume with the saved id, comms rules only, and a command asked about', async () => {
   const r = runnerFor({ ...base, sessionId: '74b6900e-5122-4fa5-91f2-33ad2f142c45' });
   await r.turn('resume-permission-cancel.ndjson');
@@ -156,21 +117,6 @@ test('a resume in a new process: session/resume with the saved id, comms rules o
   assert.equal(r.results[0].ok, true);
   assert.match(r.results[0].summary, /agy-ok/);
   assert.deepEqual(r.sessions, [], 'a resumed session is not announced again');
-});
-
-test('Stop sends session/cancel first and the turn ends stopped, with no error', async () => {
-  const r = runnerFor({ ...base, sessionId: '74b6900e-5122-4fa5-91f2-33ad2f142c45' });
-  let asked = false;
-  await r.turn('resume-permission-cancel.ndjson', { FAKE_AGY_PROMPT: '1' }, {
-    onEntry: entry => { if (entry.kind === 'agent' && !asked) { asked = true; void r.runner.interrupt(); } },
-  });
-  const log = r.log();
-  assert.equal(sent(log, 'session/cancel').length, 1);
-  assert.equal(sent(log, 'session/cancel')[0].params?.sessionId, '74b6900e-5122-4fa5-91f2-33ad2f142c45');
-  assert.equal(r.results[0].stopped, true);
-  assert.equal(r.results[0].ok, false);
-  assert.equal(r.results[0].error, undefined);
-  assert.equal(r.runner.busy, false);
 });
 
 test('a PodCode tool runs unasked, shown under its MCP name', async () => {
@@ -215,28 +161,6 @@ test('full autonomy and the SuperAgent: full answers yes unasked; the SuperAgent
   await sup.turn('synthetic-permissions.ndjson');
   assert.deepEqual(sup.approvals, []);
   assert.deepEqual(answers(sup.log()).map(a => a.optionId), ['deny', 'deny']);
-});
-
-test('autonomy, model and effort go through set_config_option; extra folders through additionalDirectories', async () => {
-  const extra = tempDir('agy-extra');
-  const r = runnerFor({ ...base, autonomy: 'edits', model: 'gemini-4-hydrogen', effort: 'high' }, { directories: [extra, '/no/such/folder', 'relative'] });
-  await r.turn('turn.ndjson');
-  const log = r.log();
-  assert.deepEqual(configs(log), ['mode=accept-edits', 'model=gemini-4-hydrogen', 'thought_level=high']);
-  assert.deepEqual(sent(log, 'session/new')[0].params?.additionalDirectories, [extra]);
-  assert.deepEqual(log[0].argv, ['acp']);
-
-  const plain = runnerFor({ ...base, effort: 'max' });
-  await plain.turn('turn.ndjson');
-  assert.deepEqual(configs(plain.log()), ['mode=default'], 'an effort agy does not know is left out');
-  assert.equal(sent(plain.log(), 'session/new')[0].params?.additionalDirectories, undefined);
-});
-
-test('not installed: the turn says so and nothing is spawned', async () => {
-  const r = runnerFor({ ...base }, { binPath: null });
-  await r.turn('turn.ndjson');
-  assert.equal(r.results[0].error, ANTIGRAVITY_NOT_INSTALLED);
-  assert.deepEqual(r.log(), []);
 });
 
 test('a message sent during a turn waits for it, then runs in its own process', async () => {
