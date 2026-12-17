@@ -6,10 +6,10 @@
     "SuperAgent 7d3e315a-eb17-4186-911c-40a23c2e945b: test-only main.rs registration and retention of unmatched manager/claim/paired-machine cases"
   ],
   "counts": {
-    "ported-rust": 436,
+    "ported-rust": 458,
     "retained-tooling": 13,
     "ported-native-http": 407,
-    "retained-backend": 298,
+    "retained-backend": 276,
     "retained-electron": 40,
     "retired-by-design-J": 11,
     "retained-shared": 5,
@@ -5972,10 +5972,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/machines.test.ts",
-            "test": "one PodCode reached by two addresses (LAN, then Tailscale) stays one machine",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: one PodCode reached by two addresses (LAN, then Tailscale) stays one machine. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/tests/r14_g_o.rs",
+            "test": "machine_identity_ports::one_instance_reached_by_lan_then_tailscale_is_one_machine_and_one_agent",
+            "reason": "The original same-instance, spoofed-instance relay and replacement-instance observations run through native Machines plus native RemoteAccess redemption, authentication and host-bound proof. Transport is injected; the persisted record and token are reloaded from disk, all spoof-host calls are captured for secret leakage, and the namespaced snapshot retains one agent."
           }
         },
         {
@@ -6083,10 +6083,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/machines.test.ts",
-            "test": "another host that claims a known machine's instance id never takes over its record, even by relaying the proof",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: another host that claims a known machine's instance id never takes over its record, even by relaying the proof. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/tests/r14_g_o.rs",
+            "test": "machine_identity_ports::a_relayed_instance_proof_cannot_take_over_the_record_or_receive_its_secret",
+            "reason": "The original same-instance, spoofed-instance relay and replacement-instance observations run through native Machines plus native RemoteAccess redemption, authentication and host-bound proof. Transport is injected; the persisted record and token are reloaded from disk, all spoof-host calls are captured for secret leakage, and the namespaced snapshot retains one agent."
           }
         },
         {
@@ -6121,10 +6121,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/machines.test.ts",
-            "test": "another PodCode now at a known machine's address is a new machine",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: another PodCode now at a known machine's address is a new machine. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/tests/r14_g_o.rs",
+            "test": "machine_identity_ports::another_instance_at_the_same_address_keeps_both_records_and_the_old_token",
+            "reason": "The original same-instance, spoofed-instance relay and replacement-instance observations run through native Machines plus native RemoteAccess redemption, authentication and host-bound proof. Transport is injected; the persisted record and token are reloaded from disk, all spoof-host calls are captured for secret leakage, and the namespaced snapshot retains one agent."
           }
         },
         {

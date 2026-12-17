@@ -1057,7 +1057,10 @@ mod machine_connection_ports {
             .serve(&Request {
                 method: "POST".into(),
                 target: "/api/machines".into(),
-                headers: vec![("content-type".into(), "application/json".into()), ("content-length".into(), body.len().to_string())],
+                headers: vec![
+                    ("content-type".into(), "application/json".into()),
+                    ("content-length".into(), body.len().to_string()),
+                ],
                 body,
             })
             .await;
@@ -1204,97 +1207,253 @@ mod machine_identity_ports {
     impl Peers {
         fn new() -> Arc<Self> {
             let dirs: Vec<_> = (0..2).map(|_| tempfile::tempdir().unwrap()).collect();
-            let mut access: Vec<_> = dirs.iter().map(|d| RemoteAccess::new(d.path(), Box::new(|| 1000.0), os_entropy())).collect();
+            let mut access: Vec<_> = dirs
+                .iter()
+                .map(|d| RemoteAccess::new(d.path(), Box::new(|| 1000.0), os_entropy()))
+                .collect();
             let (code, _) = access[0].create_pairing();
-            let PairResult::Paired { token, .. } = access[0].redeem(Some(&json!(code)), Some(&json!("B")), None).unwrap() else { panic!("relay device pairs") };
-            Arc::new(Self { _dirs: dirs, access: access.into_iter().map(Mutex::new).collect(), swapped: AtomicBool::new(false), seen_spoof: Mutex::new(vec![]), relay_token: token })
+            let PairResult::Paired { token, .. } = access[0]
+                .redeem(Some(&json!(code)), Some(&json!("B")), None)
+                .unwrap()
+            else {
+                panic!("relay device pairs")
+            };
+            Arc::new(Self {
+                _dirs: dirs,
+                access: access.into_iter().map(Mutex::new).collect(),
+                swapped: AtomicBool::new(false),
+                seen_spoof: Mutex::new(vec![]),
+                relay_token: token,
+            })
         }
         fn link(&self, host: &str, peer: usize) -> String {
             let (code, _) = self.access[peer].lock().unwrap().create_pairing();
             format!("podcode://{host}:4330/pair#{code}")
         }
-        fn instance(&self, peer: usize) -> String { self.access[peer].lock().unwrap().instance_id().unwrap() }
+        fn instance(&self, peer: usize) -> String {
+            self.access[peer].lock().unwrap().instance_id().unwrap()
+        }
     }
     impl Caller for Peers {
-        fn call(&self, dest: Dest, o: CallOptions) -> BoxFuture<'static, Result<CallResult, ConnectError>> {
+        fn call(
+            &self,
+            dest: Dest,
+            o: CallOptions,
+        ) -> BoxFuture<'static, Result<CallResult, ConnectError>> {
             let spoof = dest.host == "192.168.0.66";
-            let mut a = self.access[usize::from(self.swapped.load(Ordering::SeqCst))].lock().unwrap();
-            let body: Value = o.body.as_ref().map(|b| serde_json::from_slice(b).unwrap()).unwrap_or(Value::Null);
-            if spoof { self.seen_spoof.lock().unwrap().push(json!({"path":o.path,"token":o.token,"body":body})); }
+            let mut a = self.access[usize::from(self.swapped.load(Ordering::SeqCst))]
+                .lock()
+                .unwrap();
+            let body: Value = o
+                .body
+                .as_ref()
+                .map(|b| serde_json::from_slice(b).unwrap())
+                .unwrap_or(Value::Null);
+            if spoof {
+                self.seen_spoof
+                    .lock()
+                    .unwrap()
+                    .push(json!({"path":o.path,"token":o.token,"body":body}));
+            }
             let (status, answer) = match o.path.as_str() {
                 "/api/remote/pair" => {
                     let (token, device) = if spoof {
-                        (format!("dev_fedcba9876543210.{}", "Z".repeat(43)), json!({"id":"dev_fedcba9876543210","name":"M3 laptop","createdAt":1,"lastSeenAt":1,"lastAddress":null}))
+                        (
+                            format!("dev_fedcba9876543210.{}", "Z".repeat(43)),
+                            json!({"id":"dev_fedcba9876543210","name":"M3 laptop","createdAt":1,"lastSeenAt":1,"lastAddress":null}),
+                        )
                     } else {
-                        let PairResult::Paired { token, device } = a.redeem(body.get("code"), body.get("name"), None).unwrap() else { panic!("fresh pairing code") };
+                        let PairResult::Paired { token, device } =
+                            a.redeem(body.get("code"), body.get("name"), None).unwrap()
+                        else {
+                            panic!("fresh pairing code")
+                        };
                         (token, device.to_json())
                     };
-                    (201, json!({"token":token,"device":device,"machine":"mac-mini","instanceId":a.instance_id().unwrap(),"apiVersion":1,"server":null}))
+                    (
+                        201,
+                        json!({"token":token,"device":device,"machine":"mac-mini","instanceId":a.instance_id().unwrap(),"apiVersion":1,"server":null}),
+                    )
                 }
                 "/api/remote/hello" => {
-                    if !spoof { assert!(a.verify(o.token.as_ref().map(|s| json!(s)).as_ref(), None).unwrap().is_some()); }
-                    (200,json!({"device":{},"machine":"mac-mini","instanceId":a.instance_id().unwrap(),"platform":"darwin","apiVersion":1,"server":null}))
+                    if !spoof {
+                        assert!(a
+                            .verify(o.token.as_ref().map(|s| json!(s)).as_ref(), None)
+                            .unwrap()
+                            .is_some());
+                    }
+                    (
+                        200,
+                        json!({"device":{},"machine":"mac-mini","instanceId":a.instance_id().unwrap(),"platform":"darwin","apiVersion":1,"server":null}),
+                    )
                 }
                 "/api/remote/prove" => {
-                    let auth = if spoof { &self.relay_token } else { o.token.as_ref().unwrap() };
+                    let auth = if spoof {
+                        &self.relay_token
+                    } else {
+                        o.token.as_ref().unwrap()
+                    };
                     assert!(a.verify(Some(&json!(auth)), None).unwrap().is_some());
-                    let host = if spoof { "100.64.0.7:4330".into() } else { format!("{}:{}", dest.host, dest.port) };
-                    (200,json!({"proof":a.prove(body.get("deviceId"), &host, body.get("nonce")).unwrap()}))
+                    let host = if spoof {
+                        "100.64.0.7:4330".into()
+                    } else {
+                        format!("{}:{}", dest.host, dest.port)
+                    };
+                    (
+                        200,
+                        json!({"proof":a.prove(body.get("deviceId"), &host, body.get("nonce")).unwrap()}),
+                    )
                 }
                 path => panic!("unexpected peer route {path}"),
             };
-            Box::pin(async move { Ok(CallResult { status, headers:vec![("content-type".into(),"application/json".into())], body:answer.to_string().into_bytes() }) })
+            Box::pin(async move {
+                Ok(CallResult {
+                    status,
+                    headers: vec![("content-type".into(), "application/json".into())],
+                    body: answer.to_string().into_bytes(),
+                })
+            })
         }
     }
     struct Feed;
     impl Feeds for Feed {
-        fn open(&self, m: Weak<Machines>, id: &str, feed: u64, _: &str, _: &MachineTarget, _: &str) {
+        fn open(
+            &self,
+            m: Weak<Machines>,
+            id: &str,
+            feed: u64,
+            _: &str,
+            _: &MachineTarget,
+            _: &str,
+        ) {
             let id = id.to_owned();
-            tokio::spawn(async move { if let Some(m)=m.upgrade() { m.feed_event(&id,Some(feed),json!({"type":"snapshot","data":{"agents":[{"id":"mo","name":"Mo","engine":"claude","status":"idle"}],"projects":[]}})).await; } });
+            tokio::spawn(async move {
+                if let Some(m) = m.upgrade() {
+                    m.feed_event(&id,Some(feed),json!({"type":"snapshot","data":{"agents":[{"id":"mo","name":"Mo","engine":"claude","status":"idle"}],"projects":[]}})).await;
+                }
+            });
         }
         fn close(&self, _: &str, _: u64) {}
     }
     fn rig() -> (tempfile::TempDir, Arc<Machines>, Arc<Peers>) {
-        let dir=tempfile::tempdir().unwrap(); let peers=Peers::new();
-        let m=Machines::new(Deps { store:store(dir.path(),Box::new(PlainSealer)),hub:Arc::new(|_|{}),local:Arc::new(Unused),local_network:None,route:Arc::new(DirectRoute{dial:None}),caller:peers.clone(),feeds:Arc::new(Feed),timings:Timings::default(),device_name:Arc::new(||"M3 laptop".into()),now:Arc::new(||1000.0),ids:os_entropy(),nonces:os_entropy() });
-        (dir,m,peers)
+        let dir = tempfile::tempdir().unwrap();
+        let peers = Peers::new();
+        let m = Machines::new(Deps {
+            store: store(dir.path(), Box::new(PlainSealer)),
+            hub: Arc::new(|_| {}),
+            local: Arc::new(Unused),
+            local_network: None,
+            route: Arc::new(DirectRoute { dial: None }),
+            caller: peers.clone(),
+            feeds: Arc::new(Feed),
+            timings: Timings::default(),
+            device_name: Arc::new(|| "M3 laptop".into()),
+            now: Arc::new(|| 1000.0),
+            ids: os_entropy(),
+            nonces: os_entropy(),
+        });
+        (dir, m, peers)
     }
-    async fn add(m:&Machines,link:String)->Value {
-        let body=json!({"link":link}).to_string().into_bytes();
-        let Outcome::Reply(r)=m.serve(&Request{method:"POST".into(),target:"/api/machines".into(),headers:vec![("content-type".into(),"application/json".into()),("content-length".into(),body.len().to_string())],body}).await else {panic!("pair route")};
-        assert_eq!(r.status,201,String::from_utf8_lossy(&r.body));
-        let result=serde_json::from_slice(&r.body).unwrap();m.settle().await;result
+    async fn add(m: &Machines, link: String) -> Value {
+        let body = json!({"link":link}).to_string().into_bytes();
+        let Outcome::Reply(r) = m
+            .serve(&Request {
+                method: "POST".into(),
+                target: "/api/machines".into(),
+                headers: vec![
+                    ("content-type".into(), "application/json".into()),
+                    ("content-length".into(), body.len().to_string()),
+                ],
+                body,
+            })
+            .await
+        else {
+            panic!("pair route")
+        };
+        assert_eq!(r.status, 201, "{}", String::from_utf8_lossy(&r.body));
+        let result = serde_json::from_slice(&r.body).unwrap();
+        m.settle().await;
+        result
     }
-    fn persisted(dir:&Path)->MachineStore { let mut s=store(dir,Box::new(PlainSealer));s.load();s }
+    fn persisted(dir: &Path) -> MachineStore {
+        let mut s = store(dir, Box::new(PlainSealer));
+        s.load();
+        s
+    }
     #[tokio::test]
     async fn one_instance_reached_by_lan_then_tailscale_is_one_machine_and_one_agent() {
-        let (dir,m,p)=rig();
-        let first=add(&m,p.link("192.168.0.200",0)).await;
-        let second=add(&m,p.link("100.64.0.7",0)).await;
-        assert_eq!(second["id"],first["id"]);
-        let list=m.list();assert_eq!(list.len(),1);assert_eq!(list[0]["host"],"100.64.0.7");
-        let snapshot=m.snapshot(json!({"agents":[],"projects":[]}));
-        assert_eq!(snapshot["agents"].as_array().unwrap().iter().filter(|a|a.get("machine").is_some()).count(),1);
-        assert_eq!(persisted(dir.path()).list()[0].instance_id,Some(p.instance(0)));
-        assert!(regex::Regex::new(r"^inst_[0-9a-f]{16}$").unwrap().is_match(&p.instance(0)));
+        let (dir, m, p) = rig();
+        let first = add(&m, p.link("192.168.0.200", 0)).await;
+        let second = add(&m, p.link("100.64.0.7", 0)).await;
+        assert_eq!(second["id"], first["id"]);
+        let list = m.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["host"], "100.64.0.7");
+        let snapshot = m.snapshot(json!({"agents":[],"projects":[]}));
+        assert_eq!(
+            snapshot["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|a| a.get("machine").is_some())
+                .count(),
+            1
+        );
+        assert_eq!(
+            persisted(dir.path()).list()[0].instance_id,
+            Some(p.instance(0))
+        );
+        assert!(regex::Regex::new(r"^inst_[0-9a-f]{16}$")
+            .unwrap()
+            .is_match(&p.instance(0)));
         m.close();
     }
     #[tokio::test]
     async fn a_relayed_instance_proof_cannot_take_over_the_record_or_receive_its_secret() {
-        let (dir,m,p)=rig();let real=add(&m,p.link("100.64.0.7",0)).await;let id=real["id"].as_str().unwrap();
-        let mut before_store=persisted(dir.path());let before=before_store.get(id).unwrap();let token_before=before_store.token(id).await.unwrap();
-        assert_eq!(before.instance_id,Some(p.instance(0)));
-        let other=add(&m,format!("podcode://192.168.0.66:4330/pair#{}","D".repeat(43))).await;
-        assert_ne!(other["id"],real["id"]);assert!(other["name"].as_str().unwrap().contains("192.168.0.66"));assert_eq!(m.list().len(),2);
-        let mut after=persisted(dir.path());assert_eq!(after.get(id),Some(before));assert_eq!(after.token(id).await,Some(token_before.clone()));
-        let seen=p.seen_spoof.lock().unwrap();assert!(!seen.iter().any(|v|v.to_string().contains(&token_before)||v.to_string().contains(token_before.split('.').nth(1).unwrap())));
-        assert!(seen.iter().any(|v|v["path"]=="/api/remote/prove"));drop(seen);m.close();
+        let (dir, m, p) = rig();
+        let real = add(&m, p.link("100.64.0.7", 0)).await;
+        let id = real["id"].as_str().unwrap();
+        let mut before_store = persisted(dir.path());
+        let before = before_store.get(id).unwrap();
+        let token_before = before_store.token(id).await.unwrap();
+        assert_eq!(before.instance_id, Some(p.instance(0)));
+        let other = add(
+            &m,
+            format!("podcode://192.168.0.66:4330/pair#{}", "D".repeat(43)),
+        )
+        .await;
+        assert_ne!(other["id"], real["id"]);
+        assert!(other["name"].as_str().unwrap().contains("192.168.0.66"));
+        assert_eq!(m.list().len(), 2);
+        let mut after = persisted(dir.path());
+        assert_eq!(after.get(id), Some(before));
+        assert_eq!(after.token(id).await, Some(token_before.clone()));
+        let seen = p.seen_spoof.lock().unwrap();
+        assert!(!seen.iter().any(|v| v.to_string().contains(&token_before)
+            || v.to_string()
+                .contains(token_before.split('.').nth(1).unwrap())));
+        assert!(seen.iter().any(|v| v["path"] == "/api/remote/prove"));
+        drop(seen);
+        m.close();
     }
     #[tokio::test]
     async fn another_instance_at_the_same_address_keeps_both_records_and_the_old_token() {
-        let (dir,m,p)=rig();let a=add(&m,p.link("100.64.0.7",0)).await;let aid=a["id"].as_str().unwrap();let token_before=persisted(dir.path()).token(aid).await;
-        p.swapped.store(true,Ordering::SeqCst);let b=add(&m,p.link("100.64.0.7",1)).await;
-        assert_ne!(b["id"],a["id"]);let list=m.list();assert_eq!(list.len(),2);assert!(list.iter().all(|v|v["host"]=="100.64.0.7"));
-        let mut after=persisted(dir.path());assert_eq!(after.token(aid).await,token_before);assert_eq!(after.get(b["id"].as_str().unwrap()).unwrap().instance_id,Some(p.instance(1)));m.close();
+        let (dir, m, p) = rig();
+        let a = add(&m, p.link("100.64.0.7", 0)).await;
+        let aid = a["id"].as_str().unwrap();
+        let token_before = persisted(dir.path()).token(aid).await;
+        p.swapped.store(true, Ordering::SeqCst);
+        let b = add(&m, p.link("100.64.0.7", 1)).await;
+        assert_ne!(b["id"], a["id"]);
+        let list = m.list();
+        assert_eq!(list.len(), 2);
+        assert!(list.iter().all(|v| v["host"] == "100.64.0.7"));
+        let mut after = persisted(dir.path());
+        assert_eq!(after.token(aid).await, token_before);
+        assert_eq!(
+            after.get(b["id"].as_str().unwrap()).unwrap().instance_id,
+            Some(p.instance(1))
+        );
+        m.close();
     }
 }
