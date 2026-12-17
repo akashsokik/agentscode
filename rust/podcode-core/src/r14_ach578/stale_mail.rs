@@ -17,6 +17,9 @@ use std::collections::HashSet;
 
 const PASSED: &str = "PodCode: after this message was written, WEB-5 was passed at 1a2b3c4d. Check the issue before acting on what the message says about it.";
 
+/// An issueNews hook: the line for mail about these keys, if any.
+type News = fn(&[String]) -> Option<String>;
+
 /// The test's issueNews: a line for mail about WEB-5 only.
 fn web5(keys: &[String]) -> Option<String> {
     keys.iter().any(|k| k == "WEB-5").then(|| PASSED.to_string())
@@ -28,7 +31,7 @@ struct Host {
     delivered: Vec<(String, String, Value)>,
     /// What issueNews was asked: the keys and the message's ts.
     seen: Vec<(Vec<String>, Value)>,
-    news: Option<fn(&[String]) -> Option<String>>,
+    news: Option<News>,
     channel: bool,
 }
 
@@ -97,7 +100,7 @@ impl Fixture {
 /// manager.ts compactMidTurnMail's host: only the news is asked of it.
 struct MidTurn {
     codes: Vec<String>,
-    news: Option<fn(&[String]) -> Option<String>>,
+    news: Option<News>,
 }
 
 #[allow(unused_variables)]
