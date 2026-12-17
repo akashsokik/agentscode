@@ -151,3 +151,6 @@ mod ach560_channel_turns;
 
 #[path = "ach560_host_approval.rs"]
 mod ach560_host_approval;
+
+#[path = "ach560_notices.rs"]
+mod ach560_notices;

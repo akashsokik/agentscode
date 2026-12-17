@@ -16,6 +16,9 @@ struct Team {
 impl Team {
     fn new() -> Self {
         let mut seed = golden();
+        // No matching git branches, just like the original scratch project.
+        // Otherwise submit_issue can infer a SHA even when no note was supplied.
+        seed["repo"] = json!([]);
         seed["start"]["issues.json"] = json!("{\"issues\":[]}");
         let d = desk(&seed, 1000);
         let now = seed["now"].as_f64().unwrap();
@@ -467,4 +470,113 @@ async fn duplicate_transfers_blocks_and_plain_cancel_frees_them() {
                 .contains(&format!("canceled as a duplicate of {original}")));
         }
     }
+}
+
+impl Team {
+    async fn passed(&self, title: &str) -> String {
+        let k = self.submitted(title).await;
+        self.act(OTHER, "claim_issue", &k).await;
+        self.call(
+            OTHER,
+            "review_issue",
+            json!({"issue_id":k,"verdict":"passed","findings":"Good at abc1234."}),
+        )
+        .await;
+        assert_eq!(self.issue(&k)["review"]["verdict"], "passed");
+        k
+    }
+}
+
+#[tokio::test]
+async fn only_passing_reviewer_can_reopen_their_verdict() {
+    let t = Team::new();
+    let x = t.passed("Merge-moved branch").await;
+    t.call(OTHER,"review_issue",json!({"issue_id":x,"verdict":"failed","findings":"The merge at def5678 dropped the guard."})).await;
+    assert_eq!(t.issue(&x)["status"], "in_progress");
+    assert!(t.issue(&x).get("review").is_none());
+    let y = t.passed("Conflict resolved later").await;
+    let out = t.call(OTHER, "claim_issue", json!({"issue_id":y})).await;
+    assert_eq!(out["review"], true);
+    let issue = t.issue(&y);
+    assert_eq!(issue["review"]["agentId"], OTHER);
+    assert!(issue["review"].get("verdict").is_none());
+    assert!(
+        issue["activity"].as_array().unwrap().last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("Reviewing again (delta review)")
+    );
+    t.call(OTHER,"review_issue",json!({"issue_id":y,"verdict":"passed","findings":"Delta at 9abcdef: the resolution keeps both sides."})).await;
+    assert_eq!(t.issue(&y)["review"]["verdict"], "passed");
+    assert_eq!(t.issue(&y)["status"], "in_review");
+    t.conflict(
+        REX,
+        "claim_issue",
+        json!({"issue_id":y}),
+        "waits to be merged. If its branch moved since, its reviewer claims it again",
+    )
+    .await;
+    t.conflict(
+        REX,
+        "review_issue",
+        json!({"issue_id":y,"verdict":"failed","findings":"x"}),
+        "",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn delta_handoff_replaces_the_verdict() {
+    let t = Team::new();
+    let x = t.passed("Delta by handoff").await;
+    let h = t
+        .call(
+            LEAD,
+            "delegate_task",
+            json!({
+                "to_agent_id":OTHER,"kind":"review","task":"Delta review at 4cb1e75.",
+                "acceptance_criteria":"Verdict at the new tip.","issue":x
+            }),
+        )
+        .await;
+    assert_eq!(t.issue(&x)["review"]["agentId"], OTHER);
+    assert!(t.issue(&x)["review"].get("verdict").is_none());
+    t.call(OTHER,"report_result",json!({"message_id":h["id"],"outcome":"passed","summary":"Delta passed at 4cb1e75.","evidence":"Suite green."})).await;
+    assert_eq!(t.issue(&x)["review"]["verdict"], "passed");
+    assert_eq!(t.issue(&x)["review"]["agentId"], OTHER);
+}
+
+#[tokio::test]
+async fn changed_submission_requires_a_note_and_reopens_review() {
+    let t = Team::new();
+    let x = t.passed("Resubmitted after merge").await;
+    let e = t
+        .dispatch(DEV, "submit_issue", json!({"issue_id":x}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.status, 400);
+    assert!(e.message.contains("Say what changed"));
+    let note = "Merged main 20f2913; tip now ce3f8c3.";
+    t.call(DEV, "submit_issue", json!({"issue_id":x,"note":note}))
+        .await;
+    let issue = t.issue(&x);
+    assert_eq!(issue["status"], "in_review");
+    assert!(issue.get("review").is_none());
+    assert_eq!(issue["claim"]["agentId"], DEV);
+    assert!(
+        issue["activity"].as_array().unwrap().last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("resubmitted after a passed review: {note}"))
+    );
+    assert!(t.ready(OTHER, &x).await);
+    assert!(t.ready(REX, &x).await);
+    t.act(OTHER, "claim_issue", &x).await;
+    t.conflict(
+        DEV,
+        "submit_issue",
+        json!({"issue_id":x,"note":"again"}),
+        "",
+    )
+    .await;
 }
