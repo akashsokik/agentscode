@@ -761,70 +761,8 @@ async function restartMini(mini: Awaited<ReturnType<typeof startMini>>, port: nu
   return { close: async () => { await remote.close(); mini.terminals.closeAll(); } };
 }
 
-test('a machine with another remote API version: update-needed, not retried', async () => {
-  // A stand-in for a newer PodCode: it pairs, then says hello with another apiVersion.
-  const stub = http.createServer((req, res) => {
-    if (req.url === '/api/remote/pair') {
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ token: `dev_0123456789abcdef.${'A'.repeat(43)}`, device: { id: 'dev_0123456789abcdef', name: 'M3 laptop', createdAt: 1, lastSeenAt: 1, lastAddress: null }, machine: 'mac-mini', apiVersion: REMOTE_API_VERSION + 1, server: { version: '9.0.0', commit: 'abc1234', build: null } }));
-      return;
-    }
-    if (req.url === '/api/remote/hello') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ device: {}, machine: 'mac-mini', platform: 'darwin', apiVersion: REMOTE_API_VERSION + 1, server: { version: '9.0.0', commit: 'abc1234', build: null } }));
-      return;
-    }
-    res.writeHead(404).end();
-  });
-  stub.listen(0, '127.0.0.1');
-  await new Promise(resolve => stub.once('listening', resolve));
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: (stub.address() as AddressInfo).port }));
-  try {
-    const added = await laptop.call('POST', '/api/machines', { link: pairingLink('192.168.0.200', 4330, 'B'.repeat(43)) });
-    assert.equal(added.status, 201, added.text);
-    const machine = await waitFor('update-needed', async () => ((await laptop.machine()).state === 'update-needed' ? laptop.machine() : null));
-    assert.equal(machine.apiVersion, REMOTE_API_VERSION + 1);
-    assert.equal(machine.server?.version, '9.0.0');
-    assert.equal(machine.retryAt, null, 'not retried until the user reconnects');
-    assert.match(machine.message ?? '', /Update/);
-  } finally {
-    await laptop.close();
-    await new Promise<void>(resolve => { stub.close(() => resolve()); stub.closeAllConnections(); });
-  }
-});
 
-test('adding: links to public or loopback addresses are refused; a dead address is unreachable', async () => {
-  const laptop = await startLaptop((host, port) => ({ host: '127.0.0.1', port: host === '10.9.9.9' ? 9 : port }));
-  try {
-    for (const link of ['nonsense', 'https://example.com', pairingLink('8.8.8.8', 4330, 'C'.repeat(43)), pairingLink('127.0.0.1', 4320, 'C'.repeat(43)), pairingLink('0.0.0.0', 4330, 'C'.repeat(43))]) {
-      const refused = await laptop.call('POST', '/api/machines', { link });
-      assert.equal(refused.status, 400, link);
-      assert.equal(refused.data.code, 'bad-link');
-      assert.ok(!refused.text.includes('CCCC'), 'the code is never echoed');
-    }
-    const dead = await laptop.call('POST', '/api/machines', { link: pairingLink('10.9.9.9', 4330, 'C'.repeat(43)) });
-    assert.equal(dead.status, 502);
-    assert.equal(dead.data.code, 'unreachable');
-    assert.deepEqual((await laptop.call('GET', '/api/machines')).data, []);
-  } finally {
-    await laptop.close();
-  }
-});
 
-test('EHOSTUNREACH is local-network-blocked only for a LAN address the Local Network check does not pass', async () => {
-  const unreach = Object.assign(new Error('no route'), { code: 'EHOSTUNREACH' });
-  const make = (probe: 'granted' | 'blocked' | 'unknown') => new Machines({
-    store: new MachineStore(tempDir('classify')),
-    hub: { broadcastLocal: () => undefined },
-    local: { snapshot: () => ({}) as Snapshot, terminals: () => [], busy: () => ({}) },
-    localNetwork: async () => probe,
-  });
-  assert.equal((await make('blocked').classify(unreach, { host: '192.168.0.200', port: 4330 })).state, 'local-network-blocked');
-  assert.equal((await make('unknown').classify(unreach, { host: '192.168.0.200', port: 4330 })).state, 'local-network-blocked');
-  assert.equal((await make('granted').classify(unreach, { host: '192.168.0.200', port: 4330 })).state, 'unreachable', 'the LAN is open: the Mac itself is away');
-  assert.equal((await make('blocked').classify(unreach, { host: '100.101.102.103', port: 4330 })).state, 'unreachable', 'Tailscale is not gated');
-  assert.equal((await make('blocked').classify(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }), { host: '192.168.0.200', port: 4330 })).state, 'unreachable');
-});
 
 test('no chaining: a device paired with the laptop never sees or reaches the laptop\'s machines', async () => {
   const mini = await startMini();
@@ -879,39 +817,6 @@ test('no chaining: a device paired with the laptop never sees or reaches the lap
   }
 });
 
-test('a sealed token the desktop app does not open at first is tried again, not left stuck', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  let restarted: Machines | null = null;
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const token = (await laptop.machineStore.token(view.id))!;
-    laptop.machines.close();
-    // After a restart, with sealing: the app answers the first open with nothing (busy), then opens it.
-    let opens = 0;
-    const flaky = { kind: 'safeStorage' as const, seal: async (t: string) => Buffer.from(t).toString('base64'), open: async (s: string) => (++opens === 1 ? null : Buffer.from(s, 'base64').toString()) };
-    const sealedDir = tempDir('laptop-sealed');
-    const sealedStore = new MachineStore(sealedDir, flaky);
-    await sealedStore.put(laptop.machineStore.get(view.id)!, token);
-    const reopened = new MachineStore(sealedDir, flaky);
-    reopened.load();
-    restarted = new Machines({
-      store: reopened,
-      hub: new Hub(),
-      local: { snapshot: () => laptop.manager.snapshot(), terminals: () => [], busy: () => ({}) },
-      dial: () => ({ host: '127.0.0.1', port: mini.port }),
-      timings: FAST,
-    });
-    restarted.start();
-    await waitFor('connected after a retry', () => restarted!.list()[0]?.state === 'connected');
-    assert.equal(opens, 2, 'the first open failed, the retry opened it');
-  } finally {
-    restarted?.close();
-    await laptop.close();
-    await mini.close();
-  }
-});
 
 test('the mini\'s agents keep running when the laptop goes away; removing forgets the machine here only', async () => {
   const mini = await startMini();

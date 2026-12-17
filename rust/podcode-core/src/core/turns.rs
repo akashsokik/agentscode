@@ -2613,3 +2613,5 @@ mod user_work_tests;
 #[cfg(test)]
 #[path = "r14_e5c_refs_tests.rs"]
 mod r14_e5c_refs_tests;
+
+#[cfg(test)] #[path = "../r14_g_o_tests/claim_turns.rs"] mod r14_g_o_claim_turns;

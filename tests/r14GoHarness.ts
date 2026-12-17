@@ -1,0 +1,117 @@
+// ACH-554: shared adapter for the g-o native claim scenarios. All operations go through
+// contract/target.ts's existing startRust; cached views only make the original assertions readable.
+import fs from 'node:fs';
+import path from 'node:path';
+import type { TestContext } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { Agent, AgentTask, SuperIssue } from '../shared/types.ts';
+import { startRust, ContractHttpError } from './contract/target.ts';
+import { waitFor } from './helpers.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+export const status = (error: unknown) => error instanceof ContractHttpError ? error.status : -1;
+export async function claimTeam(ctx: TestContext, prompts = false) {
+  await ensureRustTestBinaries();
+  const h = await startRust(); ctx.after(() => h.stop());
+  await h.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00', superPaused: true });
+  const web = await h.api.addProject({ path: h.dir('web') });
+  const api = await h.api.addProject({ path: h.dir('api') });
+  const ada: Agent = await h.api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id });
+  const bo: Agent = await h.api.createAgent({ name: 'Bo', engine: 'claude', projectId: web.id });
+  const cy: Agent = await h.api.createAgent({ name: 'Cy', engine: 'claude', projectId: api.id });
+  const al: Agent = await h.api.createAgent({ name: 'Al', engine: 'claude', projectIds: null });
+  const lea: Agent = await h.api.createAgent({ name: 'Lea', engine: 'claude', projectId: web.id, role: 'lead' });
+  const rhea: Agent = await h.api.createAgent({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  const tess: Agent = await h.api.createAgent({ name: 'Tess', engine: 'claude', projectId: web.id, role: 'tester' });
+  const tokens = new Map<string, string>();
+  const histories = new Map<string, Set<string>>();
+  const tasks = new Map<string, AgentTask | null | undefined>();
+  const store = { agents: new Map<string, Agent>(), dataDir: h.home, messages: [] as any[] };
+  let issues: SuperIssue[] = []; let view: any; let pending: any[] = [];
+  const turns = (id: string) => h.engines.turns.filter(turn => turn.token && histories.get(id)?.has(turn.token));
+  const refresh = async () => {
+    const state = await h.api.state(); view = await h.api.superView(); issues = view.issues;
+    store.agents = new Map(state.agents.map((a: Agent) => [a.id, a])); store.messages = state.messages;
+    for (const agent of store.agents.values()) {
+      const history = histories.get(agent.id) ?? new Set<string>();
+      if (tokens.has(agent.id)) history.add(tokens.get(agent.id)!);
+      for (const turn of h.engines.turns) if (agent.sessionId && turn.sessionId === agent.sessionId && turn.token) {
+        history.add(turn.token); tokens.set(agent.id, turn.token);
+      }
+      histories.set(agent.id, history);
+      const active = turns(agent.id).at(-1);
+      if (active && !active.ended && agent.status === 'working') tasks.set(active.id, agent.currentTask);
+    }
+    pending = JSON.parse(fs.readFileSync(path.join(h.home, 'state.json'), 'utf8')).superPending ?? [];
+  };
+  const settle = async () => {
+    await h.idle(); await refresh();
+    // /idle drains core jobs; provider I/O arrives separately. Wait for each already-started
+    // native turn before reading its prompt, instead of turning a timing race into an assertion.
+    for (const agent of store.agents.values()) if (agent.status === 'working' && (!turns(agent.id).length || turns(agent.id).at(-1)?.ended)) {
+      await waitFor(async () => { await refresh(); const current = store.agents.get(agent.id); return current?.status !== 'working' || h.engines.turns.some(t => t.sessionId === current?.sessionId && !t.ended); }, `engine turn for ${agent.name}`);
+    }
+    await refresh();
+  };
+  const callToken = async (token: string, tool: string, args: Record<string, unknown> = {}) => {
+    const r = await h.api.comms(token, tool, args);
+    await settle();
+    if (r.status !== 200) {
+      const e = new ContractHttpError('POST', '/api/comms', r);
+      // The old in-process exception's message was the native refusal itself.
+      if (typeof r.json?.error === 'string') e.message = r.json.error;
+      throw e;
+    }
+    return r.json?.podcodeMidTurnMail ? r.json.result : r.json;
+  };
+  const work = async (agent: Agent, text = `Keep going. ${agent.id}`) => {
+    if (store.agents.get(agent.id)?.status === 'working') return tokens.get(agent.id)!;
+    await h.api.send(agent.id, text);
+    const turn = await h.engines.nextTurn({ text }); tokens.set(agent.id, turn.token!); await settle(); return turn.token!;
+  };
+  const idle = async (agent: Agent) => {
+    const turn = turns(agent.id).at(-1)!; await turn.complete();
+    await waitFor(async () => { await settle(); return store.agents.get(agent.id)?.status !== 'working' || turns(agent.id).some(t => t.id !== turn.id && !t.ended); }, `completion or next native turn for ${agent.name}`);
+  };
+  const issue = (id: string) => issues.find(i => i.id === id || i.key === id)!;
+  const add = async (text: string, projectId: string | null = web.id, labels: string[] = []) => {
+    await h.api.addIssue({ text, projectId }); await settle();
+    let issue = issues.find(i => i.text === text)!;
+    if (labels.length) { await h.api.updateIssue(issue.id, { labels }); await settle(); issue = issues.find(i => i.id === issue.id)!; }
+    return issue;
+  };
+  const mutate = async (operation: Promise<unknown>) => { const result = await operation; await settle(); return result; };
+  const manager = {
+    addProject: h.api.addProject.bind(h.api),
+    addIssue: (input: Record<string, unknown>) => mutate(h.api.addIssue(input)),
+    updateIssue: (id: string, patch: Record<string, unknown>) => mutate(h.api.updateIssue(id, patch)),
+    updateSettings: (patch: Record<string, unknown>) => mutate(h.api.settings(patch)),
+    update: (id: string, patch: Record<string, unknown>) => mutate(h.api.updateAgent(id, patch)),
+    create: (input: Record<string, unknown>) => h.api.createAgent(input),
+    createSuper: () => h.api.createSuper(),
+    send: (id: string, text: string) => mutate(h.api.send(id, text)),
+    stop: (id: string) => mutate(h.api.stop(id)), remove: (id: string) => mutate(h.api.removeAgent(id)),
+    issueAction: (id: string, action: string) => mutate(h.api.call('POST', `/api/super/issues/${id}/${action}`, {})),
+    superView: () => view, commsTool: callToken,
+  };
+  const runner = (id: string) => ({
+    get sent() { return turns(id).map(t => ({ text: t.prompt, task: tasks.get(t.id) })); },
+    get busy() { return store.agents.get(id)?.status === 'working'; },
+    complete: () => idle(store.agents.get(id)!),
+    get ctx() { return { commsToken: tokens.get(id) }; },
+  });
+  const tick = async () => { await h.http('POST', '/__contract/tick'); await settle(); };
+  const mcpFor = async (token: string, executive = false) => {
+    const transport = new StdioClientTransport({ command: path.resolve(import.meta.dirname, '../rust/target/release', process.platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp'), env: { PODCODE_TOKEN: token, PODCODE_TOOLS_URL: `${h.base}/api/comms`, PODCODE_EXECUTIVE: executive ? '1' : '', PATH: process.env.PATH ?? '' }, stderr: 'pipe' });
+    const client = new Client({ name: 'test', version: '1.0.0' }); ctx.after(async () => { try { await client.close(); } finally { await transport.close(); } }); await client.connect(transport);
+    return { client, call: async (name: string, args: Record<string, unknown>) => { const result = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: { text: string }[] }; await settle(); return { ok: !result.isError, text: result.content.map(c => c.text).join('') }; } };
+  };
+  await settle();
+  for (const agent of [ada, bo, cy, al, lea, rhea, tess]) await work(agent);
+  if (prompts) await manager.updateSettings({ superPaused: false });
+  return { ...h, dir: h.run, web, api, ada, bo, cy, al, lea, rhea, tess, tokens, store, manager, runner, settle, tick, add, issue, idle, work, mcpFor,
+    call: (agent: Agent, tool: string, args: Record<string, unknown> = {}) => callToken(tokens.get(agent.id)!, tool, args),
+    ready: async (agent: Agent) => ((await callToken(tokens.get(agent.id)!, 'list_ready_issues')).issues as SuperIssue[]).map(i => i.key),
+    get issues() { return issues; }, get pendingNotes() { return pending; },
+  };
+}
