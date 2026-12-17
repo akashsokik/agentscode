@@ -120,9 +120,9 @@ test('delegate_task with an issue: the key and branch rule in the handoff, the d
   assert.match(receipt.text, /^Issue: WEB-1 Ship dark mode$/m);
   assert.match(receipt.text, /branch named feat\/WEB-1-<short-slug> \(for example feat\/WEB-1-ship-dark-mode\)/);
   assert.match(receipt.text, /cite WEB-1 in every commit/);
-  const issue = (await t.api.superView()).issues.find(i => i.id === added.id)!;
+  const issue = (await t.api.superView()).issues.find((i: SuperIssue) => i.id === added.id)!;
   assert.deepEqual([issue.agentId, issue.delegationId], [t.ada.id, receipt.id]);
-  const handoff = issue.activity.find(e => /Handed to Ada as implementation/.test(e.text ?? ''))!;
+  const handoff = issue.activity.find((e: SuperIssue['activity'][number]) => /Handed to Ada as implementation/.test(e.text ?? ''))!;
   assert.deepEqual(handoff.by, { kind: 'super' });
   // The handoff takes the claim for Ada (ACH-147), so the issue is never free while she has it as a task.
   assert.equal(issue.claim?.agentId, t.ada.id);
@@ -131,18 +131,18 @@ test('delegate_task with an issue: the key and branch rule in the handoff, the d
   const adaToken = (await t.engines.nextTurn({ text: 'Build it' })).token!;
   const report = await t.call(adaToken, 'report_result', { message_id: receipt.id, outcome: 'done', summary: 'Built on feat/WEB-1-ship-dark-mode.', evidence: 'npm test' }) as { id: string; text: string };
   assert.match(report.text, /^IMPLEMENTATION RESULT: DONE\n\nIssue: WEB-1 Ship dark mode\n/);
-  const after = (await t.api.superView()).issues.find(i => i.id === added.id)!;
+  const after = (await t.api.superView()).issues.find((i: SuperIssue) => i.id === added.id)!;
   const logged = after.activity.at(-1)!;
   assert.deepEqual([logged.by, logged.text], [{ kind: 'agent', id: t.ada.id }, 'Reported done: Built on feat/WEB-1-ship-dark-mode.']);
   // The same report again is the same receipt and logs nothing more.
   await t.call(adaToken, 'report_result', { message_id: receipt.id, outcome: 'done', summary: 'Built on feat/WEB-1-ship-dark-mode.', evidence: 'npm test' });
-  assert.equal((await t.api.superView()).issues.find(i => i.id === added.id)!.activity.length, after.activity.length);
+  assert.equal((await t.api.superView()).issues.find((i: SuperIssue) => i.id === added.id)!.activity.length, after.activity.length);
 
   // A lead may hand out an issue too; the issue records it by that agent. An unknown issue is refused.
   await t.api.send(t.lea.id, 'Lead the review.');
   const leaToken = (await t.engines.nextTurn({ text: 'Lead the review.' })).token!;
   await t.call(leaToken, 'delegate_task', { to_agent_id: t.ada.id, kind: 'review', task: 'Review it', acceptance_criteria: 'Read it', issue: added.key });
-  const reviewed = (await t.api.superView()).issues.find(i => i.id === added.id)!;
+  const reviewed = (await t.api.superView()).issues.find((i: SuperIssue) => i.id === added.id)!;
   assert.deepEqual(reviewed.activity.at(-1)!.by, { kind: 'agent', id: t.lea.id });
   assert.match(reviewed.activity.at(-1)!.text!, /Handed to Ada as review/);
   assert.deepEqual([reviewed.agentId, reviewed.delegationId], [t.ada.id, receipt.id], 'a review leaves the implementer\'s handoff alone');

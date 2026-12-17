@@ -120,10 +120,10 @@ export async function claimTeam(ctx: TestContext, prompts = false) {
 }
 
 /** Two native cores for the remaining machine contracts; only provider CLIs and LAN addresses are stand-ins. */
-export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Target) => Promise<void>) {
+export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Target) => Promise<void>, seedMini?: (home: string, run: string) => void) {
   await ensureRustTestBinaries();
   const { freePort } = await import('./contract/target.ts');
-  const mini = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } });
+  const mini = await startRust({ seed: seedMini, env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } });
   ctx.after(() => mini.stop());
   await mini.api.settings({ superPaused: true });
   const userHome = path.join(mini.run, 'home');
@@ -179,6 +179,7 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
   const view = added.json;
   const machine = async () => (await laptop.http('GET', '/api/machines')).json.find((m: any) => m.id === view.id);
   await waitFor(async () => (await machine())?.state === 'connected', 'native paired machine connected');
+  Object.assign(view, await machine());
   const setCapabilities = async (value: string[]) => {
     capabilities = value;
     const reconnected = await laptop.http('POST', `/api/machines/${view.id}/reconnect`);

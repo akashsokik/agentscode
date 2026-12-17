@@ -93,7 +93,7 @@ test('claims survive a shutdown and a reload from disk (a new Store and manager 
   const lease = t.issue(x.id).claim!;
   // Stop this isolated native child; restart() relaunches the same durable home.
   process.kill(t.pid!, 'SIGTERM');
-  await waitFor(() => { try { process.kill(t.pid!, 0); return false; } catch { return true; } });
+  await waitFor(() => { try { process.kill(t.pid!, 0); return false; } catch { return true; } }, 'native child exits');
   const onDisk = JSON.parse(fs.readFileSync(path.join(t.home, 'issues.json'), 'utf8')) as { issues: SuperIssue[] };
   assert.deepEqual(onDisk.issues.find(i => i.id === x.id)!.claim, lease);
   const file = path.join(t.home, 'state.json');

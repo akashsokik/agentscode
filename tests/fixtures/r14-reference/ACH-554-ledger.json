@@ -8,8 +8,8 @@
   "counts": {
     "ported-rust": 481,
     "retained-tooling": 13,
-    "ported-native-http": 498,
-    "retained-backend": 161,
+    "ported-native-http": 591,
+    "retained-backend": 68,
     "retired-by-design-ACH279": 1,
     "retained-electron": 40,
     "retired-by-design-J": 11,
@@ -5049,10 +5049,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "create and delete agents on a machine and add its folder as a project; nothing lands on this Mac (ACH-92)",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: create and delete agents on a machine and add its folder as a project; nothing lands on this Mac (ACH-92). No runtime gap is claimed without a reproduction."
+            "test": "native remote agent and project creation stays on the paired machine",
+            "reason": "Same native peer HTTP status, scope, namespaced IDs, worktree/filesystem lifecycle and archive assertions. Native discovery is awaited before checking capabilities. A transparent proxy changes only the old-peer hello capabilities and counts forwarded requests; its models refresh request replaces the private injected call counter."
           }
         },
         {
@@ -5350,10 +5350,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "a machine's agents and projects are changed from here as locally: settings, project rename and remove, walkthroughs, cleanup, models (ACH-93)",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: a machine's agents and projects are changed from here as locally: settings, project rename and remove, walkthroughs, cleanup, models (ACH-93). No runtime gap is claimed without a reproduction."
+            "test": "native paired settings, project edits, cleanup and models stay on the peer",
+            "reason": "Same native peer HTTP status, scope, namespaced IDs, worktree/filesystem lifecycle and archive assertions. Native discovery is awaited before checking capabilities. A transparent proxy changes only the old-peer hello capabilities and counts forwarded requests; its models refresh request replaces the private injected call counter."
           }
         },
         {
@@ -5433,10 +5433,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "a machine's archive of removed agents is listed here, namespaced, without its SuperAgent (ACH-94)",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: a machine's archive of removed agents is listed here, namespaced, without its SuperAgent (ACH-94). No runtime gap is claimed without a reproduction."
+            "test": "native machine archive stays namespaced and omits the peer SuperAgent",
+            "reason": "Same native peer HTTP status, scope, namespaced IDs, worktree/filesystem lifecycle and archive assertions. Native discovery is awaited before checking capabilities. A transparent proxy changes only the old-peer hello capabilities and counts forwarded requests; its models refresh request replaces the private injected call counter."
           }
         },
         {
