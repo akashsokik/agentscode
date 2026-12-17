@@ -206,15 +206,15 @@ test('delete: keep by default, remove or discard as locally; never the SuperAgen
   try {
     const make = async (name: string) => (await h.t.api.createAgent({ name, engine: 'claude', projectIds: [h.app.id], worktree: true })).id;
     const kept = await make('Kept');
-    const keptPath = (await h.t.api.state()).agents.find(a => a.id === kept)!.worktree!.path;
+    const keptPath = (await h.t.api.state()).agents.find((a: { id: string; worktree?: { path: string } }) => a.id === kept)!.worktree!.path;
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${kept}`, { token: h.token })).status, 204);
     assert.ok(fs.existsSync(keptPath), 'the worktree is kept by default');
     const removed = await make('Removed');
-    const removedPath = (await h.t.api.state()).agents.find(a => a.id === removed)!.worktree!.path;
+    const removedPath = (await h.t.api.state()).agents.find((a: { id: string; worktree?: { path: string } }) => a.id === removed)!.worktree!.path;
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${removed}?worktree=remove`, { token: h.token })).status, 204);
     assert.ok(!fs.existsSync(removedPath));
     const discarded = await make('Discarded');
-    const discardedPath = (await h.t.api.state()).agents.find(a => a.id === discarded)!.worktree!.path;
+    const discardedPath = (await h.t.api.state()).agents.find((a: { id: string; worktree?: { path: string } }) => a.id === discarded)!.worktree!.path;
     fs.writeFileSync(path.join(discardedPath, 'a.txt'), 'uncommitted\n');
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${discarded}?worktree=remove`, { token: h.token })).status, 409, 'remove stops at uncommitted changes, as locally');
     assert.equal((await call(h.port, 'DELETE', `/api/agents/${discarded}?worktree=discard`, { token: h.token })).status, 204);
@@ -227,7 +227,7 @@ test('delete: keep by default, remove or discard as locally; never the SuperAgen
     assert.equal(refused.status, 403);
     assert.equal(refused.body.code, 'super-not-allowed');
     assert.doesNotMatch(refused.body.error, /this (Mac|machine)/i);
-    assert.ok((await h.t.api.state()).agents.some(a => a.id === sup.id), 'the SuperAgent stays');
+    assert.ok((await h.t.api.state()).agents.some((a: { id: string }) => a.id === sup.id), 'the SuperAgent stays');
   } finally {
     await h.close();
   }

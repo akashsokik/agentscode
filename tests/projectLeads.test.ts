@@ -142,7 +142,7 @@ test('the live prompt names the picked lead and its workers, and shared role tex
 test('a finished batch wakes its project lead once for a rollup, while unled and legacy batches keep their recipients',async()=>{
  const h=await team();try{
   const wakes=(a:any)=>h.t.engines.turns.filter(turn=>turn.token===h.turns.get(a.id)!.token&&turn.prompt.endsWith(BATCH_OVER_PROMPT));
-  const waitWake=async(a:any)=>{const turn=await h.t.engines.nextTurn({token:h.turns.get(a.id)!.token,text:BATCH_OVER_PROMPT});h.turns.set(a.id,turn);return turn;};
+  const waitWake=async(a:any)=>{const turn=await h.t.engines.nextTurn({token:h.turns.get(a.id)!.token!,text:BATCH_OVER_PROMPT});h.turns.set(a.id,turn);return turn;};
   await h.lead(h.web.id,h.dee.id);
   const [a,b]=(await h.call(h.dee,'create_issues',{issues:[{ref:'a',text:'First part'},{ref:'b',text:'Second part',needs:['a']}]})).created;
   await h.idle(h.dee);await h.t.api.updateIssue(a.id,{status:'done'});await h.t.idle();

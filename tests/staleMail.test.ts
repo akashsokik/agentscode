@@ -46,105 +46,15 @@ function setup(news?: (message: PeerMessage, keys: string[]) => string | null) {
   return { store, mailbox, busy, delivered, clock, free };
 }
 
-test('identical mail to the same agent within a minute goes once, and the sender is told', async () => {
-  const { mailbox, delivered, clock, store } = setup();
-  const first = mailbox.send('a', 'b', 'Please look at the login bug.');
-  assert.equal(mailbox.receiptNote(first), undefined);
-  clock.now += 20_000;
-  const again = mailbox.send('a', 'b', '  Please look at the login bug.  ');
-  assert.equal(again, first, 'the earlier receipt');
-  assert.equal(mailbox.receiptNote(again), `Identical to the message you sent 20 s ago (${first.id}), so it was not sent again.`);
-  assert.equal(mailbox.receiptNote(again), undefined, 'told once');
-  assert.equal(store.messages.length, 1);
-  await settle();
-  assert.equal(delivered.length, 1);
-  // Not a repeat: another recipient, another sender, other expectations, or a minute later.
-  mailbox.send('a', 'c', 'Please look at the login bug.');
-  mailbox.send('c', 'b', 'Please look at the login bug.');
-  mailbox.send('a', 'b', 'Please look at the login bug.', false);
-  clock.now += REPEAT_WINDOW_MS;
-  assert.notEqual(mailbox.send('a', 'b', 'Please look at the login bug.'), first);
-  assert.equal(store.messages.length, 5);
-});
 
-test('a repeat of mail that failed or was cancelled goes again, and handoffs are never held as repeats', async () => {
-  const { mailbox, store, free } = setup();
-  const first = mailbox.send('a', 'b', 'Run the suite.');
-  await settle();
-  mailbox.finish('b', false, 'boom');
-  assert.equal(first.status, 'failed');
-  assert.notEqual(mailbox.send('a', 'b', 'Run the suite.'), first);
-  await free('b');
-  // The same answer twice to one request is a repeat; to another request it is not.
-  const ask = mailbox.send('b', 'a', 'Which branch?');
-  const ask2 = mailbox.send('b', 'a', 'And which commit?');
-  await settle();
-  const answer = mailbox.reply('a', ask.id, 'feat/WEB-3-login');
-  assert.equal(mailbox.reply('a', ask.id, 'feat/WEB-3-login'), answer);
-  assert.notEqual(mailbox.reply('a', ask2.id, 'feat/WEB-3-login'), answer);
-  // A lead's handoff twice is two handoffs: delegations have their own checks.
-  store.agents.get('a')!.role = 'lead';
-  const delegation = { kind: 'implementation' as const, task: 'Fix it.', acceptanceCriteria: 'Tests pass.' };
-  assert.notEqual(mailbox.delegate('a', 'c', delegation), mailbox.delegate('a', 'c', delegation));
-});
 
-test('a newer message about the same issues replaces the sender\'s older one still queued', async () => {
-  const { mailbox, busy, delivered, free } = setup();
-  busy.add('b');
-  const both = mailbox.send('a', 'b', 'WEB-5 and WEB-6 share the lexer.');
-  const old = mailbox.send('a', 'b', 'WEB-5: start with the parser.');
-  const other = mailbox.send('c', 'b', 'WEB-5: I can pair on it.');
-  const unrelated = mailbox.send('a', 'b', 'Lunch at noon? SHA-256 is fine for the cache key.');
-  const newer = mailbox.send('a', 'b', 'Change of plan on web-5, WEB-5: start with the lexer.');
-  assert.equal(old.status, 'cancelled');
-  assert.match(old.error ?? '', new RegExp(`^Replaced by a newer message from A about WEB-5 \\(${newer.id}\\) before it was delivered\\.$`));
-  assert.equal(both.status, 'queued', 'it is also about WEB-6, which the newer one does not name');
-  assert.equal(other.status, 'queued', 'another sender');
-  assert.equal(unrelated.status, 'queued', 'no issue key (SHA-256 is not one)');
-  assert.equal(mailbox.receiptNote(newer), `It replaces your earlier message ${old.id} about WEB-5, still queued, so B gets only this one: put everything it needs here.`);
-  // Delivered, in whatever turns they share (ACH-189): the replaced one never goes.
-  for (let i = 0; i < 5; i++) await free('b');
-  assert.deepEqual([both, other, unrelated, newer].map(m => m.status), ['delivered', 'delivered', 'delivered', 'delivered']);
-  assert.equal(old.status, 'cancelled');
-  assert.equal(delivered[0].task.messageId, both.id, 'the oldest leads');
-  assert.ok(delivered.every(d => !d.text.includes('start with the parser')), 'the replaced text never reached B');
-});
 
-test('the decision hint PodCode adds is not what the message is about', async () => {
-  const seen: string[][] = [];
-  const { mailbox, busy } = setup((_m, keys) => { seen.push(keys); return null; });
-  busy.add('b');
-  const hint = '\n\nDecisions in force that may apply (check with ref_get): WEB-D3 WEB-5 look approved; WEB-D4 Review WEB-6 first.';
-  const first = mailbox.send('a', 'b', `Lunch at noon?${hint}`);
-  const second = mailbox.send('a', 'b', `Standup moved to 10.${hint}`);
-  assert.equal(first.status, 'queued', 'not replaced through the hint\'s keys');
-  assert.deepEqual(mailbox.issueKeys(second), []);
-  assert.equal(mailbox.newsFor(first), null);
-  assert.deepEqual(seen, [], 'no issue news asked for');
-  assert.deepEqual(mailbox.issueKeys({ text: `WEB-7: see below.${hint}` }), ['WEB-7']);
-});
 
-test('only queued plain mail is replaced: never an answer, one being handled, or a handoff', async () => {
-  const { store, mailbox, busy } = setup();
-  const handling = mailbox.send('a', 'b', 'WEB-5: what broke?');
-  await settle();
-  assert.equal(handling.status, 'delivering');
-  // b answers while a is busy: its answer stays even if b writes again about WEB-5.
-  busy.add('a');
-  const answer = mailbox.reply('b', handling.id, 'WEB-5: the lexer drops tabs.', true);
-  mailbox.send('b', 'a', 'WEB-5 again: tabs and CRLF.');
-  assert.equal(answer.status, 'queued');
-  mailbox.send('a', 'b', 'WEB-5: see the lexer first.');
-  assert.equal(handling.status, 'delivering', 'one being handled stays');
-  // A newer handoff on the issue replaces plain mail about it; a handoff is never replaced.
-  store.agents.get('a')!.role = 'lead';
-  busy.add('c');
-  const plain = mailbox.send('a', 'c', 'Heads up: WEB-7 is next for you.');
-  const handoff = mailbox.delegate('a', 'c', { kind: 'implementation', task: 'Build it.', acceptanceCriteria: 'Done.', issue: { id: 'i7', key: 'WEB-7', title: 'Seven' } });
-  assert.equal(plain.status, 'cancelled');
-  mailbox.send('a', 'c', 'WEB-7: one more thing.');
-  assert.equal(handoff.status, 'queued');
-});
+
+
+
+
+
 
 const event = (at: number, over: Partial<IssueEvent>): IssueEvent => ({ at, by: { kind: 'agent', id: 'x' }, kind: 'comment', ...over });
 const issueOf = (key: string, activity: IssueEvent[]): SuperIssue => ({ id: key, key, title: key, text: '', projectId: 'p1', status: 'in_review', priority: 'none', labels: [], relations: [], order: 0, createdAt: 0, updatedAt: 0, by: 'super', activity } as unknown as SuperIssue);

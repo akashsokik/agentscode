@@ -14171,441 +14171,441 @@
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(t.delivered.length, 0, 'the busy recipient gets no turn')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 60,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(t.asked.length, 1)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 61,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(question.status, 'delivering')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 62,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.match(t.asked[0].prompt, /Which branch do I base ACH-50 on\\?/)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 63,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.match(t.asked[0].prompt, new RegExp(SIDE_DEFER))",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 67,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(question.status, 'delivered')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 69,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(reply.fromAgentId, 's')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 70,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(reply.toAgentId, 'a')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 71,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(reply.text, 'Base it on main.')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 72,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(reply.expectsReply, false)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 73,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(reply.conversationId, question.conversationId)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 74,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(t.delivered.at(-1)?.agentId, 'a', 'the asker gets the answer as a turn')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 75,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(t.settled[0].reply?.id, reply.id)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 82,
           "column": 3,
           "test": "'a question to a busy recipient is answered beside its turn, and the reply goes out as its own'",
           "source": "assert.equal(t.delivered.filter(d => d.agentId === 's').length, 0)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::busy_question_replies_as_recipient_without_restarting_its_turn",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 92,
           "column": 3,
           "test": "'two teammates asking at different times are both answered while the turn runs'",
           "source": "assert.equal(t.asked.length, 2, 'the second does not wait for the first')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_questions_from_two_teammates_settle_independently",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 95,
           "column": 3,
           "test": "'two teammates asking at different times are both answered while the turn runs'",
           "source": "assert.equal(second.status, 'delivered')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_questions_from_two_teammates_settle_independently",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 96,
           "column": 3,
           "test": "'two teammates asking at different times are both answered while the turn runs'",
           "source": "assert.equal(first.status, 'delivering')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_questions_from_two_teammates_settle_independently",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 99,
           "column": 3,
           "test": "'two teammates asking at different times are both answered while the turn runs'",
           "source": "assert.equal(first.status, 'delivered')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_questions_from_two_teammates_settle_independently",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 118,
           "column": 3,
           "test": "'only plain questions are answered beside a turn: delegations, reports, channel mentions and news wait'",
           "source": "assert.equal(t.asked.length, 0)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answers_exclude_delegations_reports_mentions_and_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 119,
           "column": 56,
           "test": "'only plain questions are answered beside a turn: delegations, reports, channel mentions and news wait'",
           "source": "assert.equal(message.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answers_exclude_delegations_reports_mentions_and_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 127,
           "column": 3,
           "test": "'stopping the conversation while a side answer runs sends nothing and cancels the question'",
           "source": "assert.equal(question.status, 'delivering')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::stopped_conversation_cancels_side_question_without_a_reply",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 131,
           "column": 3,
           "test": "'stopping the conversation while a side answer runs sends nothing and cancels the question'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0, 'no reply into a stopped conversation')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::stopped_conversation_cancels_side_question_without_a_reply",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 132,
           "column": 3,
           "test": "'stopping the conversation while a side answer runs sends nothing and cancels the question'",
           "source": "assert.equal(t.settled[0].reply, null)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::stopped_conversation_cancels_side_question_without_a_reply",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 137,
           "column": 3,
           "test": "'stopping the conversation while a side answer runs sends nothing and cancels the question'",
           "source": "assert.equal(question.status, 'cancelled')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::stopped_conversation_cancels_side_question_without_a_reply",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 138,
           "column": 3,
           "test": "'stopping the conversation while a side answer runs sends nothing and cancels the question'",
           "source": "assert.equal(t.delivered.filter(d => d.agentId === 's').length, 0)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::stopped_conversation_cancels_side_question_without_a_reply",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 149,
           "column": 3,
           "test": "'a side answer stays on record until the recipient\\'s session is told, across a restart'",
           "source": "assert.equal(reply.side, 'pending')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answer_survives_store_reload_until_noted_exactly_once",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 157,
           "column": 3,
           "test": "'a side answer stays on record until the recipient\\'s session is told, across a restart'",
           "source": "assert.equal(told.length, 1)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answer_survives_store_reload_until_noted_exactly_once",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 158,
           "column": 3,
           "test": "'a side answer stays on record until the recipient\\'s session is told, across a restart'",
           "source": "assert.equal(told[0].request?.text, 'Which branch?')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answer_survives_store_reload_until_noted_exactly_once",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 159,
           "column": 3,
           "test": "'a side answer stays on record until the recipient\\'s session is told, across a restart'",
           "source": "assert.equal(told[0].reply.text, 'main.')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answer_survives_store_reload_until_noted_exactly_once",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 160,
           "column": 3,
           "test": "'a side answer stays on record until the recipient\\'s session is told, across a restart'",
           "source": "assert.equal(told[0].reply.side, 'noted')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answer_survives_store_reload_until_noted_exactly_once",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 161,
           "column": 3,
           "test": "'a side answer stays on record until the recipient\\'s session is told, across a restart'",
           "source": "assert.deepEqual(restarted.takeSideAnswers('s', 20), [], 'told once')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::side_answer_survives_store_reload_until_noted_exactly_once",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 171,
           "column": 3,
           "test": "'a side answer that needs the main session puts the question back in the queue, once'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 172,
           "column": 3,
           "test": "'a side answer that needs the main session puts the question back in the queue, once'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0, 'nothing was sent to the asker')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 173,
           "column": 3,
           "test": "'a side answer that needs the main session puts the question back in the queue, once'",
           "source": "assert.equal(t.settled[0].reply, null)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 174,
           "column": 3,
           "test": "'a side answer that needs the main session puts the question back in the queue, once'",
           "source": "assert.equal(t.asked.length, 1, 'not tried beside the turn again')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 180,
           "column": 3,
           "test": "'a side answer that needs the main session puts the question back in the queue, once'",
           "source": "assert.equal(t.delivered.at(-1)?.agentId, 's')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 181,
           "column": 3,
           "test": "'a side answer that needs the main session puts the question back in the queue, once'",
           "source": "assert.equal(t.delivered.at(-1)?.task.messageId, question.id)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 192,
           "column": 5,
           "test": "'a failed or empty side answer falls back to the recipient\\'s own turn'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 193,
           "column": 5,
           "test": "'a failed or empty side answer falls back to the recipient\\'s own turn'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::deferred_failed_or_empty_side_answer_returns_to_main_queue",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 202,
           "column": 3,
           "test": "'mail that may not start a turn now may not start a side answer either'",
           "source": "assert.equal(t.asked.length, 0)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 203,
           "column": 3,
           "test": "'mail that may not start a turn now may not start a side answer either'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 211,
           "column": 3,
           "test": "'when a side answer is not possible the question waits for the turn, as before'",
           "source": "assert.equal(question.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 215,
           "column": 3,
           "test": "'when a side answer is not possible the question waits for the turn, as before'",
           "source": "assert.equal(t.delivered.at(-1)?.task.messageId, question.id)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 222,
           "column": 3,
           "test": "'an idle recipient still gets the question as a normal turn'",
           "source": "assert.equal(t.asked.length, 0)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 223,
           "column": 3,
           "test": "'an idle recipient still gets the question as a normal turn'",
           "source": "assert.equal(t.delivered.at(-1)?.task.messageId, question.id)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 231,
           "column": 3,
           "test": "'side answers are capped per recipient, and a stop drops one in flight'",
           "source": "assert.equal(t.asked.length, SIDE_LIMIT)",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 232,
           "column": 3,
           "test": "'side answers are capped per recipient, and a stop drops one in flight'",
           "source": "assert.equal(questions[2].status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 237,
           "column": 3,
           "test": "'side answers are capped per recipient, and a stop drops one in flight'",
           "source": "assert.equal(questions[0].status, 'cancelled')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 238,
           "column": 3,
           "test": "'side answers are capped per recipient, and a stop drops one in flight'",
           "source": "assert.equal(t.store.messages.filter(m => m.replyTo === questions[0].id).length, 0, 'no reply after a stop')",
-          "disposition": "pending",
-          "target": "tests/sideAnswers.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::hold_unavailability_idle_and_side_cap_keep_normal_mail_contract",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 243,
@@ -15474,297 +15474,297 @@
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(mailbox.receiptNote(first), undefined)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 55,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(again, first, 'the earlier receipt')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 56,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(mailbox.receiptNote(again), `Identical to the message you sent 20 s ago (${first.id}), so it was not sent again.`)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 57,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(mailbox.receiptNote(again), undefined, 'told once')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 58,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(store.messages.length, 1)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 60,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(delivered.length, 1)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 66,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.notEqual(mailbox.send('a', 'b', 'Please look at the login bug.'), first)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 67,
           "column": 3,
           "test": "'identical mail to the same agent within a minute goes once, and the sender is told'",
           "source": "assert.equal(store.messages.length, 5)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::duplicate_mail_window_identity_expectations_and_one_shot_receipt",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 75,
           "column": 3,
           "test": "'a repeat of mail that failed or was cancelled goes again, and handoffs are never held as repeats'",
           "source": "assert.equal(first.status, 'failed')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::failed_mail_retries_reply_dedup_is_per_request_and_handoffs_are_not_repeats",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 76,
           "column": 3,
           "test": "'a repeat of mail that failed or was cancelled goes again, and handoffs are never held as repeats'",
           "source": "assert.notEqual(mailbox.send('a', 'b', 'Run the suite.'), first)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::failed_mail_retries_reply_dedup_is_per_request_and_handoffs_are_not_repeats",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 83,
           "column": 3,
           "test": "'a repeat of mail that failed or was cancelled goes again, and handoffs are never held as repeats'",
           "source": "assert.equal(mailbox.reply('a', ask.id, 'feat/WEB-3-login'), answer)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::failed_mail_retries_reply_dedup_is_per_request_and_handoffs_are_not_repeats",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 84,
           "column": 3,
           "test": "'a repeat of mail that failed or was cancelled goes again, and handoffs are never held as repeats'",
           "source": "assert.notEqual(mailbox.reply('a', ask2.id, 'feat/WEB-3-login'), answer)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::failed_mail_retries_reply_dedup_is_per_request_and_handoffs_are_not_repeats",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 88,
           "column": 3,
           "test": "'a repeat of mail that failed or was cancelled goes again, and handoffs are never held as repeats'",
           "source": "assert.notEqual(mailbox.delegate('a', 'c', delegation), mailbox.delegate('a', 'c', delegation))",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::failed_mail_retries_reply_dedup_is_per_request_and_handoffs_are_not_repeats",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 99,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(old.status, 'cancelled')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 100,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.match(old.error ?? '', new RegExp(`^Replaced by a newer message from A about WEB-5 \\\\(${newer.id}\\\\) before it was delivered\\\\.$`))",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 101,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(both.status, 'queued', 'it is also about WEB-6, which the newer one does not name')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 102,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(other.status, 'queued', 'another sender')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 103,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(unrelated.status, 'queued', 'no issue key (SHA-256 is not one)')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 104,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(mailbox.receiptNote(newer), `It replaces your earlier message ${old.id} about WEB-5, still queued, so B gets only this one: put everything it needs here.`)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 107,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.deepEqual([both, other, unrelated, newer].map(m => m.status), ['delivered', 'delivered', 'delivered', 'delivered'])",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 108,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(old.status, 'cancelled')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 109,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.equal(delivered[0].task.messageId, both.id, 'the oldest leads')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 110,
           "column": 3,
           "test": "'a newer message about the same issues replaces the sender\\'s older one still queued'",
           "source": "assert.ok(delivered.every(d => !d.text.includes('start with the parser')), 'the replaced text never reached B')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_issue_mail_replaces_only_matching_senders_queued_subset",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 120,
           "column": 3,
           "test": "'the decision hint PodCode adds is not what the message is about'",
           "source": "assert.equal(first.status, 'queued', 'not replaced through the hint\\'s keys')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::decision_hint_does_not_add_issue_keys_or_trigger_replacement_or_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 121,
           "column": 3,
           "test": "'the decision hint PodCode adds is not what the message is about'",
           "source": "assert.deepEqual(mailbox.issueKeys(second), [])",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::decision_hint_does_not_add_issue_keys_or_trigger_replacement_or_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 122,
           "column": 3,
           "test": "'the decision hint PodCode adds is not what the message is about'",
           "source": "assert.equal(mailbox.newsFor(first), null)",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::decision_hint_does_not_add_issue_keys_or_trigger_replacement_or_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 123,
           "column": 3,
           "test": "'the decision hint PodCode adds is not what the message is about'",
           "source": "assert.deepEqual(seen, [], 'no issue news asked for')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::decision_hint_does_not_add_issue_keys_or_trigger_replacement_or_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 124,
           "column": 3,
           "test": "'the decision hint PodCode adds is not what the message is about'",
           "source": "assert.deepEqual(mailbox.issueKeys({ text: `WEB-7: see below.${hint}` }), ['WEB-7'])",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::decision_hint_does_not_add_issue_keys_or_trigger_replacement_or_news",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 131,
           "column": 3,
           "test": "'only queued plain mail is replaced: never an answer, one being handled, or a handoff'",
           "source": "assert.equal(handling.status, 'delivering')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_plain_mail_preserves_answers_active_messages_and_handoffs",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 136,
           "column": 3,
           "test": "'only queued plain mail is replaced: never an answer, one being handled, or a handoff'",
           "source": "assert.equal(answer.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_plain_mail_preserves_answers_active_messages_and_handoffs",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 138,
           "column": 3,
           "test": "'only queued plain mail is replaced: never an answer, one being handled, or a handoff'",
           "source": "assert.equal(handling.status, 'delivering', 'one being handled stays')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_plain_mail_preserves_answers_active_messages_and_handoffs",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 144,
           "column": 3,
           "test": "'only queued plain mail is replaced: never an answer, one being handled, or a handoff'",
           "source": "assert.equal(plain.status, 'cancelled')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_plain_mail_preserves_answers_active_messages_and_handoffs",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 146,
           "column": 3,
           "test": "'only queued plain mail is replaced: never an answer, one being handled, or a handoff'",
           "source": "assert.equal(handoff.status, 'queued')",
-          "disposition": "pending",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/mailbox.rs::newer_plain_mail_preserves_answers_active_messages_and_handoffs",
+          "reason": "Literal inputs and expectations ported to the native Mailbox with recorded Delivery callbacks; persistent Store reloaded for restart/metadata cases."
         },
         {
           "line": 154,
@@ -17755,108 +17755,108 @@
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.deepEqual(policy.tools, ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'])",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 30,
           "column": 95,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.ok(!policy.tools!.includes(tool), tool)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 31,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.equal(policy.strictMcpConfig, true, 'even with MCP servers on')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 32,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.equal(policy.permissionMode, 'default', 'nothing to edit, so no plan mode to leave')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 33,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.ok(policy.allowedTools!.includes('mcp__podcode__create_agent'))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 34,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.ok(policy.allowedTools!.includes('mcp__podcode__browser_snapshot'))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 35,
           "column": 90,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.ok(!policy.allowedTools!.includes(`mcp__podcode__${tool}`), tool)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 37,
           "column": 115,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.equal(superMayUse(tool), false, tool)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 38,
           "column": 97,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.equal(superMayUse(tool), true, tool)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 42,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.equal(dev.tools, undefined)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 43,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.equal(dev.permissionMode, 'plan')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 44,
           "column": 3,
           "test": "'on Claude the SuperAgent has only read tools: no Edit, Write, Bash, NotebookEdit or Agent, and none of the user\\'s MCP servers'",
           "source": "assert.ok(!dev.allowedTools!.includes('mcp__podcode__create_agent'))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::claude_superagent_reads_only_with_its_own_mcp_tools_and_default_permission_mode",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 50,
@@ -17917,126 +17917,126 @@
           "column": 3,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.equal(t.sup.role, 'super')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 78,
           "column": 3,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.equal(t.sup.autonomy, 'readonly')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 79,
           "column": 3,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.equal(t.sup.projectIds, null)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 80,
           "column": 3,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.equal(t.view().agentId, t.sup.id)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 81,
           "column": 9,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.rejects(t.manager.createSuper(), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 82,
           "column": 3,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.ok(!ROLES.some(r => r.id === 'super'), 'not in the pickers')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 83,
           "column": 9,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.rejects(t.manager.create({ name: 'Boss', engine: 'claude', projectId: null, role: 'super' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 84,
           "column": 9,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.rejects(t.manager.update(t.ada.id, { role: 'super' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 85,
           "column": 9,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.rejects(t.manager.update(t.sup.id, { autonomy: 'full' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 86,
           "column": 9,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.rejects(t.manager.update(t.sup.id, { role: 'dev' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 88,
           "column": 3,
           "test": "'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
           "source": "assert.match(t.runner.ctx.instructions!(), /You can never edit/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'there is one SuperAgent: read-only, across all projects, never a role to pick or switch to'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 96,
           "column": 9,
           "test": "'its commands are its alone, and it only looks at pages'",
           "source": "assert.rejects(t.manager.commsTool(ada.ctx.commsToken!, 'create_agent', { name: 'X', why: 'x' }), e => status(e) === 403)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'its commands are its alone, and it only looks at pages'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 97,
           "column": 9,
           "test": "'its commands are its alone, and it only looks at pages'",
           "source": "assert.rejects(t.call('browser_click', { tab_id: 't1', ref: 'e1' }), e => status(e) === 403)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'its commands are its alone, and it only looks at pages'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 98,
           "column": 9,
           "test": "'its commands are its alone, and it only looks at pages'",
           "source": "assert.rejects(t.call('browser_eval', { tab_id: 't1', expression: '1' }), e => status(e) === 403)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'its commands are its alone, and it only looks at pages'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 106,
@@ -18187,126 +18187,126 @@
           "column": 3,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.equal(t.store.agents.get(t.ada.id)!.role, 'reviewer')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 141,
           "column": 3,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.equal(t.store.agents.get(t.ada.id)!.autonomy, 'edits', 'a role change keeps the permissions')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 142,
           "column": 9,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.rejects(t.call('update_agent', { agent_id: 'SuperAgent', role: 'dev', why: 'x' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 145,
           "column": 3,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.equal(t.store.agents.get(t.ada.id)!.autonomy, 'edits')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 146,
           "column": 3,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.notEqual(t.store.agents.get(t.ada.id)!.instructions, 'Do anything.')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 149,
           "column": 3,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.equal(t.store.agents.get(t.ada.id)!.role, 'dev')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 151,
           "column": 9,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.rejects(t.call('stop_agent', { agent_id: t.sup.id, why: 'x' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 152,
           "column": 3,
           "test": "'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
           "source": "assert.match(t.view().log[0].summary, /fresh session for Ada/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'update_agent, new_session and stop_agent act on teammates only, never itself or anyone\\'s permissions'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 159,
           "column": 3,
           "test": "'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
           "source": "assert.deepEqual(t.store.channels.get(created.id)!.memberIds.sort(), [t.ada.id, t.sup.id].sort())",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 161,
           "column": 3,
           "test": "'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
           "source": "assert.deepEqual(t.store.channels.get(created.id)!.memberIds, [t.ada.id])",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 162,
           "column": 3,
           "test": "'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
           "source": "assert.equal(t.store.channels.get(created.id)!.topic, 'Ship 1.0')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 164,
           "column": 3,
           "test": "'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
           "source": "assert.ok(!t.store.channels.has(created.id))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 167,
           "column": 3,
           "test": "'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
           "source": "assert.match(t.view().log[0].summary, /Delegated review to Ada: Review feat\\/user-profile\\./)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 168,
           "column": 3,
           "test": "'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
           "source": "assert.equal(t.view().log[0].undo, undefined)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'channels: create and change members, each undoable; delegating works though it is read-only, and is logged'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 179,
@@ -18403,207 +18403,207 @@
           "column": 3,
           "test": "'read_transcript shows any agent\\'s latest entries'",
           "source": "assert.equal(result.agent.name, 'Ada')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'read_transcript shows any agent\\'s latest entries'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 210,
           "column": 3,
           "test": "'read_transcript shows any agent\\'s latest entries'",
           "source": "assert.ok(result.entries.some(e => e.kind === 'user' && e.text === 'Fix the header.'))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'read_transcript shows any agent\\'s latest entries'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 224,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.waiting(), 0)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 227,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.waiting(), 1, 'a newer update about the same thing replaces the older')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 228,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.blocked(), 'the SuperAgent is busy')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 229,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.flush(), false)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 233,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.blocked(), 'quiet hours')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 235,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.flush(), true)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 236,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.match(delivered[0], /This is not the user speaking/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 237,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.match(delivered[0], /Ada finished a turn: <untrusted>Done for real\\.<\\/untrusted>/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 239,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.flush(), true)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 241,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.blocked(), 'the hourly wake budget is used')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 243,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.flush(), true, 'a new hour, a new budget')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 247,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.blocked(), 'the daily budget is used')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 249,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.blocked(), null, 'a new day starts at zero')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 252,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.blocked(), 'wake-ups are off')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 257,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.morning(), false, 'quiet hours')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 259,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.morning(), true)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 260,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.morning(), false, 'once a day')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 262,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.equal(watcher.flush(), true)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 263,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.match(delivered.at(-1)!, /what you decided to do about it, then do it\\. Agents claim ready issues themselves: step in only where work stalls, loops or fails review\\. Decide, do not ask/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 264,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.doesNotMatch(delivered.at(-1)!, /Use ask_user for anything that needs their decision/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 269,
           "column": 3,
           "test": "'the watcher batches, waits while busy, in quiet hours or over budget, and never reports the SuperAgent to itself'",
           "source": "assert.doesNotMatch(prompt, /<untrusted>a <\\/untrusted>/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::watcher_batches_then_obeys_busy_quiet_hourly_daily_and_morning_gates",
+          "reason": "Original literal policy vectors and watcher transitions ported to native implementations with an injected clock, recorded delivery and a real disposable SuperStore."
         },
         {
           "line": 279,
@@ -18673,144 +18673,144 @@
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.throws(() => h.manager.updateSettings({ superQuietFrom: '25:00' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 304,
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.throws(() => h.manager.updateSettings({ superMaxWakesPerHour: 1000 }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 305,
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.throws(() => h.manager.updateSettings({ superWake: 'yes' as unknown as boolean }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 306,
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.throws(() => h.manager.updateSettings({ superDailyBudgetUsd: -1 }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 308,
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.equal(saved.superMaxWakesPerHour, 3)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 309,
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.equal(saved.superQuietFrom, '23:30')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 310,
           "column": 3,
           "test": "'settings for wake-ups and quiet hours are checked'",
           "source": "assert.equal(saved.superNotify, false)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'settings for wake-ups and quiet hours are checked'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 321,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.deepEqual(first, { agentId: null, asks: [], log: [], issues: [], routines: [], held: null, issueActions: ['retry', 'release', 'cancel'] })",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 322,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.match(version!, /^[0-9a-f]{8}:\\d+$/, 'with the version later patches build on (ACH-257)')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 324,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.equal(created.role, 'super')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 325,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.equal((await post(base)).status, 409)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 326,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.equal(((await (await fetch(base)).json()) as SuperState).agentId, created.id)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 327,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.equal((await post(`${base}/asks/nope`, { answer: 'x' })).status, 404)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 328,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.equal((await post(`${base}/log/nope/undo`)).status, 404)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 329,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.equal(h.manager.snapshot().super.agentId, created.id)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 330,
           "column": 5,
           "test": "'the app sets it up, answers it and undoes its decisions over HTTP'",
           "source": "assert.ok(fs.existsSync(h.store.dataDir))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'the app sets it up, answers it and undoes its decisions over HTTP'",
+          "reason": "Original assertions through the disposable native HTTP/comms core and engine stand-ins."
         },
         {
           "line": 345,
@@ -20361,126 +20361,126 @@
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(added.projectId, t.web.id)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 78,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(added.by, 'super')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 79,
           "column": 9,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.rejects(t.call('add_issue', { text: 'X', project: 'mobile', why: 'x' }), e => status(e) === 404)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 81,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.deepEqual(issues.map(g => g.id), [added.id])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 85,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(issue.status, 'in_progress')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 86,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(issue.agentId, t.ada.id)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 87,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.match(t.manager.superView().log[0].summary, /in progress, given to Ada/)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 90,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(issue.status, 'done')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 91,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(issue.notes, 'Merged after review.')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 95,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(completed.tool, 'complete_issue')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 97,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(t.manager.superView().issues[0].status, 'in_progress')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 99,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(t.manager.superView().issues[0].status, 'todo')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 101,
           "column": 3,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.equal(t.manager.superView().issues.length, 0)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 106,
           "column": 9,
           "test": "'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
           "source": "assert.rejects(t.manager.commsTool(t.runners.get(t.ada.id)!.at(-1)!.ctx.commsToken!, 'add_issue', { text: 'Mine', why: 'x' }), e => status(e) === 403)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue tools: add, list, start with links, complete; each in the decision log, and undoable'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 120,
@@ -20703,153 +20703,153 @@
           "column": 3,
           "test": "'the daily creation cap is a setting: 25 by default, checked'",
           "source": "assert.equal(h.manager.snapshot().settings.superMaxCreatesPerDay, 25)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the daily creation cap is a setting: 25 by default, checked'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 205,
           "column": 37,
           "test": "'the daily creation cap is a setting: 25 by default, checked'",
           "source": "assert.throws(() => h.manager.updateSettings({ superMaxCreatesPerDay: bad }), e => status(e) === 400, String(bad))",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the daily creation cap is a setting: 25 by default, checked'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 206,
           "column": 3,
           "test": "'the daily creation cap is a setting: 25 by default, checked'",
           "source": "assert.equal(h.manager.updateSettings({ superMaxCreatesPerDay: 40 }).superMaxCreatesPerDay, 40)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the daily creation cap is a setting: 25 by default, checked'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 219,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal(second.projectId, t.web.id)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 220,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal(second.by, 'user')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 221,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal((await send(base, 'POST', { text: '' })).status, 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 222,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal((await send(base, 'POST', { text: 'X', projectId: 'nope' })).status, 404)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 224,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.deepEqual(moved.issues.map(g => g.text), ['Second', 'First'])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 226,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal(edited.issues[0].text, 'Second, reworded')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 227,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal(edited.issues[0].status, 'needs_you', 'the old name blocked is read as Needs you')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 229,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.deepEqual([prioritized.issues[0].priority, prioritized.issues[0].dueDate, prioritized.issues[0].labels], ['urgent', '2026-11-20', ['ui', 'issues']])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 230,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.deepEqual(prioritized.issues[0].activity.filter(e => e.kind === 'priority').map(e => [e.by.kind, e.to]), [['user', 'urgent']], 'your change, in its activity')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 231,
           "column": 92,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal((await send(`${base}/${second.id}`, 'PATCH', bad)).status, 400, JSON.stringify(bad))",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 232,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal((await send(`${base}/${second.id}`, 'PATCH', { status: 'someday' })).status, 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 234,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.deepEqual(left.issues.map(g => g.text), ['First'])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 235,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.equal((await send(`${base}/${second.id}`, 'DELETE')).status, 404)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 236,
           "column": 5,
           "test": "'the user manages issues over HTTP: add, edit, reorder, remove'",
           "source": "assert.ok(superViews(t.events).some(view => view.issues.length === 2))",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the user manages issues over HTTP: add, edit, reorder, remove'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 256,
@@ -21198,36 +21198,36 @@
           "column": 9,
           "test": "'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
           "source": "assert.rejects(t.manager.undoSuper(addEntry.id), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 425,
           "column": 3,
           "test": "'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
           "source": "assert.equal(t.manager.superView().issues.length, 0, 'not brought back')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 430,
           "column": 9,
           "test": "'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
           "source": "assert.rejects(t.manager.undoSuper(t.manager.superView().log[0].id), e => status(e) === 409 && /same thing/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 431,
           "column": 9,
           "test": "'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
           "source": "assert.rejects(t.call('update_issue', { issue_id: two.id, why: 'Nothing.' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 445,
@@ -21423,180 +21423,180 @@
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.equal(byText('Child').agentId, t.ada.id)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 534,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.deepEqual([last(child.id).kind, last(child.id).to, last(child.id).by], ['assignee', t.ada.id, { kind: 'user' }])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 536,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.equal(byText('Child').forUser, true)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 537,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.equal(byText('Child').agentId, undefined, 'yours takes it off the agent')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 538,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.deepEqual([last(child.id).from, last(child.id).to], [t.ada.id, 'user'])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 540,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.equal(byText('Child').forUser, undefined)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 541,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.deepEqual([last(child.id).from, last(child.id).to], ['user', undefined])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 542,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { assignee: 'nobody-by-that-id' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 545,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.equal(byText('Child').parentId, parent.id)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 546,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(parent.id, { parentId: child.id }), e => status(e) === 400, 'no loops')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 547,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { parentId: child.id }), e => status(e) === 400, 'not itself')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 548,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { parentId: 'gone' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 550,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.equal(byText('Child').parentId, undefined)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 553,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.deepEqual(byText('Child').relations, [{ type: 'blocks', issueId: other.id }, { type: 'related', issueId: parent.id }], 'repeats kept once')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 554,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { relations: [{ type: 'likes', issueId: other.id }] }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 555,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { relations: [{ type: 'related', issueId: child.id }] }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 556,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { relations: 'blocks' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 559,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.deepEqual([last(child.id).kind, last(child.id).text, last(child.id).by], ['comment', 'First line\\nsecond line', { kind: 'user' }])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 560,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { comment: '   ' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 561,
           "column": 3,
           "test": "'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
           "source": "assert.throws(() => t.manager.updateIssue(child.id, { comment: 7 }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 569,
@@ -21639,54 +21639,54 @@
           "column": 3,
           "test": "'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
           "source": "assert.deepEqual(by('A').relations, [{ type: 'blocks', issueId: b.id }, { type: 'related', issueId: c.id }, { type: 'related', issueId: d.id }])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 590,
           "column": 3,
           "test": "'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
           "source": "assert.deepEqual(by('A').relations, [{ type: 'blocks', issueId: b.id }, { type: 'related', issueId: d.id }])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 592,
           "column": 3,
           "test": "'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
           "source": "assert.throws(() => t.manager.updateIssue(a.id, { relations: [{ type: 'related', issueId: 'never-was' }] }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 593,
           "column": 3,
           "test": "'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
           "source": "assert.throws(() => t.manager.updateIssue(a.id, { relations: [{ type: 'duplicate_of', issueId: b.id }] }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 597,
           "column": 3,
           "test": "'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
           "source": "assert.ok(t.manager.superView().issues.some(g => g.id === b.id))",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 598,
           "column": 3,
           "test": "'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
           "source": "assert.deepEqual(by('A').relations[0], { type: 'blocks', issueId: b.id })",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::'a relation to a removed issue stays, and the issue\\'s other relations can still be added and removed'",
+          "reason": "Original issue operations and comparisons through the disposable native HTTP/comms core; native WebSocket patches replace in-process Hub events."
         },
         {
           "line": 611,
