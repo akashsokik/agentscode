@@ -462,6 +462,29 @@ async fn turning_it_off_closes_the_listener() {
     d.family.stop();
 }
 
+/// ACH-569: the terminals devices opened end with the listener, as their sockets do (remoteServer.ts
+/// closeAll). Each is ended as its own device would end it, once, and the registry is empty after.
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_it_off_ends_every_terminal_a_device_opened() {
+    let d = door(Some(KEY)).await;
+    let core = crate::core_runtime::Runtime::boot(d._dir.path(), crate::core_runtime::runtime::services()).unwrap();
+    // The core's own door is the recording stand-in here: what the core is asked shows in `reached`.
+    core.set_public_port(d.front.upstream);
+    d.front.context.set_core(core.clone());
+    d.turn_on().await;
+    let remote = d.family.remote.get().unwrap();
+    for (device, terminal) in [("dev_a", "t1"), ("dev_a", "t2"), ("dev_b", "t3")] { remote.devices.note_terminal(device, terminal); }
+    let (status, state) = d.local("PATCH", "/api/remote", Some(json!({ "enabled": false }))).await;
+    assert_eq!((status, state["state"].clone()), (200, json!("off")));
+    // Ended by the time "off" is answered, as TypeScript's closeAll ended them before it answered.
+    let ended = d.reached("/api/terminals/");
+    let mut asked: Vec<(String, String, String)> = ended.iter().map(|(method, target, headers)| (method.clone(), target.clone(), header_of(headers, "x-podcode-device").join(","))).collect();
+    asked.sort();
+    assert_eq!(asked, [("DELETE", "/api/terminals/t1", "dev_a"), ("DELETE", "/api/terminals/t2", "dev_a"), ("DELETE", "/api/terminals/t3", "dev_b")].map(|(m, t, d)| (m.to_string(), t.to_string(), d.to_string())));
+    assert!(remote.devices.listener_closed().is_empty(), "nothing is kept for a listener that is gone");
+    core.shutdown();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_foreign_origin_write_goes_back_to_typescript() {
     let d = door(Some(KEY)).await;
