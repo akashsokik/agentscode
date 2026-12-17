@@ -1632,26 +1632,24 @@ async fn a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_th
     assert_eq!(again.try_recv().unwrap().unwrap_err().status, 409, "and so is a second new session");
     assert!(store.has_agent("r"));
 
-    // The provider exits: the session is fresh, and what waited starts once.
+    // The provider exits: the session is fresh, and what waited starts once, as the switch ends.
     actor.command(&mut store, Cmd::Exited { agent: "r".into(), generation: old, process: 7, code: Some(0), stderr: String::new() });
     drain(&mut actor, &mut store);
     assert!(renewed.try_recv().unwrap().is_ok());
-    assert!(!actor.rt.providers.contains_key(&("r".to_string(), old)), "the old provider is gone");
     assert_eq!(store.agent("r").unwrap()["sessionId"], Value::Null, "state was reset before the new turn");
-    assert_eq!(inputs(&actor), ["work"], "nothing started under the reset");
-    let retry = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await.expect("the deferred prompt is tried again").unwrap();
-    actor.command(&mut store, retry);
-    drain(&mut actor, &mut store);
     let sent = inputs(&actor);
     assert_eq!(sent.len(), 2, "deferred prompt starts once");
     assert!(sent[1].contains("Reviewer reviewed RES-1"), "{}", sent[1]);
-    assert_eq!(store.agent("r").unwrap()["sessionId"], Value::Null);
+    assert_eq!(store.agent("r").unwrap()["status"], "working", "the new session did not reset the new turn underneath it");
     assert!(actor.rt.scoped["r"].busy(), "replacement is tracked, not orphaned");
-    // A new runner for the new session (its generations start again), with a provider of its own:
-    // the old one was seen gone above.
+    // A new runner for the new session (its generations start again), with a provider of its own and
+    // no host yet: the old one, whose host was process 7, is gone.
     let replacement = actor.rt.scoped["r"].child().expect("a new provider");
-    assert!(actor.rt.providers.contains_key(&("r".to_string(), replacement)));
     assert_eq!(actor.rt.providers.len(), 1);
+    assert_eq!(actor.rt.providers[&("r".to_string(), replacement)].host_pid(), None);
+    // Nothing else is on its way: the prompt is not started a second time.
+    while let Ok(late) = rx.try_recv() { actor.command(&mut store, late); drain(&mut actor, &mut store); }
+    assert_eq!(inputs(&actor).len(), 2);
 }
 
 /// tests/providerResources.test.ts "removal forbids internal SuperAgent updates while disposing and
