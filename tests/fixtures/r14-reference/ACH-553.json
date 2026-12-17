@@ -3,7 +3,7 @@
   "source": "d9c3aac44bc5ce0a6497f9738d7014c6d107f7af",
   "base": "rust/podcode-core/src",
   "inventory": "275139ec762c2215aba8eb1d6739a9c2d6844cfc",
-  "scope": "Original direct assert calls in pending a-f test files, in source order. Repeated line numbers count separate calls on that line. Native targets are relative to base. Retained groups identify original lines, including shared helpers. Their assertions still execute in the original file. ACH-560 maps ports to nativeCases executed by each Node file. Retired rows identify individual slice J calls specific to the old TS adapter. Pending channel image assertions are tracked under ACH-558. ACH-560 retires the a-f server dependency: each pending row names the issue that adds the missing Rust behaviour (ACH-566 agent-home runtime gaps, ACH-570 the parse-once file cache, ACH-574 hand edits announced to the app), and the test file keeps a todo for it. Retained rows run on the native core through startRust. ach560-engines.json and ach560-claude.json are TypeScript-side recordings used only as expected values, with the host input kept as replay input; each recording entry gives its source commit and hash.",
+  "scope": "Original direct assert calls in pending a-f test files, in source order. Repeated line numbers count separate calls on that line. Native targets are relative to base. Retained groups identify original lines, including shared helpers. Their assertions still execute in the original file. ACH-560 maps ports to nativeCases executed by each Node file. Retired rows identify individual slice J calls specific to the old TS adapter. Pending channel image assertions are tracked under ACH-558. ACH-560 retires the a-f server dependency: each pending row names the issue that adds the missing Rust behaviour (ACH-574: hand edits announced to the app; ACH-566 and ACH-570 landed first and their rows are ported), and the test file keeps a todo for it. Retained rows run on the native core through startRust. ach560-engines.json and ach560-claude.json are TypeScript-side recordings used only as expected values, with the host input kept as replay input; each recording entry gives its source commit and hash.",
   "files": {
     "tests/agentArchive.test.ts": {
       "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8",
@@ -174,8 +174,8 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 62, 64, 68, 69, 70, 71, 78, 79, 122, 123, 125, 130, 134, 135, 137, 138, 139, 142, 250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 345, 348, 349, 366, 371, 372, 373, 377, 379, 411, 414, 416, 417, 418, 421, 423, 424, 425, 426, 428, 429, 430, 431, 432, 618, 619, 620, 627, 628, 629, 630],
-          "reason": "Run on the native core (startRust with the contract stub engines): homes and workspaces, soul.md and its cap, remember and forget through the agent's own comms token during its turn, the prompt refresh sections the stub engine receives, memory over HTTP and the app's memory events, and a Codex thread's fresh and resumed prompts."
+          "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 61, 62, 64, 68, 69, 70, 71, 75, 78, 79, 122, 123, 125, 130, 134, 135, 137, 138, 139, 142, 250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 341, 345, 348, 349, 366, 371, 372, 373, 377, 379, 411, 414, 416, 417, 418, 421, 423, 424, 425, 426, 428, 429, 430, 431, 432, 618, 619, 620, 627, 628, 629, 630, 631],
+          "reason": "Run on the native core (startRust with the contract stub engines): homes and workspaces, soul.md and its cap, remember and forget through the agent's own comms token during its turn, the prompt refresh sections the stub engine receives, memory over HTTP and the app's memory events, and a Codex thread's fresh and resumed prompts. Codex on all projects gets every project folder as a writable root (ACH-566), checked in the stub engine's arguments."
         }
       ],
       "nativeCases": {
@@ -196,7 +196,9 @@
           "core_runtime::turns::tests::queue_recovery::ach560_removal::legacy_session_receives_missing_sections_once",
           "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_home_ids_cannot_archive_a_sibling_or_the_agents_folder",
           "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::all_projects_visibility_and_messages_follow_awareness",
-          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer"
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer",
+          "core_runtime::lifecycle::tests::a_legacy_agent_gets_its_home_and_soul_at_boot_and_keeps_hand_edits",
+          "core_runtime::lifecycle::tests::a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace"
         ],
         "bin-podcode-engines": [
           "codex::tests::ach560_no_project_codex_writes_to_every_project"
@@ -286,84 +288,23 @@
           "cases": [
             "codex::tests::ach560_no_project_codex_writes_to_every_project"
           ]
+        },
+        {
+          "lines": [165, 166, 167],
+          "fixture": "test('agents from before homes existed get one on load, seeded from their instructions', () => {",
+          "cases": [
+            "core_runtime::lifecycle::tests::a_legacy_agent_gets_its_home_and_soul_at_boot_and_keeps_hand_edits"
+          ]
+        },
+        {
+          "lines": [190, 192, 193, 194, 195, 196, 202, 203],
+          "fixture": "test('a no-project agent from before the workspace moves into it once; a Claude session from the old folder starts fresh', () => {",
+          "cases": [
+            "core_runtime::lifecycle::tests::a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace"
+          ]
         }
       ],
       "pending": [
-        {
-          "line": 61,
-          "assertion": "assert.deepEqual(runner.ctx.directories!(), [fs.realpathSync(h.web.path), fs.realpathSync(h.api.path)])",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 75,
-          "assertion": "assert.deepEqual(runner.ctx.directories!(), [fs.realpathSync(h.web.path)])",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 165,
-          "assertion": "assert.equal(agent.home, path.join(dataDir, 'agents', 'a1'))",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 166,
-          "assertion": "assert.equal(fs.readFileSync(path.join(agent.home, 'soul.md'), 'utf8'), 'Keep the changelog current.\\n')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 167,
-          "assertion": "assert.equal(agent.instructions, 'Keep the changelog current.')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 190,
-          "assertion": "assert.equal(fen.sessionId, null, 'Claude keeps a session per folder, so it cannot resume from the new one, even though a workspace folder was already there')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 192,
-          "assertion": "assert.equal(note.sessionStart, true)",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 193,
-          "assertion": "assert.match(note.text, /now works from .*workspace, so soul\\.md and memory\\.md are outside its working folder/)",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 194,
-          "assertion": "assert.ok(fs.existsSync(path.join(fen.home, 'report.md')), 'files saved before stay where they were')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 195,
-          "assertion": "assert.ok(fs.statSync(path.join(fen.home, 'workspace')).isDirectory())",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 196,
-          "assertion": "assert.equal(store.agents.get('x1')!.sessionId, 'codex-thread', 'a Codex thread resumes from any folder')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 202,
-          "assertion": "assert.equal(store.agents.get('c1')!.sessionId, 'next-session')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 203,
-          "assertion": "assert.equal(store.readEntries('c1').filter(e => /now works from/.test(e.text)).length, 1, 'one note')",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 341,
-          "assertion": "assert.ok(runner.ctx.directories!().includes(fs.realpathSync(docs.path)))",
-          "issue": "ACH-566"
-        },
-        {
-          "line": 631,
-          "assertion": "assert.match(fs.readFileSync(path.join(dir, 'args-0'), 'utf8'), /writable_roots=\\[\"\\/work\\/web\",\"\\/work\\/api\"\\]/)",
-          "issue": "ACH-566"
-        },
         {
           "line": 140,
           "assertion": "assert.equal(h.store.agents.get(h.ada.id)!.instructions, 'Always run the linter.', 'the hand edit is mirrored')",
@@ -3697,6 +3638,13 @@
           "replacement_same_size_and_atomic_soul_edits_are_seen_immediately",
           "memory_is_detached_and_writes_survive_a_new_reader",
           "profile_and_ref_readers_see_external_and_internal_edits"
+        ],
+        "lib-podcode_core": [
+          "file_cache::tests::a_file_is_parsed_once_while_it_is_unchanged_and_again_after_any_write_replaced_in_place_or_the_same_size",
+          "file_cache::tests::a_file_modified_within_the_racy_window_is_read_again_next_time_so_a_coarse_mtime_never_hides_a_write",
+          "file_cache::tests::a_missing_file_is_the_read_error_or_the_value_passed_for_it_and_what_is_returned_is_shared_not_copied",
+          "file_cache::tests::soul_and_memory_are_read_once_per_version_with_hand_edits_and_the_apps_own_writes_seen_at_once",
+          "file_cache::tests::user_md_and_the_notes_and_decisions_are_read_once_per_version_with_writes_and_hand_edits_seen_at_once"
         ]
       },
       "ports": [
@@ -3720,113 +3668,41 @@
           "cases": [
             "profile_and_ref_readers_see_external_and_internal_edits"
           ]
-        }
-      ],
-      "pending": [
-        {
-          "line": 30,
-          "assertion": "assert.deepEqual(cache.read(file, p.parse), { lines: ['one', 'two', ''] })",
-          "issue": "ACH-570"
         },
         {
-          "line": 33,
-          "assertion": "assert.equal(p.parses, 1, 'unchanged: parsed once')",
-          "issue": "ACH-570"
+          "lines": [30, 33, 39, 40, 46, 47, 49, 54],
+          "fixture": "test('a file is parsed once while it is unchanged, and again after any write: replaced, in place, or the same size', () => {",
+          "cases": [
+            "file_cache::tests::a_file_is_parsed_once_while_it_is_unchanged_and_again_after_any_write_replaced_in_place_or_the_same_size"
+          ]
         },
         {
-          "line": 39,
-          "assertion": "assert.deepEqual(cache.read(file, p.parse).lines, ['three', ''])",
-          "issue": "ACH-570"
+          "lines": [67, 71],
+          "fixture": "test('a file modified within the racy window is read again next time, so a coarse mtime never hides a write', () => {",
+          "cases": [
+            "file_cache::tests::a_file_modified_within_the_racy_window_is_read_again_next_time_so_a_coarse_mtime_never_hides_a_write"
+          ]
         },
         {
-          "line": 40,
-          "assertion": "assert.equal(p.parses, 2)",
-          "issue": "ACH-570"
+          "lines": [77, 81, 82, 90, 91, 92, 93],
+          "fixture": "test('a missing file throws as readFileSync does, or gives the value passed for it; what is returned is frozen', () => {",
+          "cases": [
+            "file_cache::tests::a_missing_file_is_the_read_error_or_the_value_passed_for_it_and_what_is_returned_is_shared_not_copied"
+          ]
         },
         {
-          "line": 46,
-          "assertion": "assert.deepEqual(cache.read(file, p.parse).lines, ['THREE', ''])",
-          "issue": "ACH-570"
+          "lines": [106, 121],
+          "fixture": "test('soul.md and memory.md: read once per version, hand edits and the app\\'s own writes seen at once', () => {",
+          "cases": [
+            "file_cache::tests::soul_and_memory_are_read_once_per_version_with_hand_edits_and_the_apps_own_writes_seen_at_once"
+          ]
         },
         {
-          "line": 47,
-          "assertion": "assert.equal(p.parses, 3)",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 49,
-          "assertion": "assert.equal(p.parses, 3)",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 54,
-          "assertion": "assert.equal(p.parses, 4)",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 67,
-          "assertion": "assert.equal(p.parses, 2, 'too fresh to keep')",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 71,
-          "assertion": "assert.equal(p.parses, 3, 'kept once it settled')",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 77,
-          "assertion": "assert.throws(() => cache.read(path.join(dir, 'nope.md'), text => text), { code: 'ENOENT' })",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 81,
-          "assertion": "assert.deepEqual(cache.read(path.join(dir, 'nope.md'), text => [text], []), [])",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 82,
-          "assertion": "assert.equal(reads.of(path.join(dir, 'nope.md')), 0, 'not even tried')",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 90,
-          "assertion": "assert.throws(() => { value.push({ a: [] }); }, TypeError)",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 91,
-          "assertion": "assert.throws(() => { value[0].a.push(2); }, TypeError)",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 92,
-          "assertion": "assert.deepEqual(cache.read(file, text => JSON.parse(text)), [{ a: [1] }])",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 93,
-          "assertion": "assert.equal(deepFreeze('text'), 'text')",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 106,
-          "assertion": "assert.equal(reads.of(soul), 1, 'one read for two prompts')",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 121,
-          "assertion": "assert.equal(reads.of(memory) - before, 1, 'one read for two prompts')",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 146,
-          "assertion": "assert.equal(reads.of(userMd), 1)",
-          "issue": "ACH-570"
-        },
-        {
-          "line": 155,
-          "assertion": "assert.equal(reads.of(notes), 1, 'the prompt index and the list share one read')",
-          "issue": "ACH-570"
+          "lines": [146, 155],
+          "fixture": "test('user.md and the notes and decisions: read once per version, writes and hand edits seen at once', () => {",
+          "cases": [
+            "file_cache::tests::user_md_and_the_notes_and_decisions_are_read_once_per_version_with_writes_and_hand_edits_seen_at_once"
+          ]
         }
       ]
     },
@@ -4189,10 +4065,10 @@
     }
   },
   "totals": {
-    "ports": 1483,
-    "retained": 264,
+    "ports": 1515,
+    "retained": 268,
     "coverage": 136,
-    "pending": 58,
+    "pending": 22,
     "retired": 233
   }
 }

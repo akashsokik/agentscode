@@ -12,7 +12,8 @@ await ensureRustTestBinaries();
 // ACH-560: agent homes on the native core (startRust, the contract stub engines). What a test read off
 // the TS manager and its runner context it reads off the core here: the agent, its home files, its
 // transcript, the prompt and arguments the stub engine was given, and the app's routes and events.
-// The cases ACH-566 fixes in the core wait as todos; the ledger names every original assertion.
+// The ACH-566 boot cases (legacy homes, the move to the workspace) are core lifecycle tests, and
+// the ACH-574 cases wait as a todo; the ledger names every original assertion.
 
 /** rust/podcode-core/src/dreams/homes.rs MEMORY_LIMIT (agentHome.ts). */
 const MEMORY_LIMIT = 8000;
@@ -43,6 +44,9 @@ function renderMemory(name: string, entries: MemoryEntry[]): string {
 }
 
 const FRESH = /Since this session started, the following changed/;
+
+/** Codex's writable roots for these folders, as the engine host passes them (codex.rs codex_args). */
+const roots = (...folders: string[]) => `sandbox_workspace_write.writable_roots=${JSON.stringify(folders.map(f => fs.realpathSync(f)))}`;
 
 /** Two projects, Ada on the web one and Nova with no project, on a native core. */
 async function team() {
@@ -93,6 +97,7 @@ test('an agent can have no project: it works from the workspace in its home acro
     assert.equal((await h.agentOf(h.nova.id)).projectIds, null);
     assert.equal(run.cwd, fs.realpathSync(workspace));
     assert.ok(path.relative(run.cwd, fs.realpathSync(path.join(h.nova.home, 'soul.md'))).startsWith('..'));
+    assert.ok(run.argv.includes(roots(h.web.path, h.api.path)), run.argv.join(' '));
     assert.equal((await h.agentOf(h.nova.id)).sessionCwd, fs.realpathSync(workspace), 'its session runs in the workspace');
     assert.doesNotMatch(run.argv.join(' '), new RegExp(h.nova.home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the home is never a writable root');
 
@@ -105,6 +110,7 @@ test('an agent can have no project: it works from the workspace in its home acro
 
     // Removing a project ignores agents with no project; removing the agent archives its home.
     await h.t.api.removeProject(h.api.id);
+    assert.ok((await h.turn(h.nova, 'Again.')).argv.includes(roots(h.web.path)));
     await h.t.api.removeAgent(h.nova.id);
     assert.ok(!fs.existsSync(h.nova.home));
     assert.deepEqual((await h.t.api.call('GET', '/api/archive/agents') as Row[]).map(a => a.name), ['Nova']);
@@ -112,8 +118,6 @@ test('an agent can have no project: it works from the workspace in its home acro
     await h.t.stop();
   }
 });
-
-test.todo('ACH-566: an agent with no project gets every project as an extra folder (Codex writable roots), and loses one when the project is removed');
 
 test('soul.md is the source of truth: create and PATCH write it, hand edits reach the next turn', async () => {
   const h = await team();
@@ -143,8 +147,6 @@ test('soul.md is the source of truth: create and PATCH write it, hand edits reac
 });
 
 test.todo('ACH-574: a hand edit of soul.md is mirrored into the agent\'s instructions with an agent event, and memory.md changed on disk is announced with one memory event');
-test.todo('ACH-566: agents from before homes existed get one on load, seeded from their instructions');
-test.todo('ACH-566: a no-project agent from before the workspace moves into it once; a Claude session from the old folder starts fresh, once, across a restart');
 
 test('remember and forget keep memory.md: duplicates, secrets and the cap', async () => {
   const h = await team();
@@ -252,9 +254,11 @@ test('the agent\'s own remember and forget do not resend its memory; the user\'s
 
     // A project added later: only the project list goes out.
     const docs = await h.t.api.addProject({ path: h.t.dir('docs') });
-    const withDocs = (await h.turn(h.nova, 'And the docs.')).prompt;
+    const docsTurn = await h.turn(h.nova, 'And the docs.');
+    const withDocs = docsTurn.prompt;
     assert.ok(withDocs.includes(`- docs: ${fs.realpathSync(docs.path)}`));
     assert.doesNotMatch(withDocs, /Your memory|standing instructions/);
+    assert.ok(docsTurn.argv.includes(roots(h.web.path, h.api.path, docs.path)), 'the new project is a writable root too');
 
     // A soul edit goes out alone, and clearing it says so.
     await h.t.api.updateAgent(h.nova.id, { instructions: '' });
@@ -327,7 +331,7 @@ test('the app reads, edits and deletes memory over HTTP', async () => {
 test('Codex gives a new thread the full instructions, and a resumed one only what changed', async () => {
   const h = await team();
   try {
-    const project = await h.t.api.createAgent({ name: 'Cody', engine: 'codex', projectId: h.web.id, instructions: 'Keep the changelog current.' }) as Row;
+    const project = await h.t.api.createAgent({ name: 'Cody', engine: 'codex', projectIds: null, instructions: 'Keep the changelog current.' }) as Row;
     const first = await h.turn(project, 'First');
     const second = await h.turn(project, 'Second');
     const ends = (await h.t.api.entries(project.id) as Row[]).filter(e => e.kind === 'done' || e.kind === 'error');
@@ -338,6 +342,7 @@ test('Codex gives a new thread the full instructions, and a resumed one only wha
     assert.ok(!second.prompt.includes('Keep the changelog current.'));
     assert.ok(second.prompt.endsWith('Second'));
     assert.match(second.argv.join(' '), /resume/);
+    assert.ok(first.argv.includes(roots(h.web.path, h.api.path)), first.argv.join(' '));
   } finally {
     await h.t.stop();
   }
