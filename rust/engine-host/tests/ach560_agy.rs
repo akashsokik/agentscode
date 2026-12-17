@@ -61,6 +61,9 @@ async fn replay(name: &str, options: Scenario<'_>) -> Trace {
     ));
     std::fs::create_dir(&dir).unwrap();
     let log = dir.join("requests.jsonl");
+    // The fake agy only appends to this file: under load the initialize timeout can end it before it
+    // has made the file, so it is there from the start (Rhea, ACH-583 review).
+    std::fs::write(&log, "").unwrap();
     let fake = fixtures.join("fake-agy.mjs");
     #[cfg(windows)]
     let fake = {
