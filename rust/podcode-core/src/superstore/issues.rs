@@ -170,6 +170,64 @@ pub fn stale_fail(g: &Issue, findings: &str) -> Option<String> {
     Some(format!("{} was resubmitted at {latest} after the commit this review names ({earlier}). Review the new submission; this fail was not applied.", key(g)))
 }
 
+/// staleReview.ts sentBackNotice: a sent-back prompt's issue key and the findings it quoted
+/// (claim_upkeep.rs sent_back writes it); None for any other text.
+pub fn sent_back_notice(text: &str) -> Option<(String, String)> {
+    let pattern = regex::Regex::new(r#"^PodCode \(ACH-131\): .+? reviewed ([A-Z][A-Z0-9]{1,5}-[0-9]{1,6}) ".*?" and it failed\. Their findings:\n((?s:.*))\n\nIt is in progress with you again\."#).expect("a fixed pattern");
+    pattern.captures(text).map(|c| (c[1].to_string(), c[2].to_string()))
+}
+
+/// staleReview.ts words: whitespace runs as one space, trimmed, the first 200 UTF-16 units.
+fn review_words(text: &str) -> String {
+    let flat = text.split(js::is_space).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    String::from_utf16_lossy(&flat.encode_utf16().take(200).collect::<Vec<_>>())
+}
+
+/// staleReview.ts sentBackStale (ACH-436): why a sent-back prompt for `agent_id` is out of date, or
+/// None while it still holds: the issue is in progress with that developer, its latest review is the
+/// failed one the prompt quotes, and it was not submitted again since.
+pub fn sent_back_stale(g: &Issue, agent_id: &str, findings: &str) -> Option<String> {
+    let status = g.get("status").and_then(Value::as_str).unwrap_or("");
+    if status != "in_progress" {
+        return Some(format!("{} is {} now", key(g), status.replacen('_', " ", 1)));
+    }
+    if g.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) != Some(agent_id) {
+        return Some(format!("{} is not yours now", key(g)));
+    }
+    let verdict_pattern = regex::Regex::new(r"^Review (passed|failed)\b").expect("a fixed pattern");
+    let (mut failed_at, mut submitted_at, mut verdict): (Option<usize>, Option<usize>, Option<String>) = (None, None, None);
+    for (n, e) in activity(g).iter().enumerate() {
+        let (kind, to, text) = (e.get("kind").and_then(Value::as_str), e.get("to").and_then(Value::as_str), e.get("text").and_then(Value::as_str));
+        if kind == Some("comment") && verdict_pattern.is_match(text.unwrap_or("")) { verdict = Some(text.unwrap_or("").to_string()); }
+        if kind == Some("status") && to == Some("in_progress") && text == Some("review failed") { failed_at = Some(n); }
+        if kind == Some("status") && to == Some("in_review") { submitted_at = Some(n); }
+    }
+    if failed_at.is_none() || submitted_at > failed_at {
+        return Some(format!("{} was submitted again since that review", key(g)));
+    }
+    let verdict = verdict.unwrap_or_default();
+    let latest = regex::Regex::new(r"^Review failed(: |\.)?").expect("a fixed pattern").replace(&verdict, "").into_owned();
+    if !verdict.starts_with("Review failed") || review_words(&latest) != review_words(findings) {
+        return Some(format!("a later review of {} replaced it", key(g)));
+    }
+    None
+}
+
+/// manager.ts currentSentBack (ACH-436): a sent-back prompt about to run, checked against the issue
+/// as it is now (`find` gives it by key; None when it is gone). Out of date, it is not sent: one line
+/// says so and nothing else. Any other prompt, and one that still holds, goes as it is.
+pub fn current_sent_back(text: &str, agent_id: &str, find: impl FnOnce(&str) -> Option<Issue>) -> String {
+    let Some((issue_key, findings)) = sent_back_notice(text) else { return text.to_string() };
+    let stale = match find(&issue_key) {
+        Some(issue) => sent_back_stale(&issue, agent_id, &findings),
+        None => Some(format!("{issue_key} is gone")),
+    };
+    match stale {
+        Some(stale) => format!("PodCode (ACH-436): an earlier notice that {issue_key} failed review is out of date, so it was not delivered: {stale}. Nothing to do for it."),
+        None => text.to_string(),
+    }
+}
+
 fn activity(g: &Issue) -> Vec<Value> {
     g.get("activity").and_then(Value::as_array).cloned().unwrap_or_default()
 }
