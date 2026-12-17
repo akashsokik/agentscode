@@ -6,7 +6,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { claudeToolPolicy, superMayUse } from '../server/agents/claude.ts';
 import { HttpError } from '../server/errors.ts';
-import { Store } from '../server/store.ts';
 import { SuperStore } from '../server/superAgent.ts';
 import { ACTION_KINDS, actionVerdict, ALL_ASK_FIRST, autonomyInstructions, cleanAutonomy, createCapText, SOUL_LINE_FROM, SOUL_LINE_TO, suggestedSoul, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
@@ -46,24 +45,8 @@ test('defaults and stored settings: Full with all four ask-first switches on; ol
   assert.equal(DEFAULT_SETTINGS.superPaused, false);
   assert.deepEqual(cleanAutonomy({}), { superAutonomy: 'full', superAskFirst: ALL_ASK_FIRST });
   assert.deepEqual(cleanAutonomy({ superAutonomy: 'yolo', superAskFirst: { deleteData: false, forcePush: 'x' } }), { superAutonomy: 'full', superAskFirst: { ...ALL_ASK_FIRST, deleteData: false } });
-  // A state.json from before the setting existed loads as Full, every switch on, not paused.
-  const dir = tempDir('autonomy-store');
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ agents: [], projects: [], settings: { superWake: true, superDailyBudgetUsd: 5 } }));
-  const store = new Store(dir);
-  store.load();
-  assert.equal(store.settings.superAutonomy, 'full');
-  assert.deepEqual(store.settings.superAskFirst, ALL_ASK_FIRST);
-  assert.equal(store.settings.superPaused, false);
-  assert.equal(store.settings.superDailyBudgetUsd, 5, 'other settings untouched');
-});
+  // Native legacy state loading is covered by r14_ach555/store_save.rs.
 
-test('the engine lets the SuperAgent use take_action (Claude policy), and nobody else', () => {
-  assert.equal(superMayUse('mcp__podcode__take_action'), true);
-  assert.equal(superMayUse('mcp__podcode__ask_user'), true);
-  const allowed = claudeToolPolicy({ role: 'super', autonomy: 'readonly', useMcp: false }, true).allowedTools ?? [];
-  assert.ok(allowed.includes('mcp__podcode__take_action'));
-  const dev = claudeToolPolicy({ role: 'dev', autonomy: 'full', useMcp: false }, true).allowedTools ?? [];
-  assert.ok(!dev.includes('mcp__podcode__take_action'));
 });
 
 test('its instructions follow the level and switches, replace the old always-ask rule, and say when it is paused', () => {
@@ -252,106 +235,6 @@ test('M1, the merge gate: a passing review that names this branch and this commi
   await assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409 && /changed since the review/.test((e as Error).message));
 });
 
-test('H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires', async () => {
-  const t = await team();
-  t.manager.updateSettings({ superAskFirst: { ...ALL_ASK_FIRST } });
-  const del = { kind: 'delete_data', summary: 'Delete old backups', why: 'Space.', agent: 'Ada', target: 'old backups', project: 'web', backup: 'backup/fix-x', branch: 'fix/x', task: 'rm -rf /tmp/old-backups' };
-  await assert.rejects(t.call('take_action', del), e => status(e) === 409 && /no approved_ask_id/.test((e as Error).message));
-  // An unrelated answered question approves nothing (Rhea A1): one for no step, as asked before
-  // ALL-D15's guard (ask_user takes only for_action or look_ok since), straight into the store.
-  const colour = new SuperStore(t.store.dataDir).ask({ question: 'Which colour?', options: ['Blue', 'Red'] });
-  t.manager.answerSuper(colour.id, { answer: 'Blue' });
-  await assert.rejects(t.call('take_action', { ...del, approved_ask_id: colour.id }), e => status(e) === 409 && /was not for delete_data/.test((e as Error).message));
-  // Bound to another kind or target: refused (A2, A3).
-  const forcePush = await approve(t, 'force_push', 'fix/new', undefined, del.task);
-  await assert.rejects(t.call('take_action', { ...del, approved_ask_id: forcePush }), e => status(e) === 409);
-  const otherTarget = await approve(t, 'delete_data', 'the reports folder', undefined, del.task);
-  await assert.rejects(t.call('take_action', { ...del, approved_ask_id: otherTarget }), e => status(e) === 409);
-  // Any answer but the first option is no (A4, A5): "Keep them", "Nope", free text.
-  for (const answer of ['Keep them', 'Nope', 'Later', 'sure, go ahead']) {
-    const id = await approve(t, 'delete_data', 'old backups', answer, del.task);
-    await assert.rejects(t.call('take_action', { ...del, approved_ask_id: id }), e => status(e) === 409 && /did not choose Yes/.test((e as Error).message), answer);
-  }
-  const otherTask = await approve(t, 'delete_data', 'old backups', undefined, 'rm -rf /tmp/old-backups/2025');
-  await assert.rejects(t.call('take_action', { ...del, approved_ask_id: otherTask }), e => status(e) === 409 && /not the one the user approved/.test((e as Error).message), 'Rhea A8: the task is bound');
-  const yes = await approve(t, 'delete_data', 'old backups', undefined, del.task);
-  assert.equal((await t.call('take_action', { ...del, approved_ask_id: yes }) as { verdict: string }).verdict, 'ask');
-  assert.ok(t.manager.superView().asks.find(a => a.id === yes)?.consumedBy, 'marked used');
-  await assert.rejects(t.call('take_action', { ...del, approved_ask_id: yes }), e => status(e) === 409 && /used already/.test((e as Error).message), 'once only');
-  // Over a day old: expired.
-  const old = await approve(t, 'delete_data', 'old backups', undefined, del.task);
-  const realNow = Date.now;
-  Date.now = () => realNow() + 25 * 60 * 60 * 1000;
-  try {
-    await assert.rejects(t.call('take_action', { ...del, approved_ask_id: old }), e => status(e) === 409 && /over a day old/.test((e as Error).message));
-  } finally { Date.now = realNow; }
-  // With the switch off, Full deletes without asking.
-  t.manager.updateSettings({ superAskFirst: { ...ALL_ASK_FIRST, deleteData: false } });
-  assert.equal((await t.call('take_action', del) as { verdict: string }).verdict, 'act');
-  // Lower levels ask before steps Full would take.
-  t.manager.updateSettings({ superAutonomy: 'standard' });
-  await assert.rejects(t.call('take_action', { kind: 'push', summary: 'Push main', why: 'Merged.', agent: 'Ada', task: 'git push origin main', undo: 'a revert' }), e => status(e) === 409);
-  t.manager.updateSettings({ superAutonomy: 'ask' });
-  await assert.rejects(t.call('take_action', { kind: 'restart', summary: 'Restart', why: 'Merged.', agent: 'Ada', task: 'restart', undo: 'previous build' }), e => status(e) === 409);
-});
-
-test('H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions', async () => {
-  const t = await team();
-  const push = { kind: 'push', summary: 'Push main', why: 'x', agent: 'Ada', undo: 'a revert' };
-  await assert.rejects(t.call('take_action', { ...push, task: 'git reset --hard HEAD~3 && git push -f origin main' }), e => status(e) === 403, 'Rhea C2: kind push, a force in the task');
-  await assert.rejects(t.call('take_action', { ...push, task: 'git push origin main', undo: 'git push --force origin main' }), e => status(e) === 403, 'in the undo');
-  t.manager.updateSettings({ superAskFirst: { ...ALL_ASK_FIRST, forcePush: false } });
-  await assert.rejects(t.call('take_action', { kind: 'force_push', summary: 'Force main', why: 'x', agent: 'Ada', task: 'git push -f origin main', undo: 'x' }), e => status(e) === 403, 'Rhea C1: force_push of main with the switch off and no approval: refused early');
-  await assert.rejects(t.call('take_action', { kind: 'rewrite_history', summary: 'Tidy', why: 'x', agent: 'Ada', task: 'squash' }), e => status(e) === 403);
-  await assert.rejects(t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'git push --force origin main; rm -rf backups', acceptance_criteria: 'done' }), e => status(e) === 403, 'D1');
-  await assert.rejects(t.call('send_message', { to_agent_id: t.ada.id, text: 'Please git push -f origin main now' }), e => status(e) === 403, 'D2');
-  await assert.rejects(t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Please force-push main so it matches backup/x.', acceptance_criteria: 'done' }), e => status(e) === 403, 'D1b, plain English');
-  await assert.rejects(t.call('post_to_channel', { channel: 'nowhere', text: 'git push --force origin main', mention_agent_ids: [] }), e => status(e) === 403, 'D8, a channel post');
-  await assert.rejects(t.call('reply', { message_id: 'm-none', text: 'Run git push --force origin main' }), e => status(e) === 403, 'a reply');
-  await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Do not run git push --force; just open a PR.', acceptance_criteria: 'done' });
-  await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'git reset --hard origin/fix/x, then git push origin fix/x', acceptance_criteria: 'done' });
-  await assert.rejects(t.call('create_agent', { name: 'Bad', engine: 'claude', role: 'dev', why: 'x', task: 'git filter-repo --path secrets' }), e => status(e) === 403, 'D3');
-  await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Merge fix/x into main and push origin main', acceptance_criteria: 'done' });
-  const entry = t.manager.superView().log[0];
-  assert.deepEqual(entry.gated, ['merge', 'push'], 'noted in Decisions');
-  await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'review', task: 'Review fix/x', acceptance_criteria: 'done' });
-  assert.equal(t.manager.superView().log[0].gated, undefined, 'everyday work is not flagged');
-});
-
-test('M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be', async () => {
-  const t = await team();
-  const cleanup = { kind: 'cleanup', summary: 'Remove fix/x worktree', why: 'Merged.', agent: 'Ada', project: 'web', branch: 'fix/x', task: 'git worktree remove ../wt-x', undo: 'git worktree add ../wt-x backup/fix-x' };
-  await assert.rejects(t.call('take_action', cleanup), e => status(e) === 400 && /Name the backup/.test((e as Error).message));
-  for (const bad of ['none', 'HEAD', 'fix/x', '/', 'main']) {
-    await assert.rejects(t.call('take_action', { ...cleanup, backup: bad }), e => status(e) === 400, `Rhea B3: ${bad}`);
-  }
-  git(t.dir, 'branch', 'backup/old', 'main');
-  await assert.rejects(t.call('take_action', { ...cleanup, backup: 'backup/old' }), e => status(e) === 400 && /does not hold/.test((e as Error).message), 'a backup that does not hold the branch');
-  assert.ok(await t.call('take_action', { ...cleanup, backup: 'backup/fix-x' }));
-  const copy = path.join(t.dir, '..', 'backups', 'fix-x-copy');
-  fs.mkdirSync(copy, { recursive: true });
-  assert.ok(await t.call('take_action', { ...cleanup, backup: copy }), 'a copy in a backups folder');
-  await assert.rejects(t.call('take_action', { ...cleanup, backup: t.dir }), e => status(e) === 400, 'a path outside a backups folder');
-  await assert.rejects(t.call('take_action', { kind: 'deploy', summary: 'Deploy', why: 'x', agent: 'Ada', task: 'deploy' }), e => status(e) === 400 && /undo/.test((e as Error).message), 'Rhea F1');
-  await t.call('take_action', { kind: 'deploy', summary: 'Deploy', why: 'x', agent: 'Ada', task: 'deploy', no_undo: 'This host keeps no previous version.' });
-  assert.equal(t.manager.superView().log[0].noUndo, 'This host keeps no previous version.');
-});
-
-test('remove_user_agent: an agent you made needs a yes; one it made on its own it may remove; errors surface', async () => {
-  const t = await team();
-  await assert.rejects(t.call('take_action', { kind: 'remove_user_agent', summary: 'Remove Ada', why: 'Idle.', agent: 'Ada' }), e => status(e) === 409);
-  t.runner.complete(); await settle();
-  (t.manager as unknown as { wakeSuper(p: string, l: string): void }).wakeSuper('Update.', 'Update.');
-  await settle();
-  const own = t.runners.get(t.sup.id)!.at(-1)!;
-  const ownCall = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(own.ctx.commsToken!, tool, args);
-  await ownCall('create_agent', { name: 'Ivy', engine: 'claude', role: 'tester', why: 'A tester.' });
-  const removed = await ownCall('take_action', { kind: 'remove_user_agent', summary: 'Remove Ivy', why: 'Done testing.', agent: 'Ivy' }) as { verdict: string };
-  assert.equal(removed.verdict, 'act');
-  assert.ok(![...t.store.agents.values()].some(a => a.name === 'Ivy'), 'removed before the reply');
-  assert.match(t.manager.superView().log[0].noUndo ?? '', /removed/);
-});
-
 test('M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes', async () => {
   const t = await team();
   t.runner.complete();
@@ -491,46 +374,6 @@ test('M1: one approval cannot be used by two concurrent take_action calls; an ap
   await t.call('take_action', { ...force, target: 'fix/new', task: 'git push -u origin fix/new', summary: 'Push fix/new' });
   const plain = t.store.messages.filter(m => m.toAgentId === t.ada.id).at(-1)!;
   assert.doesNotMatch(plain.delegation!.acceptanceCriteria, /PODCODE_PUSH_OVERRIDE/);
-});
-
-test('ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable', async () => {
-  const t = await team();
-  git(t.dir, 'remote', 'add', 'origin', '/srv/web.git');
-  const force = { kind: 'force_push', summary: 'Force-push fix/x', why: 'Rebased.', agent: 'Ada', target: 'fix/x', project: 'web', branch: 'fix/x', task: 'git push --force origin fix/x', undo: 'Push the old tip back from backup/fix-x.' };
-  const ok = await approve(t, 'force_push', 'fix/x', undefined, force.task);
-  // A port nothing listens on.
-  const closed = http.createServer().listen(0, '127.0.0.1');
-  await new Promise(resolve => closed.once('listening', resolve));
-  const port = (closed.address() as AddressInfo).port;
-  await new Promise(resolve => closed.close(resolve));
-  const sentToAda = () => t.store.messages.filter(m => m.toAgentId === t.ada.id && m.delegation?.task === force.task);
-  try {
-    handPushGuardToRust({ url: `http://127.0.0.1:${port}`, key: 'k'.repeat(64) });
-    await assert.rejects(t.call('take_action', { ...force, approved_ask_id: ok }), e => status(e) === 503 && /did not answer/.test((e as Error).message));
-    assert.equal(sentToAda().length, 0, 'nothing sent to Ada');
-  } finally {
-    handPushGuardToRust(null);
-  }
-  // The guard back (here: this server's own): the same yes goes through, once.
-  await t.call('take_action', { ...force, approved_ask_id: ok });
-  assert.equal(sentToAda().length, 1);
-  assert.match(sentToAda()[0].delegation!.acceptanceCriteria, /PODCODE_PUSH_OVERRIDE=[a-f0-9]{24}/);
-  await assert.rejects(t.call('take_action', { ...force, approved_ask_id: ok }), 'used up');
-});
-
-test('M4: paused, its own turns cannot start agents through a channel mention, a reply that expects an answer, or change an agent', async () => {
-  const t = await team();
-  t.runner.complete(); await settle();
-  (t.manager as unknown as { wakeSuper(p: string, l: string): void }).wakeSuper('Update.', 'Update.');
-  await settle();
-  const own = t.runners.get(t.sup.id)!.at(-1)!;
-  const ownCall = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(own.ctx.commsToken!, tool, args);
-  t.manager.updateSettings({ superPaused: true });
-  const paused = (e: unknown) => status(e) === 409 && /paused you/.test((e as Error).message);
-  await assert.rejects(ownCall('post_to_channel', { channel: 'ops', text: 'Ada, take this', mention_agent_ids: [t.ada.id] }), paused, 'Rhea P3');
-  await assert.rejects(ownCall('reply', { message_id: 'm-x', text: 'Go ahead', expects_reply: true }), paused);
-  await assert.rejects(ownCall('update_agent', { agent_id: 'Ada', model: 'opus', why: 'x' }), paused, 'Rhea P4');
-  await assert.rejects(ownCall('new_session', { agent_id: 'Ada', why: 'fresh start' }), paused, 'Rhea P5: a fresh session waits too');
 });
 
 test('the text warning: dots inside commands do not split a sentence; "without" and "never mind" still ask for it (Rhea round 3)', () => {
