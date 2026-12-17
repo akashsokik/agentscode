@@ -124,7 +124,7 @@ test('claude on the native core: an approval through can_use_tool; a stop retire
 });
 
 test('model listing on the native core: the stub CLI\'s initialize models, as the Agent SDK listed them', { timeout: 60_000 }, async () => {
-  const claude = (await t.api.call('POST', '/api/models/refresh')).claude;
+  const claude: Row = (await t.api.call('POST', '/api/models/refresh')).claude;
   assert.deepEqual(claude, RECORDED.models);
   assert.deepEqual(claude.models.map((m: Row) => m.value), ['stub-model']);
 });
