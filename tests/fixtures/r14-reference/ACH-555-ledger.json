@@ -11934,7 +11934,7 @@
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.deepEqual(lastSubmission(t.now()), { branch: t.branch, sha: t.sha })",
           "disposition": "ported-native-http-and-unit",
-          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused' + rust/podcode-core/src/core/sandbox_tool_tests.rs::a_submission_is_read_from_the_latest_move_into_review_only",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'; rust/podcode-core/src/core/sandbox_tool_tests.rs::a_submission_is_read_from_the_latest_move_into_review_only",
           "reason": "ACH-578: the recorded text lastSubmission reads (Submitted <branch> at <full SHA>., and its resubmitted-after-a-pass wrapping) is asserted exactly over HTTP; the native reader, sandbox_tool.rs last_submission (review_sandbox's only reader), is unit-tested on both forms."
         },
         {
@@ -11952,7 +11952,7 @@
           "test": "'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'",
           "source": "assert.deepEqual(lastSubmission(t.now()), { branch: t.branch, sha: moved })",
           "disposition": "ported-native-http-and-unit",
-          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused' + rust/podcode-core/src/core/sandbox_tool_tests.rs::a_submission_is_read_from_the_latest_move_into_review_only",
+          "target": "tests/reviewMergeTools.test.ts::'3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused'; rust/podcode-core/src/core/sandbox_tool_tests.rs::a_submission_is_read_from_the_latest_move_into_review_only",
           "reason": "ACH-578: the recorded text lastSubmission reads (Submitted <branch> at <full SHA>., and its resubmitted-after-a-pass wrapping) is asserted exactly over HTTP; the native reader, sandbox_tool.rs last_submission (review_sandbox's only reader), is unit-tested on both forms."
         },
         {
@@ -12015,7 +12015,7 @@
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.deepEqual([started.started, started.branch, started.sha], [true, t.branch, t.sha])",
           "disposition": "existing-native",
-          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts + tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts; tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
           "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The contract case starts a real run and checks the same receipt."
         },
         {
@@ -12069,7 +12069,7 @@
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.ok(sent.length > before)",
           "disposition": "existing-native",
-          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts + tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts; tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
           "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The contract case delivers a real run's result as the reviewer's turn."
         },
         {
@@ -12078,7 +12078,7 @@
           "test": "'1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer'",
           "source": "assert.match(sent.at(-1)!.text, /the review_sandbox you started for .* finished\\.\\n.*All checks passed\\.[\\s\\S]*\"counts\": \\{\\n\\s+\"tests\": 12/)",
           "disposition": "existing-native",
-          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts + tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
+          "target": "rust/podcode-core/src/core/sandbox_tool_tests.rs::review_sandboxs_entry_and_end_are_typescripts; tests/contract/reviewSandboxTool.test.ts::'review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn'",
           "reason": "ACH-578: the native oracle replay (the TypeScript manager's recorded answers, runs, activity and hand-offs, replayed through the native desk with a stand-in runner) has this vector; the injected-runner TypeScript case and its server/ imports are gone. The contract case delivers a real run's result as the reviewer's turn."
         },
         {
@@ -12294,7 +12294,7 @@
           "test": "'2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent'",
           "source": "assert.match(t.now().activity.at(-1)!.text ?? '', /^merge_issue did not merge .*: test:contract failed in the pinned merge worktree; main was not changed\\. not ok 3 - comms rejects a forged token Log: \\/tmp\\/fixture-contract\\.log Main was not changed\\.$/)",
           "disposition": "existing-native",
-          "target": "rust/podcode-core/src/core/issue_merge_tests.rs::take_action_merges_gate_and_start_are_typescripts + rust/podcode-core/src/r14_g_o_tests/merge.rs::a_real_failing_contract_runs_in_heavy_and_names_the_failure",
+          "target": "rust/podcode-core/src/core/issue_merge_tests.rs::take_action_merges_gate_and_start_are_typescripts; rust/podcode-core/src/r14_g_o_tests/merge.rs::a_real_failing_contract_runs_in_heavy_and_names_the_failure",
           "reason": "ACH-578: the refusal line (merge_issue did not merge <branch> at <sha>: <the runner's error> Main was not changed.) is the oracle replay's; that a failing contract check names its test and log in that error is the native merge test's."
         },
         {
