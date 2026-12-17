@@ -695,16 +695,8 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [13, 47, 48, 49, 50, 51, 52, 53, 57, 58, 63, 64, 65, 66, 67, 68, 70, 96, 99, 100, 105, 108, 109, 110, 111, 112, 114, 115, 121, 122, 123, 124, 125, 130, 131, 132, 133, 134, 135, 136, 146, 147, 148, 150, 152],
-          "reason": "These manager fixtures inspect channel membership, sender scope and the exact number of fake runner turns for each kind of post."
-        },
-        {
           "lines": [291, 294, 297, 299, 301, 302, 305, 306, 310, 311, 313, 314, 315, 317, 318],
-          "reason": "Keep HTTP creation, posting, listing and deletion round trip against the TS mount."
-        },
-        {
-          "lines": [384, 385, 386, 388, 389, 391, 393, 395],
-          "reason": "Check stored thread roots, per-agent prompt context, read_channel results and malformed legacy migrations across Store recovery."
+          "reason": "The original HTTP assertions now run against startRust using an isolated project, stubbed Claude turn and the native channel API."
         }
       ],
       "ports": [
@@ -861,6 +853,43 @@
           "cases": [
             "state::channels::tests::ach560_channels::broken_legacy_chains_are_not_threads"
           ]
+        },
+        {
+          "lines": [47, 48, 49, 50, 51, 52, 53, 57, 58, 63, 64, 65, 66, 67, 68, 70],
+          "fixture": "test('a user post starts a turn for each mentioned member, across projects, and replies come back', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::cross_project_turns_and_transcript"
+          ]
+        },
+        {
+          "lines": [96, 99, 100, 105, 108, 109, 110, 111, 112, 114, 115, 121, 122, 123, 124, 125, 130, 131, 132, 133, 134, 135, 136],
+          "fixture": "test('agents mention each other in a channel whatever the awareness setting, and the asker hears back', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::asker_receives_one_answer_with_awareness_off"
+          ]
+        },
+        {
+          "lines": [146, 147, 148, 150, 152],
+          "fixture": "test('agent posts without mentions start nobody; plan-only agents cannot start teammates', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::readonly_agent_can_only_post_notes"
+          ]
+        },
+        {
+          "lines": [384, 385, 386, 388, 389, 391, 393, 395],
+          "fixture": "test('post_to_channel defaults to the active thread only in the same channel and validates explicit threads', async t => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::default_thread_is_scoped_to_active_channel"
+          ]
+        },
+        {
+          "lines": [13],
+          "fixture": "function status(error: unknown): number {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::readonly_agent_can_only_post_notes",
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::default_thread_is_scoped_to_active_channel",
+            "state::channels::tests::ach560_channels::busy_channel_deletion"
+          ]
         }
       ],
       "nativeCases": {
@@ -886,7 +915,11 @@
           "state::channels::tests::ach560_channels::recent_window_includes_root",
           "state::channels::tests::ach560_channels::active_root_survives_eviction_and_reload",
           "state::channels::tests::ach560_channels::legacy_backfill_past_torn_line_is_idempotent",
-          "state::channels::tests::ach560_channels::broken_legacy_chains_are_not_threads"
+          "state::channels::tests::ach560_channels::broken_legacy_chains_are_not_threads",
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::cross_project_turns_and_transcript",
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::asker_receives_one_answer_with_awareness_off",
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::readonly_agent_can_only_post_notes",
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::default_thread_is_scoped_to_active_channel"
         ]
       }
     },
@@ -3044,8 +3077,8 @@
     }
   },
   "totals": {
-    "ports": 743,
-    "retained": 1051,
+    "ports": 796,
+    "retained": 998,
     "coverage": 136,
     "pending": 18,
     "retired": 226
