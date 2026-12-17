@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
 import { isRemoteId, splitRemoteId, type MachineView } from '../shared/machines.ts';
-import { REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
+import { REMOTE_API_VERSION, REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
 import type { Agent, Project, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { ArchivedAgent } from '../shared/archive.ts';
 import { gitEnv } from './helpers.ts';
