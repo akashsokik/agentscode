@@ -86,7 +86,14 @@ pub fn find_worktrees(root: &Path, max_visits: usize) -> Vec<FoundWorktree> {
         }
     }
     let mut out = vec![];
-    walk(root, max_visits, &mut 0, &mut out);
+    let mut visits = 0;
+    walk(root, max_visits, &mut visits, &mut out);
+    if visits > max_visits {
+        eprintln!(
+            "[archive] stopped looking for worktrees under {} after {max_visits} folders; any deeper ones move as plain files",
+            root.display()
+        );
+    }
     out
 }
 fn common_dir(gitdir: &Path) -> PathBuf {

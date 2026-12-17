@@ -291,3 +291,10 @@ async fn daily_spend_blocks_autonomous_claim_warnings() {
     rig.send(Cmd::SentBack { issue: Value::Object(issue), reviewer: "Kai".into(), findings: "Please fix".into() }).await;
     assert!(rig.lines("a1").is_empty(), "an exhausted budget also holds failed-review turns");
 }
+
+// ACH-560. Inspect bookkeeping without making the fields public in production.
+impl Upkeep {
+    pub(in crate::core_runtime::turns) fn warning_counts(&self) -> [usize; 3] {
+        [self.lapse_warned.len(), self.lapse_warned_progress.len(), self.claim_tool_work.len()]
+    }
+}

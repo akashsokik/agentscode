@@ -1,0 +1,8 @@
+{"$readLine":true}
+{"type":"control_response","response":{"subtype":"success","request_id":"podcode-init","response":{"commands":[],"models":[]}}}
+{"$readLine":true}
+{"type":"system","subtype":"init","session_id":"sess-main","uuid":"u0"}
+{"type":"control_request","request_id":"guard-1","request":{"subtype":"hook_callback","callback_id":"podcode_side_guard","input":{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}}}
+{"$readLine":true}
+{"type":"assistant","uuid":"a1","session_id":"sess-main","parent_tool_use_id":null,"message":{"model":"opus","content":[{"type":"text","text":"On the long job."}],"usage":{"input_tokens":9,"output_tokens":2}}}
+{"type":"result","subtype":"success","is_error":false,"result":"On the long job.","session_id":"sess-main","duration_ms":5,"total_cost_usd":0,"usage":{"input_tokens":9,"output_tokens":2}}
