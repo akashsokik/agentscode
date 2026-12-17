@@ -6,13 +6,17 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
-struct Clock(AtomicU64);
+struct Clock {
+    ids: AtomicU64,
+    reads: AtomicU64,
+}
 impl Env for Clock {
     fn now_ms(&self) -> f64 {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         1000.0
     }
     fn uuid(&self) -> String {
-        format!("id-{}", self.0.fetch_add(1, Ordering::SeqCst))
+        format!("id-{}", self.ids.fetch_add(1, Ordering::SeqCst))
     }
 }
 struct Rig {
@@ -24,7 +28,10 @@ struct Rig {
 impl Rig {
     fn new(at: f64) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let clock = Arc::new(Clock(AtomicU64::new(1)));
+        let clock = Arc::new(Clock {
+            ids: AtomicU64::new(1),
+            reads: AtomicU64::new(0),
+        });
         let store = SuperStore::new(
             dir.path(),
             Arc::new(|_: &str| Some("ACH".into())),
@@ -287,4 +294,150 @@ fn all_original_github_closing_phrase_vectors() {
             "{title} / {body}"
         );
     }
+}
+
+#[test]
+fn merge_batches_read_once_and_reuse_updates_to_skip_the_duplicate() {
+    for source in ["local", "github"] {
+        let r = Rig::new(1000.0);
+        r.clock.reads.store(0, Ordering::SeqCst);
+        let changed = if source == "local" {
+            let a = record('a', 2000);
+            r.local(&[a.clone(), record('b', 3000), a], 4000.0)
+        } else {
+            let a = pr('a', 1, 2000);
+            r.github(&[a.clone(), pr('b', 2, 2000), a], 4000.0)
+        };
+        assert_eq!(changed, 1);
+        // SuperStore stamps its files once per read via Env::now_ms: the one initial list
+        // plus two atomic update reads. A duplicate event never performs a third update.
+        assert_eq!(
+            r.clock.reads.load(Ordering::SeqCst),
+            3,
+            "{source}: one initial read plus two updates"
+        );
+        assert_eq!(
+            r.current()["activity"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|a| a.get("ref").is_some())
+                .count(),
+            2
+        );
+    }
+}
+#[test]
+fn merge_batches_continue_past_pruned_history_and_close_both_live_issues() {
+    for source in ["local", "github"] {
+        let r = Rig::new(1000.0);
+        r.patch(json!({"status":"done"}), 2000.0);
+        for i in 2..=50 {
+            r.store
+                .add_issue(
+                    &NewIssue {
+                        text: json!(format!("Old done {i}")),
+                        project_id: Some("p1".into()),
+                        by_user: true,
+                        status: Some(json!("done")),
+                        ..Default::default()
+                    },
+                    2000.0 + f64::from(i),
+                )
+                .unwrap();
+        }
+        let first = r
+            .store
+            .add_issue(
+                &NewIssue {
+                    text: json!("First new issue"),
+                    project_id: Some("p1".into()),
+                    by_user: true,
+                    ..Default::default()
+                },
+                10000.0,
+            )
+            .unwrap();
+        let last = r
+            .store
+            .add_issue(
+                &NewIssue {
+                    text: json!("Last new issue"),
+                    project_id: Some("p1".into()),
+                    by_user: true,
+                    ..Default::default()
+                },
+                10001.0,
+            )
+            .unwrap();
+        let keys = [
+            first["key"].as_str().unwrap(),
+            r.issue["key"].as_str().unwrap(),
+            last["key"].as_str().unwrap(),
+        ];
+        let records: Vec<_> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let at = 30000 + i as u64 * 1000;
+                let hash = ['a', 'b', 'c'][i];
+                let mut row = if source == "local" {
+                    record(hash, at)
+                } else {
+                    pr(hash, i as u64 + 1, at)
+                };
+                row["branch"] = json!(format!("feat/{k}-retention"));
+                row
+            })
+            .collect();
+        r.clock.reads.store(0, Ordering::SeqCst);
+        let changed = if source == "local" {
+            r.local(&records, 40000.0)
+        } else {
+            r.github(&records, 40000.0)
+        };
+        assert_eq!(changed, 2);
+        assert_eq!(
+            r.clock.reads.load(Ordering::SeqCst),
+            4,
+            "{source}: one list plus three update attempts, including the pruned issue"
+        );
+        assert_eq!(
+            r.store.issue(first["id"].as_str().unwrap()).unwrap()["status"],
+            "done"
+        );
+        assert_eq!(
+            r.store.issue(last["id"].as_str().unwrap()).unwrap()["status"],
+            "done"
+        );
+        assert_eq!(
+            r.store
+                .issue(r.issue["id"].as_str().unwrap())
+                .unwrap_err()
+                .status,
+            404
+        );
+    }
+}
+#[test]
+fn a_store_write_error_is_propagated_and_is_not_treated_as_pruned_history() {
+    let r = Rig::new(1000.0);
+    let original = std::fs::read(r.dir.path().join("issues.json")).unwrap();
+    let temp = r.dir.path().join("super.json.tmp");
+    std::fs::create_dir(&temp).unwrap();
+    let expected = std::fs::write(&temp, "x").unwrap_err().to_string();
+    let error = local_merges(
+        &r.store,
+        "p1",
+        &[record('a', 2000)],
+        &["ACH".into()],
+        4000.0,
+    )
+    .unwrap_err();
+    assert_eq!(error.status, 500);
+    assert_eq!(error.message, expected);
+    assert_eq!(
+        std::fs::read(r.dir.path().join("issues.json")).unwrap(),
+        original
+    );
 }

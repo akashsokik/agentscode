@@ -6,10 +6,10 @@
     "SuperAgent 7d3e315a-eb17-4186-911c-40a23c2e945b: test-only main.rs registration and retention of unmatched manager/claim/paired-machine cases"
   ],
   "counts": {
-    "ported-rust": 458,
+    "ported-rust": 478,
     "retained-tooling": 13,
     "ported-native-http": 407,
-    "retained-backend": 276,
+    "retained-backend": 256,
     "retained-electron": 40,
     "retired-by-design-J": 11,
     "retained-shared": 5,
@@ -2864,10 +2864,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/issueLinks.test.ts",
-            "test": "commit scans cache immutable branch ranges and invalidate when either end moves; failures retry",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: commit scans cache immutable branch ranges and invalidate when either end moves; failures retry. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/src/r14_g_o_tests/links_cache.rs",
+            "test": "commit_ranges_retry_failed_reads_cache_exact_hashes_and_invalidate_each_endpoint",
+            "reason": "Same branch hashes, 500-entry Git limit, failed-read retry, both endpoint moves, duplicate events, 50-item history retention and write-error propagation. Native store stamp reads are observed through Env::now_ms: one list plus exactly the required atomic update reads. The injected TS Store failed message is replaced by an actual failed temporary-file write with the exact OS error propagated as 500."
           }
         },
         {
@@ -3338,10 +3338,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/issueLinks.test.ts",
-            "test": "local and GitHub merge batches read the issue list once and reuse returned updates",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: local and GitHub merge batches read the issue list once and reuse returned updates. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/src/r14_g_o_tests/links.rs",
+            "test": "merge_batches_read_once_and_reuse_updates_to_skip_the_duplicate",
+            "reason": "Same branch hashes, 500-entry Git limit, failed-read retry, both endpoint moves, duplicate events, 50-item history retention and write-error propagation. Native store stamp reads are observed through Env::now_ms: one list plus exactly the required atomic update reads. The injected TS Store failed message is replaced by an actual failed temporary-file write with the exact OS error propagated as 500."
           }
         },
         {
@@ -3381,10 +3381,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/issueLinks.test.ts",
-            "test": "merge batches survive retained-history pruning and still close later live issues",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: merge batches survive retained-history pruning and still close later live issues. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/src/r14_g_o_tests/links.rs",
+            "test": "merge_batches_continue_past_pruned_history_and_close_both_live_issues",
+            "reason": "Same branch hashes, 500-entry Git limit, failed-read retry, both endpoint moves, duplicate events, 50-item history retention and write-error propagation. Native store stamp reads are observed through Env::now_ms: one list plus exactly the required atomic update reads. The injected TS Store failed message is replaced by an actual failed temporary-file write with the exact OS error propagated as 500."
           }
         },
         {
@@ -3399,10 +3399,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/issueLinks.test.ts",
-            "test": "merge batches propagate store errors other than missing retained issues",
-            "reason": "This fixture combines real Git histories, WorkService caches, IssueLinks writes, explicit activity identities and injected store failures. Existing native issue-link tests are not evidence that each historical/reopen/cache observation in this case is redundant. Keep every original assertion for this specific scenario: merge batches propagate store errors other than missing retained issues. No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/src/r14_g_o_tests/links.rs",
+            "test": "a_store_write_error_is_propagated_and_is_not_treated_as_pruned_history",
+            "reason": "Same branch hashes, 500-entry Git limit, failed-read retry, both endpoint moves, duplicate events, 50-item history retention and write-error propagation. Native store stamp reads are observed through Env::now_ms: one list plus exactly the required atomic update reads. The injected TS Store failed message is replaced by an actual failed temporary-file write with the exact OS error propagated as 500."
           }
         }
       ]

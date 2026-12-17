@@ -149,41 +149,6 @@ test('fast-forward merges use the existing reflog entries as merge evidence', as
   assert.match((await t.current()).activity.at(-1)?.text ?? '', new RegExp(tip));
 });
 
-test('commit scans cache immutable branch ranges and invalidate when either end moves; failures retry', async () => {
-  const t = setup();
-  git(t.repo, 'checkout', '-b', 'feat/ACH-1-cache');
-  git(t.repo, 'commit', '--allow-empty', '-m', 'Use ACH-D41');
-  git(t.repo, 'checkout', 'main');
-  const state = new Store(path.join(t.dir, 'state')); state.load(); state.projects.set(t.project.id, t.project);
-  const mentions = new RefMentions(state);
-  let logs = 0;
-  let failOnce = true;
-  const runner: GitRunner = async (args, cwd) => {
-    if (args[0] === 'log') {
-      logs++;
-      assert.equal(args[1], '-500');
-      assert.match(args[3], /^[a-f0-9]{40}$/);
-      assert.match(args[5], /^[a-f0-9]{40}$/);
-      if (failOnce) { failOnce = false; return { ok: false, out: '' }; }
-    }
-    return readGit(args, cwd);
-  };
-  await t.links.indexCommits(t.project, 'main', [], mentions, runner);
-  assert.deepEqual(mentions.issueDecisions(t.issue), []);
-  await t.links.indexCommits(t.project, 'main', [], mentions, runner);
-  assert.equal(logs, 2, 'failed read retried');
-  await t.links.indexCommits(t.project, 'main', [], mentions, runner);
-  assert.equal(logs, 2, 'same branch/main pair reused');
-  git(t.repo, 'commit', '--allow-empty', '-m', 'unrelated main change');
-  await t.links.indexCommits(t.project, 'main', [], mentions, runner);
-  assert.equal(logs, 3, 'main moved');
-  git(t.repo, 'checkout', 'feat/ACH-1-cache');
-  git(t.repo, 'commit', '--allow-empty', '-m', 'Also use ALL-D1');
-  git(t.repo, 'checkout', 'main');
-  await t.links.indexCommits(t.project, 'main', [], mentions, runner);
-  assert.equal(logs, 4, 'branch moved');
-  assert.deepEqual(mentions.issueDecisions(t.issue).map(d => d.id), ['ACH-D41', 'ALL-D1']);
-});
 
 
 
@@ -308,56 +273,5 @@ test('Work without issue links never records fast-forward evidence in either sto
   assert.equal(fs.existsSync(path.join(dir, 'issue-links', 'fast-forwards.json')), false);
 });
 
-test('local and GitHub merge batches read the issue list once and reuse returned updates', () => {
-  for (const source of ['local', 'github']) {
-    const t = setup();
-    let reads = 0;
-    const store: IssueLinkStore = {
-      issues: () => { reads++; return t.store.issues(); },
-      updateIssue: (id, patch, now, by) => t.store.updateIssue(id, patch, now, by),
-    };
-    const links = new IssueLinks(store, () => 4000);
-    if (source === 'local') {
-      const a: MergeRecord = { hash: 'a'.repeat(40), branch: 'feat/ACH-1-batch', at: 2000, tree: '', tip: '', subject: 'Merge', names: [], refs: [] };
-      assert.equal(links.localMerges(t.project, [a, { ...a, hash: 'b'.repeat(40), at: 3000 }, a]), 1);
-    } else {
-      const a: MergedIssuePr = { repo: 'a/b', number: 1, projects: [{ id: 'p1' }], state: 'merged', branch: 'feat/ACH-1-batch', title: 'Ship', mergedAt: new Date(2000).toISOString(), mergeCommit: 'a'.repeat(40) };
-      assert.equal(links.githubMerges([a, { ...a, number: 2, mergeCommit: 'b'.repeat(40) }, a]), 1);
-    }
-    assert.equal(reads, 1, source);
-    assert.equal(t.store.issue(t.issue.id).activity.filter(e => e.ref).length, 2, 'duplicate event skipped within the same batch');
-  }
-});
 
-test('merge batches survive retained-history pruning and still close later live issues', () => {
-  for (const source of ['local', 'github']) {
-    const t = setup();
-    t.store.updateIssue(t.issue.id, { status: 'done' }, 2000);
-    for (let i = 2; i <= 50; i++) t.store.addIssue({ text: `Old done ${i}`, projectId: 'p1', by: 'user', status: 'done' }, 2000 + i);
-    const first = t.store.addIssue({ text: 'First new issue', projectId: 'p1', by: 'user' }, 10000);
-    const last = t.store.addIssue({ text: 'Last new issue', projectId: 'p1', by: 'user' }, 10001);
-    let reads = 0;
-    const store: IssueLinkStore = { issues: () => { reads++; return t.store.issues(); }, updateIssue: (id, patch, now, by) => t.store.updateIssue(id, patch, now, by) };
-    const links = new IssueLinks(store, () => 40000);
-    const keys = [first.key, t.issue.key, last.key];
-    if (source === 'local') {
-      const records = keys.map((key, i): MergeRecord => ({ hash: ['a', 'b', 'c'][i].repeat(40), branch: `feat/${key}-retention`, at: 30000 + i * 1000, tree: '', tip: '', subject: 'Merge the issue', names: [], refs: [] }));
-      assert.equal(links.localMerges(t.project, records), 2);
-    } else {
-      const prs = keys.map((key, i): MergedIssuePr => ({ repo: 'a/b', number: i + 1, projects: [{ id: 'p1' }], state: 'merged', branch: `feat/${key}-retention`, title: 'Ship', mergedAt: new Date(30000 + i * 1000).toISOString(), mergeCommit: ['a', 'b', 'c'][i].repeat(40) }));
-      assert.equal(links.githubMerges(prs), 2);
-    }
-    assert.equal(reads, 1, source);
-    assert.equal(t.store.issue(first.id).status, 'done');
-    assert.equal(t.store.issue(last.id).status, 'done');
-    assert.throws(() => t.store.issue(t.issue.id), (err: unknown) => err instanceof HttpError && err.status === 404);
-  }
-});
 
-test('merge batches propagate store errors other than missing retained issues', () => {
-  const t = setup();
-  const store: IssueLinkStore = { issues: () => t.store.issues(), updateIssue: () => { throw new HttpError(500, 'Store failed'); } };
-  const links = new IssueLinks(store);
-  const record: MergeRecord = { hash: 'a'.repeat(40), branch: 'feat/ACH-1-fail', at: 2000, tree: '', tip: '', subject: 'Merge', names: [], refs: [] };
-  assert.throws(() => links.localMerges(t.project, [record]), /Store failed/);
-});
