@@ -59,6 +59,8 @@ mod mailbox;
 
 /// Original heavyFollowups.test.ts:47 injected the executor's result. Exercise the real
 /// executor here, advancing only Tokio's test clock after npm's child is actually running.
+/// Unix only, as every npm-spawning test on main: Command does not resolve npm.cmd on Windows.
+#[cfg(unix)]
 #[tokio::test]
 async fn run_check_notes_distinguish_queue_timeout_from_running_timeout() {
     for queued in [true, false] {
@@ -120,6 +122,9 @@ async fn run_check_notes_distinguish_queue_timeout_from_running_timeout() {
 }
 
 mod issues;
+// Unix only: every case spawns real npm (Command does not resolve npm.cmd on Windows) or a Unix
+// process group, as merge_issue's own tests on main are (the ACH-450 class ci.yml names).
+#[cfg(unix)]
 mod merge;
 
 mod mail_text;
