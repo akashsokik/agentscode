@@ -136,3 +136,6 @@ async fn stopped_finished_and_removed_queues_stay_empty_and_missing_images_are_o
     next.st.queues.flush();
     assert!(saved(&next).is_empty());
 }
+
+#[path = "ach553_attachments.rs"]
+mod ach553_attachments;
