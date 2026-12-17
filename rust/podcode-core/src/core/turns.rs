@@ -443,7 +443,11 @@ impl TurnHost for Seams {
             if view.switching.contains(agent) { return Err("The agent engine is switching. Try again in a moment.".into()); }
             if view.agents.get(agent).is_some_and(|a| a.runner && !a.accepting) { return Err("The agent session is closing. Try again in a moment.".into()); }
         }
-        self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())
+        self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())?;
+        // Busy from now, before the loop's next snapshot says so: a second post right after this one
+        // finds the agent in a turn, and its delivery stays queued (ACH-557).
+        self.0.view.write().unwrap_or_else(|e| e.into_inner()).agents.entry(agent.to_string()).or_default().busy = true;
+        Ok(())
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
     fn turn_alive(&self, agent: &str, now: f64) -> bool {

@@ -602,6 +602,7 @@ impl CoreHost<'_> {
     /// `message` event.
     fn publish_message(&mut self, store: &mut Store, message: &Value) {
         Channels::message_changed(store, self, message);
+        Channels::message_delivering(store, self, message);
         let to = js::string(jsjson::get(message, "toAgentId"));
         let parties: Vec<String> = if js::has(message, "channelId") { vec![to.clone()] } else { vec![js::string(jsjson::get(message, "fromAgentId")), to.clone()] };
         for id in parties {
@@ -669,6 +670,7 @@ impl ChannelHost for CoreHost<'_> {
     fn start_user_task(&mut self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, images: &[Value], mentions: Option<&Value>) -> Result<(), String> {
         self.turns.start_user_task(agent, text, prompt, task, channel, images, mentions)
     }
+    fn user_task_runs_at_once(&mut self, agent: &str) -> bool { !self.turns.busy(agent) }
     /// channels.ts postAsUser: findMentions in a channel over the mention lookup, with the
     /// composer's hints (parseHints, as manager.ts takes them) aligned to the text.
     /// channels.ts mentionPrompt's note (ACH-346): mentionContext over the post's mentions, with the
