@@ -126,7 +126,8 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
   const mini = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } });
   ctx.after(() => mini.stop());
   await mini.api.settings({ superPaused: true });
-  const repo = mini.dir('app');
+  const userHome = path.join(mini.run, 'home');
+  const repo = path.join(userHome, 'app'); fs.mkdirSync(repo, { recursive: true });
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: repo, env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), stdio: 'pipe' });
   git('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n'); git('add', '.'); git('commit', '-q', '-m', 'first'); fs.writeFileSync(path.join(repo, 'a.txt'), 'two\n');
   const project = await mini.api.addProject({ path: repo });
@@ -138,17 +139,25 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
   // Observe the real peer boundary, including upgrades. The proxy preserves the wire Host
   // and headers and lets tests distinguish "no request" from merely "no engine turn".
   const seen: http.IncomingHttpHeaders[] = [];
+  const requests: { method: string; path: string }[] = [];
+  let capabilities: string[] | null = null;
   const sockets = new Set<net.Socket>();
   const proxy = http.createServer((req, res) => {
-    seen.push({ ...req.headers });
+    seen.push({ ...req.headers }); requests.push({ method: req.method ?? 'GET', path: req.url ?? '/' });
     const upstream = http.request({ host: '127.0.0.1', port: remotePort, method: req.method, path: req.url, headers: req.headers }, answer => {
-      res.writeHead(answer.statusCode ?? 502, answer.headers); answer.pipe(res);
+      if (req.url === '/api/remote/hello' && capabilities !== null) {
+        let text = ''; answer.on('data', data => { text += data; }); answer.on('end', () => {
+          const body = JSON.stringify({ ...JSON.parse(text), capabilities });
+          const headers = { ...answer.headers, 'content-length': String(Buffer.byteLength(body)) }; delete headers['transfer-encoding'];
+          res.writeHead(answer.statusCode ?? 502, headers); res.end(body);
+        });
+      } else { res.writeHead(answer.statusCode ?? 502, answer.headers); answer.pipe(res); }
     });
     upstream.on('error', () => res.destroy()); req.on('error', () => upstream.destroy()); req.pipe(upstream);
   });
   proxy.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
   proxy.on('upgrade', (req, socket, head) => {
-    seen.push({ ...req.headers });
+    seen.push({ ...req.headers }); requests.push({ method: req.method ?? 'GET', path: req.url ?? '/' });
     const upstream = net.connect({ host: '127.0.0.1', port: remotePort }, () => {
       upstream.write(req.method + ' ' + req.url + ' HTTP/' + req.httpVersion + '\r\n' + req.rawHeaders.reduce((out, value, i) => out + value + (i % 2 ? '\r\n' : ': '), '') + '\r\n');
       if (head.length) upstream.write(head);
@@ -170,5 +179,11 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
   const view = added.json;
   const machine = async () => (await laptop.http('GET', '/api/machines')).json.find((m: any) => m.id === view.id);
   await waitFor(async () => (await machine())?.state === 'connected', 'native paired machine connected');
-  return { mini, laptop, project, agent, repo, remotePort, view, machine, link, usedLink, added, seen, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
+  const setCapabilities = async (value: string[]) => {
+    capabilities = value;
+    const reconnected = await laptop.http('POST', `/api/machines/${view.id}/reconnect`);
+    if (reconnected.status !== 200) throw new Error(reconnected.text);
+    await waitFor(async () => { const m = await machine(); return m.state === 'connected' && JSON.stringify(m.capabilities) === JSON.stringify(value); }, 'peer capability change');
+  };
+  return { mini, laptop, project, agent, repo, userHome, setCapabilities, remotePort, view, machine, link, usedLink, added, seen, requests, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
 }
