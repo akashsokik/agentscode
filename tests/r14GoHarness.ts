@@ -115,3 +115,27 @@ export async function claimTeam(ctx: TestContext, prompts = false) {
     get issues() { return issues; }, get pendingNotes() { return pending; },
   };
 }
+
+/** Two native cores for the remaining machine contracts; only provider CLIs and LAN addresses are stand-ins. */
+export async function pairedMachines(ctx: TestContext) {
+  await ensureRustTestBinaries();
+  const { freePort } = await import('./contract/target.ts');
+  const mini = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } });
+  ctx.after(() => mini.stop());
+  await mini.api.settings({ superPaused: true });
+  const project = await mini.api.addProject({ path: mini.dir('app') });
+  const agent: Agent = await mini.api.createAgent({ name: 'Mo', engine: 'claude', projectId: project.id });
+  const remotePort = await freePort();
+  const enabled = await mini.http('PATCH', '/api/remote', { enabled: true, port: remotePort });
+  if (enabled.status !== 200) throw new Error(enabled.text);
+  const link = async () => (await mini.http('POST', '/api/remote/pairing')).json.link as string;
+  const laptop = await startRust({ env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.9', PODCODE_CONTRACT_MACHINES_DIAL: `100.64.0.7=${remotePort}` } });
+  ctx.after(() => laptop.stop());
+  await laptop.api.settings({ superPaused: true });
+  const added = await laptop.http('POST', '/api/machines', { link: await link() });
+  if (added.status !== 201) throw new Error(added.text);
+  const view = added.json;
+  const machine = async () => (await laptop.http('GET', '/api/machines')).json.find((m: any) => m.id === view.id);
+  await waitFor(async () => (await machine())?.state === 'connected', 'native paired machine connected');
+  return { mini, laptop, project, agent, remotePort, view, machine, link, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
+}

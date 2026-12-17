@@ -2553,7 +2553,7 @@
             "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "local merges close through the store with git activity; restarting and reverting never close reopened work",
-            "reason": "Same Git histories and assertions through native Work and issue HTTP routes; reads the native Work/fast-forward files and restarts the same data folder."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -2581,7 +2581,7 @@
             "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "explicit branch links work without a key, but canceled and other-project issues are untouched",
-            "reason": "Same Git histories and assertions through native Work and issue HTTP routes; reads the native Work/fast-forward files and restarts the same data folder."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -2710,7 +2710,7 @@
             "kind": "ported-rust",
             "file": "rust/podcode-core/src/r14_g_o_tests/links_read.rs",
             "test": "full_branch_messages_handoffs_and_reports_are_decisions_never_issue_ids",
-            "reason": "Same real Git messages, handoff/report citations, per-conversation bindings and transcript copies. Native Notes count deduplicates identical text once. The validated reverse API rejects an issue ID with 400 instead of exposing the old private helper empty array."
+            "reason": "Same real Git commit messages, literal handoff/report evidence and transcript copies. Native Notes counts still deduplicate identical text once. The validated reverse API rejects an issue ID with 400 rather than exposing the old private helper empty array."
           }
         },
         {
@@ -2753,7 +2753,7 @@
             "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "issue decisions and reverse decision issues are exposed through validated read-only APIs",
-            "reason": "Same Git histories and assertions through native Work and issue HTTP routes; reads the native Work/fast-forward files and restarts the same data folder."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -2771,7 +2771,7 @@
             "kind": "ported-rust",
             "file": "rust/podcode-core/src/r14_g_o_tests/links_read.rs",
             "test": "an_unmerged_keyed_branch_is_indexed_without_a_worktree_on_it",
-            "reason": "Same real Git messages, handoff/report citations, per-conversation bindings and transcript copies. Native Notes count deduplicates identical text once. The validated reverse API rejects an issue ID with 400 instead of exposing the old private helper empty array."
+            "reason": "Same real Git commit messages, literal handoff/report evidence and transcript copies. Native Notes counts still deduplicate identical text once. The validated reverse API rejects an issue ID with 400 rather than exposing the old private helper empty array."
           }
         },
         {
@@ -2809,7 +2809,7 @@
             "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "fast-forward merges use the existing reflog entries as merge evidence",
-            "reason": "Same Git histories and assertions through native Work and issue HTTP routes; reads the native Work/fast-forward files and restarts the same data folder."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -2953,7 +2953,7 @@
             "kind": "ported-rust",
             "file": "rust/podcode-core/src/r14_g_o_tests/links_read.rs",
             "test": "identical_reports_keep_each_conversation_and_issue_binding_in_live_and_transcript_sources",
-            "reason": "Same real Git messages, handoff/report citations, per-conversation bindings and transcript copies. Native Notes count deduplicates identical text once. The validated reverse API rejects an issue ID with 400 instead of exposing the old private helper empty array."
+            "reason": "Same real Git commit messages, literal handoff/report evidence and transcript copies. Native Notes counts still deduplicate identical text once. The validated reverse API rejects an issue ID with 400 rather than exposing the old private helper empty array."
           }
         },
         {
@@ -2981,7 +2981,7 @@
             "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "fast-forward to a merge commit records its actual tip and includes both sides in citation scans",
-            "reason": "Same Git histories and assertions through native Work and issue HTTP routes; reads the native Work/fast-forward files and restarts the same data folder."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -3280,7 +3280,7 @@
             "kind": "ported-native-http",
             "file": "tests/issueLinks.test.ts",
             "test": "a later fast-forward to a known merge commit preserves the existing Work merge row",
-            "reason": "Same Git histories and assertions through native Work and issue HTTP routes; reads the native Work/fast-forward files and restarts the same data folder."
+            "reason": "Same Git histories and assertions run against the shipped native core through Work and issue HTTP routes. Restart uses the same native data folder. Fast-forward evidence and Work files are checked directly in that isolated folder."
           }
         },
         {
@@ -4503,7 +4503,7 @@
             "kind": "ported-rust",
             "file": "rust/podcode-core/tests/r14_g_o.rs",
             "test": "relay_ports::a_slow_page_holds_the_relay_then_resumes_in_order_and_closed_pages_are_not_written",
-            "reason": "Production relay with real loopback upgrade and bounded page I/O. Awaiting writes replaces JavaScript pause/resume counters. The production 1 MiB hold cap replaces the injected 10-byte cap using the same two 80-percent-cap frames; ordered ls/newline and no overflow flush remain checked."
+            "reason": "Same production relay behavior over real loopback WebSockets: awaiting a blocked write replaces JS high/low-water pause/resume counters, and ordered ls/newline plus two 80-percent-cap frames exercise the production 1 MiB hold cap rather than the old injected 10-byte cap. No pending frame is flushed after overflow and a closed page is never written."
           }
         },
         {
@@ -4541,7 +4541,7 @@
             "kind": "ported-rust",
             "file": "rust/podcode-core/tests/r14_g_o.rs",
             "test": "relay_ports::early_keystrokes_are_ordered_and_overflow_closes_without_flushing",
-            "reason": "Production relay with real loopback upgrade and bounded page I/O. Awaiting writes replaces JavaScript pause/resume counters. The production 1 MiB hold cap replaces the injected 10-byte cap using the same two 80-percent-cap frames; ordered ls/newline and no overflow flush remain checked."
+            "reason": "Same production relay behavior over real loopback WebSockets: awaiting a blocked write replaces JS high/low-water pause/resume counters, and ordered ls/newline plus two 80-percent-cap frames exercise the production 1 MiB hold cap rather than the old injected 10-byte cap. No pending frame is flushed after overflow and a closed page is never written."
           }
         }
       ]

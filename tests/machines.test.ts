@@ -1,3 +1,4 @@
+import { pairedMachines } from './r14GoHarness.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -947,4 +948,78 @@ test('through main\'s real relay and its secret: pairing, the feed, a request an
     lan.closeAll();
     await mini.close();
   }
+});
+
+// ACH-554: these cases use two native cores and the production remote listener.
+test('native machine terminal preserves its IDs, byte stream and close lifecycle', async ctx => {
+  const t = await pairedMachines(ctx);
+  const created = await t.laptop.http('POST', '/api/terminals', { projectId: t.projectId });
+  assert.equal(created.status, 201, created.text);
+  const terminal = created.json as TerminalInfo;
+  assert.ok(isRemoteId(terminal.id));
+  assert.equal(terminal.projectId, t.projectId);
+  assert.deepEqual(terminal.machine, { id: t.view.id, name: t.view.name });
+  assert.equal((await t.mini.http('GET', '/api/terminals')).json.length, 1, 'the shell runs on the mini');
+  await waitFor('merged terminal list', async () => (await t.laptop.http('GET', '/api/terminals')).json.some((item: TerminalInfo) => item.id === terminal.id));
+  const stream = await t.laptop.ws(`/ws/terminal/${terminal.id}`); ctx.after(() => stream.close());
+  let output = ''; stream.socket.on('message', (data, binary) => { if (binary) output += data.toString(); });
+  stream.socket.send(Buffer.from('echo relay-$((40+2))\n'), { binary: true });
+  await waitFor('shell answer', () => output.includes('relay-42'));
+  assert.equal((await t.laptop.http('GET', `/api/terminals/busy?ids=${encodeURIComponent(terminal.id)}`)).status, 200);
+  assert.equal((await t.laptop.http('DELETE', `/api/terminals/${terminal.id}`)).status, 204);
+  await waitFor('relay closed', () => stream.socket.readyState === WebSocket.CLOSED);
+  assert.equal((await t.mini.http('GET', '/api/terminals')).json.length, 0);
+});
+
+test('native revocation reports machine-revoked and re-pairing preserves the machine id', async ctx => {
+  const t = await pairedMachines(ctx);
+  assert.equal((await t.mini.http('DELETE', `/api/remote/devices/${t.view.deviceId}`)).status, 204);
+  const revoked = await waitFor('revoked', async () => { const m = await t.machine(); return m.state === 'revoked' ? m : null; });
+  assert.match(revoked.message ?? '', /Pair again/);
+  const sent = await t.laptop.http('POST', `/api/agents/${t.agentId}/messages`, { text: 'hi' });
+  assert.equal(sent.status, 502); assert.equal(sent.json.code, 'machine-revoked');
+  const again = await t.laptop.http('POST', '/api/machines', { link: await t.link() });
+  assert.equal(again.status, 201); assert.equal(again.json.id, t.view.id);
+  await waitFor('reconnected', async () => (await t.machine()).state === 'connected');
+});
+
+test('native unreachable peer retains its agents and reconnects at the same address', async ctx => {
+  const t = await pairedMachines(ctx);
+  await t.mini.http('PATCH', '/api/remote', { enabled: false });
+  const away = await waitFor('unreachable', async () => { const m = await t.machine(); return m.state === 'unreachable' ? m : null; }, 15_000);
+  assert.ok(away.retryAt && away.message);
+  assert.ok((await t.laptop.api.state()).agents.some((a: Agent) => a.id === t.agentId));
+  const sent = await t.laptop.http('POST', `/api/agents/${t.agentId}/messages`, { text: 'hi' });
+  assert.equal(sent.status, 502); assert.equal(sent.json.code, 'machine-unreachable');
+  await t.mini.http('PATCH', '/api/remote', { enabled: true, port: t.remotePort });
+  await waitFor('reconnected after remote listener restart', async () => (await t.machine()).state === 'connected', 15_000);
+});
+
+test('native removing a machine keeps its remote turn and pairing alive', async ctx => {
+  const t = await pairedMachines(ctx);
+  await t.laptop.http('POST', `/api/agents/${t.agentId}/messages`, { text: 'long job' });
+  const turn = await t.mini.engines.nextTurn({ text: 'long job' });
+  assert.equal(turn.ended, false);
+  assert.equal((await t.laptop.http('DELETE', `/api/machines/${t.view.id}`)).status, 204);
+  assert.deepEqual((await t.laptop.http('GET', '/api/machines')).json, []);
+  assert.ok(!(await t.laptop.api.state()).agents.some((a: Agent) => splitRemoteId(a.id)));
+  const stored = JSON.parse(fs.readFileSync(path.join(t.laptop.home, 'machines.json'), 'utf8'));
+  assert.equal(stored.machines.length, 0, 'and its token');
+  assert.equal(turn.ended, false, 'the remote turn goes on');
+  assert.equal((await t.mini.http('GET', '/api/remote/devices')).json.length, 1);
+});
+
+test('native routing keeps text and mention hints and refuses remote-only channel targets', async ctx => {
+  const t = await pairedMachines(ctx);
+  const text = `${t.agentId} is what this agent is called on the laptop`;
+  assert.equal((await t.laptop.http('POST', `/api/agents/${t.agentId}/messages`, { text })).status, 202);
+  const turn = await t.mini.engines.nextTurn({ text });
+  assert.ok(turn.prompt.includes(text));
+  const before = t.mini.engines.turns.length;
+  const local = await t.laptop.http('POST', '/api/agents/nope/messages', { text: `${t.agentId} hello`, mentionHints: [{ kind: 'agent', id: t.agentId, name: 'Mo', start: 0 }] });
+  assert.equal(local.status, 404);
+  assert.equal(t.mini.engines.turns.length, before, 'no remote turn was requested');
+  const channel = await t.laptop.http('POST', '/api/channels', { name: 'mixed', agentIds: [t.agentId] });
+  assert.equal(channel.status, 403); assert.equal(channel.json.code, 'remote-not-allowed');
+  assert.equal((await t.laptop.api.state()).channels.length, 0);
 });
