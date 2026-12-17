@@ -24,9 +24,16 @@ fn recording() -> Value {
     serde_json::from_str(include_str!("../../../tests/fixtures/r14-reference/ach560-claude.json")).unwrap()
 }
 
+/// One per call in this process: the clock here ticks in microseconds, so two folders made close
+/// together would otherwise get the same name (ACH-583).
+static FOLDERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn folder_number() -> usize {
+    FOLDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 fn scratch(name: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    let dir = std::env::temp_dir().join(format!("ach560-{name}-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ach560-{name}-{}-{nanos}-{}", std::process::id(), folder_number()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
