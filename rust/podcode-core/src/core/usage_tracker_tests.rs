@@ -278,8 +278,7 @@ async fn the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engi
     assert_eq!(body["windows"], json!([{ "usedPercent": 12, "minutes": 300, "resetsAt": 1_800_000_000_000_i64 }]));
     ask(port, "GET", "/api/usage/claude", &[]).await;
     assert_eq!(reads.load(Ordering::SeqCst), 1);
-    let origin = format!("http://127.0.0.1:{port}");
-    assert_eq!(ask(port, "POST", "/api/usage/claude/refresh", &[("Origin", &origin)]).await.0, 200);
+    assert_eq!(ask(port, "POST", "/api/usage/claude/refresh", &[]).await.0, 200);
     assert_eq!(reads.load(Ordering::SeqCst), 2);
     let cross_origin = ask(port, "POST", "/api/usage/claude/refresh", &[("Origin", "https://evil.example")]).await;
     assert_eq!(cross_origin.0, 403, "a page elsewhere cannot make the server read again");
@@ -316,7 +315,6 @@ async fn the_route_serves_antigravity_usage_read_from_agy_usage_json() {
     assert_eq!(body["windows"].as_array().unwrap().len(), 1);
     assert_eq!(body["windows"][0]["usedPercent"].as_f64().unwrap().round(), 38.0);
     assert!(body["updatedAt"].is_number());
-    let origin = format!("http://127.0.0.1:{port}");
-    assert_eq!(ask(port, "POST", "/api/usage/antigravity/refresh", &[("Origin", &origin)]).await.0, 200);
+    assert_eq!(ask(port, "POST", "/api/usage/antigravity/refresh", &[]).await.0, 200);
     let _ = std::fs::remove_dir_all(&dir);
 }
