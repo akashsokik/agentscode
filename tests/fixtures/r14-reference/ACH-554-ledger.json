@@ -8,8 +8,8 @@
   "counts": {
     "ported-rust": 481,
     "retained-tooling": 13,
-    "ported-native-http": 610,
-    "retained-backend": 49,
+    "ported-native-http": 627,
+    "retained-backend": 32,
     "retired-by-design-ACH279": 1,
     "retained-electron": 40,
     "retired-by-design-J": 11,
@@ -6203,10 +6203,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "with a route (the desktop app's relay), every connection to a machine is opened where the route says",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: with a route (the desktop app's relay), every connection to a machine is opened where the route says. No runtime gap is claimed without a reproduction."
+            "test": "native desktop relay opens every peer connection through main and strips its secret",
+            "reason": "Native core uses the shipped Electron CoreChannel and real LanRelays. Same pairing address, paired routing, active/revoked machine notifications, pairing relay cleanup, HTTP action, engine prompt, terminal bytes and peer Host checks. Dynamic isolated ports replace fixed 4330; there is no native direct-dial override. The OS keychain is a stand-in over the real desktop channel."
           }
         },
         {
@@ -6256,10 +6256,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "through main's real relay and its secret: pairing, the feed, a request and a terminal all work",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: through main's real relay and its secret: pairing, the feed, a request and a terminal all work. No runtime gap is claimed without a reproduction."
+            "test": "native desktop relay opens every peer connection through main and strips its secret",
+            "reason": "Native core uses the shipped Electron CoreChannel and real LanRelays. Same pairing address, paired routing, active/revoked machine notifications, pairing relay cleanup, HTTP action, engine prompt, terminal bytes and peer Host checks. Dynamic isolated ports replace fixed 4330; there is no native direct-dial override. The OS keychain is a stand-in over the real desktop channel."
           }
         }
       ]

@@ -247,82 +247,9 @@ async function restartMini(mini: Awaited<ReturnType<typeof startMini>>, port: nu
   return { close: async () => { await remote.close(); mini.terminals.closeAll(); } };
 }
 
-test('with a route (the desktop app\'s relay), every connection to a machine is opened where the route says', async () => {
-  const mini = await startMini();
-  const targets: { id: string | null; host: string; port: number }[] = [];
-  const pushes: LanMachine[][] = [];
-  const done: { host: string; port: number }[] = [];
-  const route: MachineRoute = {
-    target: async machine => { targets.push(machine); return { host: '127.0.0.1', port: mini.port }; },
-    machines: list => { pushes.push(list); },
-    done: machine => { done.push(machine); },
-  };
-  // The direct dial is a dead end here: only the route can reach the mini.
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: 9 }), async () => 'granted', route);
-  try {
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
-    await waitFor('connected through the route', async () => (await laptop.machine()).state === 'connected');
-    assert.deepEqual(targets[0], { id: null, host: '100.64.0.7', port: 4330 }, 'pairing: the link\'s address, no machine yet');
-    assert.deepEqual(done, [{ host: '100.64.0.7', port: 4330 }], 'the pairing relay is let go');
-    assert.ok(targets.some(t => t.id === view.id), 'hello and the feed: the paired machine');
-    assert.deepEqual(pushes.at(-1), [{ id: view.id, host: '100.64.0.7', port: 4330, active: true }], 'main hears which machines may be relayed');
-    // Requests and terminals go the same way.
-    const before = targets.length;
-    assert.equal((await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'via the relay' })).status, 202);
-    assert.ok(targets.length > before);
-    assert.ok(targets.slice(before).every(t => t.id === view.id && t.host === '100.64.0.7'));
-    // A revoke tells main the machine may no longer be relayed to.
-    mini.access.revoke(view.deviceId);
-    await waitFor('revoked', async () => (await laptop.machine()).state === 'revoked');
-    assert.deepEqual(pushes.at(-1), [{ id: view.id, host: '100.64.0.7', port: 4330, active: false }]);
-    // The Host header the mini checks is still its own, whatever the route.
-    assert.ok(mini.seen.every(h => h.host === '100.64.0.7:4330'));
-  } finally {
-    await laptop.close();
-    await mini.close();
-  }
-});
 
-test('through main\'s real relay and its secret: pairing, the feed, a request and a terminal all work', async () => {
-  const mini = await startMini();
-  // Main's relays, reaching the mini's Tailscale address on 127.0.0.1; joined to the server's client by a fake parentPort.
-  const lan = new LanRelays({ connect: (host, port) => net.connect({ host: '127.0.0.1', port: host === '100.64.0.7' && port === 4330 ? mini.port : 9 }) });
-  const listeners: ((event: { data?: unknown }) => void)[] = [];
-  const parent = {
-    postMessage(message: unknown) { void lan.handle(message, reply => { for (const l of listeners) l({ data: reply }); }); },
-    on(_event: 'message', listener: (event: { data?: unknown }) => void) { listeners.push(listener); },
-  };
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: 9 }), async () => 'granted', parentPortLan(parent, 2000));
-  try {
-    const added = await laptop.call('POST', '/api/machines', { link: mini.link() });
-    assert.equal(added.status, 201, added.text);
-    const view = added.data as MachineView;
-    await waitFor('connected through the relay', async () => (await laptop.machine()).state === 'connected');
-    assert.ok(lan.openRelays().includes(view.id), 'a relay for the machine');
-    assert.ok(!lan.openRelays().some(k => k.startsWith('pair|')), 'the pairing relay is gone');
-    // A forwarded request (HTTP through the relay).
-    assert.equal((await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'over the relay' })).status, 202);
-    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
-    assert.match(runner.sent[0].text, /over the relay/);
-    // A terminal (a second WebSocket through the relay).
-    const created = await laptop.call('POST', '/api/terminals', { projectId: `${view.id}--${mini.project.id}` });
-    assert.equal(created.status, 201, created.text);
-    const ws = new WebSocket(`ws://127.0.0.1:${laptop.port}/ws/terminal/${(created.data as TerminalInfo).id}`, { headers: { [USER_HEADER]: laptop.key.token } });
-    let output = '';
-    ws.on('message', (data, binary) => { if (binary) output += data.toString(); });
-    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-    ws.send(Buffer.from('echo relayed-$((6*7))\n'), { binary: true });
-    await waitFor('the shell through both relays', () => output.includes('relayed-42'));
-    ws.close();
-    // Every connection the mini took came through main with the secret stripped: plain HTTP, its own Host.
-    assert.ok(mini.seen.length > 3);
-    assert.ok(mini.seen.every(h => h.host === '100.64.0.7:4330'));
-  } finally {
-    await laptop.close();
-    lan.closeAll();
-    await mini.close();
-  }
-});
+
+
 
 // ACH-554: these cases use two native cores and the production remote listener.
 test('native machine terminal preserves its IDs, byte stream and close lifecycle', async ctx => {
