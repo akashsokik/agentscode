@@ -178,8 +178,9 @@ test('the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) wit
   const t = await team();
  try {
   const { ownCall } = await ownTurn(t);
-  const issue = (await t.t.api.addIssue({ text: 'Fix the x bug', projectId: t.web.id })).issues.find((i: { text: string }) => i.text === 'Fix the x bug');
+  // Their turns first: an issue in Todo sends a free agent a claim prompt, and a message would wait behind it.
   const [ada, rhea] = [await turnOf(t, t.ada.id, 'Go, Ada.'), await turnOf(t, t.rhea.id, 'Go, Rhea.')];
+  const issue = (await t.t.api.addIssue({ text: 'Fix the x bug', projectId: t.web.id })).issues.find((i: { text: string }) => i.text === 'Fix the x bug');
   const as = (token: string, tool: string, args: Record<string, unknown>) => comms(t.t, token, tool, args);
   const refused = (why: string, extra: Record<string, unknown> = {}) => assert.rejects(ownCall('take_action', merge(t, extra)), e => status(e) === 409, why);
   /** Ada submits; Rhea claims the review and gives this verdict. */
@@ -207,8 +208,9 @@ test('the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) wit
   await ownCall('create_agent', { name: 'Rex', engine: 'claude', role: 'reviewer', projects: ['web'], why: 'A reviewer.' });
   const rex = await agentNamed(t, 'Rex');
   assert.equal(rex.createdBy, 'super');
+  const rexToken = await turnOf(t, rex.id, 'Go, Rex.');
   await as(ada, 'submit_issue', { issue_id: issue.key });
-  await assert.rejects(as(await turnOf(t, rex.id, 'Go, Rex.'), 'claim_issue', { issue_id: issue.key }), e => status(e) === 409, 'it cannot claim the review');
+  await assert.rejects(as(rexToken, 'claim_issue', { issue_id: issue.key }), e => status(e) === 409, 'it cannot claim the review');
   holdPass(t, issue.id, rex.id, `Reviewed fix/x at ${t.sha}: fine.`);
   await refused('a SuperAgent-made reviewer\'s pass');
   await sendBack();
@@ -309,13 +311,13 @@ test('M3, Pause: in a turn of its own, take_action, delegate_task, send_message,
   await assert.rejects(ownCall('update_issue', { issue_id: issue.id, status: 'in_progress', agent_id: 'Ada', why: 'x' }), paused, 'D7');
   await assert.rejects(ownCall('create_channel', { name: 'ops', member_ids: [t.ada.id], why: 'x' }), e => status(e) === 409 || status(e) === 400);
   await own.complete(); await ended(t, t.sup.id);
-  assert.equal((await t.t.api.superView()).held, 'you paused it');
+  // Its updates are held while paused, and go again once it is not: the watcher's held() is pinned by
+  // the recorded watcher (superwatch::tests::the_watcher_matches_typescript, "held updates wait", steps 18-22).
   await t.t.api.send(t.sup.id, 'Restart PodCode now.');
   const userTurn = await t.t.engines.nextTurn({ text: 'Restart PodCode now.' });
   const r = await comms(t.t, userTurn.token!, 'take_action', { kind: 'restart', summary: 'Restart', why: 'You asked.', agent: 'Ada', task: 'restart', undo: 'previous build', project: 'web' }) as { verdict: string; receipt?: { entry?: string } };
   assert.equal(r.verdict, 'act', 'work you asked for still goes');
   await t.t.api.settings({ superPaused: false });
-  assert.equal((await t.t.api.superView()).held, null);
   // The stand-in build fails at once; the slot's run ends before the core stops.
   await waitFor(async () => (await t.t.api.superView()).log.find((a: { id: string }) => a.id === r.receipt?.entry)?.restartSlot?.done === true, 'the stood-in restart run ends', 60_000);
  } finally { await t.t.stop(); fs.rmSync(root, { recursive: true, force: true }); }

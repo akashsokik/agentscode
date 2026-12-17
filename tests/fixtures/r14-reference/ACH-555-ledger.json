@@ -18869,9 +18869,9 @@
           "column": 33,
           "test": "shared fixture/helper",
           "source": "assert.ok(e instanceof HttpError, String(e))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::status",
+          "reason": "ACH-576: the HttpError helper went with the harness; status() now reads the HTTP status the native core answers a refused comms or API call with."
         },
         {
           "line": 27,
@@ -19220,216 +19220,216 @@
           "column": 3,
           "test": "shared fixture/helper",
           "source": "assert.equal(asked.options[1], 'No', 'PodCode writes the choices: Yes first, then No')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::approve",
+          "reason": "ACH-576: approve() asks through the native ask_user and answers through POST /api/super/asks; the choices PodCode wrote are checked the same way."
         },
         {
           "line": 129,
           "column": 3,
           "test": "shared fixture/helper",
           "source": "assert.match(asked.options[0], new RegExp(`^Yes, ${kind.replace('_', ' ')}`))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::approve",
+          "reason": "ACH-576: approve() asks through the native ask_user and answers through POST /api/super/asks; the yes option is checked the same way."
         },
         {
           "line": 149,
           "column": 73,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.rejects(ownCall('take_action', merge(t, extra)), e => status(e) === 409, why)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. The SuperAgent-made reviewer's pass is written to issues.json as the harness wrote it to the store (holdPass); the core reads the replaced file."
         },
         {
           "line": 174,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.equal(rex.createdBy, 'super')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. createdBy read from state.json."
         },
         {
           "line": 176,
           "column": 9,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.rejects(as(await turn(rex.id), 'claim_issue', { issue_id: issue.key }), e => status(e) === 409, 'it cannot claim the review')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. Rex's claim_issue through his own comms credential is refused with 409."
         },
         {
           "line": 185,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.equal(t.store.agents.get(t.rhea.id)!.roleSetBy, 'super')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. roleSetBy read from state.json after its update_agent calls."
         },
         {
           "line": 189,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.equal(t.store.agents.get(t.rhea.id)!.roleSetBy, undefined, 'the user\\'s role again')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. roleSetBy read from state.json after the user's role changes over PATCH /api/agents."
         },
         {
           "line": 195,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.equal(store.issue(issue.id).review?.verdict, undefined)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. The review under way read from issues.json."
         },
         {
           "line": 196,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.ok(store.issue(issue.id).activity.some(e => e.kind === 'comment' && e.text?.startsWith('Review passed') && e.text.includes(t.sha) && e.text.includes('fix/x')), 'an earlier full pass is in the log')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. The earlier pass read from issues.json's activity."
         },
         {
           "line": 200,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.equal(t.store.messages.some(m => m.delegation?.kind === 'review'), false, 'no review was delegated')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls. The mail read from state.json."
         },
         {
           "line": 201,
           "column": 3,
           "test": "'the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now'",
           "source": "assert.equal((await ownCall('take_action', merge(t)) as { verdict: string }).verdict, 'act')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain claimed-review merge authorization with user-created reviewer provenance, current branch/SHA and readiness checks. These tool-level repository/reviewer gates are not implied by native policy verdict tables."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; the reviews through Ada's and Rhea's own submit_issue, claim_issue and review_issue calls."
         },
         {
           "line": 224,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409 && /No reviewer you made has passed fix\\/x/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 228,
           "column": 3,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.equal(rex.createdBy, 'super')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 230,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, 'its own reviewer\\'s pass does not count')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 232,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, 'a pass for another branch (Rhea B1)')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 234,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, 'a pass to a request for another branch that names this one (Rhea B1b)')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 237,
           "column": 3,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.equal(t.store.agents.get(t.ada.id)!.roleSetBy, 'super')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 239,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, 'a role it set on its own')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 242,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, '\"done\" is not \"passed\"')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 244,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, 'neither the request nor the pass names the commit')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 246,
           "column": 3,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.equal((await ownCall('take_action', merge(t)) as { verdict: string }).verdict, 'act')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 248,
           "column": 3,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.equal(entry.autonomy, 'full')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn. The log entry from GET /api/super."
         },
         {
           "line": 249,
           "column": 3,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.deepEqual(entry.undo, { kind: 'reverse', how: merge(t).undo, agentId: t.ada.id })",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn. The log entry from GET /api/super."
         },
         {
           "line": 252,
           "column": 9,
           "test": "'M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit'",
           "source": "assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409 && /changed since the review/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain reviewer-created provenance, passing-commit and later-branch-drift merge gates using temporary Git histories and actual review reports. Native approval-token tests cover ask-first actions, not merge-review evidence."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it; each review is delegated with delegate_task and answered by the reviewer's report_result in its own stand-in turn."
         },
         {
           "line": 259,
@@ -19769,306 +19769,306 @@
           "column": 9,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.rejects(ownCall('take_action', { kind: 'restart', summary: 'Restart', why: 'x', agent: 'Ada', task: 'restart', undo: 'x' }), paused)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it, after superPaused was set over PATCH /api/settings."
         },
         {
           "line": 368,
           "column": 9,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.rejects(ownCall('create_agent', { name: 'Ivy', engine: 'claude', role: 'tester', why: 'x' }), paused)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it, after superPaused was set over PATCH /api/settings."
         },
         {
           "line": 369,
           "column": 9,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.rejects(ownCall('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'x', acceptance_criteria: 'y' }), paused, 'Rhea D5')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it, after superPaused was set over PATCH /api/settings."
         },
         {
           "line": 370,
           "column": 9,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.rejects(ownCall('send_message', { to_agent_id: t.ada.id, text: 'Start on it' }), paused, 'D6')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it, after superPaused was set over PATCH /api/settings."
         },
         {
           "line": 371,
           "column": 9,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.rejects(ownCall('update_issue', { issue_id: issue.id, status: 'in_progress', agent_id: 'Ada', why: 'x' }), paused, 'D7')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it, after superPaused was set over PATCH /api/settings."
         },
         {
           "line": 372,
           "column": 9,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.rejects(ownCall('create_channel', { name: 'ops', member_ids: [t.ada.id], why: 'x' }), e => status(e) === 409 || status(e) === 400)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it, after superPaused was set over PATCH /api/settings."
         },
         {
           "line": 375,
           "column": 3,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.equal((t.manager as unknown as { watcher: { held(): string | null } }).watcher.held(), 'you paused it')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "existing-rust",
+          "target": "rust/podcode-core/src/superwatch/tests.rs::the_watcher_matches_typescript",
+          "reason": "ACH-576: watcher.held() itself, recorded from the TypeScript watcher: \"held updates wait\" steps 18-19 (paused: you paused it) and 20-22 (unpaused: null), replayed against the native SuperWatcher; the native test keeps the paused refusals and the user's restart around it."
         },
         {
           "line": 385,
           "column": 3,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.equal(r.verdict, 'act', 'work you asked for still goes')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes",
+          "reason": "ACH-576: on the native core, in a turn the user gave it (Restart PodCode now.), take_action restart arms the slot with the run's own stand-in app and a Node that fails at once (PODCODE_CONTRACT_RESTART_SLOT, as restartArming.test.ts) instead of the harness's stubbed restartSlot functions; the test waits for that run to end."
         },
         {
           "line": 387,
           "column": 3,
           "test": "'M3, Pause: in a turn of its own, take_action, delegate_task, send_message, create_agent, create_channel and issue hand-outs are refused; turns are held; your own work goes'",
           "source": "assert.equal((t.manager as unknown as { watcher: { held(): string | null } }).watcher.held(), null)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain pause integration across the autonomous watcher and later user turn. Native action-gate tests cover refused tool calls, but not watcher.held state before/after user-requested work."
+          "disposition": "existing-rust",
+          "target": "rust/podcode-core/src/superwatch/tests.rs::the_watcher_matches_typescript",
+          "reason": "ACH-576: watcher.held() itself, recorded from the TypeScript watcher: \"held updates wait\" steps 18-19 (paused: you paused it) and 20-22 (unpaused: null), replayed against the native SuperWatcher; the native test keeps the paused refusals and the user's restart around it."
         },
         {
           "line": 406,
           "column": 3,
           "test": "'M5: costly work on its own stays in budget, counting the turns of agents it started on its own'",
           "source": "assert.ok((t.manager as unknown as { superStore: { spentToday(d: Date): number } }).superStore.spentToday(new Date()) >= 2)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain daily spend from a completed delegated autonomous turn and subsequent costly-work refusal. The native budget port sets store spend directly and cannot replace turn-cost attribution."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M5: costly work on its own stays in budget, counting the turns of agents it started on its own",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it: Ada's turn on its delegation ends with total_cost_usd 2 (the claude stand-in's costUsd), and super.json's autoSpend is at least 2."
         },
         {
           "line": 407,
           "column": 9,
           "test": "'M5: costly work on its own stays in budget, counting the turns of agents it started on its own'",
           "source": "assert.rejects(ownCall('take_action', { kind: 'costly', summary: 'Start the big refactor', why: 'x', agent: 'Ada', task: 'refactor', undo: 'stop' }), e => status(e) === 409 && /budget/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain daily spend from a completed delegated autonomous turn and subsequent costly-work refusal. The native budget port sets store spend directly and cannot replace turn-cost attribution."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M5: costly work on its own stays in budget, counting the turns of agents it started on its own",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it: take_action costly is refused with 409 naming the budget."
         },
         {
           "line": 419,
           "column": 3,
           "test": "'Undo on a FULL step hands the reverse step back to the SuperAgent as your request, once'",
           "source": "assert.ok(sent.some(s => /pressed Undo on \"Push main 28833e9\".*Push a revert commit of 28833e9/s.test(s.text) && s.task?.source === 'user'))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain undo handing the exact reverse command back as a user task, logged undone and refused on a second attempt. Native policy/log tests do not observe the turn handoff."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::Undo on a FULL step hands the reverse step back to the SuperAgent as your request, once",
+          "reason": "ACH-576: on the native core: the user's Undo over POST /api/super/log/:id/undo; the reverse step reaches the engine stand-in as the SuperAgent's turn with currentTask.source user; the log from GET /api/super."
         },
         {
           "line": 420,
           "column": 3,
           "test": "'Undo on a FULL step hands the reverse step back to the SuperAgent as your request, once'",
           "source": "assert.ok(t.manager.superView().log.find(a => a.id === entry.id)?.undoneAt)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain undo handing the exact reverse command back as a user task, logged undone and refused on a second attempt. Native policy/log tests do not observe the turn handoff."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::Undo on a FULL step hands the reverse step back to the SuperAgent as your request, once",
+          "reason": "ACH-576: on the native core: the user's Undo over POST /api/super/log/:id/undo; the reverse step reaches the engine stand-in as the SuperAgent's turn with currentTask.source user; the log from GET /api/super."
         },
         {
           "line": 421,
           "column": 9,
           "test": "'Undo on a FULL step hands the reverse step back to the SuperAgent as your request, once'",
           "source": "assert.rejects(t.manager.undoSuper(entry.id), e => status(e) === 409)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain undo handing the exact reverse command back as a user task, logged undone and refused on a second attempt. Native policy/log tests do not observe the turn handoff."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::Undo on a FULL step hands the reverse step back to the SuperAgent as your request, once",
+          "reason": "ACH-576: on the native core: the user's Undo over POST /api/super/log/:id/undo; the reverse step reaches the engine stand-in as the SuperAgent's turn with currentTask.source user; the log from GET /api/super."
         },
         {
           "line": 427,
           "column": 5,
           "test": "'settings: validated, saved, and a running SuperAgent session hears the change in its next turn'",
           "source": "assert.throws(() => t.manager.updateSettings(bad as never), e => status(e) === 400, JSON.stringify(bad))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain validated/persisted settings and changed autonomy instructions in the next prompt of an already-running SuperAgent session. Native settings value tests alone do not cover prompt refresh."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::settings: validated, saved, and a running SuperAgent session hears the change in its next turn",
+          "reason": "ACH-576: each bad patch to the native PATCH /api/settings is refused with 400 (superTeam, ach555-native.ts)."
         },
         {
           "line": 429,
           "column": 3,
           "test": "'settings: validated, saved, and a running SuperAgent session hears the change in its next turn'",
           "source": "assert.match(t.runner.ctx.instructions!(), /Autonomy \\(Settings, SuperAgent\\): Full/)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain validated/persisted settings and changed autonomy instructions in the next prompt of an already-running SuperAgent session. Native settings value tests alone do not cover prompt refresh."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::settings: validated, saved, and a running SuperAgent session hears the change in its next turn",
+          "reason": "ACH-576: the instructions the native core gave the claude stand-in (initialize's appendSystemPrompt in its protocol trace, superTeam.instructions())."
         },
         {
           "line": 431,
           "column": 3,
           "test": "'settings: validated, saved, and a running SuperAgent session hears the change in its next turn'",
           "source": "assert.equal(saved.superAutonomy, 'standard')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain validated/persisted settings and changed autonomy instructions in the next prompt of an already-running SuperAgent session. Native settings value tests alone do not cover prompt refresh."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::settings: validated, saved, and a running SuperAgent session hears the change in its next turn",
+          "reason": "ACH-576: what the native PATCH /api/settings saved."
         },
         {
           "line": 432,
           "column": 3,
           "test": "'settings: validated, saved, and a running SuperAgent session hears the change in its next turn'",
           "source": "assert.deepEqual(saved.superAskFirst, { ...ALL_ASK_FIRST, forcePush: false })",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain validated/persisted settings and changed autonomy instructions in the next prompt of an already-running SuperAgent session. Native settings value tests alone do not cover prompt refresh."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::settings: validated, saved, and a running SuperAgent session hears the change in its next turn",
+          "reason": "ACH-576: what the native PATCH /api/settings saved, the other switches made whole."
         },
         {
           "line": 434,
           "column": 3,
           "test": "'settings: validated, saved, and a running SuperAgent session hears the change in its next turn'",
           "source": "assert.match(next, /Since this session started, the following changed[\\s\\S]*Autonomy \\(Settings, SuperAgent\\): Standard/)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain validated/persisted settings and changed autonomy instructions in the next prompt of an already-running SuperAgent session. Native settings value tests alone do not cover prompt refresh."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::settings: validated, saved, and a running SuperAgent session hears the change in its next turn",
+          "reason": "ACH-576: the running session's next turn: the prompt the native core sent the stand-in for Next update. names the change."
         },
         {
           "line": 438,
           "column": 3,
           "test": "'ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full'",
           "source": "assert.match(createCapText('full'), /^Not used on Full/)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain Full-versus-Standard creation-cap and daily-budget assertions together with the shared Settings cap label. Native command tests cover the policy, but do not replace all original user/session/renderer integration observations."
+          "disposition": "retained-shared",
+          "target": "tests/superAutonomy.test.ts::ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full",
+          "reason": "ACH-576: shared/autonomy.ts createCapText, no server/; it runs in the delisted file beside the native case."
         },
         {
           "line": 439,
           "column": 3,
           "test": "'ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full'",
           "source": "assert.match(createCapText('standard'), /asks you before creating more/)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain Full-versus-Standard creation-cap and daily-budget assertions together with the shared Settings cap label. Native command tests cover the policy, but do not replace all original user/session/renderer integration observations."
+          "disposition": "retained-shared",
+          "target": "tests/superAutonomy.test.ts::ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full",
+          "reason": "ACH-576: shared/autonomy.ts createCapText, no server/; it runs in the delisted file beside the native case."
         },
         {
           "line": 448,
           "column": 3,
           "test": "'ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full'",
           "source": "assert.equal([...t.store.agents.values()].filter(a => ['Ivy', 'Jo', 'Kit'].includes(a.name)).length, 3, 'three past a cap of one, on Full')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain Full-versus-Standard creation-cap and daily-budget assertions together with the shared Settings cap label. Native command tests cover the policy, but do not replace all original user/session/renderer integration observations."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it: three create_agent calls past a cap of one on Full, counted in state.json."
         },
         {
           "line": 450,
           "column": 9,
           "test": "'ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full'",
           "source": "assert.rejects(ownCall('create_agent', { name: 'Lu', engine: 'claude', role: 'tester', why: 'x' }), e => status(e) === 429)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain Full-versus-Standard creation-cap and daily-budget assertions together with the shared Settings cap label. Native command tests cover the policy, but do not replace all original user/session/renderer integration observations."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it: on Standard the next create_agent is refused with 429."
         },
         {
           "line": 453,
           "column": 9,
           "test": "'ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full'",
           "source": "assert.rejects(ownCall('take_action', { kind: 'costly', summary: 'Big job', why: 'x', agent: 'Ada', task: 'go', undo: 'stop' }), e => status(e) === 409 && /budget/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain Full-versus-Standard creation-cap and daily-budget assertions together with the shared Settings cap label. Native command tests cover the policy, but do not replace all original user/session/renderer integration observations."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::ALL-D10: no agents-a-day cap on Full (Settings says so); the cap holds on Standard; the daily budget still holds on Full",
+          "reason": "ACH-576: on the native core, in the SuperAgent's own native update turn (the day's morning brief from the contract tick, currentTask.source system), as the harness's wakeSuper gave it: the $5 the harness added with addAutonomousCost is spent by Ada's turn on work it delegated on its own (the claude stand-in's costUsd 5); take_action costly is then refused with 409 naming the budget."
         },
         {
           "line": 462,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.deepEqual(results.map(r => r.status).sort(), ['fulfilled', 'rejected'], 'Rhea A9: exactly one goes')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: two concurrent take_action calls with one approved_ask_id through the native /api/comms: exactly one goes."
         },
         {
           "line": 472,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.ok(token, 'the token is in the task')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: the approved force_push's delegation read from the native state.json messages; the token is not a file under the data folder's git-hooks."
         },
         {
           "line": 474,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.ok(!fs.existsSync(path.join(t.store.dataDir, 'git-hooks', 'overrides', token!)), 'not a file')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: the approved force_push's delegation read from the native state.json messages; the token is not a file under the data folder's git-hooks."
         },
         {
           "line": 475,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.equal(redeemOverride(token, 'refs/heads/fix/x(overwrite)', '/elsewhere.git').ok, false, 'another repository')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: redeemed through the native open POST /api/push-guard/redeem route (token, refs, remote), as an agent's push check asks it."
         },
         {
           "line": 476,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.equal(redeemOverride(token, 'refs/heads/main(overwrite)', '/srv/web.git').ok, false, 'another branch')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: redeemed through the native open POST /api/push-guard/redeem route (token, refs, remote), as an agent's push check asks it."
         },
         {
           "line": 477,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.equal(redeemOverride(token, 'refs/heads/fix/x(overwrite)', '/srv/web.git').ok, true, 'fix/x on its remote, after the misses (they do not use it up)')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: redeemed through the native open POST /api/push-guard/redeem route (token, refs, remote), as an agent's push check asks it."
         },
         {
           "line": 478,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.equal(redeemOverride(token, 'refs/heads/fix/x(overwrite)', '/srv/web.git').ok, false, 'once')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: redeemed through the native open POST /api/push-guard/redeem route (token, refs, remote), as an agent's push check asks it."
         },
         {
           "line": 483,
           "column": 11,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.rejects(t.call('take_action', { ...force, target: branch || 'fix/x', branch: branch || undefined, project: project || undefined, task, approved_ask_id: id }), e => [400, 403].includes(status(e)) && why.test((e as Error).message), `${branch}/${project}`)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: each refused force_push through the native /api/comms after its own approval (400 or 403 with the same reason)."
         },
         {
           "line": 488,
           "column": 9,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.rejects(t.call('take_action', { ...force, target: 'production', branch: 'production', task: 'git push --force origin production', approved_ask_id: trunk }), e => status(e) === 403 && /shared main line/.test((e as Error).message), 'the remote\\'s default branch')",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: the remote's default branch under its own name, refused with 403 through the native /api/comms."
         },
         {
           "line": 493,
           "column": 3,
           "test": "'M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token'",
           "source": "assert.doesNotMatch(plain.delegation!.acceptanceCriteria, /PODCODE_PUSH_OVERRIDE/)",
-          "disposition": "retained-reference",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Retain one-time force-push approval delivery into the delegated agent credential, branch/remote binding, token consumption and invalid-plan nonconsumption. A concurrent native action test alone does not prove push-token delivery and redemption."
+          "disposition": "native-contract",
+          "target": "tests/superAutonomy.test.ts::M1: one approval cannot be used by two concurrent take_action calls; an approved force_push hands the agent one push token",
+          "reason": "ACH-576: with the switch off and no approval, the delegation read from the native state.json carries no token."
         },
         {
           "line": 509,

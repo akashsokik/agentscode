@@ -8,7 +8,6 @@ tests/reviewMergeTools.test.ts
 tests/sideAnswers.test.ts
 tests/staleMail.test.ts
 tests/staleReviewEvents.test.ts
-tests/superAutonomy.test.ts
 tests/superIssues.test.ts
 tests/usageContract.test.ts
 tests/usageRust.test.ts
