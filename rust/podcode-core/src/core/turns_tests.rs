@@ -227,6 +227,10 @@ async fn sandbox_rig() -> (tempfile::TempDir, Arc<Runtime>, Loop) {
 #[path = "queue_recovery_tests.rs"]
 mod queue_recovery;
 
+// ACH-578: the busy and paused holds of a review_sandbox result.
+#[path = "turns_ach578_tests.rs"]
+mod ach578;
+
 fn turn_rig(path: &std::path::Path) -> (Arc<Runtime>, Loop) {
     let issues = Arc::new(super::super::issues::IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
