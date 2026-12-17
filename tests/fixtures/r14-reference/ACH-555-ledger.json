@@ -2870,90 +2870,90 @@
           "column": 20,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.rejects(stopping, /still alive/)",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 136,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.equal(t.runner.accepting, false, mode)",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 137,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.equal(t.runner.busy, true, 'failed disposal remains a gate')",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 138,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.deepEqual(t.cancelled, mode === 'dispose' ? ['queued'] : ['queued', 'during disposal'])",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 139,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.equal(t.results.length, 1, 'the running task fails once')",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 140,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.equal(t.results[0].error, 'still alive')",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 141,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.throws(() => t.runner.send('unsafe replacement'), /closed/)",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 143,
           "column": 39,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.rejects(t.runner.dispose(), /still alive/)",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 144,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.equal(old.closed, false, 'no confirmed provider exit')",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 145,
           "column": 5,
           "test": "'failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider'",
           "source": "assert.equal(t.children.length, 1)",
-          "disposition": "pending",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/provider.rs::failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_provider",
+          "reason": "All three original interrupt/redirect/dispose modes use the native ScopedRunner, deferred failing disposal and retained host resource ownership; assertions preserve cancellations, failed gate, one result and no replacement. Focused test passed."
         },
         {
           "line": 162,
@@ -8291,36 +8291,36 @@
           "column": 5,
           "test": "'PRs and usage are remote, read only; the machine routes are local (ACH-97)'",
           "source": "assert.ok(REMOTE_ROUTES.includes(route), route)",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::prs_and_usage_are_remote_read_only_but_machine_routes_stay_local",
+          "reason": "The same PR/usage route keys and read-only constraints are asserted on native route inventories."
         },
         {
           "line": 83,
           "column": 5,
           "test": "'PRs and usage are remote, read only; the machine routes are local (ACH-97)'",
           "source": "assert.equal(LOCAL_ONLY_ROUTES[route], undefined, route)",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::prs_and_usage_are_remote_read_only_but_machine_routes_stay_local",
+          "reason": "The same PR/usage route keys and read-only constraints are asserted on native route inventories."
         },
         {
           "line": 85,
           "column": 177,
           "test": "'PRs and usage are remote, read only; the machine routes are local (ACH-97)'",
           "source": "assert.ok(LOCAL_ONLY_ROUTES[route], route)",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::prs_and_usage_are_remote_read_only_but_machine_routes_stay_local",
+          "reason": "The same PR/usage route keys and read-only constraints are asserted on native route inventories."
         },
         {
           "line": 87,
           "column": 3,
           "test": "'PRs and usage are remote, read only; the machine routes are local (ACH-97)'",
           "source": "assert.deepEqual(REMOTE_ROUTES.filter(route => route.includes('/api/github') && !route.startsWith('GET ')), [])",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::prs_and_usage_are_remote_read_only_but_machine_routes_stay_local",
+          "reason": "The same PR/usage route keys and read-only constraints are asserted on native route inventories."
         },
         {
           "line": 103,
@@ -8498,45 +8498,45 @@
           "column": 3,
           "test": "'a repo is a project\\'s by the same mapping the PR list uses: an existing folder with that GitHub remote'",
           "source": "assert.equal(await owned.isProjectRepo('okikorg/app'), true)",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::project_repo_uses_existing_project_folders_github_remotes_and_case_insensitive_names",
+          "reason": "Native is_project_repo sees temporary existing, missing and non-GitHub project folders and all five original repo strings, rather than a TypeScript monkey-patched git helper; focused test passed."
         },
         {
           "line": 148,
           "column": 3,
           "test": "'a repo is a project\\'s by the same mapping the PR list uses: an existing folder with that GitHub remote'",
           "source": "assert.equal(await owned.isProjectRepo('OKIKORG/APP'), true, 'GitHub names ignore case')",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::project_repo_uses_existing_project_folders_github_remotes_and_case_insensitive_names",
+          "reason": "Native is_project_repo sees temporary existing, missing and non-GitHub project folders and all five original repo strings, rather than a TypeScript monkey-patched git helper; focused test passed."
         },
         {
           "line": 149,
           "column": 3,
           "test": "'a repo is a project\\'s by the same mapping the PR list uses: an existing folder with that GitHub remote'",
           "source": "assert.equal(await owned.isProjectRepo('okikorg/gone'), false, 'its folder is missing, so the list skips it too')",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::project_repo_uses_existing_project_folders_github_remotes_and_case_insensitive_names",
+          "reason": "Native is_project_repo sees temporary existing, missing and non-GitHub project folders and all five original repo strings, rather than a TypeScript monkey-patched git helper; focused test passed."
         },
         {
           "line": 150,
           "column": 3,
           "test": "'a repo is a project\\'s by the same mapping the PR list uses: an existing folder with that GitHub remote'",
           "source": "assert.equal(await owned.isProjectRepo('someone/else'), false)",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::project_repo_uses_existing_project_folders_github_remotes_and_case_insensitive_names",
+          "reason": "Native is_project_repo sees temporary existing, missing and non-GitHub project folders and all five original repo strings, rather than a TypeScript monkey-patched git helper; focused test passed."
         },
         {
           "line": 151,
           "column": 3,
           "test": "'a repo is a project\\'s by the same mapping the PR list uses: an existing folder with that GitHub remote'",
           "source": "assert.equal(await owned.isProjectRepo(''), false)",
-          "disposition": "pending",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/remote_prs.rs::project_repo_uses_existing_project_folders_github_remotes_and_case_insensitive_names",
+          "reason": "Native is_project_repo sees temporary existing, missing and non-GitHub project folders and all five original repo strings, rather than a TypeScript monkey-patched git helper; focused test passed."
         }
       ]
     },
@@ -19436,333 +19436,333 @@
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', del), e => status(e) === 409 && /no approved_ask_id/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 264,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: colour.id }), e => status(e) === 409 && /was not for delete_data/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 267,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: forcePush }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 269,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: otherTarget }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 273,
           "column": 11,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: id }), e => status(e) === 409 && /did not choose Yes/.test((e as Error).message), answer)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 276,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: otherTask }), e => status(e) === 409 && /not the one the user approved/.test((e as Error).message), 'Rhea A8: the task is bound')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 278,
           "column": 3,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.equal((await t.call('take_action', { ...del, approved_ask_id: yes }) as { verdict: string }).verdict, 'ask')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 279,
           "column": 3,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.ok(t.manager.superView().asks.find(a => a.id === yes)?.consumedBy, 'marked used')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 280,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: yes }), e => status(e) === 409 && /used already/.test((e as Error).message), 'once only')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 286,
           "column": 11,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { ...del, approved_ask_id: old }), e => status(e) === 409 && /over a day old/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 290,
           "column": 3,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.equal((await t.call('take_action', del) as { verdict: string }).verdict, 'act')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 293,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { kind: 'push', summary: 'Push main', why: 'Merged.', agent: 'Ada', task: 'git push origin main', undo: 'a revert' }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 295,
           "column": 9,
           "test": "'H1: an ask-first approval is for that kind and target only, needs the first option, is used once, and expires'",
           "source": "assert.rejects(t.call('take_action', { kind: 'restart', summary: 'Restart', why: 'Merged.', agent: 'Ada', task: 'restart', undo: 'previous build' }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::approval_binds_kind_target_task_yes_once_and_a_day",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 301,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('take_action', { ...push, task: 'git reset --hard HEAD~3 && git push -f origin main' }), e => status(e) === 403, 'Rhea C2: kind push, a force in the task')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 302,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('take_action', { ...push, task: 'git push origin main', undo: 'git push --force origin main' }), e => status(e) === 403, 'in the undo')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 304,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('take_action', { kind: 'force_push', summary: 'Force main', why: 'x', agent: 'Ada', task: 'git push -f origin main', undo: 'x' }), e => status(e) === 403, 'Rhea C1: force_push of main with the switch off and no approval: refused early')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 305,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('take_action', { kind: 'rewrite_history', summary: 'Tidy', why: 'x', agent: 'Ada', task: 'squash' }), e => status(e) === 403)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 306,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'git push --force origin main; rm -rf backups', acceptance_criteria: 'done' }), e => status(e) === 403, 'D1')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 307,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('send_message', { to_agent_id: t.ada.id, text: 'Please git push -f origin main now' }), e => status(e) === 403, 'D2')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 308,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Please force-push main so it matches backup/x.', acceptance_criteria: 'done' }), e => status(e) === 403, 'D1b, plain English')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 309,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('post_to_channel', { channel: 'nowhere', text: 'git push --force origin main', mention_agent_ids: [] }), e => status(e) === 403, 'D8, a channel post')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 310,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('reply', { message_id: 'm-none', text: 'Run git push --force origin main' }), e => status(e) === 403, 'a reply')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 313,
           "column": 9,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.rejects(t.call('create_agent', { name: 'Bad', engine: 'claude', role: 'dev', why: 'x', task: 'git filter-repo --path secrets' }), e => status(e) === 403, 'D3')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 316,
           "column": 3,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.deepEqual(entry.gated, ['merge', 'push'], 'noted in Decisions')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 318,
           "column": 3,
           "test": "'H2: shared-history rewrites are refused in take_action (any kind, task or undo) and in delegate_task, send_message and create_agent; other gated steps are noted in Decisions'",
           "source": "assert.equal(t.manager.superView().log[0].gated, undefined, 'everyday work is not flagged')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::rewrite_backstop_applies_to_actions_and_every_handoff_and_logs_ordinary_gates",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 324,
           "column": 9,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.rejects(t.call('take_action', cleanup), e => status(e) === 400 && /Name the backup/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 326,
           "column": 11,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.rejects(t.call('take_action', { ...cleanup, backup: bad }), e => status(e) === 400, `Rhea B3: ${bad}`)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 329,
           "column": 9,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.rejects(t.call('take_action', { ...cleanup, backup: 'backup/old' }), e => status(e) === 400 && /does not hold/.test((e as Error).message), 'a backup that does not hold the branch')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 330,
           "column": 3,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.ok(await t.call('take_action', { ...cleanup, backup: 'backup/fix-x' }))",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 333,
           "column": 3,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.ok(await t.call('take_action', { ...cleanup, backup: copy }), 'a copy in a backups folder')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 334,
           "column": 9,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.rejects(t.call('take_action', { ...cleanup, backup: t.dir }), e => status(e) === 400, 'a path outside a backups folder')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 335,
           "column": 9,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.rejects(t.call('take_action', { kind: 'deploy', summary: 'Deploy', why: 'x', agent: 'Ada', task: 'deploy' }), e => status(e) === 400 && /undo/.test((e as Error).message), 'Rhea F1')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 337,
           "column": 3,
           "test": "'M2: a backup must exist (a ref in the project, or a path); L1: a FULL step says how to undo it or why it cannot be'",
           "source": "assert.equal(t.manager.superView().log[0].noUndo, 'This host keeps no previous version.')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::backup_must_hold_the_target_and_full_steps_say_how_to_undo",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 342,
           "column": 9,
           "test": "'remove_user_agent: an agent you made needs a yes; one it made on its own it may remove; errors surface'",
           "source": "assert.rejects(t.call('take_action', { kind: 'remove_user_agent', summary: 'Remove Ada', why: 'Idle.', agent: 'Ada' }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::creation_cap_only_limits_autonomous_standard_work_and_removals_keep_user_approval",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 350,
           "column": 3,
           "test": "'remove_user_agent: an agent you made needs a yes; one it made on its own it may remove; errors surface'",
           "source": "assert.equal(removed.verdict, 'act')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::creation_cap_only_limits_autonomous_standard_work_and_removals_keep_user_approval",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 351,
           "column": 3,
           "test": "'remove_user_agent: an agent you made needs a yes; one it made on its own it may remove; errors surface'",
           "source": "assert.ok(![...t.store.agents.values()].some(a => a.name === 'Ivy'), 'removed before the reply')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::creation_cap_only_limits_autonomous_standard_work_and_removals_keep_user_approval",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 352,
           "column": 3,
           "test": "'remove_user_agent: an agent you made needs a yes; one it made on its own it may remove; errors surface'",
           "source": "assert.match(t.manager.superView().log[0].noUndo ?? '', /removed/)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::creation_cap_only_limits_autonomous_standard_work_and_removals_keep_user_approval",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 367,
@@ -20120,36 +20120,36 @@
           "column": 9,
           "test": "'M4: paused, its own turns cannot start agents through a channel mention, a reply that expects an answer, or change an agent'",
           "source": "assert.rejects(ownCall('post_to_channel', { channel: 'ops', text: 'Ada, take this', mention_agent_ids: [t.ada.id] }), paused, 'Rhea P3')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::paused_own_work_cannot_handoff_mention_reply_update_or_restart_a_session",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 531,
           "column": 9,
           "test": "'M4: paused, its own turns cannot start agents through a channel mention, a reply that expects an answer, or change an agent'",
           "source": "assert.rejects(ownCall('reply', { message_id: 'm-x', text: 'Go ahead', expects_reply: true }), paused)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::paused_own_work_cannot_handoff_mention_reply_update_or_restart_a_session",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 532,
           "column": 9,
           "test": "'M4: paused, its own turns cannot start agents through a channel mention, a reply that expects an answer, or change an agent'",
           "source": "assert.rejects(ownCall('update_agent', { agent_id: 'Ada', model: 'opus', why: 'x' }), paused, 'Rhea P4')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::paused_own_work_cannot_handoff_mention_reply_update_or_restart_a_session",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 533,
           "column": 9,
           "test": "'M4: paused, its own turns cannot start agents through a channel mention, a reply that expects an answer, or change an agent'",
           "source": "assert.rejects(ownCall('new_session', { agent_id: 'Ada', why: 'fresh start' }), paused, 'Rhea P5: a fresh session waits too')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/autonomy.rs::paused_own_work_cannot_handoff_mention_reply_update_or_restart_a_session",
+          "reason": "Original approval, backup, cleanup and paused-autonomy vectors run against native Comms, SuperDesk, Runtime and SuperStore with temporary repositories and a movable clock. All six focused tests passed; no external commands or provider work are dispatched."
         },
         {
           "line": 537,

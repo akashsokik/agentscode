@@ -130,8 +130,6 @@ test('an agent coming free with issues in Todo wakes the SuperAgent, but only th
   assert.doesNotMatch(t.runner.sent.at(-1)!.text, /issue waits|Open issues/);
 });
 
-;
-
 test('the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules', async () => {
   const t = await team();
   t.manager.updateSettings({ awareness: 'off' });
@@ -518,8 +516,6 @@ test('the issue view edits through the app: assignee (an agent, you or nobody), 
   await assert.rejects(t.t.api.updateIssue(child.id, { comment: 7 }), refused(400));
 }finally{await t.t.stop();}
 });
-
-
 
 test('a relation to a removed issue stays, and the issue\'s other relations can still be added and removed', async () => {
   const t = await superTeam();

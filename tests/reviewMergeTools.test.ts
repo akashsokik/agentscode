@@ -314,8 +314,3 @@ async function mergeCore(answer: (path: string) => unknown) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
 
-;
-
-;
-
-;

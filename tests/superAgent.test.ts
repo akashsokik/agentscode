@@ -28,8 +28,6 @@ function status(error: unknown): number {
 
 // ---- never edits ---------------------------------------------------------------------------------
 
-
-
 test('on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands', async () => {
  const t=await startRust();try{
   await t.api.settings({superWake:false,superMorning:false,superQuietFrom:'00:00',superQuietTo:'00:00'});
@@ -117,7 +115,7 @@ test('create_agent: the role\'s own permissions, a project by name, a daily cap,
   await t.t.api.stop(tess.id);
   await t.t.api.undoSuper(entry.id);
   assert.ok(!(await t.agent(tess.id)));
-  assert.ok(t.view().log[0].undoneAt);
+  assert.ok((await t.view()).log[0].undoneAt);
   await assert.rejects(t.t.api.undoSuper(entry.id), refused(409));
 
  } finally { await t.t.stop(); }
@@ -217,8 +215,6 @@ test('read_transcript shows any agent\'s latest entries', async () => {
 });
 
 // ---- waking it ------------------------------------------------------------------------------------------
-
-
 
 test('an agent finishing wakes the SuperAgent with a system update, never a user message, so dreams cannot learn from it', async () => {
   const t = await team();

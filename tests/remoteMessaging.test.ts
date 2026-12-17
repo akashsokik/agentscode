@@ -130,10 +130,6 @@ function remoteCall(port: number, method: string, url: string, token: string, bo
 
 const fromPeer = (store: Store, device: string, agentId: string) => store.messages.filter(m => m.fromAgentId === peerId(device, agentId));
 
-;
-
-;
-
 test('a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here', async () => {
   const { mini, laptop, ns, tool, close, device } = await paired();
   try {

@@ -47,31 +47,6 @@ const managerState = (manager: unknown) => manager as {
 const closingConflict = (error: unknown) => error instanceof HttpError && error.status === 409;
 const sentBackIssue = (agentId: string) => ({ key: 'RES-1', title: 'Teardown safety', claim: { agentId } });
 
-test('failed interrupt, redirect and dispose retain the rejected gate and cancel work instead of replacing the provider', async () => {
-  for (const mode of ['interrupt', 'redirect', 'dispose'] as const) {
-    const t = queue();
-    t.runner.send('work');
-    t.runner.send('queued', { source: 'user', summary: 'queued' });
-    const old = t.children[0];
-    const finishClose = delayedClose(old);
-    const stopping = mode === 'dispose' ? t.runner.dispose() : t.runner.interrupt({ keepQueue: mode === 'redirect' });
-    const failed = assert.rejects(stopping, /still alive/);
-    if (mode !== 'dispose') t.runner.send('during disposal', { source: 'user', summary: 'during disposal' });
-    finishClose(new Error('still alive'));
-    await failed;
-    assert.equal(t.runner.accepting, false, mode);
-    assert.equal(t.runner.busy, true, 'failed disposal remains a gate');
-    assert.deepEqual(t.cancelled, mode === 'dispose' ? ['queued'] : ['queued', 'during disposal']);
-    assert.equal(t.results.length, 1, 'the running task fails once');
-    assert.equal(t.results[0].error, 'still alive');
-    assert.throws(() => t.runner.send('unsafe replacement'), /closed/);
-    old.ctx.hooks.ready?.();
-    for (let i = 0; i < 2; i++) await assert.rejects(t.runner.dispose(), /still alive/);
-    assert.equal(old.closed, false, 'no confirmed provider exit');
-    assert.equal(t.children.length, 1);
-  }
-});
-
 test('manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts', async () => {
   for (const operation of ['stop', 'newSession'] as const) {
     const h = harness();

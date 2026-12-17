@@ -29,10 +29,6 @@ function setup(options: { url?: string } = {}) {
   return { dir, app, hooks, agentEnv, sh, ok };
 }
 
-;
-
-;
-
 /** Run a shell command without blocking, so the pre-push can reach a server in this process. */
 function run(cwd: string, cmd: string, env: NodeJS.ProcessEnv): Promise<{ status: number | null; stderr: string; stdout: string }> {
   return new Promise(resolve => {
@@ -92,12 +88,6 @@ test('a force-push you approved: one feature branch on that project\'s remote, o
   assert.equal(redeemOverride('not-a-token', '').ok, false);
 });
 
-;
-
-;
-
-;
-
 test('a changed pre-push is put back before the push (T12) and before each turn, and said', async () => {
   const server = await redeemServer();
   try {
@@ -112,8 +102,6 @@ test('a changed pre-push is put back before the push (T12) and before each turn,
     assert.deepEqual(ensurePushGuard(), []);
   } finally { server.close(); }
 });
-
-;
 
 test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run', async t => {
   const s = setup();
@@ -151,10 +139,6 @@ test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude 
   assert.deepEqual(pushGuardEnv({ PATH: '/usr/bin' }, '/h').PATH, '/h/bin:/usr/bin');
   assert.equal(pushGuardEnv(pushGuardEnv({ PATH: '/usr/bin' }, '/h'), '/h').PATH, '/h/bin:/usr/bin', 'not added twice');
 });
-
-;
-
-;
 
 test('main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)', async () => {
   const dir = tempDir('main-lines');

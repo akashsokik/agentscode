@@ -191,8 +191,6 @@ test('a side answer stopped by its caller that does not end on its own is ended 
   } finally { ClaudeRunner.sideStopGraceMs = grace; }
 });
 
-;
-
 // ---- the manager: the SuperAgent end to end -------------------------------------
 
 type SideCall = { prompt: string; options: SideOptions; answer: (result: SideResult) => void };
