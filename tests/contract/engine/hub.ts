@@ -180,8 +180,11 @@ export class StubTurn {
   /** Context and token usage, as the engine reports it. */
   async usage(report: UsageReport): Promise<void> { await this.send('usage', { ...report }); }
 
-  /** Ends the turn as done, with an optional last reply. */
-  async complete(reply?: string, options: { stopReason?: string } = {}): Promise<void> {
+  /**
+   * Ends the turn as done, with an optional last reply. costUsd (claude only, ACH-576): the result's
+   * total_cost_usd, what the turn cost; 0 otherwise.
+   */
+  async complete(reply?: string, options: { stopReason?: string; costUsd?: number } = {}): Promise<void> {
     await this.send('complete', { ...(reply === undefined ? {} : { reply }), ...options });
     this.ended = true;
   }
