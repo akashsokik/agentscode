@@ -740,3 +740,162 @@ async fn file_names_are_never_pathspec_magic_an_odd_name_cannot_exclude_itself_f
     assert!(!has(&view["merged"], |m| m["branch"] == "feat/p"), "\":!x.txt\" is not on main, so the branch is not proven");
     assert!(!has(&view["cleanup"]["branches"], |b| b["name"] == "feat/p"));
 }
+
+// ---- selected work inspection (ACH-D24) ---------------------------------------------------------
+
+fn paths(changes: &Value) -> Vec<String> { names(&changes["files"], "path") }
+
+fn sorted(mut list: Vec<String>) -> Vec<String> { list.sort(); list }
+
+fn set_modified(file: &Path, unix_seconds: u64) {
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(unix_seconds);
+    std::fs::File::options().write(true).open(file).unwrap().set_modified(at).unwrap();
+}
+
+fn diff_of(answer: &Value) -> &str { answer["diff"].as_str().unwrap_or_default() }
+
+/// work.test.ts:630-646.
+#[tokio::test(flavor = "multi_thread")]
+async fn commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges() {
+    let w = setup();
+    let svc = service(&w, none(), none());
+    let view = svc.project(false).await;
+    let merged = by_branch(&view, "feat/c")["originalHash"].as_str().unwrap().to_string();
+    std::fs::write(w.repo.join("c.txt"), "not the selected commit\n").unwrap();
+    let changes = svc.changes("merge", &merged).await.unwrap();
+    assert_eq!(changes["basis"], "commit");
+    assert_eq!(paths(&changes), ["c.txt"]);
+    let diff = svc.diff("merge", &merged, "c.txt").await.unwrap();
+    assert!(diff_of(&diff).contains("+c"));
+    assert!(!diff_of(&diff).contains("not the selected commit"));
+    let initial = svc.changes("commit", &w.base).await.unwrap();
+    assert_eq!(paths(&initial), ["README.md"]);
+    assert!(diff_of(&svc.diff("commit", &w.base, "README.md").await.unwrap()).contains("+app"));
+}
+
+/// work.test.ts:648-668.
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes() {
+    let w = setup();
+    let open = w.dir.join("open");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/inspect", &text(&open), "main"]);
+    commit(&open, "branch.txt", "first\n", "branch change");
+    let svc = service(&w, none(), none());
+    let id = text(&real(&open));
+    let committed = svc.changes("branch", &id).await.unwrap();
+    assert_eq!(committed["basis"], "branch");
+    assert_eq!(paths(&committed), ["branch.txt"]);
+    std::fs::write(open.join("branch.txt"), "first\nsecond\n").unwrap();
+    std::fs::write(open.join("new.txt"), "new\n").unwrap();
+    std::fs::write(open.join("empty.txt"), "").unwrap();
+    let dirty = svc.changes("branch", &id).await.unwrap();
+    assert_eq!(dirty["basis"], "uncommitted");
+    assert_eq!(sorted(paths(&dirty)), ["branch.txt", "empty.txt", "new.txt"]);
+    assert_eq!(find(&dirty["files"], |f| f["path"] == "empty.txt").expect("empty.txt")["added"], 0);
+    assert!(diff_of(&svc.diff("branch", &id, "branch.txt").await.unwrap()).contains("+second"));
+    assert!(diff_of(&svc.diff("branch", &id, "new.txt").await.unwrap()).contains("+new"));
+    assert_eq!(git(&w.repo, &["status", "--porcelain"]), "", "main checkout untouched");
+}
+
+/// work.test.ts:670-687.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree() {
+    let w = setup();
+    let open = w.dir.join("open");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/inspect", &text(&open), "main"]);
+    commit(&open, "branch.txt", "first\n", "branch change");
+    let secret = w.dir.join("outside.txt");
+    std::fs::write(&secret, "outside workspace\n").unwrap();
+    std::os::unix::fs::symlink(&secret, open.join("linked.txt")).unwrap();
+    let svc = service(&w, none(), none());
+    let id = text(&real(&open));
+    assert!(svc.changes("branch", &text(&w.dir)).await.unwrap_err().1.contains("no longer in this project"));
+    assert!(svc.changes("commit", "--output=oops").await.unwrap_err().1.contains("no longer in this view"));
+    assert!(svc.diff("branch", &id, "../outside.txt").await.unwrap_err().1.contains("not in these changes"));
+    let changed = svc.changes("branch", &id).await.unwrap();
+    assert!(has(&changed["files"], |f| f["path"] == "linked.txt"));
+    let linked = svc.diff("branch", &id, "linked.txt").await.unwrap();
+    assert!(diff_of(&linked).contains(&text(&secret)), "shows link target string");
+    assert!(!diff_of(&linked).contains("outside workspace"), "never reads the link target contents");
+}
+
+/// work.test.ts:689-700.
+#[tokio::test(flavor = "multi_thread")]
+async fn inspection_treats_unusual_git_file_names_literally_and_disables_external_diff_programs() {
+    let w = setup();
+    let unusual = [":!literal.txt", "-option.txt", "tab\tname.txt", "line\nname.txt"];
+    for name in unusual { std::fs::write(w.repo.join(name), "literal\n").unwrap(); }
+    git(&w.repo, &["add", "-A"]);
+    git(&w.repo, &["commit", "-q", "-m", "unusual files"]);
+    let hash = git(&w.repo, &["rev-parse", "HEAD"]);
+    git(&w.repo, &["config", "diff.external", "/definitely-not-a-diff-program"]);
+    let svc = service(&w, none(), none());
+    let changes = svc.changes("commit", &hash).await.unwrap();
+    assert_eq!(sorted(paths(&changes)), sorted(unusual.iter().map(|n| n.to_string()).collect()));
+    for name in unusual { assert!(diff_of(&svc.diff("commit", &hash, name).await.unwrap()).contains("+literal"), "{name:?}"); }
+}
+
+/// work.test.ts:702-711.
+#[tokio::test(flavor = "multi_thread")]
+async fn last_fetch_metadata_is_separate_from_the_time_work_was_refreshed() {
+    let w = setup();
+    let fetch_head = w.repo.join(".git").join("FETCH_HEAD");
+    std::fs::write(&fetch_head, "").unwrap();
+    set_modified(&fetch_head, 1_735_787_045); // 2025-01-02T03:04:05Z
+    let svc = service(&w, none(), none());
+    assert_eq!(svc.project(true).await["fetchedAt"], 1_735_787_045_000_i64);
+    assert_eq!(svc.project(true).await["fetchedAt"], 1_735_787_045_000_i64, "a refresh is not a fetch");
+}
+
+/// A filter driver that leaves a marker when git runs it.
+fn marker_filter(w: &World) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let marker = w.dir.join("filter-ran");
+    let filter = w.dir.join("filter.sh");
+    std::fs::write(&filter, format!("#!/bin/sh\ntouch '{}'\ncat\n", marker.display())).unwrap();
+    std::fs::set_permissions(&filter, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (marker, filter)
+}
+
+/// work.test.ts:713-731.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_status_and_diffs_never_execute_configured_clean_or_process_filters() {
+    let w = setup();
+    let filtered = w.dir.join("filtered");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/filtered", &text(&filtered), "main"]);
+    commit(&filtered, "filtered.txt", "before\n", "filtered file");
+    let (marker, filter) = marker_filter(&w);
+    std::fs::write(filtered.join(".gitattributes"), "filtered.txt filter=Review.With.Dots\n").unwrap();
+    git(&w.repo, &["config", "filter.Review.With.Dots.clean", &text(&filter)]);
+    git(&w.repo, &["config", "filter.Review.With.Dots.process", &text(&filter)]);
+    git(&w.repo, &["config", "filter.Review.With.Dots.required", "true"]);
+    std::fs::write(filtered.join("filtered.txt"), "after\n").unwrap();
+    let svc = service(&w, none(), none());
+    let id = text(&real(&filtered));
+    let changes = svc.changes("branch", &id).await.unwrap();
+    assert!(has(&changes["files"], |f| f["path"] == "filtered.txt"));
+    assert!(diff_of(&svc.diff("branch", &id, "filtered.txt").await.unwrap()).contains("+after"));
+    assert!(!marker.exists());
+}
+
+/// work.test.ts:733-755.
+#[tokio::test(flavor = "multi_thread")]
+async fn cleanup_removes_a_worktree_without_executing_configured_clean_or_process_filters() {
+    let w = setup();
+    let home = fen_home(&w);
+    let wt = home.join("wt-a");
+    git(&w.repo, &["worktree", "add", "-q", &text(&wt), "feat/a"]);
+    let (marker, filter) = marker_filter(&w);
+    // Every file goes through the repository's driver, the worktree's included (info/ is shared).
+    std::fs::write(w.repo.join(".git").join("info").join("attributes"), "* filter=Cleanup.Marker\n").unwrap();
+    git(&w.repo, &["config", "filter.Cleanup.Marker.clean", &text(&filter)]);
+    git(&w.repo, &["config", "filter.Cleanup.Marker.process", &text(&filter)]);
+    git(&w.repo, &["config", "filter.Cleanup.Marker.required", "true"]);
+    // The same content with another time: git must read the file again, through the filter, to call it clean.
+    set_modified(&wt.join("feat/a.txt"), 981_173_106); // 2001-02-03T04:05:06Z
+    let real_wt = text(&real(&wt));
+    let result = service(&w, none(), none()).cleanup(json!({ "projectId": "p1", "folders": [real_wt], "branches": [] })).await.unwrap();
+    assert!(!marker.exists(), "the configured filter never ran");
+    assert_eq!(result["removed"]["folders"], json!([real_wt]), "{}", result["skipped"]);
+    assert!(!wt.exists());
+}
