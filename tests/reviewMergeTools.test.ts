@@ -129,9 +129,9 @@ test('1. review_sandbox runs on the submitted branch and SHA for the reviewer ho
 });
 
 test('the SuperAgent is told about the issue field: its take_action text says how a merge runs in PodCode', () => {
-  const tools = fs.readFileSync(new URL('../server/comms/tools.ts', import.meta.url), 'utf8');
-  assert.match(tools, /For a merge, also give issue \(its id or key\): PodCode then merges it itself \(merge_issue\), locked, at the branch's tip, checked in a pinned worktree before main moves, instead of handing it to the agent/);
-  assert.match(tools, /server\.registerTool\('review_sandbox', \{/);
+  const tools = JSON.parse(fs.readFileSync(new URL('../rust/podcode-mcp/tools.json', import.meta.url), 'utf8')).tools as {name: string; description: string}[];
+  assert.match(tools.find(t => t.name === 'take_action')!.description, /For a merge, also give issue \(its id or key\): PodCode then merges it itself \(merge_issue\), locked, at the branch's tip, checked in a pinned worktree before main moves, instead of handing it to the agent/);
+  assert.ok(tools.some(t => t.name === 'review_sandbox'));
 });
 
 test('1. review_sandbox needs a recorded submission', async () => {
@@ -314,65 +314,3 @@ async function mergeCore(answer: (path: string) => unknown) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
 
-test('ACH-406: with the process family on Rust, take_action merge is podcode-core\'s: started there, its result on the issue, never merged here', async () => {
-  const t = await team();
-  t.manager.mergeRunner = async () => assert.fail('never merged here when the core owns the process family');
-  const result = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: 'a' }, { name: 'test', exitCode: 0, log: 'b' }], logs: ['a', 'b'] };
-  const core = await mergeCore(() => ({ id: 'j1', state: 'merged', result }));
-  handProcessToRust({ url: core.url, key: 'the-key' });
-  try {
-    await passed(t);
-    await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
-    for (let i = 0; i < 100 && !t.now().activity.at(-1)?.text?.startsWith('Merged '); i++) await new Promise(r => setTimeout(r, 10));
-    assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`);
-    assert.deepEqual(core.seen, [{ path: '/__core/process/merge/start', body: { repo: t.dir, sha: t.sha, issueKey: t.issue.key, branch: t.branch } }]);
-  } finally {
-    handProcessToRust(null);
-    await core.close();
-  }
-});
-
-test('ACH-407: with the process family on Rust, review_sandbox is podcode-core\'s: started there under a run id, its result on the issue, never run here', async () => {
-  const t = await team();
-  t.manager.sandboxRunner = async () => assert.fail('never run here when the core owns the process family');
-  const core = await mergeCore(path => path.endsWith('/start') ? { id: 'j1', state: 'running' } : { id: 'j1', state: 'done', result: sandboxResult(t.sha) });
-  const saved = { ...SANDBOX_TIMING };
-  Object.assign(SANDBOX_TIMING, { pollMs: 5 });
-  handProcessToRust({ url: core.url, key: 'the-key' });
-  try {
-    await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-    await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
-    await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-    await t.as('rhea', 'review_sandbox', { issue_id: t.issue.key });
-    for (let i = 0; i < 200 && !t.now().activity.at(-1)?.text?.startsWith('review_sandbox for '); i++) await new Promise(r => setTimeout(r, 10));
-    assert.match(t.now().activity.at(-1)!.text ?? '', /All checks passed\. Logs: \/tmp\/review-sandbox-x\/logs$/);
-    const runId = (core.seen[0].body as { runId: string }).runId;
-    assert.deepEqual(core.seen[0], { path: '/__core/process/sandbox/start', body: { runId, repo: t.dir, sha: t.sha } });
-    assert.ok(core.seen.slice(1).every(s => s.path === '/__core/process/sandbox/status'));
-  } finally {
-    Object.assign(SANDBOX_TIMING, saved);
-    handProcessToRust(null);
-    await core.close();
-  }
-});
-
-test('ACH-406: a core that stops answering mid-merge leaves the issue saying the outcome is unknown, never "Main was not changed"', async () => {
-  const t = await team();
-  t.manager.mergeRunner = async () => assert.fail('never merged here when the core owns the process family');
-  const core = await mergeCore(() => ({ id: 'j1', state: 'running' }));
-  const saved = { ...MERGE_TIMING };
-  Object.assign(MERGE_TIMING, { pollMs: 5, lostMs: 200 });
-  handProcessToRust({ url: core.url, key: 'the-key' });
-  try {
-    await passed(t);
-    await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
-    await core.close();
-    for (let i = 0; i < 200 && !/^merge_issue /.test(t.now().activity.at(-1)?.text ?? ''); i++) await new Promise(r => setTimeout(r, 10));
-    const line = t.now().activity.at(-1)!.text ?? '';
-    assert.match(line, new RegExp(`^merge_issue lost track of ${t.branch} at ${t.sha.slice(0, 7)}: PodCode's core has not answered for 0 minutes, so whether ${t.branch} merged is unknown\\. Look at main before merging it again\\.$`));
-    assert.doesNotMatch(line, /Main was not changed/);
-  } finally {
-    Object.assign(MERGE_TIMING, saved);
-    handProcessToRust(null);
-  }
-});
