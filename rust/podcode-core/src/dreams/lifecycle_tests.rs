@@ -21,6 +21,10 @@ impl Runtime for Clock {
     }
 }
 struct ModelStub {
+    prompts: Mutex<Vec<String>>,
+    cwd: Mutex<Option<PathBuf>>,
+    usage: Option<(u64, f64)>,
+    release: tokio::sync::Notify,
     reply: Mutex<Result<String>>,
     pending: AtomicBool,
     entered: tokio::sync::Notify,
@@ -28,17 +32,19 @@ struct ModelStub {
 impl Model for ModelStub {
     fn run<'a>(
         &'a self,
-        _: ModelRequest<'a>,
+        request: ModelRequest<'a>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<ModelResult>> + Send + 'a>> {
         Box::pin(async move {
+            self.prompts.lock().unwrap().push(request.prompt);
+            *self.cwd.lock().unwrap() = Some(request.cwd);
             self.entered.notify_one();
             if self.pending.load(Ordering::SeqCst) {
-                std::future::pending::<()>().await;
+                self.release.notified().await;
             }
             self.reply.lock().unwrap().clone().map(|text| ModelResult {
                 text,
-                tokens: None,
-                cost_usd: None,
+                tokens: self.usage.map(|u| u.0),
+                cost_usd: self.usage.map(|u| u.1),
             })
         })
     }
@@ -52,6 +58,7 @@ struct TestHost {
     events: Mutex<Vec<Value>>,
     notes: Mutex<Vec<String>>,
     entries: Vec<Value>,
+    fresh_session: Option<AtomicUsize>,
 }
 impl Host for TestHost {
     fn homes(&self) -> &AgentHomes {
@@ -67,7 +74,14 @@ impl Host for TestHost {
         self.busy.load(Ordering::SeqCst)
     }
     fn entries(&self, _: &str) -> Vec<Value> {
-        self.entries.clone()
+        let mut entries = self.entries.clone();
+        if let Some(seq) = &self.fresh_session {
+            let n = seq.fetch_add(1, Ordering::SeqCst);
+            for (i, row) in entries.iter_mut().enumerate() {
+                row["id"] = json!(format!("e{n}-{i}"));
+            }
+        }
+        entries
     }
     fn broadcast(&self, v: Value) {
         self.events.lock().unwrap().push(v);
@@ -76,7 +90,9 @@ impl Host for TestHost {
         self.notes.lock().unwrap().push(t.into());
     }
     fn memory_changed(&self, _: &Agent, _: Vec<Entry>) {}
-    fn soul_changed(&self, _: &Agent, _: String) {}
+    fn soul_changed(&self, _: &Agent, soul: String) {
+        self.agent.lock().unwrap().agent.instructions = soul;
+    }
     fn profile(&self) -> Option<&ProfileStore> {
         Some(&self.profile)
     }
@@ -104,12 +120,17 @@ fn host(root: &Path, reply: Value) -> Arc<TestHost> {
         }),
         busy: AtomicBool::new(false),
         model: ModelStub {
+            prompts: Mutex::new(Vec::new()),
+            cwd: Mutex::new(None),
+            usage: None,
+            release: tokio::sync::Notify::new(),
             reply: Mutex::new(Ok(reply.to_string())),
             pending: AtomicBool::new(false),
             entered: tokio::sync::Notify::new(),
         },
         events: Mutex::new(vec![]),
         notes: Mutex::new(vec![]),
+        fresh_session: None,
         entries: vec![
             json!({"id":"u1","kind":"user","text":"Always use tabs for indentation.","ts":now}),
         ],
@@ -419,3 +440,6 @@ fn archive_scan_and_produced_lines_do_not_follow_symlinks() {
         1
     );
 }
+
+#[path = "ach560_dreams.rs"]
+mod ach560_dreams;

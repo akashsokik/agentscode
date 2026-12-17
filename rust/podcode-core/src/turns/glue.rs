@@ -365,6 +365,11 @@ impl Glue {
         self.podcode.get(id).map(String::as_str)
     }
 
+    /// A replacement process starts its own cumulative total. Keep the agent's lifetime spend.
+    pub fn reset_process_cost(&mut self, id: &str) {
+        self.process_cost.remove(id);
+    }
+
     pub fn process_cost(&self, id: &str) -> Option<f64> {
         self.process_cost.get(id).copied()
     }

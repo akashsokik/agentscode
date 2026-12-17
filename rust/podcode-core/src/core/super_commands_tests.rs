@@ -341,3 +341,6 @@ async fn agent_removal_requires_the_right_approval_and_keeps_the_files() {
     assert!(core.store.lock().await.agent("a").is_none());
     assert!(desk.issues.store.view(Some("s")).unwrap()["asks"][0]["consumedAt"].is_number());
 }
+
+#[path = "ach560_asks.rs"]
+mod ach560_asks;

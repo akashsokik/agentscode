@@ -1,0 +1,191 @@
+{
+  "calls": [
+    [
+      "turnStart",
+      null
+    ],
+    [
+      "processStarted",
+      "number",
+      false
+    ],
+    [
+      "activity",
+      "Thinking"
+    ],
+    [
+      "session",
+      "01a2-fake-thread"
+    ],
+    [
+      "activity",
+      "Planning the fix"
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_1",
+        "kind": "tool",
+        "text": "",
+        "tool": {
+          "name": "Shell",
+          "summary": "cd sub && git -C /repo status",
+          "detail": "cd sub && git -C /repo status",
+          "output": "",
+          "status": "running"
+        }
+      }
+    ],
+    [
+      "activity",
+      "Running cd sub && git -C /repo status"
+    ],
+    [
+      "touched",
+      [
+        "<CWD>/sub",
+        "/repo"
+      ]
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_1",
+        "kind": "tool",
+        "text": "",
+        "tool": {
+          "name": "Shell",
+          "summary": "cd sub && git -C /repo status",
+          "detail": "cd sub && git -C /repo status",
+          "output": "On branch main\n",
+          "status": "ok"
+        }
+      }
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_2",
+        "kind": "tool",
+        "text": "",
+        "tool": {
+          "name": "podcode.remember",
+          "summary": "Remembered: The tests run with npm test",
+          "status": "running"
+        }
+      }
+    ],
+    [
+      "activity",
+      "Using podcode.remember"
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_2",
+        "kind": "tool",
+        "text": "",
+        "tool": {
+          "name": "podcode.remember",
+          "summary": "Remembered: The tests run with npm test",
+          "status": "ok",
+          "output": "{\"remembered\":true}"
+        }
+      }
+    ],
+    [
+      "activity",
+      "Using podcode.remember"
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_3",
+        "kind": "tool",
+        "text": "",
+        "tool": {
+          "name": "Edit",
+          "summary": "src/a.ts, src/b.ts",
+          "detail": "update  src/a.ts\nadd  src/b.ts",
+          "status": "ok"
+        }
+      }
+    ],
+    [
+      "activity",
+      "Editing a.ts"
+    ],
+    [
+      "touched",
+      [
+        "<CWD>/src/a.ts",
+        "<CWD>/src/b.ts"
+      ]
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-plan",
+        "kind": "tool",
+        "text": "",
+        "tool": {
+          "name": "Plan",
+          "summary": "1/2 steps done",
+          "detail": "[x] Read\n[ ] Fix",
+          "status": "ok"
+        }
+      }
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_5",
+        "kind": "system",
+        "text": "model_reasoning_effort is deprecated"
+      }
+    ],
+    [
+      "entry",
+      {
+        "id": "KEY-item_7",
+        "kind": "agent",
+        "text": "Fixed it: the watcher waits for the lock."
+      }
+    ],
+    [
+      "turnEnd",
+      {
+        "ok": true,
+        "summary": "Fixed it: the watcher waits for the lock.",
+        "tokens": 121471,
+        "usage": {
+          "inputTokens": 23321,
+          "outputTokens": 102,
+          "cacheReadTokens": 98048,
+          "cacheWriteTokens": 0
+        },
+        "threadUsage": {
+          "thread": "01a2-fake-thread",
+          "usage": {
+            "inputTokens": 23321,
+            "outputTokens": 102,
+            "cacheReadTokens": 98048,
+            "cacheWriteTokens": 0
+          }
+        },
+        "pending": 0
+      }
+    ],
+    [
+      "ready"
+    ]
+  ],
+  "args": [
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "-c",
+    "sandbox_mode=\"workspace-write\"",
+    "-"
+  ]
+}

@@ -31,6 +31,15 @@ fn the_claude_query_is_claude_dream_query_s() {
     assert_eq!(q, json!({ "engine": "claude", "bin": "/bin/claude", "cwd": "/h", "prompt": "P", "env": { "A": "b" }, "model": "", "effort": "low", "kind": "turn", "maxTurns": 1, "persistSession": false, "systemPrompt": SYSTEM, "textPrompt": true, "claude": { "tools": [], "settingSources": [], "strictMcpConfig": true } }));
 }
 
+/// ACH-560: the query claudeHostDreamEngine sent for tests/externalClaude.test.ts's dream, as
+/// recorded (its environment emptied, its paths named), is the one this core builds.
+#[test]
+fn ach560_the_claude_dream_query_is_the_one_typescript_sent() {
+    let recording: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/r14-reference/ach560-claude.json")).unwrap();
+    let sent = recording["dream"]["input"].as_array().unwrap().iter().find(|l| l["t"] == "query").unwrap()["query"].clone();
+    assert_eq!(claude_dream_query("haiku", "Review this.", Path::new("CWD"), "FAKE_CLAUDE", &HashMap::new()), sent);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_cli_that_fails_says_why_in_its_stderr_or_its_exit_code() {

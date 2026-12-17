@@ -260,3 +260,6 @@ fn a_second_mentioned_member_is_told_the_first_is_already_working() {
     assert!(sent("cy").contains("\nAlso answering in this thread right now: BO (working, on the same post)."), "{}", sent("cy"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[path = "ach560_channels.rs"]
+mod ach560_channels;
