@@ -93,6 +93,69 @@ fn boot_gives_each_project_a_code_of_its_own_and_keeps_a_valid_one() {
     assert!(!assign_project_codes(&mut store, &RefFiles::new(dir.path().join("projects"))), "a second pass changes nothing");
 }
 
+/// A Store on a state.json with these agents, as boot opens it.
+fn store_with(agents: Value) -> (tempfile::TempDir, crate::state::store::Store) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("state.json"), json!({ "agents": agents, "projects": [] }).to_string()).unwrap();
+    let store = crate::state::store::Store::open(dir.path()).unwrap();
+    (dir, store)
+}
+
+/// manager.ts init (ACH-571): dreaming is on unless it was turned off. An agent with no dreaming, or
+/// one that is not a boolean, gets true; an explicit false or true stays.
+#[test]
+fn boot_turns_dreaming_on_unless_it_was_turned_off() {
+    let (_dir, mut store) = store_with(json!([
+        { "id": "none", "name": "Ada", "role": "dev", "autonomy": "edits" },
+        { "id": "off", "name": "Bo", "role": "dev", "autonomy": "edits", "dreaming": false },
+        { "id": "on", "name": "Cy", "role": "dev", "autonomy": "edits", "dreaming": true },
+        { "id": "text", "name": "Dee", "role": "dev", "autonomy": "edits", "dreaming": "yes" },
+        { "id": "null", "name": "Eli", "role": "dev", "autonomy": "edits", "dreaming": null },
+    ]));
+    assert!(settle_agents(&mut store));
+    let dreaming = |id: &str| store.agent(id).unwrap()["dreaming"].clone();
+    assert_eq!([dreaming("none"), dreaming("off"), dreaming("on"), dreaming("text"), dreaming("null")], [json!(true), json!(false), json!(true), json!(true), json!(true)]);
+    assert!(!settle_agents(&mut store), "a second pass changes nothing");
+}
+
+/// manager.ts init (ACH-571): the SuperAgent never edits, whatever a hand-edited state file says;
+/// every other agent keeps the autonomy it has.
+#[test]
+fn boot_forces_the_superagent_to_readonly_and_leaves_the_others() {
+    let (_dir, mut store) = store_with(json!([
+        { "id": "s", "name": "SuperAgent", "role": "super", "autonomy": "full", "dreaming": true },
+        { "id": "d", "name": "Ada", "role": "dev", "autonomy": "full", "dreaming": true },
+        { "id": "l", "name": "Dee", "role": "lead", "autonomy": "edits", "dreaming": false },
+    ]));
+    assert!(settle_agents(&mut store));
+    let autonomy = |id: &str| store.agent(id).unwrap()["autonomy"].clone();
+    assert_eq!([autonomy("s"), autonomy("d"), autonomy("l")], [json!("readonly"), json!("full"), json!("edits")]);
+    assert_eq!(store.agent("l").unwrap()["dreaming"], false);
+    assert!(!settle_agents(&mut store));
+    // A SuperAgent that is readonly already is not a change.
+    let (_dir, mut store) = store_with(json!([{ "id": "s", "name": "SuperAgent", "role": "super", "autonomy": "readonly", "dreaming": true }]));
+    assert!(!settle_agents(&mut store));
+}
+
+/// manager.ts init (ACH-571): the legacy promptKey is dropped from the agent the app sees; nothing
+/// else of the agent goes, and at_boot writes the change to state.json.
+#[test]
+fn boot_drops_the_legacy_prompt_key() {
+    let (dir, mut store) = store_with(json!([
+        { "id": "a", "name": "Ada", "role": "dev", "autonomy": "edits", "dreaming": false, "promptKey": "abc123", "model": "opus" },
+        { "id": "b", "name": "Bo", "role": "dev", "autonomy": "edits", "dreaming": true },
+    ]));
+    at_boot(&mut store, dir.path());
+    let ada = store.agent("a").unwrap().clone();
+    assert!(ada.get("promptKey").is_none());
+    assert_eq!((ada["name"].clone(), ada["model"].clone(), ada["dreaming"].clone(), ada["autonomy"].clone()), (json!("Ada"), json!("opus"), json!(false), json!("edits")));
+    store.flush().unwrap();
+    let saved: Value = serde_json::from_str(&fs::read_to_string(dir.path().join("state.json")).unwrap()).unwrap();
+    let saved_ada = saved["agents"].as_array().unwrap().iter().find(|a| a["id"] == "a").unwrap();
+    assert!(saved_ada.get("promptKey").is_none(), "gone from state.json too");
+    assert!(!settle_agents(&mut store));
+}
+
 /// manager.ts create with a first task (ACH-530): the agent is made, then its task goes to the turn
 /// loop as its first message, so its transcript has the user's line; with no turn loop to take it,
 /// the agent stays and its transcript says why the task did not start.
