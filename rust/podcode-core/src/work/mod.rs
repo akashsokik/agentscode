@@ -21,6 +21,7 @@ pub mod inspection;
 pub mod graph;
 pub mod merges;
 pub mod text;
+pub mod version;
 pub mod worktrees;
 
 #[cfg(test)]

@@ -212,6 +212,12 @@ struct Inner {
     /// The Work files' writer: one build, or one noted branch, at a time.
     state: tokio::sync::Mutex<State>,
     flights: Flights,
+    /// server/work.ts `mergeVersions`: each project's merge version as its last good build found it.
+    merge_versions: std::sync::Mutex<HashMap<String, String>>,
+    /// One idle refresh at a time (issueLinks.ts `refreshing`).
+    refreshing: std::sync::atomic::AtomicBool,
+    /// How many project builds have started: each is dozens of Git reads, an idle refresh none.
+    builds: std::sync::atomic::AtomicU64,
 }
 
 fn now_ms() -> f64 {
@@ -317,7 +323,18 @@ fn error_row(project: &Project, message: &str) -> Value {
 
 impl WorkViewService {
     pub fn new(links: Arc<IssueLinksService>) -> WorkViewService {
-        WorkViewService { inner: Arc::new(Inner { links, core: OnceLock::new(), state: Default::default(), flights: Flights::default() }) }
+        WorkViewService { inner: Arc::new(Inner { links, core: OnceLock::new(), state: Default::default(), flights: Flights::default(), merge_versions: Default::default(), refreshing: Default::default(), builds: Default::default() }) }
+    }
+}
+
+impl WorkViewService {
+    /// What the minute tick calls (ACH-567): the idle issue-link refresh, started and not waited for.
+    pub fn links_refresh(&self) -> Arc<dyn Fn(Arc<Runtime>) + Send + Sync> {
+        let inner = self.inner.clone();
+        Arc::new(move |core: Arc<Runtime>| {
+            let inner = inner.clone();
+            tokio::spawn(async move { inner.refresh_merges(&core).await });
+        })
     }
 }
 
@@ -379,6 +396,9 @@ impl Inner {
         for p in &projects {
             let project = Project { id: s(p, "id").into(), name: p.get("name").cloned().unwrap_or(Value::Null), code: p.get("code").and_then(Value::as_str).map(str::to_string), path: s(p, "path").into() };
             let build = || async {
+                self.builds.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                // Capture before the build: a concurrent merge must remain detectable on the next tick.
+                let version = self.merge_version(&project);
                 let mut state = self.state.lock().await;
                 let writer = state.writer.get_or_insert_with(|| Writer::new(&core.data_dir));
                 let mut writes = Writes { writer, known_ref: &known_ref };
@@ -396,11 +416,45 @@ impl Inner {
                         eprintln!("[issue-links] Work's merges did not close their issues: {message}");
                     }
                 }
+                if row.get("error").is_none_or(Value::is_null) {
+                    self.merge_versions.lock().unwrap_or_else(|e| e.into_inner()).insert(project.id.clone(), version);
+                }
                 row
             };
             rows.push(self.flights.row(&project.id, fresh, build).await);
         }
         Ok(json!({ "projects": rows, "at": now_ms() as u64 }))
+    }
+
+    /// server/work.ts `mergeVersion(project)`, with the default branch the last view found.
+    fn merge_version(&self, project: &Project) -> String {
+        let default_branch = self.flights.slots().get(&project.id).and_then(|f| f.cache.as_ref()).and_then(|(_, row)| row.get("defaultBranch").and_then(Value::as_str).map(str::to_string));
+        work::version::merge_version(&project.path, default_branch.as_deref())
+    }
+
+    /// issueLinks.ts `refresh()` with work.ts `refreshMerges` (ACH-567): the minute tick's check that
+    /// main's merges have closed their issues. Only projects with an open issue are looked at, and one
+    /// whose merge version is the last good build's is left alone, so an idle tick runs no Git. A
+    /// changed one is built fresh, which hands its merges to the issue links (onMerges). A refresh
+    /// that finds one under way does nothing; a failed read is retried next tick.
+    pub async fn refresh_merges(&self, core: &Runtime) {
+        use std::sync::atomic::Ordering;
+        if self.refreshing.swap(true, Ordering::SeqCst) { return }
+        struct Done<'a>(&'a std::sync::atomic::AtomicBool);
+        impl Drop for Done<'_> { fn drop(&mut self) { self.0.store(false, Ordering::SeqCst); } }
+        let _done = Done(&self.refreshing);
+        let Some(issues) = self.links.open_issue_projects() else { return };
+        let projects: Vec<Project> = {
+            let store = core.store.lock().await;
+            store.projects().filter(|p| issues.contains(s(p, "id"))).map(|p| Project { id: s(p, "id").into(), name: p.get("name").cloned().unwrap_or(Value::Null), code: p.get("code").and_then(Value::as_str).map(str::to_string), path: s(p, "path").into() }).collect()
+        };
+        for project in projects {
+            let known = self.merge_versions.lock().unwrap_or_else(|e| e.into_inner()).get(&project.id).cloned();
+            if known.as_deref() == Some(self.merge_version(&project).as_str()) { continue }
+            // A build under way is waited for, not doubled (`building`); otherwise a fresh one.
+            let building = self.flights.slots().get(&project.id).is_some_and(|f| f.running.is_some());
+            let _ = self.view(core, Some(&project.id), !building).await;
+        }
     }
 
     /// `noteBranch(projectId, folder, branch, agent)` (ACH-D34): the branch is the agent's when the
@@ -497,6 +551,10 @@ impl Service for WorkViewService {
         let _ = self.inner.core.set(core);
     }
 }
+
+#[cfg(test)]
+#[path = "work_idle_links_tests.rs"]
+mod idle_links_tests;
 
 #[cfg(test)]
 #[path = "work_view_tests.rs"]
