@@ -1,45 +1,21 @@
+// ACH-554: paired-machine behavior through native cores and the shipped desktop relay.
 import { pairedMachines } from './r14GoHarness.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
-import { createServer } from '../server/app.ts';
-import { Hub } from '../server/hub.ts';
-import { MachineStore } from '../server/machineStore.ts';
-import { parentPortLan, type MachineRoute } from '../server/lanClient.ts';
-import { LanRelays } from '../electron/lanRelay.ts';
-import net from 'node:net';
-import type { LanMachine } from '../server/lanProtocol.ts';
-import { Machines, type MachineTimings } from '../server/machines.ts';
-import { AgentManager } from '../server/manager.ts';
-import { RemoteAccess } from '../server/remoteAccess.ts';
-import { createRemoteServer } from '../server/remoteServer.ts';
-import { Store } from '../server/store.ts';
-import { Terminals } from '../server/terminals.ts';
-import type { UsageTracker } from '../server/usage.ts';
-import type { PrDetail, PrPageData, PullRequest } from '../shared/prs.ts';
-import type { EngineUsage } from '../shared/types.ts';
-import { USER_HEADER, UserKey } from '../server/userAuth.ts';
 import { isRemoteId, splitRemoteId, type MachineView } from '../shared/machines.ts';
-import { pairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
-import type { Agent, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import { REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
+import type { Agent, Project, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { ArchivedAgent } from '../shared/archive.ts';
-import { FakeDreamEngine, FakeRunner, gitEnv, projectDir, tempDir } from './helpers.ts';
+import { gitEnv } from './helpers.ts';
 import { friendlyMachineName } from '../shared/machineName.ts';
-
-// ACH-88 end to end, in one process: a real ACH-85 remote listener (the "Mac mini") on 127.0.0.1,
-// reached with the Host its Tailscale address would have, and a real laptop server with Machines.
-// No real network, no 4320.
-
 process.env.SHELL = '/bin/sh';
 
-const MINI = { address: '100.64.0.7', port: 4330 };
-const FAST: Partial<MachineTimings> = { connectTimeoutMs: 2000, requestTimeoutMs: 5000, feedSilenceMs: 60_000, backoff: () => 100 };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 async function waitFor<T>(what: string, check: () => T | Promise<T>, ms = 6000): Promise<NonNullable<T>> {
@@ -51,205 +27,6 @@ async function waitFor<T>(what: string, check: () => T | Promise<T>, ms = 6000):
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
-
-async function startMini(port = 0, options: { usage?: UsageTracker } = {}) {
-  const dir = tempDir('mini');
-  const store = new Store(path.join(dir, '.podcode'));
-  store.load();
-  const hub = new Hub();
-  const runners = new Map<string, FakeRunner>();
-  const dreams = new FakeDreamEngine();
-  const engine = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine }, {
-    createRunner: ctx => {
-      const runner = new FakeRunner(ctx);
-      runners.set(ctx.agent().id, runner);
-      return runner;
-    },
-    worktreesRoot: path.join(dir, 'worktrees'),
-    dreamEngine: dreams.engine,
-  });
-  manager.init();
-  const repo = projectDir(dir, 'app');
-  git(repo, 'init', '-q', '-b', 'main');
-  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-q', '-m', 'first');
-  fs.writeFileSync(path.join(repo, 'a.txt'), 'two\n');
-  const project = manager.addProject({ path: repo });
-  const agent = await manager.create({ name: 'Mo', engine: 'claude', projectId: project.id });
-  const terminals = new Terminals(id => manager.project(id));
-  // As the mini's own createServer does: its terminal list goes out on the feed.
-  terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }));
-  const access = new RemoteAccess(path.join(dir, '.podcode'));
-  access.load();
-  // Its home for the folder rules (ACH-92) is its temporary folder, which holds the project.
-  const remote = createRemoteServer({ manager, hub, terminals, access, folders: { home: dir, dataDir: path.join(dir, '.podcode') }, ...(options.usage ? { usage: options.usage } : {}) }, MINI);
-  const seen: http.IncomingHttpHeaders[] = [];
-  remote.http.on('request', (req: http.IncomingMessage) => seen.push(req.headers));
-  remote.http.on('upgrade', (req: http.IncomingMessage) => seen.push(req.headers));
-  remote.http.listen(port, '127.0.0.1');
-  await new Promise(resolve => remote.http.once('listening', resolve));
-  return {
-    dir, manager, hub, terminals, access, remote, project, agent, runners, seen, dreams,
-    port: (remote.http.address() as AddressInfo).port,
-    link: () => pairingLink(MINI.address, MINI.port, access.createPairing().code),
-    close: async () => { await remote.close(); terminals.closeAll(); },
-  };
-}
-
-async function startLaptop(dial: (host: string, port: number) => { host: string; port: number }, localNetwork: () => Promise<'granted' | 'blocked' | 'unknown'> = async () => 'granted', route?: MachineRoute) {
-  const dir = tempDir('laptop');
-  const store = new Store(path.join(dir, '.podcode'));
-  store.load();
-  const hub = new Hub();
-  const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
-  manager.init();
-  const terminals = new Terminals(id => manager.project(id));
-  const machineStore = new MachineStore(path.join(dir, '.podcode'));
-  machineStore.load();
-  const machines = new Machines({
-    store: machineStore,
-    hub,
-    local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
-    localNetwork,
-    dial,
-    ...(route ? { route } : {}),
-    timings: FAST,
-    deviceName: () => 'M3 laptop',
-  });
-  const key = new UserKey();
-  const server = createServer(manager, hub, { auth: key, terminals, machines });
-  server.listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  const port = (server.address() as AddressInfo).port;
-  const call = async (method: string, url: string, body?: unknown) => {
-    const res = await fetch(`http://127.0.0.1:${port}${url}`, {
-      method,
-      headers: { [USER_HEADER]: key.token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await res.text();
-    let data: unknown = text;
-    try { data = JSON.parse(text); } catch { /* not JSON */ }
-    return { status: res.status, data: data as any, text };
-  };
-  const machine = async (): Promise<MachineView> => ((await call('GET', '/api/machines')).data as MachineView[])[0];
-  const close = async () => {
-    machines.close();
-    terminals.closeAll();
-    await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
-  };
-  return { dir, manager, hub, terminals, machines, machineStore, key, port, call, machine, close };
-}
-
-/** A laptop page's event feed. */
-async function feed(port: number, key: UserKey) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { [USER_HEADER]: key.token } });
-  const events: ServerEvent[] = [];
-  ws.on('message', data => events.push(JSON.parse(String(data)) as ServerEvent));
-  await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-  return { ws, events };
-}
-
-function captureConsole() {
-  const printed: string[] = [];
-  const saved = { log: console.log, error: console.error, warn: console.warn, info: console.info };
-  for (const name of ['log', 'error', 'warn', 'info'] as const) console[name] = (...args: unknown[]) => { printed.push(args.map(a => (a instanceof Error ? `${a.message} ${a.stack}` : String(a))).join(' ')); };
-  return { printed, restore: () => Object.assign(console, saved) };
-}
-
-
-
-
-
-
-
-
-
-test('a machine\'s Pull requests and engine usage are read here, as results, through its own logins (ACH-97)', async () => {
-  // Its gh and usage readers are stand-ins: only what they return may come back.
-  const asked: string[] = [];
-  const pr = { id: 'okikorg/app#7', repo: 'okikorg/app', number: 7, title: 'Add it', url: 'https://github.com/okikorg/app/pull/7', state: 'open', author: 'a', authorIsBot: false, agentId: 'agent-1', branch: 'feat/x', updatedAt: '', body: '', checks: [], checksSummary: { total: 0, passed: 0, failed: 0, pending: 0 }, reviews: [], reviewDecision: null, projects: [{ id: 'project-1', name: 'app' }] } as PullRequest;
-  const detail = { id: 'okikorg/app#7', files: [{ path: 'a.ts', additions: 1, deletions: 0 }] } as unknown as PrDetail;
-  const meter: EngineUsage = { windows: [{ usedPercent: 42, minutes: 300 }], updatedAt: 1 };
-  const usage = { has: (engine: string) => engine === 'claude', usage: async (engine: string, force = false) => { asked.push(`usage ${engine}${force ? ' refresh' : ''}`); return meter; } } as unknown as UsageTracker;
-  const mini = await startMini(0, { usage });
-  (mini.manager as unknown as { prs: unknown }).prs = {
-    isProjectRepo: async (repo: string) => repo === 'okikorg/app',
-    list: async (refresh = false): Promise<PrPageData> => { asked.push(`prs${refresh ? ' refresh' : ''}`); return { pullRequests: [pr], skipped: [], fetchedAt: 1 }; },
-    detail: async (repo: string, number: number): Promise<PrDetail> => { asked.push(`detail ${repo}#${number}`); return detail; },
-  };
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  try {
-    const id = ((await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView).id;
-    const view = await waitFor('connected', async () => ((await laptop.machine()).state === 'connected' ? laptop.machine() : null));
-    assert.ok(view.capabilities?.includes('prs') && view.capabilities.includes('usage'));
-
-    const list = await laptop.call('GET', `/api/machines/${id}/prs?refresh=1&other=x`);
-    assert.equal(list.status, 200, list.text);
-    const got = (list.data as PrPageData).pullRequests[0];
-    assert.equal(got.id, 'okikorg/app#7');
-    assert.equal(got.agentId, `${id}--agent-1`, 'its agent, as this Mac knows it');
-    assert.deepEqual(got.projects, [{ id: `${id}--project-1`, name: 'app' }], 'its project, as this Mac knows it');
-    const shown = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=okikorg/app&number=7`);
-    assert.equal(shown.status, 200, shown.text);
-    assert.deepEqual(shown.data, detail);
-    const elsewhere = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=someone/else&number=7`);
-    assert.equal(elsewhere.status, 403, 'a repo that is none of its projects\'');
-    assert.equal(elsewhere.data.code, 'repo-not-allowed');
-    // A '..' part is that machine's 400, passed back as it is (ACH-102).
-    const dotted = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=${encodeURIComponent('../app')}&number=7`);
-    assert.equal(dotted.status, 400, dotted.text);
-    assert.deepEqual((await laptop.call('GET', `/api/machines/${id}/usage/claude`)).data, meter);
-    assert.equal((await laptop.call('POST', `/api/machines/${id}/usage/claude/refresh`)).status, 200);
-    assert.equal((await laptop.call('GET', `/api/machines/${id}/usage/codex`)).status, 404, 'its own 404: no usage for that engine there');
-    assert.deepEqual(asked, ['prs refresh', 'detail okikorg/app#7', 'usage claude', 'usage claude refresh']);
-    // The same read for agents (ACH-203, engine_usage): through Machines, not the page's route.
-    assert.deepEqual(await laptop.machines.usage(id, 'claude'), meter);
-    await assert.rejects(laptop.machines.usage(id, 'codex'), (e: { status?: number }) => e.status === 404, 'no reader there: its 404');
-    const listed = laptop.machines.usageMachines();
-    assert.deepEqual(listed.map(m => m.id), [id]);
-    assert.ok(listed[0].engines.includes('claude'));
-    assert.equal(asked.at(-1), 'usage claude');
-    // Only the device token went with them; never this Mac's user key.
-    for (const headers of mini.seen) assert.equal(headers[USER_HEADER], undefined);
-
-    assert.equal((await laptop.call('GET', '/api/machines/mach_00000000/prs')).data.code, 'machine-gone');
-    // A machine from before ACH-97: refused here, without asking it.
-    const conn = (laptop.machines as unknown as { conns: Map<string, { capabilities: string[] | null }> }).conns.get(id)!;
-    conn.capabilities = (conn.capabilities ?? []).filter(c => c !== 'prs' && c !== 'usage');
-    const before = asked.length;
-    for (const [method, url] of [['GET', `/api/machines/${id}/prs`], ['GET', `/api/machines/${id}/prs/detail?repo=okikorg/app&number=7`], ['GET', `/api/machines/${id}/usage/claude`], ['POST', `/api/machines/${id}/usage/claude/refresh`]] as const) {
-      const old = await laptop.call(method, url);
-      assert.equal(old.status, 409, url);
-      assert.equal(old.data.code, 'not-supported', url);
-    }
-    assert.equal(asked.length, before);
-    // Nor for agents: it is not offered, and a read is refused without asking it.
-    assert.deepEqual(laptop.machines.usageMachines(), []);
-    await assert.rejects(laptop.machines.usage(id, 'claude'), (e: { status?: number }) => e.status === 409);
-    assert.equal(asked.length, before);
-  } finally {
-    await laptop.close();
-    await mini.close();
-  }
-});
-
-/** The mini's listener again on the same port, with the same devices (a restart). */
-async function restartMini(mini: Awaited<ReturnType<typeof startMini>>, port: number) {
-  const access = new RemoteAccess(path.join(mini.dir, '.podcode'));
-  access.load();
-  const remote = createRemoteServer({ manager: mini.manager, hub: mini.hub, terminals: mini.terminals, access }, MINI);
-  remote.http.listen(port, '127.0.0.1');
-  await new Promise(resolve => remote.http.once('listening', resolve));
-  return { close: async () => { await remote.close(); mini.terminals.closeAll(); } };
-}
-
-
-
-
 
 // ACH-554: these cases use two native cores and the production remote listener.
 test('native machine terminal preserves its IDs, byte stream and close lifecycle', async ctx => {

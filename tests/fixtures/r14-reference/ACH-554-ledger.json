@@ -1,15 +1,15 @@
 {
   "issue": "ACH-554",
   "source": "d9c3aac44bc5ce0a6497f9738d7014c6d107f7af",
-  "scope": "All 14 g-o files and 1266 assertion-call sites from the dec16 inventory. Source line/column and complete expression identify every site, including loop and support assertions. Original files are retrievable with git show SOURCE:FILE. This is not a claim that all g-o tests are independent of server/. Only matched vectors are retired; all remaining cases stay executable. WIP: final submission requires no server-dependent files in this slice.",
+  "scope": "All 14 g-o files and 1266 assertion-call sites from the dec16 inventory. Source line/column and complete expression identify every site, including loop and support assertions. Original files are retrievable with git show SOURCE:FILE. Thirteen files are independent of server/. The five original assertion sites in the idle issue-links case remain executable pending the confirmed production gap ACH-567, as directed by SuperAgent f0410fe7-4461-4b99-95df-4942f9327d61. No unmatched assertion is deleted.",
   "decisions": [
     "SuperAgent 7d3e315a-eb17-4186-911c-40a23c2e945b: test-only main.rs registration and retention of unmatched manager/claim/paired-machine cases"
   ],
   "counts": {
-    "ported-rust": 481,
+    "ported-rust": 504,
     "retained-tooling": 13,
-    "ported-native-http": 627,
-    "retained-backend": 32,
+    "ported-native-http": 631,
+    "retained-backend": 5,
     "retired-by-design-ACH279": 1,
     "retained-electron": 40,
     "retired-by-design-J": 11,
@@ -18,6 +18,7 @@
     "retained-source-wiring": 10
   },
   "serverIndependentAfter": [
+    "tests/machines.test.ts",
     "tests/overviewData.test.ts",
     "tests/mailbox.test.ts",
     "tests/lanRelay.test.ts",
@@ -5482,17 +5483,35 @@
             {
               "line": 632,
               "column": 5,
-              "expression": "assert.equal(elsewhere.status, 403, 'a repo that is none of its projects\\'')"
+              "expression": "assert.equal(elsewhere.status, 403, 'a repo that is none of its projects\\'')",
+              "target": {
+                "kind": "ported-native-http",
+                "file": "tests/machines.test.ts",
+                "test": "native paired pull-request detail enforces the peer repository scope",
+                "reason": "Real native peer handlers reject an unlisted repository and dotted repository, and the transparent proxy observes that the local user credential never reaches the peer."
+              }
             },
             {
               "line": 633,
               "column": 5,
-              "expression": "assert.equal(elsewhere.data.code, 'repo-not-allowed')"
+              "expression": "assert.equal(elsewhere.data.code, 'repo-not-allowed')",
+              "target": {
+                "kind": "ported-native-http",
+                "file": "tests/machines.test.ts",
+                "test": "native paired pull-request detail enforces the peer repository scope",
+                "reason": "Real native peer handlers reject an unlisted repository and dotted repository, and the transparent proxy observes that the local user credential never reaches the peer."
+              }
             },
             {
               "line": 636,
               "column": 5,
-              "expression": "assert.equal(dotted.status, 400, dotted.text)"
+              "expression": "assert.equal(dotted.status, 400, dotted.text)",
+              "target": {
+                "kind": "ported-native-http",
+                "file": "tests/machines.test.ts",
+                "test": "native paired pull-request detail enforces the peer repository scope",
+                "reason": "Real native peer handlers reject an unlisted repository and dotted repository, and the transparent proxy observes that the local user credential never reaches the peer."
+              }
             },
             {
               "line": 637,
@@ -5542,7 +5561,13 @@
             {
               "line": 649,
               "column": 38,
-              "expression": "assert.equal(headers[USER_HEADER], undefined)"
+              "expression": "assert.equal(headers[USER_HEADER], undefined)",
+              "target": {
+                "kind": "ported-native-http",
+                "file": "tests/machines.test.ts",
+                "test": "native paired pull-request detail enforces the peer repository scope",
+                "reason": "Real native peer handlers reject an unlisted repository and dotted repository, and the transparent proxy observes that the local user credential never reaches the peer."
+              }
             },
             {
               "line": 651,
@@ -5581,10 +5606,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/machines.test.ts",
-            "test": "a machine's Pull requests and engine usage are read here, as results, through its own logins (ACH-97)",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: a machine's Pull requests and engine usage are read here, as results, through its own logins (ACH-97). No runtime gap is claimed without a reproduction."
+            "kind": "ported-rust",
+            "file": "rust/podcode-core/tests/r14_g_o.rs",
+            "test": "machine_usage_pr_ports::paired_pr_results_and_usage_keep_literal_values_and_old_peer_refusals",
+            "reason": "Original literal pull-request, detail, usage meter, refresh order and capability refusal vectors through native Machines and Feeds. Real peer HTTP coverage separately proves repository scope and credential stripping."
           }
         },
         {

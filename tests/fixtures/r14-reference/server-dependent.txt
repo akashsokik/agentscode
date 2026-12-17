@@ -30,7 +30,6 @@ tests/eyes.test.ts
 tests/fileCache.test.ts
 tests/frontDoor.test.ts
 tests/issueLinks.test.ts
-tests/machines.test.ts
 tests/processCore.test.ts
 tests/projectLeads.test.ts
 tests/projectLeadsRestart.test.ts
