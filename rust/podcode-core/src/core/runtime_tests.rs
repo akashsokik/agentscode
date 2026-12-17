@@ -906,3 +906,33 @@ async fn the_undefined_marker_never_leaves_the_core_in_state_or_on_the_socket() 
     door.core.shutdown();
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
+
+/// ACH-562: with no TypeScript server behind, a Settings remote route (the remote family's) without
+/// the user's key is refused here with TypeScript's 401, each of the seven; it was a 503 from the
+/// stand-in for the missing server. A foreign Host is the guards' 403 first, and with the key the
+/// route goes on as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_familys_route_without_the_users_key_is_refused_here_when_there_is_no_typescript_server() {
+    let dir = temp("remote-401");
+    let core = Runtime::boot(&dir, vec![]).unwrap();
+    let mut context = crate::family::Context::new(dir.clone(), crate::proxy::NO_TYPESCRIPT, Some(KEY.into()));
+    context.assets = None;
+    context.set_core(core.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(crate::families::remote::RemoteFamily::new())];
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream: crate::proxy::NO_TYPESCRIPT, hooks: Arc::new(NoHooks), families, context }))));
+    let routes = [("GET", "/api/remote"), ("PATCH", "/api/remote"), ("POST", "/api/remote/pairing"), ("DELETE", "/api/remote/pairing"), ("GET", "/api/remote/devices"), ("DELETE", "/api/remote/devices/x"), ("GET", "/api/remote/local-network")];
+    let signed_out = r#"{"error":"This window is not signed in to PodCode's server. Quit PodCode and open it again."}"#;
+    for (method, path) in routes {
+        let (status, _, body) = send(port, method, path, &[]).await;
+        assert_eq!((status, body.as_str()), (401, signed_out), "{method} {path} without the key");
+        let (status, _, _) = send(port, method, path, &[("x-podcode-user", "wrong".to_string())]).await;
+        assert_eq!(status, 401, "{method} {path} with a wrong key");
+        let (status, _, body) = send(port, method, path, &[key()]).await;
+        assert_ne!(status, 401, "{method} {path} with the key goes on to the family: {body}");
+    }
+    let (status, _, body) = send(port, "GET", "/api/remote", &[("host", "example.com".to_string())]).await;
+    assert_eq!((status, body.as_str()), (403, r#"{"error":"PodCode only answers on localhost."}"#), "the Host guard comes first");
+    let _ = std::fs::remove_dir_all(&dir);
+}
