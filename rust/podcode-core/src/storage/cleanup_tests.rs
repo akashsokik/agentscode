@@ -388,3 +388,16 @@ fn real_output_beside_symlink_in_aliased_data_root() {
     assert!(empty_backups(&deps).unwrap()["freedBytes"].as_u64().unwrap() > 0);
     assert_eq!(fs::read_link(&link).unwrap(), output);
 }
+
+/// ACH-566: boot gives every agent the home its id names, so a home forged in state.json no longer
+/// reaches cleanup; the guard still holds should one arrive another way. Only
+/// `<data dir>/agents/<id>/workspace` is an agent's private root.
+#[test]
+fn a_forged_home_is_no_private_root() {
+    let data = std::env::temp_dir().join("podcode-cleanup-data");
+    let owner = |id: &str, home: PathBuf| Owner { id: id.into(), name: id.into(), home, status: "done".into(), worktree: None };
+    assert_eq!(private_root(&data, &owner("a1", data.join("agents").join("a1"))), Some(data.join("agents").join("a1").join("workspace")));
+    assert_eq!(private_root(&data, &owner("a1", std::env::temp_dir().join("outside"))), None, "a home outside the data folder");
+    assert_eq!(private_root(&data, &owner("a1", data.join("agents").join("b2"))), None, "another agent's home");
+    assert_eq!(private_root(&data, &owner("a1", data.join("agents").join("b2").join("..").join("a1"))), Some(data.join("agents").join("a1").join("workspace")), "resolved first");
+}

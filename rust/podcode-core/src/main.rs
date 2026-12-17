@@ -675,3 +675,7 @@ mod tests {
 mod r14_e5_tests;
 #[cfg(test)]
 mod r14_ach555;
+
+// ACH-554: g-o top-level test assertion ports; test-only registration.
+#[cfg(test)]
+mod r14_g_o_tests;
