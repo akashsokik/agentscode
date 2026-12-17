@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import type { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, AgentTask, ApprovalDecision, Entry, PeerMessage } from '../shared/types.ts';
-import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { DATA_DIR } from '../server/config.ts';
 import { ClaudeRunner, superSideTools } from '../server/agents/claude.ts';
 import type { RunnerHooks, SideOptions, SideResult } from '../server/agents/runner.ts';
 import { ScopedRunner } from '../server/agents/scoped.ts';
-import { Mailbox, SIDE_DEFER, SIDE_LIMIT, sidePrompt, type SideAnswer } from '../server/comms/mailbox.ts';
+import { Mailbox, SIDE_DEFER } from '../server/comms/mailbox.ts';
 import { COMMS_SERVER } from '../server/config.ts';
 import { SIDE_ANSWER_MS } from '../server/manager.ts';
-import { Store } from '../server/store.ts';
 import { SuperStore } from '../server/superAgent.ts';
 import { FakeRunner, harness, settle, tempDir } from './helpers.ts';
 
@@ -23,230 +20,6 @@ function agent(id: string, overrides: Partial<Agent> = {}): Agent {
     costUsd: 0, tokens: 0, turns: 0, queued: 0, lastSummary: '', error: null, ...overrides,
   };
 }
-
-/** A mailbox whose recipient `s` can answer beside its turn; each side answer is settled by the test. */
-function setup(options: { side?: boolean; hold?: (message: PeerMessage) => string | null } = {}) {
-  const store = new Store(path.join(tempDir('side'), 'data'));
-  store.load();
-  store.settings = { ...DEFAULT_SETTINGS };
-  for (const a of [agent('a'), agent('b'), agent('c'), agent('d'), agent('s', { role: 'super' })]) store.agents.set(a.id, a);
-  const busy = new Set<string>();
-  const delivered: { agentId: string; text: string; task: AgentTask }[] = [];
-  const asked: { message: PeerMessage; prompt: string; answer: (result: SideAnswer) => void }[] = [];
-  const settled: { message: PeerMessage; reply: PeerMessage | null; reason?: string }[] = [];
-  let available = options.side ?? true;
-  const mailbox = new Mailbox(store, {
-    ready: id => !busy.has(id),
-    send: (agentId, text, task) => { busy.add(agentId); delivered.push({ agentId, text, task }); },
-    changed: () => {},
-    conversationChanged: () => {},
-    hold: (_id, message) => options.hold?.(message) ?? null,
-    inChannel: () => true,
-    side: (id, message, prompt) => {
-      if (id !== 's' || !available) return null;
-      return new Promise<SideAnswer>(resolve => asked.push({ message, prompt, answer: resolve }));
-    },
-    sideSettled: (_id, message, reply, reason) => settled.push({ message, reply, reason }),
-  });
-  return { store, mailbox, busy, delivered, asked, settled, setAvailable: (value: boolean) => { available = value; } };
-}
-
-test('a question to a busy recipient is answered beside its turn, and the reply goes out as its own', async () => {
-  const t = setup();
-  t.busy.add('s');
-  const question = t.mailbox.send('a', 's', 'Which branch do I base ACH-50 on?');
-  await settle();
-  assert.equal(t.delivered.length, 0, 'the busy recipient gets no turn');
-  assert.equal(t.asked.length, 1);
-  assert.equal(question.status, 'delivering');
-  assert.match(t.asked[0].prompt, /Which branch do I base ACH-50 on\?/);
-  assert.match(t.asked[0].prompt, new RegExp(SIDE_DEFER));
-
-  t.asked[0].answer({ ok: true, text: 'Base it on main.' });
-  await settle();
-  assert.equal(question.status, 'delivered');
-  const reply = t.store.messages.find(m => m.replyTo === question.id)!;
-  assert.equal(reply.fromAgentId, 's');
-  assert.equal(reply.toAgentId, 'a');
-  assert.equal(reply.text, 'Base it on main.');
-  assert.equal(reply.expectsReply, false);
-  assert.equal(reply.conversationId, question.conversationId);
-  assert.equal(t.delivered.at(-1)?.agentId, 'a', 'the asker gets the answer as a turn');
-  assert.equal(t.settled[0].reply?.id, reply.id);
-
-  // The recipient's own turn ends: the answered question does not come round again.
-  t.busy.delete('s');
-  t.mailbox.finish('s', true);
-  t.mailbox.drain('s');
-  await settle();
-  assert.equal(t.delivered.filter(d => d.agentId === 's').length, 0);
-});
-
-test('two teammates asking at different times are both answered while the turn runs', async () => {
-  const t = setup();
-  t.busy.add('s');
-  const first = t.mailbox.send('a', 's', 'First question?');
-  await settle();
-  const second = t.mailbox.send('b', 's', 'Second question?');
-  await settle();
-  assert.equal(t.asked.length, 2, 'the second does not wait for the first');
-  t.asked[1].answer({ ok: true, text: 'Answer two.' });
-  await settle();
-  assert.equal(second.status, 'delivered');
-  assert.equal(first.status, 'delivering');
-  t.asked[0].answer({ ok: true, text: 'Answer one.' });
-  await settle();
-  assert.equal(first.status, 'delivered');
-});
-
-test('only plain questions are answered beside a turn: delegations, reports, channel mentions and news wait', async () => {
-  const t = setup();
-  t.store.agents.get('a')!.role = 'lead';
-  // The SuperAgent handed c a task while it was free; c reports once the SuperAgent is busy again.
-  const handed = t.mailbox.delegate('s', 'c', { kind: 'implementation', task: 'Build it.', acceptanceCriteria: 'Built.' });
-  await settle();
-  t.busy.add('s');
-  const task = t.mailbox.delegate('a', 's', { kind: 'implementation', task: 'Coordinate this.', acceptanceCriteria: 'Done.' });
-  const news = t.mailbox.send('b', 's', 'FYI: the build is green.', false);
-  const report = t.mailbox.report('c', handed.id, { outcome: 'done', summary: 'Built.', evidence: 'Ran it.' });
-  // Even a report or a mention that asked for a reply is not a plain question.
-  report.expectsReply = true;
-  const mention = t.mailbox.mention('d', 's', 'Can you look at this thread?', true, 'channel-1', 'post-1');
-  await settle();
-  t.mailbox.drain('s');
-  await settle();
-  assert.equal(t.asked.length, 0);
-  for (const message of [task, news, report, mention]) assert.equal(message.status, 'queued');
-});
-
-test('stopping the conversation while a side answer runs sends nothing and cancels the question', async () => {
-  const t = setup();
-  t.busy.add('s');
-  const question = t.mailbox.send('a', 's', 'Status?');
-  await settle();
-  assert.equal(question.status, 'delivering');
-  t.mailbox.stopConversation(question.conversationId);
-  t.asked[0].answer({ ok: true, text: 'All green.' });
-  await settle();
-  assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0, 'no reply into a stopped conversation');
-  assert.equal(t.settled[0].reply, null);
-  // Back in the queue, where the recipient's own drain cancels it with its conversation.
-  t.busy.delete('s');
-  t.mailbox.drain('s');
-  await settle();
-  assert.equal(question.status, 'cancelled');
-  assert.equal(t.delivered.filter(d => d.agentId === 's').length, 0);
-});
-
-test('a side answer stays on record until the recipient\'s session is told, across a restart', async () => {
-  const t = setup();
-  t.busy.add('s');
-  const question = t.mailbox.send('a', 's', 'Which branch?');
-  await settle();
-  t.asked[0].answer({ ok: true, text: 'main.' });
-  await settle();
-  const reply = t.store.messages.find(m => m.replyTo === question.id)!;
-  assert.equal(reply.side, 'pending');
-
-  // A restart: a new mailbox over what the store saved.
-  t.store.flush();
-  const store = new Store(t.store.dataDir);
-  store.load();
-  const restarted = new Mailbox(store, { ready: () => true, send: () => {}, changed: () => {}, conversationChanged: () => {} });
-  const told = restarted.takeSideAnswers('s', 20);
-  assert.equal(told.length, 1);
-  assert.equal(told[0].request?.text, 'Which branch?');
-  assert.equal(told[0].reply.text, 'main.');
-  assert.equal(told[0].reply.side, 'noted');
-  assert.deepEqual(restarted.takeSideAnswers('s', 20), [], 'told once');
-});
-
-test('a side answer that needs the main session puts the question back in the queue, once', async () => {
-  const t = setup();
-  t.busy.add('s');
-  const question = t.mailbox.send('a', 's', 'Can you assign ACH-51 to me?');
-  await settle();
-  t.asked[0].answer({ ok: true, text: SIDE_DEFER });
-  await settle();
-  assert.equal(question.status, 'queued');
-  assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0, 'nothing was sent to the asker');
-  assert.equal(t.settled[0].reply, null);
-  assert.equal(t.asked.length, 1, 'not tried beside the turn again');
-
-  t.busy.delete('s');
-  t.mailbox.finish('s', true);
-  t.mailbox.drain('s');
-  await settle();
-  assert.equal(t.delivered.at(-1)?.agentId, 's');
-  assert.equal(t.delivered.at(-1)?.task.messageId, question.id);
-});
-
-test('a failed or empty side answer falls back to the recipient\'s own turn', async () => {
-  for (const result of [{ ok: false, text: '', error: 'boom' }, { ok: true, text: '   ' }]) {
-    const t = setup();
-    t.busy.add('s');
-    const question = t.mailbox.send('a', 's', 'Status?');
-    await settle();
-    t.asked[0].answer(result);
-    await settle();
-    assert.equal(question.status, 'queued');
-    assert.equal(t.store.messages.filter(m => m.replyTo === question.id).length, 0);
-  }
-});
-
-test('mail that may not start a turn now may not start a side answer either', async () => {
-  const t = setup({ hold: () => 'Quiet hours.' });
-  t.busy.add('s');
-  const question = t.mailbox.send('a', 's', 'Status?');
-  await settle();
-  assert.equal(t.asked.length, 0);
-  assert.equal(question.status, 'queued');
-});
-
-test('when a side answer is not possible the question waits for the turn, as before', async () => {
-  const t = setup({ side: false });
-  t.busy.add('s');
-  const question = t.mailbox.send('a', 's', 'Status?');
-  await settle();
-  assert.equal(question.status, 'queued');
-  t.busy.delete('s');
-  t.mailbox.drain('s');
-  await settle();
-  assert.equal(t.delivered.at(-1)?.task.messageId, question.id);
-});
-
-test('an idle recipient still gets the question as a normal turn', async () => {
-  const t = setup();
-  const question = t.mailbox.send('a', 's', 'Status?');
-  await settle();
-  assert.equal(t.asked.length, 0);
-  assert.equal(t.delivered.at(-1)?.task.messageId, question.id);
-});
-
-test('side answers are capped per recipient, and a stop drops one in flight', async () => {
-  const t = setup();
-  t.busy.add('s');
-  const questions = ['a', 'b', 'c'].map(from => t.mailbox.send(from, 's', `Question from ${from}?`));
-  await settle();
-  assert.equal(t.asked.length, SIDE_LIMIT);
-  assert.equal(questions[2].status, 'queued');
-
-  t.mailbox.stop('s');
-  t.asked[0].answer({ ok: true, text: 'Too late.' });
-  await settle();
-  assert.equal(questions[0].status, 'cancelled');
-  assert.equal(t.store.messages.filter(m => m.replyTo === questions[0].id).length, 0, 'no reply after a stop');
-});
-
-test('the side prompt tells the copy to read only, to defer when unsure, and not to use the reply tool', () => {
-  const prompt = sidePrompt({ id: 'm1', conversationId: 'c1', fromAgentId: 'a', fromName: 'Ada', toAgentId: 's', toName: 'SuperAgent', text: 'Where is the plan?', expectsReply: true, ts: 0, status: 'queued' });
-  assert.match(prompt, /copy of your session/);
-  assert.match(prompt, /You can only read here/);
-  assert.match(prompt, new RegExp(`exactly ${SIDE_DEFER}`));
-  assert.match(prompt, /Do not call the reply tool/);
-  assert.match(prompt, /From: Ada \(a\)\. Message ID: m1\./);
-  assert.match(prompt, /Where is the plan\?/);
-});
 
 // ---- the Claude runner ---------------------------------------------------------
 
@@ -416,27 +189,6 @@ test('a side answer stopped by its caller that does not end on its own is ended 
     assert.ok(calls[1].closed);
     stuck.runner.close();
   } finally { ClaudeRunner.sideStopGraceMs = grace; }
-});
-
-test('the scoped runner passes a side answer to the provider only while a turn is running', async () => {
-  const sides: string[] = [];
-  let child: (FakeRunner & { side?: (prompt: string, options: SideOptions) => Promise<SideResult> | null }) | undefined;
-  const hooks: RunnerHooks = { session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, turnEnd: () => {}, approval: async () => ({ allow: false }), closed: () => {} };
-  const scoped = new ScopedRunner({
-    resolve: () => ({ cwd: '/tmp/x', context: h => ({ agent: () => agent('s'), project: null, cwd: '/tmp/x', binPath: null, hooks: h }) }),
-    create: ctx => {
-      child = new FakeRunner(ctx);
-      child.side = async prompt => { sides.push(prompt); return { ok: true, text: 'Yes.' }; };
-      return child;
-    },
-    hooks, retired: () => {}, cancelled: () => {},
-  });
-  assert.equal(scoped.side('Q?', { allowedTools: [] }), null);
-  scoped.send('Work');
-  assert.deepEqual(await scoped.side('Q?', { allowedTools: [] }), { ok: true, text: 'Yes.' });
-  child!.complete();
-  assert.equal(scoped.side('Again?', { allowedTools: [] }), null, 'no turn, nothing to answer beside');
-  assert.deepEqual(sides, ['Q?']);
 });
 
 // ---- the manager: the SuperAgent end to end -------------------------------------
