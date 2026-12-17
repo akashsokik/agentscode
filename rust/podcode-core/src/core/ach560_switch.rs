@@ -930,9 +930,22 @@ async fn a_review_and_a_batch_wait_for_switch_completion_without_polling() {
     let mut actor = boot(dir.path());
     let core = actor.core.clone();
     let mut store = core.store.try_lock().unwrap();
-    let issue = json!({"id":"i1","key":"WEB-1","title":"Fix the login bug","claim":{"agentId":"r","claimedAt":0,"leaseUntil":0}});
+    // A real failed review, so the notice still holds when it runs after the switch (ACH-564 checks a
+    // sent-back prompt against the issue as it is then): in progress with Rex's fail on it.
+    let findings = "The refresh path has no test.";
+    let issues = actor.issues.issues().unwrap();
+    let named = |_: &str| String::new();
+    let check = |role, reviews| podcode_core::superstore::ClaimCheck { in_scope: &|_| true, name_of: &named, role: Some(role), reviews };
+    let mut at = crate::core_runtime::wakeups::now_ms();
+    let mut tick = || { at += 1_000.0; at };
+    let added = issues.store.add_issue(&podcode_core::superstore::NewIssue { text: json!("Fix the login bug"), by_user: true, ..Default::default() }, tick()).unwrap();
+    let key = added["key"].as_str().unwrap().to_string();
+    issues.store.claim_issue(&key, "r", &check("dev", false), tick()).unwrap();
+    issues.store.submit_issue(&key, "r", Some("Submitted the fix."), tick()).unwrap();
+    issues.store.claim_issue(&key, "rex", &check("reviewer", true), tick()).unwrap();
+    let issue = Value::Object(issues.store.review_issue(&key, "rex", false, findings, tick()).unwrap());
     actor.st.switching.insert("r".into());
-    actor.sent_back(&mut store, &issue, "Rex", "The refresh path has no test.");
+    actor.sent_back(&mut store, &issue, "Rex", findings);
     actor.batch_over(&mut store, "r", "Your batch is finished.");
     assert!(actor.st.work.is_empty());
     assert!(sent(&actor).is_empty());
@@ -964,7 +977,7 @@ async fn a_review_and_a_batch_wait_for_switch_completion_without_polling() {
     assert_eq!(contexts[0].agent["engine"], "codex");
     assert!(contexts[0]
         .prepared
-        .contains("Rex reviewed WEB-1 \"Fix the login bug\" and it failed"));
+        .contains(&format!("Rex reviewed {key} \"Fix the login bug\" and it failed")), "{}", contexts[0].prepared);
     assert!(actor
         .st
         .switch_over("r")
