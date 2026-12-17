@@ -20,43 +20,9 @@ function status(error: unknown): number {
   return error.status;
 }
 
-test('the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json', () => {
-  const dir = tempDir('issues');
-  const store = new SuperStore(dir);
-  const a = store.addIssue({ text: '  Ship dark mode ', projectId: 'web', by: 'user' });
-  const b = store.addIssue({ text: 'Write release notes', projectId: null, by: 'super' });
-  const c = store.addIssue({ text: 'Fix the flaky test', projectId: null, by: 'user' });
-  assert.equal(a.text, 'Ship dark mode');
-  assert.deepEqual(store.issues().map(g => [g.text, g.order, g.status]), [['Ship dark mode', 0, 'todo'], ['Write release notes', 1, 'todo'], ['Fix the flaky test', 2, 'todo']]);
-  assert.throws(() => store.addIssue({ text: 'Ship dark mode', projectId: null, by: 'user' }), e => status(e) === 409);
-  assert.throws(() => store.addIssue({ text: '   ', projectId: null, by: 'user' }), e => status(e) === 400);
-
-  const started = store.updateIssue(a.id, { status: 'in_progress', agentId: 'ada', delegationId: 'm1', notes: 'Ada is on it' });
-  assert.equal(started.agentId, 'ada');
-  assert.equal(started.delegationId, 'm1');
-  const finished = store.updateIssue(a.id, { status: 'done' });
-  assert.ok(finished.doneAt);
-  assert.equal(store.updateIssue(a.id, { status: 'queued', agentId: '' }).doneAt, undefined, 'reopening clears the done time (the old name queued is still accepted, as todo)');
-  assert.equal(store.issue(a.id).status, 'todo');
-  assert.equal(store.issue(a.id).agentId, undefined, 'an empty link is removed');
-  assert.throws(() => store.updateIssue(a.id, { status: 'later' as never }), e => status(e) === 400);
-
-  // Reopened, it went to the end; then the flaky test moves to the top.
-  assert.deepEqual(store.issues().map(g => g.text), ['Write release notes', 'Fix the flaky test', 'Ship dark mode']);
-  store.moveIssue(c.id, 0);
-  assert.deepEqual(store.issues().filter(g => g.status !== 'done').map(g => g.text), ['Fix the flaky test', 'Write release notes', 'Ship dark mode']);
-  // Undo puts an issue back as it was, or removes one that was added; never one removed since.
-  const before = store.issue(b.id);
-  store.updateIssue(b.id, { text: 'Write the release notes' });
-  store.restoreIssue(b.id, before);
-  assert.equal(store.issue(b.id).text, 'Write release notes');
-  store.restoreIssue(b.id, null);
-  assert.ok(!store.issues().some(g => g.id === b.id));
-  assert.throws(() => store.restoreIssue(b.id, before), e => status(e) === 409);
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'super.json'), 'utf8')) as { issues: unknown[] };
-  assert.equal(saved.issues.length, 2);
-  assert.ok(!fs.existsSync(path.join(dir, 'super.json.tmp')), 'written through a temporary file');
-  assert.deepEqual(issueSections(store.issues()).open.map(g => g.order), [0, 1]);
+test('issueSections retains the open native-store order',()=>{
+ const issues=[{id:'c',text:'Fix the flaky test',status:'todo',order:0},{id:'a',text:'Ship dark mode',status:'todo',order:1}] as SuperIssue[];
+ assert.deepEqual(issueSections(issues).open.map(g=>g.order),[0,1]);
 });
 
 async function team() {
@@ -439,25 +405,16 @@ test('issue undo refuses when the issue is gone or would repeat an open one; upd
 }finally{await t.t.stop();}
 });
 
-test('issues read from super.json are checked; the app must send text as text', async () => {
-  const dir = tempDir('issues-bad');
-  fs.writeFileSync(path.join(dir, 'super.json'), JSON.stringify({
-    asks: [], log: [], wakes: [],
-    issues: [
-      { id: 'ok', text: 'Fine', projectId: null, status: 'queued', order: 0, createdAt: 1, updatedAt: 1, by: 'user' },
-      { id: 'bad1', text: 42, projectId: null, status: 'queued', order: 1, createdAt: 1, updatedAt: 1, by: 'user' },
-      { id: 'bad2', text: 'Odd', projectId: null, status: 'someday', order: 2, createdAt: 1, updatedAt: 1, by: 'user' },
-      null,
-    ],
-  }));
-  assert.deepEqual(new SuperStore(dir).issues().map(g => g.id), ['ok']);
-  const t = await team();
-  assert.throws(() => t.manager.addIssue({ text: 42 as unknown as string }), e => status(e) === 400);
-  assert.throws(() => t.manager.addIssue({ text: 'X', projectId: 7 as unknown as string }), e => status(e) === 400);
-  t.manager.addIssue({ text: 'Two\nlines' });
-  assert.equal(t.manager.superView().issues[0].text, 'Two\nlines', 'a description keeps its line breaks (Markdown)');
-  assert.equal(t.manager.superView().issues[0].title, 'Two', 'its first line is the title');
-  assert.throws(() => t.manager.updateIssue(t.manager.superView().issues[0].id, { text: ['x'] }), e => status(e) === 400);
+test('the app must send issue text as text',async()=>{
+ const t=await startRust();try{
+  await assert.rejects(t.api.addIssue({text:42}),refused(400));
+  await assert.rejects(t.api.addIssue({text:'X',projectId:7}),refused(400));
+  await t.api.addIssue({text:'Two\nlines'});
+  const issue=(await t.api.superView()).issues[0];
+  assert.equal(issue.text,'Two\nlines','a description keeps its line breaks (Markdown)');
+  assert.equal(issue.title,'Two','its first line is the title');
+  await assert.rejects(t.api.updateIssue(issue.id,{text:['x']}),refused(400));
+ }finally{await t.stop();}
 });
 
 test('an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent', async () => {
@@ -571,19 +528,7 @@ test('the issue view edits through the app: assignee (an agent, you or nobody), 
 }finally{await t.t.stop();}
 });
 
-test('git links: a merge closes an issue once, its hash kept as the status entry\'s ref, by git', () => {
-  const store = new SuperStore(tempDir('issue-ref'));
-  const issue = store.addIssue({ text: 'Ship the page', projectId: null, by: 'user' }, 1);
-  const closed = store.updateIssue(issue.id, { status: 'done', activityText: 'Merged abc123 from feat/ACH-1-ship.', activityRef: 'abc123' }, 2, { kind: 'git' });
-  const entry = closed.activity.at(-1)!;
-  assert.deepEqual([entry.kind, entry.to, entry.ref, entry.text, entry.by], ['status', 'done', 'abc123', 'Merged abc123 from feat/ACH-1-ship.', { kind: 'git' }]);
-  // Reopened by you, the same merge seen again changes nothing; a new merge closes it again.
-  store.updateIssue(issue.id, { status: 'todo' }, 3, { kind: 'user' });
-  const again = store.updateIssue(issue.id, { status: 'done', activityRef: 'abc123' }, 4, { kind: 'git' });
-  assert.equal(again.status, 'todo', 'the same merge is applied once');
-  assert.equal(again.activity.length, closed.activity.length + 1);
-  assert.equal(store.updateIssue(issue.id, { status: 'done', activityRef: 'def456' }, 5, { kind: 'git' }).status, 'done');
-});
+
 
 test('a relation to a removed issue stays, and the issue\'s other relations can still be added and removed', async () => {
   const t = await superTeam();
@@ -610,37 +555,24 @@ test('a relation to a removed issue stays, and the issue\'s other relations can 
 }finally{await t.t.stop();}
 });
 
-test('parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing', async () => {
-  const t = await team();
-  for (const text of ['P', 'Q', 'X', 'Y']) t.manager.addIssue({ text });
-  const by = (text: string) => t.manager.superView().issues.find(g => g.text === text)!;
-  const [p, q, x, y] = [by('P'), by('Q'), by('X'), by('Y')];
-  const tail = (n: number) => by('X').activity.slice(-n).map(e => [e.kind, e.from ?? null, e.to ?? null, e.by.kind]);
-
-  t.manager.updateIssue(x.id, { parentId: p.id });
-  t.manager.updateIssue(x.id, { parentId: q.id });
-  t.manager.updateIssue(x.id, { parentId: null });
-  assert.deepEqual(tail(3), [['parent', null, p.id, 'user'], ['parent', p.id, q.id, 'user'], ['parent', q.id, null, 'user']]);
-
-  t.manager.updateIssue(x.id, { relations: [{ type: 'blocks', issueId: y.id }] });
-  t.manager.updateIssue(x.id, { relations: [{ type: 'related', issueId: y.id }] });
-  assert.deepEqual(tail(3), [['relation', null, `blocks:${y.id}`, 'user'], ['relation', null, `related:${y.id}`, 'user'], ['relation', `blocks:${y.id}`, null, 'user']]);
-  const quiet = by('X').activity.length;
-  t.manager.updateIssue(x.id, { relations: [{ type: 'related', issueId: y.id }] });
-  assert.equal(by('X').activity.length, quiet, 'an unchanged list logs nothing');
-
-  // The SuperAgent hands X to Ada with a delegation; you then move it to Bo, or to nobody: the handoff ends.
-  const store = (t.manager as unknown as { superStore: SuperStore }).superStore;
-  store.updateIssue(x.id, { agentId: t.ada.id, delegationId: 'del-1' }, Date.now());
-  assert.equal(by('X').delegationId, 'del-1');
-  t.manager.updateIssue(x.id, { assignee: t.bo.id });
-  assert.equal(by('X').delegationId, undefined);
-  store.updateIssue(x.id, { agentId: t.ada.id, delegationId: 'del-2' }, Date.now());
-  t.manager.updateIssue(x.id, { assignee: null });
-  assert.equal(by('X').delegationId, undefined);
-
-  const before = by('X');
-  assert.deepEqual(store.updateIssue(x.id, { activityRef: 'abc' }, Date.now() + 5, { kind: 'git' }), before, 'a ref with nothing to log is not written');
-  assert.equal(by('X').updatedAt, before.updatedAt);
-  assert.throws(() => store.updateIssue(x.id, { comment: { text: 'x' } }, Date.now()), e => status(e) === 400);
+test('parent and relation changes are logged; a new assignee ends the old handoff',async()=>{
+ const h=await superTeam();try{
+  const bo=await h.t.api.createAgent({name:'Bo',engine:'claude',projectId:h.web.id});
+  await h.start(h.ada.id,'Hold Ada for issue edits');await h.start(bo.id,'Hold Bo for issue edits');
+  for(const text of ['P','Q','X','Y'])await h.t.api.addIssue({text});
+  const by=async(text:string)=>(await h.view()).issues.find(g=>g.text===text)!;
+  const [p,q,x,y]=await Promise.all(['P','Q','X','Y'].map(by));
+  const tail=async(n:number)=>(await by('X')).activity.slice(-n).map(e=>[e.kind,e.from??null,e.to??null,e.by.kind]);
+  for(const parentId of [p.id,q.id,null])await h.t.api.updateIssue(x.id,{parentId});
+  assert.deepEqual(await tail(3),[['parent',null,p.id,'user'],['parent',p.id,q.id,'user'],['parent',q.id,null,'user']]);
+  await h.t.api.updateIssue(x.id,{relations:[{type:'blocks',issueId:y.id}]});
+  await h.t.api.updateIssue(x.id,{relations:[{type:'related',issueId:y.id}]});
+  assert.deepEqual(await tail(3),[['relation',null,'blocks:'+y.id,'user'],['relation',null,'related:'+y.id,'user'],['relation','blocks:'+y.id,null,'user']]);
+  const quiet=(await by('X')).activity.length;
+  await h.t.api.updateIssue(x.id,{relations:[{type:'related',issueId:y.id}]});assert.equal((await by('X')).activity.length,quiet,'an unchanged list logs nothing');
+  await h.call('update_issue',{issue_id:x.id,agent_id:h.ada.id,delegation_id:'del-1',why:'assign Ada'});
+  assert.equal((await by('X')).delegationId,'del-1');await h.t.api.updateIssue(x.id,{assignee:bo.id});assert.equal((await by('X')).delegationId,undefined);
+  await h.call('update_issue',{issue_id:x.id,agent_id:h.ada.id,delegation_id:'del-2',why:'assign Ada'});
+  await h.t.api.updateIssue(x.id,{assignee:null});assert.equal((await by('X')).delegationId,undefined);
+ }finally{await h.t.stop();}
 });

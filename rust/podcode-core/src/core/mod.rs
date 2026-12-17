@@ -93,3 +93,7 @@ pub mod local_update;
 #[cfg(test)]
 #[path = "../r14_ach555/restart_wiring.rs"]
 mod r14_ach555_restart_wiring;
+
+#[cfg(test)]
+#[path = "../r14_ach555/autonomy.rs"]
+mod r14_ach555_autonomy;

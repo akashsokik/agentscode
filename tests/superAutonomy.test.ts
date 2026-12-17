@@ -485,30 +485,7 @@ test('M1: one approval cannot be used by two concurrent take_action calls; an ap
   assert.doesNotMatch(plain.delegation!.acceptanceCriteria, /PODCODE_PUSH_OVERRIDE/);
 });
 
-test('ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable', async () => {
-  const t = await team();
-  git(t.dir, 'remote', 'add', 'origin', '/srv/web.git');
-  const force = { kind: 'force_push', summary: 'Force-push fix/x', why: 'Rebased.', agent: 'Ada', target: 'fix/x', project: 'web', branch: 'fix/x', task: 'git push --force origin fix/x', undo: 'Push the old tip back from backup/fix-x.' };
-  const ok = await approve(t, 'force_push', 'fix/x', undefined, force.task);
-  // A port nothing listens on.
-  const closed = http.createServer().listen(0, '127.0.0.1');
-  await new Promise(resolve => closed.once('listening', resolve));
-  const port = (closed.address() as AddressInfo).port;
-  await new Promise(resolve => closed.close(resolve));
-  const sentToAda = () => t.store.messages.filter(m => m.toAgentId === t.ada.id && m.delegation?.task === force.task);
-  try {
-    handPushGuardToRust({ url: `http://127.0.0.1:${port}`, key: 'k'.repeat(64) });
-    await assert.rejects(t.call('take_action', { ...force, approved_ask_id: ok }), e => status(e) === 503 && /did not answer/.test((e as Error).message));
-    assert.equal(sentToAda().length, 0, 'nothing sent to Ada');
-  } finally {
-    handPushGuardToRust(null);
-  }
-  // The guard back (here: this server's own): the same yes goes through, once.
-  await t.call('take_action', { ...force, approved_ask_id: ok });
-  assert.equal(sentToAda().length, 1);
-  assert.match(sentToAda()[0].delegation!.acceptanceCriteria, /PODCODE_PUSH_OVERRIDE=[a-f0-9]{24}/);
-  await assert.rejects(t.call('take_action', { ...force, approved_ask_id: ok }), 'used up');
-});
+;
 
 test('M4: paused, its own turns cannot start agents through a channel mention, a reply that expects an answer, or change an agent', async () => {
   const t = await team();

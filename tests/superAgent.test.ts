@@ -18,7 +18,7 @@ import { createApp } from '../server/app.ts';
 import { buildDigest } from '../server/dream.ts';
 import { HttpError } from '../server/errors.ts';
 import { MAX_OPEN_ASKS, SuperStore, SuperWatcher, updatePrompt, type WatcherHost } from '../server/superAgent.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import { harness, projectDir, settle, tempDir, waitFor } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
 function status(error: unknown): number {
@@ -30,15 +30,22 @@ function status(error: unknown): number {
 
 
 
-test('on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands', () => {
-  const superAgent = { role: 'super', autonomy: 'readonly', model: '', effort: '', sessionId: null, worktree: null } as unknown as Agent;
-  const args = codexArgs(superAgent, 'tok');
-  assert.ok(args.includes('sandbox_mode="read-only"'));
-  assert.ok(args.some(a => a.includes('PODCODE_EXECUTIVE="1"')));
-  assert.ok(!codexArgs({ ...superAgent, role: 'dev' }, 'tok').some(a => a.includes('PODCODE_EXECUTIVE')));
-  assert.ok(orcacodeArgs(superAgent, { prompt: '/tmp/p' }).includes('--read-only'));
-  assert.match(orcacodeMcpConfig('tok', true), /PODCODE_EXECUTIVE/);
-  assert.doesNotMatch(orcacodeMcpConfig('tok'), /PODCODE_EXECUTIVE/);
+test('on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands', async () => {
+ const t=await startRust();try{
+  await t.api.settings({superWake:false,superMorning:false,superQuietFrom:'00:00',superQuietTo:'00:00'});
+  const sup=await t.api.createSuper();const dev=await t.api.createAgent({name:'Dev',engine:'codex',projectIds:null});
+  const start=async(id:string,text:string)=>{await t.api.send(id,text);return t.engines.nextTurn({text});};
+  await t.api.updateAgent(sup.id,{engine:'codex'});const s=await start(sup.id,'Super Codex permissions');
+  assert.ok(s.process!.argv.includes('sandbox_mode="read-only"'));
+  assert.ok(s.process!.argv.some(a=>a.includes('PODCODE_EXECUTIVE="1"')));
+  const d=await start(dev.id,'Developer Codex permissions');assert.ok(!d.process!.argv.some(a=>a.includes('PODCODE_EXECUTIVE')));
+  await s.complete();await d.complete();await waitFor(async()=>{const agents=(await t.api.state()).agents;return agents.filter((a:Agent)=>[sup.id,dev.id].includes(a.id)).every((a:Agent)=>a.status!=='working')},'completed Codex turns');
+  await t.api.updateAgent(sup.id,{engine:'orcacode'});await t.api.updateAgent(dev.id,{engine:'orcacode'});
+  const os=await start(sup.id,'Super Orca permissions');const od=await start(dev.id,'Developer Orca permissions');
+  assert.ok(os.process!.argv.includes('--read-only'));
+  const config=(turn:typeof os)=>fs.readFileSync(turn.process!.argv[turn.process!.argv.indexOf('--mcp-config')+1],'utf8');
+  assert.match(config(os),/PODCODE_EXECUTIVE/);assert.doesNotMatch(config(od),/PODCODE_EXECUTIVE/);
+ }finally{await t.stop();}
 });
 
 // ---- one SuperAgent ----------------------------------------------------------------------------------
@@ -161,36 +168,33 @@ test('channels: create and change members, each undoable; delegating works thoug
 });
 
 test('ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)', async () => {
-  const t = await team();
-  t.runner.complete();
+  const t = await superTeam();
+ try {
+  await t.turn.complete();await t.t.idle();
+  let current = t.turn;
   const { asked } = await (async () => {
-    t.manager.send(t.sup.id, 'Next?');
-    await settle();
+    current=await t.start(t.sup.id,'Next?');
     return await t.call('ask_user', { question: 'Merge feat/user-profile?', detail: '409 tests pass.', options: ['Merge it', 'Not now'], for_action: { kind: 'force_push', target: 'feat/user-profile' } }) as { asked: { id: string } };
   })();
-  assert.equal(t.view().asks[0].question, 'Merge feat/user-profile?');
+  assert.equal((await t.view()).asks[0].question, 'Merge feat/user-profile?');
   // While it waits, nothing else is asked, the same question included (ALL-D15).
-  await assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'], for_action: { kind: 'force_push', target: 'feat/user-profile' } }), e => status(e) === 400 && /one question at a time/.test((e as Error).message));
-  t.manager.answerSuper(asked.id, { answer: 'Merge it' });
-  assert.equal(t.view().asks[0].answer, 'Merge it');
-  assert.ok(t.store.readEntries(t.sup.id).some(e => e.kind === 'user' && e.text === 'Merge it'), 'only the user\'s own words are theirs');
+  await assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'], for_action: { kind: 'force_push', target: 'feat/user-profile' } }), refused(400, /one question at a time/));
+  await t.t.api.answerSuper(asked.id, { answer: 'Merge it' });
+  assert.equal((await t.view()).asks[0].answer, 'Merge it');
+  assert.ok((await t.t.api.entries(t.sup.id)).some((e: {kind:string;text?:string}) => e.kind === 'user' && e.text === 'Merge it'), 'only the user\'s own words are theirs');
   // It was busy, so the answer runs as its next turn.
-  t.runner.complete();
-  await settle();
-  const answered = t.runner.sent.find(s => s.text.startsWith(`Answer to your question "Merge feat/user-profile?" (question ${asked.id}): Merge it\n\n`));
+  await current.complete();
+  const answered = await t.t.engines.nextTurn({text:`Answer to your question "Merge feat/user-profile?" (question ${asked.id}): Merge it\n\n`});
   assert.ok(answered, 'the answer names the question');
-  assert.match(answered.text, new RegExp(`record it with decision_add \\(decided_by "You", links \\["ask:${asked.id}"\\]\\); otherwise do not\\.`));
-  assert.throws(() => t.manager.answerSuper(asked.id, { answer: 'again' }), e => status(e) === 409);
+  assert.match(answered.prompt, new RegExp(`record it with decision_add \\(decided_by "You", links \\["ask:${asked.id}"\\]\\); otherwise do not\\.`));
+  await assert.rejects(t.t.api.answerSuper(asked.id, { answer: 'again' }), refused(409));
 
   await t.call('ask_user', { question: 'Delete the old logs?', options: ['Yes'], for_action: { kind: 'delete_data', target: 'old logs' } });
-  await assert.rejects(t.call('ask_user', { question: 'Sign up for the CI service?', options: ['Yes'], for_action: { kind: 'outside_account', target: 'CI service' } }), e => status(e) === 400 && /"Delete the old logs\?" is still waiting/.test((e as Error).message));
-  const open = t.view().asks.find(a => !a.answeredAt)!;
-  t.manager.answerSuper(open.id, { dismiss: true });
-  assert.equal(t.view().asks.find(a => a.id === open.id)!.dismissed, true);
-  // The store keeps its own cap underneath, for asks from anywhere else.
-  const store = new SuperStore(t.store.dataDir);
-  for (let i = 0; i < MAX_OPEN_ASKS; i++) store.ask({ question: `Question ${i}?`, options: ['Yes'] });
-  assert.throws(() => store.ask({ question: 'One more?', options: ['Yes'] }), e => status(e) === 409);
+  await assert.rejects(t.call('ask_user', { question: 'Sign up for the CI service?', options: ['Yes'], for_action: { kind: 'outside_account', target: 'CI service' } }), refused(400, /"Delete the old logs\?" is still waiting/));
+  const open = (await t.view()).asks.find(a => !a.answeredAt)!;
+  await t.t.api.answerSuper(open.id, { dismiss: true });
+  assert.equal((await t.view()).asks.find(a => a.id === open.id)!.dismissed, true);
+ }finally{await t.t.stop();}
 });
 
 test('read_transcript shows any agent\'s latest entries', async () => {

@@ -3,8 +3,8 @@ use crate::{
     state::store::default_settings,
     superwatch::{SuperWatcher, WatcherHost},
 };
-use podcode_core::turns::claude_policy::{claude_tool_policy, super_may_use};
 use podcode_core::superstore::{SuperStore, SystemEnv, MAX_OPEN_ASKS};
+use podcode_core::turns::claude_policy::{claude_tool_policy, super_may_use};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -244,4 +244,41 @@ fn store_retains_its_own_open_question_cap_below_the_command_gate() {
             .status,
         409
     );
+}
+
+#[test]
+fn take_action_permission_is_exclusive_to_the_superagent() {
+    assert!(super_may_use("mcp__podcode__take_action"));
+    assert!(super_may_use("mcp__podcode__ask_user"));
+    let allowed = claude_tool_policy(
+        &json!({"role":"super","autonomy":"readonly","useMcp":false}),
+        true,
+    )
+    .allowed_tools
+    .unwrap_or_default();
+    assert!(allowed.contains(&"mcp__podcode__take_action".into()));
+    let dev = claude_tool_policy(
+        &json!({"role":"dev","autonomy":"full","useMcp":false}),
+        true,
+    )
+    .allowed_tools
+    .unwrap_or_default();
+    assert!(!dev.contains(&"mcp__podcode__take_action".into()));
+}
+#[test]
+fn update_prompt_lists_open_issues_in_the_supplied_order_and_bounds_the_list() {
+    let issue = |id: &str, order: i64, status: &str| json!({"id":id,"key":format!("ACH-{}",order+1),"title":format!("Issue {id}"),"text":format!("Issue {id}"),"projectId":null,"status":status,"priority":"none","labels":[],"relations":[],"activity":[],"order":order,"createdAt":0,"updatedAt":0,"by":"user"});
+    let mut a = issue("a", 1, "todo");
+    a["priority"] = json!("high");
+    a["dueDate"] = json!("2026-11-20");
+    let mut issues = vec![a, issue("b", 0, "in_progress"), issue("c", 2, "done")];
+    issues.extend((0..9).map(|i| issue(&format!("x{i}"), 3 + i, "todo")));
+    let prompt =
+        |issues: &[Value]| crate::superwatch::update_prompt(&[], &[], 0.0, issues, None, &|_| 0);
+    let p = prompt(&issues);
+    assert!(p.contains("1. [a] ACH-2 todo, high, due 2026-11-20: Issue a"));
+    assert!(p.contains("2. [b] ACH-1 in_progress: Issue b"));
+    assert!(!p.contains("Issue c"));
+    assert!(p.contains("(3 more; list_issues has them all)"));
+    assert!(!prompt(&[]).contains("Open issues"));
 }

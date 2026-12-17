@@ -3399,126 +3399,126 @@
           "column": 3,
           "test": "'a normal fast-forward push goes; a new branch goes; the repository\\'s own hooks still run'",
           "source": "assert.equal(commit.status, 0)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::fast_forward_new_branch_and_own_hooks_keep_their_contract",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 39,
           "column": 3,
           "test": "'a normal fast-forward push goes; a new branch goes; the repository\\'s own hooks still run'",
           "source": "assert.match(commit.stderr, /own-pre-commit-ran/)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::fast_forward_new_branch_and_own_hooks_keep_their_contract",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 41,
           "column": 3,
           "test": "'a normal fast-forward push goes; a new branch goes; the repository\\'s own hooks still run'",
           "source": "assert.equal(push.status, 0, push.stderr)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::fast_forward_new_branch_and_own_hooks_keep_their_contract",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 42,
           "column": 3,
           "test": "'a normal fast-forward push goes; a new branch goes; the repository\\'s own hooks still run'",
           "source": "assert.match(push.stderr, /own-pre-push-ran/)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::fast_forward_new_branch_and_own_hooks_keep_their_contract",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 43,
           "column": 3,
           "test": "'a normal fast-forward push goes; a new branch goes; the repository\\'s own hooks still run'",
           "source": "assert.equal(s.sh(s.app, 'git checkout -q -b fix/new && echo n > n && git add n && git commit -qm n && git push -q -u origin fix/new').status, 0, 'a branch never pushed before')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::fast_forward_new_branch_and_own_hooks_keep_their_contract",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 44,
           "column": 3,
           "test": "'a normal fast-forward push goes; a new branch goes; the repository\\'s own hooks still run'",
           "source": "assert.equal(s.sh(s.app, 'git commit -q --amend -m n2 && git push -q --force origin fix/new').status, 1, 'once pushed, it is shared: overwriting it is refused')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::fast_forward_new_branch_and_own_hooks_keep_their_contract",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 61,
           "column": 5,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(r.status, 1, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 62,
           "column": 5,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.match(r.stderr, /PodCode refused this push/, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 66,
           "column": 3,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(s.sh(s.app, `${path.join(s.dir, 'sync.sh')}`).status, 1, 'a script with a split flag')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 68,
           "column": 3,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(s.sh(s.app, 'git push origin --delete old').status, 1, 'delete a pushed branch')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 69,
           "column": 3,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(s.sh(s.app, 'git push origin :refs/tags/v1').status, 1, 'delete a pushed tag')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 71,
           "column": 3,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(s.sh(s.app, 'git push --mirror origin').status, 1, '--mirror deleting branches the clone lacks')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 72,
           "column": 3,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(s.sh(s.app, 'git push --prune origin \"refs/heads/*:refs/heads/*\"').status, 1, '--prune')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 74,
           "column": 3,
           "test": "'force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed'",
           "source": "assert.equal(s.ok(s.dir, 'git --git-dir=origin.git rev-parse --verify -q refs/heads/old >/dev/null && echo yes'), 'yes')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::every_force_and_deletion_form_is_refused_without_moving_the_remote",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 112,
@@ -3615,81 +3615,81 @@
           "column": 64,
           "test": "'a token is never issued for main, master or a tag, and never redeems for a tag (Rhea round 4, M1)'",
           "source": "assert.throws(() => issueOverride({ branch, remotes: ['/r.git'] }), branch)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::protected_refs_and_credential_free_refusals_keep_one_time_tokens",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 139,
           "column": 3,
           "test": "'a token is never issued for main, master or a tag, and never redeems for a tag (Rhea round 4, M1)'",
           "source": "assert.equal(redeemOverride(token, 'refs/tags/feat/x(overwrite)', '/r.git').ok, false)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::protected_refs_and_credential_free_refusals_keep_one_time_tokens",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 140,
           "column": 3,
           "test": "'a token is never issued for main, master or a tag, and never redeems for a tag (Rhea round 4, M1)'",
           "source": "assert.equal(redeemOverride(token, 'refs/heads/feat/x(overwrite)', '/r.git/').ok, true, 'a trailing slash is the same remote')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::protected_refs_and_credential_free_refusals_keep_one_time_tokens",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 153,
           "column": 5,
           "test": "'aliases are followed through aliases of aliases, and --attr-source takes a value (Rhea round 4, L1)'",
           "source": "assert.notEqual(r.status, 0, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::nested_aliases_and_all_guard_bypasses_are_refused",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 154,
           "column": 5,
           "test": "'aliases are followed through aliases of aliases, and --attr-source takes a value (Rhea round 4, L1)'",
           "source": "assert.match(r.stderr, /PodCode refused/, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::nested_aliases_and_all_guard_bypasses_are_refused",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 156,
           "column": 3,
           "test": "'aliases are followed through aliases of aliases, and --attr-source takes a value (Rhea round 4, L1)'",
           "source": "assert.equal(s.sh(s.app, 'git config alias.st status && git config alias.s st && git s -s').status, 0, 'an everyday nested alias still runs')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::nested_aliases_and_all_guard_bypasses_are_refused",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 182,
           "column": 5,
           "test": "'the ways around the check are refused: --no-verify (T3), -c core.hooksPath (T4), unset GIT_CONFIG_COUNT (T5), send-pack (T6), aliases, abbreviations'",
           "source": "assert.notEqual(r.status, 0, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::nested_aliases_and_all_guard_bypasses_are_refused",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 183,
           "column": 5,
           "test": "'the ways around the check are refused: --no-verify (T3), -c core.hooksPath (T4), unset GIT_CONFIG_COUNT (T5), send-pack (T6), aliases, abbreviations'",
           "source": "assert.match(r.stderr, /PodCode refused/, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::nested_aliases_and_all_guard_bypasses_are_refused",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 185,
           "column": 3,
           "test": "'the ways around the check are refused: --no-verify (T3), -c core.hooksPath (T4), unset GIT_CONFIG_COUNT (T5), send-pack (T6), aliases, abbreviations'",
           "source": "assert.equal(s.ok(s.dir, 'git --git-dir=origin.git rev-parse main'), s.ok(s.dir, 'git --git-dir=origin.git rev-parse old'), 'main never moved')",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::nested_aliases_and_all_guard_bypasses_are_refused",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 195,
@@ -3732,18 +3732,18 @@
           "column": 3,
           "test": "'without the server, a changed pre-push stops the push rather than letting it through'",
           "source": "assert.equal(r.status, 1)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::tampered_pre_push_fails_closed_without_a_check_listener",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 208,
           "column": 3,
           "test": "'without the server, a changed pre-push stops the push rather than letting it through'",
           "source": "assert.match(r.stderr, /push check was changed/)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::tampered_pre_push_fails_closed_without_a_check_listener",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 225,
@@ -3804,36 +3804,36 @@
           "column": 5,
           "test": "'commits cost under three times a plain commit: only a push runs PodCode\\'s hooks'",
           "source": "assert.equal(r.status, 0, r.stderr)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::commit_overhead_remains_below_three_times_plain_git",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 263,
           "column": 3,
           "test": "'commits cost under three times a plain commit: only a push runs PodCode\\'s hooks'",
           "source": "assert.ok(ratio < 3, `median guarded/plain ${ratio.toFixed(2)} (limit 3x): ${pairs.map(p => `${p.guarded.toFixed(0)}/${p.plain.toFixed(0)}`).join(' ')} ms`)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::commit_overhead_remains_below_three_times_plain_git",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 268,
           "column": 5,
           "test": "'the text check (Claude\\'s Bash) catches the ways around it, and not everyday commands'",
           "source": "assert.ok(disablesPushGuard(cmd), cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::claude_text_guard_rejects_bypasses_but_leaves_normal_commands",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 270,
           "column": 145,
           "test": "'the text check (Claude\\'s Bash) catches the ways around it, and not everyday commands'",
           "source": "assert.equal(disablesPushGuard(cmd), null, cmd)",
-          "disposition": "pending",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach555/push_guard.rs::claude_text_guard_rejects_bypasses_but_leaves_normal_commands",
+          "reason": "Runs the original literal command or token vectors against the native guard; temporary repositories and isolated Git identity. Focused native suite 7/7 passed."
         },
         {
           "line": 275,
@@ -6938,27 +6938,27 @@
           "column": 5,
           "test": "'on a name tie, this machine\\'s project wins over a paired machine\\'s, wherever it is listed'",
           "source": "assert.deepEqual([ref.kind, 'id' in ref ? ref.id : null], ['project', 'p1'])",
-          "disposition": "pending",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/remoteHardening.test.ts::on a name tie",
+          "reason": "Shared mentions resolves local/paired project ties and explicit picks for renderer consumers; keeps all original literal assertions."
         },
         {
           "line": 124,
           "column": 3,
           "test": "'on a name tie, this machine\\'s project wins over a paired machine\\'s, wherever it is listed'",
           "source": "assert.equal('id' in picked ? picked.id : null, paired.id)",
-          "disposition": "pending",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/remoteHardening.test.ts::on a name tie",
+          "reason": "Shared mentions resolves local/paired project ties and explicit picks for renderer consumers; keeps all original literal assertions."
         },
         {
           "line": 126,
           "column": 3,
           "test": "'on a name tie, this machine\\'s project wins over a paired machine\\'s, wherever it is listed'",
           "source": "assert.equal(agent.kind, 'agent')",
-          "disposition": "pending",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/remoteHardening.test.ts::on a name tie",
+          "reason": "Shared mentions resolves local/paired project ties and explicit picks for renderer consumers; keeps all original literal assertions."
         },
         {
           "line": 133,
@@ -12392,90 +12392,90 @@
           "column": 39,
           "test": "'ACH-406: with the process family on Rust, take_action merge is podcode-core\\'s: started there, its result on the issue, never merged here'",
           "source": "assert.fail('never merged here when the core owns the process family')",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 327,
           "column": 5,
           "test": "'ACH-406: with the process family on Rust, take_action merge is podcode-core\\'s: started there, its result on the issue, never merged here'",
           "source": "assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`)",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 328,
           "column": 5,
           "test": "'ACH-406: with the process family on Rust, take_action merge is podcode-core\\'s: started there, its result on the issue, never merged here'",
           "source": "assert.deepEqual(core.seen, [{ path: '/__core/process/merge/start', body: { repo: t.dir, sha: t.sha, issueKey: t.issue.key, branch: t.branch } }])",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 337,
           "column": 41,
           "test": "'ACH-407: with the process family on Rust, review_sandbox is podcode-core\\'s: started there under a run id, its result on the issue, never run here'",
           "source": "assert.fail('never run here when the core owns the process family')",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 348,
           "column": 5,
           "test": "'ACH-407: with the process family on Rust, review_sandbox is podcode-core\\'s: started there under a run id, its result on the issue, never run here'",
           "source": "assert.match(t.now().activity.at(-1)!.text ?? '', /All checks passed\\. Logs: \\/tmp\\/review-sandbox-x\\/logs$/)",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 350,
           "column": 5,
           "test": "'ACH-407: with the process family on Rust, review_sandbox is podcode-core\\'s: started there under a run id, its result on the issue, never run here'",
           "source": "assert.deepEqual(core.seen[0], { path: '/__core/process/sandbox/start', body: { runId, repo: t.dir, sha: t.sha } })",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 351,
           "column": 5,
           "test": "'ACH-407: with the process family on Rust, review_sandbox is podcode-core\\'s: started there under a run id, its result on the issue, never run here'",
           "source": "assert.ok(core.seen.slice(1).every(s => s.path === '/__core/process/sandbox/status'))",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 361,
           "column": 39,
           "test": "'ACH-406: a core that stops answering mid-merge leaves the issue saying the outcome is unknown, never \"Main was not changed\"'",
           "source": "assert.fail('never merged here when the core owns the process family')",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 372,
           "column": 5,
           "test": "'ACH-406: a core that stops answering mid-merge leaves the issue saying the outcome is unknown, never \"Main was not changed\"'",
           "source": "assert.match(line, new RegExp(`^merge_issue lost track of ${t.branch} at ${t.sha.slice(0, 7)}: PodCode's core has not answered for 0 minutes, so whether ${t.branch} merged is unknown\\\\. Look at main before merging it again\\\\.$`))",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 373,
           "column": 5,
           "test": "'ACH-406: a core that stops answering mid-merge leaves the issue saying the outcome is unknown, never \"Main was not changed\"'",
           "source": "assert.doesNotMatch(line, /Main was not changed/)",
-          "disposition": "pending",
-          "target": "tests/reviewMergeTools.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         }
       ]
     },
@@ -17863,54 +17863,54 @@
           "column": 3,
           "test": "'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
           "source": "assert.ok(args.includes('sandbox_mode=\"read-only\"'))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
+          "reason": "Literal readonly and executive MCP checks on the argv/config actually used by native engine launches."
         },
         {
           "line": 51,
           "column": 3,
           "test": "'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
           "source": "assert.ok(args.some(a => a.includes('PODCODE_EXECUTIVE=\"1\"')))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
+          "reason": "Literal readonly and executive MCP checks on the argv/config actually used by native engine launches."
         },
         {
           "line": 52,
           "column": 3,
           "test": "'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
           "source": "assert.ok(!codexArgs({ ...superAgent, role: 'dev' }, 'tok').some(a => a.includes('PODCODE_EXECUTIVE')))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
+          "reason": "Literal readonly and executive MCP checks on the argv/config actually used by native engine launches."
         },
         {
           "line": 53,
           "column": 3,
           "test": "'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
           "source": "assert.ok(orcacodeArgs(superAgent, { prompt: '/tmp/p' }).includes('--read-only'))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
+          "reason": "Literal readonly and executive MCP checks on the argv/config actually used by native engine launches."
         },
         {
           "line": 54,
           "column": 3,
           "test": "'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
           "source": "assert.match(orcacodeMcpConfig('tok', true), /PODCODE_EXECUTIVE/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
+          "reason": "Literal readonly and executive MCP checks on the argv/config actually used by native engine launches."
         },
         {
           "line": 55,
           "column": 3,
           "test": "'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
           "source": "assert.doesNotMatch(orcacodeMcpConfig('tok'), /PODCODE_EXECUTIVE/)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'on Codex and OrcaCode the SuperAgent runs read-only, and only its MCP server offers the commands'",
+          "reason": "Literal readonly and executive MCP checks on the argv/config actually used by native engine launches."
         },
         {
           "line": 77,
@@ -18313,90 +18313,90 @@
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.equal(t.view().asks[0].question, 'Merge feat/user-profile?')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 181,
           "column": 9,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'], for_action: { kind: 'force_push', target: 'feat/user-profile' } }), e => status(e) === 400 && /one question at a time/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 183,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.equal(t.view().asks[0].answer, 'Merge it')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 184,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.ok(t.store.readEntries(t.sup.id).some(e => e.kind === 'user' && e.text === 'Merge it'), 'only the user\\'s own words are theirs')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 189,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.ok(answered, 'the answer names the question')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 190,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.match(answered.text, new RegExp(`record it with decision_add \\\\(decided_by \"You\", links \\\\[\"ask:${asked.id}\"\\\\]\\\\); otherwise do not\\\\.`))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 191,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.throws(() => t.manager.answerSuper(asked.id, { answer: 'again' }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 194,
           "column": 9,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.rejects(t.call('ask_user', { question: 'Sign up for the CI service?', options: ['Yes'], for_action: { kind: 'outside_account', target: 'CI service' } }), e => status(e) === 400 && /\"Delete the old logs\\?\" is still waiting/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 197,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.equal(t.view().asks.find(a => a.id === open.id)!.dismissed, true)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superAgent.test.ts::'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
+          "reason": "Original answer, queue, authorization and dismissal assertions through the native core. The independent store cap is mapped separately to its native unit."
         },
         {
           "line": 201,
           "column": 3,
           "test": "'ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)'",
           "source": "assert.throws(() => store.ask({ question: 'One more?', options: ['Yes'] }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_agent.rs::store_retains_its_own_open_question_cap_below_the_command_gate",
+          "reason": "Same MAX_OPEN_ASKS insertions and 409 overflow on the native SuperStore."
         },
         {
           "line": 209,
@@ -18817,45 +18817,45 @@
           "column": 3,
           "test": "'the page: the SuperAgent has its own row, not one among the agents; its line says what it does and what waits'",
           "source": "assert.deepEqual(listed.map(a => a.name), ['Ada'])",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/superAgent.test.ts::the page",
+          "reason": "UI list/label/open-question assertions exercise retained shared/view code, independent of the retired backend."
         },
         {
           "line": 346,
           "column": 3,
           "test": "'the page: the SuperAgent has its own row, not one among the agents; its line says what it does and what waits'",
           "source": "assert.equal(superLabel(undefined, 0), 'Set up the SuperAgent')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/superAgent.test.ts::the page",
+          "reason": "UI list/label/open-question assertions exercise retained shared/view code, independent of the retired backend."
         },
         {
           "line": 347,
           "column": 3,
           "test": "'the page: the SuperAgent has its own row, not one among the agents; its line says what it does and what waits'",
           "source": "assert.equal(superLabel({ status: 'idle', activity: '' }, 0), 'Watching your agents')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/superAgent.test.ts::the page",
+          "reason": "UI list/label/open-question assertions exercise retained shared/view code, independent of the retired backend."
         },
         {
           "line": 348,
           "column": 3,
           "test": "'the page: the SuperAgent has its own row, not one among the agents; its line says what it does and what waits'",
           "source": "assert.equal(superLabel({ status: 'working', activity: 'Reading Ada\\'s transcript' }, 2), 'Reading Ada\\'s transcript · 2 waiting for you')",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/superAgent.test.ts::the page",
+          "reason": "UI list/label/open-question assertions exercise retained shared/view code, independent of the retired backend."
         },
         {
           "line": 349,
           "column": 3,
           "test": "'the page: the SuperAgent has its own row, not one among the agents; its line says what it does and what waits'",
           "source": "assert.deepEqual(openAsks([{ id: 'a', question: 'q', options: ['x'], createdAt: 1 }, { id: 'b', question: 'q2', options: ['x'], createdAt: 2, answeredAt: 3, answer: 'x' }]).map(a => a.id), ['a'])",
-          "disposition": "pending",
-          "target": "tests/superAgent.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/superAgent.test.ts::the page",
+          "reason": "UI list/label/open-question assertions exercise retained shared/view code, independent of the retired backend."
         }
       ]
     },
@@ -20075,45 +20075,45 @@
           "column": 11,
           "test": "'ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable'",
           "source": "assert.rejects(t.call('take_action', { ...force, approved_ask_id: ok }), e => status(e) === 503 && /did not answer/.test((e as Error).message))",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 510,
           "column": 5,
           "test": "'ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable'",
           "source": "assert.equal(sentToAda().length, 0, 'nothing sent to Ada')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 516,
           "column": 3,
           "test": "'ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable'",
           "source": "assert.equal(sentToAda().length, 1)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 517,
           "column": 3,
           "test": "'ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable'",
           "source": "assert.match(sentToAda()[0].delegation!.acceptanceCriteria, /PODCODE_PUSH_OVERRIDE=[a-f0-9]{24}/)",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 518,
           "column": 9,
           "test": "'ACH-268: with the push guard handed to podcode-core and the core down, an approved force_push fails with 503 and its approval stays usable'",
           "source": "assert.rejects(t.call('take_action', { ...force, approved_ask_id: ok }), 'used up')",
-          "disposition": "pending",
-          "target": "tests/superAutonomy.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §7 (R14-J)",
+          "reason": "Tests only the removed TypeScript-to-core process/push-guard handoff, including legacy fallback and poll failure. Native runtime has no TypeScript intermediary to stop answering. Ordinary native merge/guard behavior remains separately required, not satisfied by this retirement."
         },
         {
           "line": 530,
@@ -20190,171 +20190,171 @@
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(a.text, 'Ship dark mode')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 26,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.deepEqual(store.issues().map(g => [g.text, g.order, g.status]), [['Ship dark mode', 0, 'todo'], ['Write release notes', 1, 'todo'], ['Fix the flaky test', 2, 'todo']])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 27,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.throws(() => store.addIssue({ text: 'Ship dark mode', projectId: null, by: 'user' }), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 28,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.throws(() => store.addIssue({ text: '   ', projectId: null, by: 'user' }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 31,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(started.agentId, 'ada')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 32,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(started.delegationId, 'm1')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 34,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.ok(finished.doneAt)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 35,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(store.updateIssue(a.id, { status: 'queued', agentId: '' }).doneAt, undefined, 'reopening clears the done time (the old name queued is still accepted, as todo)')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 36,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(store.issue(a.id).status, 'todo')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 37,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(store.issue(a.id).agentId, undefined, 'an empty link is removed')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 38,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.throws(() => store.updateIssue(a.id, { status: 'later' as never }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 41,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.deepEqual(store.issues().map(g => g.text), ['Write release notes', 'Fix the flaky test', 'Ship dark mode'])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 43,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.deepEqual(store.issues().filter(g => g.status !== 'done').map(g => g.text), ['Fix the flaky test', 'Write release notes', 'Ship dark mode'])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 48,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(store.issue(b.id).text, 'Write release notes')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 50,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.ok(!store.issues().some(g => g.id === b.id))",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 51,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.throws(() => store.restoreIssue(b.id, before), e => status(e) === 409)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 53,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.equal(saved.issues.length, 2)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 54,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.ok(!fs.existsSync(path.join(dir, 'super.json.tmp')), 'written through a temporary file')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::issue_store_add_update_reopen_reorder_restore_and_atomic_persistence",
+          "reason": "Same issue lifecycle, links, validation, ordering and on-disk persistence in native SuperStore."
         },
         {
           "line": 55,
           "column": 3,
           "test": "'the issue store: add in order, update with links and done times, reorder, remove, restore; written to super.json'",
           "source": "assert.deepEqual(issueSections(store.issues()).open.map(g => g.order), [0, 1])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "retained-shared",
+          "target": "tests/superIssues.test.ts::issueSections retains the open native-store order",
+          "reason": "Renderer issueSections still checks [0,1] open ordering with the same final two issues; native lifecycle independently proves that fixture order."
         },
         {
           "line": 77,
@@ -21234,54 +21234,54 @@
           "column": 3,
           "test": "'issues read from super.json are checked; the app must send text as text'",
           "source": "assert.deepEqual(new SuperStore(dir).issues().map(g => g.id), ['ok'])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::malformed_legacy_issues_are_discarded_on_read",
+          "reason": "Same valid, non-string, unknown-status and null entries; only ok survives."
         },
         {
           "line": 447,
           "column": 3,
           "test": "'issues read from super.json are checked; the app must send text as text'",
           "source": "assert.throws(() => t.manager.addIssue({ text: 42 as unknown as string }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app must send issue text as text",
+          "reason": "Original bad payload and multiline title expectations at native HTTP boundary."
         },
         {
           "line": 448,
           "column": 3,
           "test": "'issues read from super.json are checked; the app must send text as text'",
           "source": "assert.throws(() => t.manager.addIssue({ text: 'X', projectId: 7 as unknown as string }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app must send issue text as text",
+          "reason": "Original bad payload and multiline title expectations at native HTTP boundary."
         },
         {
           "line": 450,
           "column": 3,
           "test": "'issues read from super.json are checked; the app must send text as text'",
           "source": "assert.equal(t.manager.superView().issues[0].text, 'Two\\nlines', 'a description keeps its line breaks (Markdown)')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app must send issue text as text",
+          "reason": "Original bad payload and multiline title expectations at native HTTP boundary."
         },
         {
           "line": 451,
           "column": 3,
           "test": "'issues read from super.json are checked; the app must send text as text'",
           "source": "assert.equal(t.manager.superView().issues[0].title, 'Two', 'its first line is the title')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app must send issue text as text",
+          "reason": "Original bad payload and multiline title expectations at native HTTP boundary."
         },
         {
           "line": 452,
           "column": 3,
           "test": "'issues read from super.json are checked; the app must send text as text'",
           "source": "assert.throws(() => t.manager.updateIssue(t.manager.superView().issues[0].id, { text: ['x'] }), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::the app must send issue text as text",
+          "reason": "Original bad payload and multiline title expectations at native HTTP boundary."
         },
         {
           "line": 464,
@@ -21603,36 +21603,36 @@
           "column": 3,
           "test": "'git links: a merge closes an issue once, its hash kept as the status entry\\'s ref, by git'",
           "source": "assert.deepEqual([entry.kind, entry.to, entry.ref, entry.text, entry.by], ['status', 'done', 'abc123', 'Merged abc123 from feat/ACH-1-ship.', { kind: 'git' }])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::git_merge_ref_applies_once_and_a_new_merge_closes_again",
+          "reason": "Original Git actor, ref, reopening and duplicate-merge vectors on native SuperStore."
         },
         {
           "line": 573,
           "column": 3,
           "test": "'git links: a merge closes an issue once, its hash kept as the status entry\\'s ref, by git'",
           "source": "assert.equal(again.status, 'todo', 'the same merge is applied once')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::git_merge_ref_applies_once_and_a_new_merge_closes_again",
+          "reason": "Original Git actor, ref, reopening and duplicate-merge vectors on native SuperStore."
         },
         {
           "line": 574,
           "column": 3,
           "test": "'git links: a merge closes an issue once, its hash kept as the status entry\\'s ref, by git'",
           "source": "assert.equal(again.activity.length, closed.activity.length + 1)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::git_merge_ref_applies_once_and_a_new_merge_closes_again",
+          "reason": "Original Git actor, ref, reopening and duplicate-merge vectors on native SuperStore."
         },
         {
           "line": 575,
           "column": 3,
           "test": "'git links: a merge closes an issue once, its hash kept as the status entry\\'s ref, by git'",
           "source": "assert.equal(store.updateIssue(issue.id, { status: 'done', activityRef: 'def456' }, 5, { kind: 'git' }).status, 'done')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::git_merge_ref_applies_once_and_a_new_merge_closes_again",
+          "reason": "Original Git actor, ref, reopening and duplicate-merge vectors on native SuperStore."
         },
         {
           "line": 587,
@@ -21693,81 +21693,81 @@
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.deepEqual(tail(3), [['parent', null, p.id, 'user'], ['parent', p.id, q.id, 'user'], ['parent', q.id, null, 'user']])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::parent and relation changes are logged; a new assignee ends the old handoff",
+          "reason": "Exact activity order and delegation clearing through native user HTTP and SuperAgent comms."
         },
         {
           "line": 615,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.deepEqual(tail(3), [['relation', null, `blocks:${y.id}`, 'user'], ['relation', null, `related:${y.id}`, 'user'], ['relation', `blocks:${y.id}`, null, 'user']])",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::parent and relation changes are logged; a new assignee ends the old handoff",
+          "reason": "Exact activity order and delegation clearing through native user HTTP and SuperAgent comms."
         },
         {
           "line": 618,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.equal(by('X').activity.length, quiet, 'an unchanged list logs nothing')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::parent and relation changes are logged; a new assignee ends the old handoff",
+          "reason": "Exact activity order and delegation clearing through native user HTTP and SuperAgent comms."
         },
         {
           "line": 623,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.equal(by('X').delegationId, 'del-1')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::parent and relation changes are logged; a new assignee ends the old handoff",
+          "reason": "Exact activity order and delegation clearing through native user HTTP and SuperAgent comms."
         },
         {
           "line": 625,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.equal(by('X').delegationId, undefined)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::parent and relation changes are logged; a new assignee ends the old handoff",
+          "reason": "Exact activity order and delegation clearing through native user HTTP and SuperAgent comms."
         },
         {
           "line": 628,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.equal(by('X').delegationId, undefined)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-contract",
+          "target": "tests/superIssues.test.ts::parent and relation changes are logged; a new assignee ends the old handoff",
+          "reason": "Exact activity order and delegation clearing through native user HTTP and SuperAgent comms."
         },
         {
           "line": 631,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.deepEqual(store.updateIssue(x.id, { activityRef: 'abc' }, Date.now() + 5, { kind: 'git' }), before, 'a ref with nothing to log is not written')",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::bare_git_ref_and_invalid_comment_do_not_write_a_revision",
+          "reason": "Original bare-ref identity and revision unchanged; non-text comment rejects with 400."
         },
         {
           "line": 632,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.equal(by('X').updatedAt, before.updatedAt)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::bare_git_ref_and_invalid_comment_do_not_write_a_revision",
+          "reason": "Original bare-ref identity and revision unchanged; non-text comment rejects with 400."
         },
         {
           "line": 633,
           "column": 3,
           "test": "'parent and relation changes are logged; a new assignee ends the old handoff; a bare ref or a non-text comment writes nothing'",
           "source": "assert.throws(() => store.updateIssue(x.id, { comment: { text: 'x' } }, Date.now()), e => status(e) === 400)",
-          "disposition": "pending",
-          "target": "tests/superIssues.test.ts",
-          "reason": "Not yet audited; the original assertion remains required."
+          "disposition": "native-unit",
+          "target": "rust/podcode-core/src/r14_ach555/super_issues.rs::bare_git_ref_and_invalid_comment_do_not_write_a_revision",
+          "reason": "Original bare-ref identity and revision unchanged; non-text comment rejects with 400."
         }
       ]
     },

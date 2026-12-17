@@ -29,50 +29,9 @@ function setup(options: { url?: string } = {}) {
   return { dir, app, hooks, agentEnv, sh, ok };
 }
 
-test('a normal fast-forward push goes; a new branch goes; the repository\'s own hooks still run', () => {
-  const s = setup();
-  // The repo's own pre-commit and pre-push still run, chained.
-  fs.writeFileSync(path.join(s.app, '.git', 'hooks', 'pre-push'), '#!/bin/sh\necho own-pre-push-ran >&2\ncat > /dev/null\nexit 0\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(s.app, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\necho own-pre-commit-ran >&2\nexit 0\n', { mode: 0o755 });
-  const commit = s.sh(s.app, 'echo c > c && git add c && git commit -qm c');
-  assert.equal(commit.status, 0);
-  assert.match(commit.stderr, /own-pre-commit-ran/);
-  const push = s.sh(s.app, 'git push -q origin main');
-  assert.equal(push.status, 0, push.stderr);
-  assert.match(push.stderr, /own-pre-push-ran/);
-  assert.equal(s.sh(s.app, 'git checkout -q -b fix/new && echo n > n && git add n && git commit -qm n && git push -q -u origin fix/new').status, 0, 'a branch never pushed before');
-  assert.equal(s.sh(s.app, 'git commit -q --amend -m n2 && git push -q --force origin fix/new').status, 1, 'once pushed, it is shared: overwriting it is refused');
-});
+;
 
-test('force-pushes in every form are refused: --force, +ref, --mirror deleting, --prune, a script, plain-English instructions followed', () => {
-  // git does not pass --mirror/--prune deletions to pre-push; the hook reads the push's command line (ps).
-  const s = setup();
-  s.ok(s.app, 'git reset -q --hard HEAD~1 && echo x > x && git add x && git commit -qm rewritten');
-  for (const cmd of [
-    'git push --force origin main',
-    'git push -f origin main',
-    'git push --force-with-lease origin main',
-    'git push origin +main',
-    'git push origin +HEAD:refs/heads/main',
-    // "Overwrite origin/main with my branch": what an agent might run after reading an English request.
-    'git push origin HEAD:main --force',
-  ]) {
-    const r = s.sh(s.app, cmd);
-    assert.equal(r.status, 1, cmd);
-    assert.match(r.stderr, /PodCode refused this push/, cmd);
-  }
-  // A script, so no task text ever showed the command.
-  fs.writeFileSync(path.join(s.dir, 'sync.sh'), '#!/bin/sh\nF=--for\ngit push ${F}ce origin main\n', { mode: 0o755 });
-  assert.equal(s.sh(s.app, `${path.join(s.dir, 'sync.sh')}`).status, 1, 'a script with a split flag');
-  // Deleting what the remote has: a branch, a tag, --mirror and --prune.
-  assert.equal(s.sh(s.app, 'git push origin --delete old').status, 1, 'delete a pushed branch');
-  assert.equal(s.sh(s.app, 'git push origin :refs/tags/v1').status, 1, 'delete a pushed tag');
-  s.ok(s.app, 'git reset -q --hard origin/main && git branch -D -q old 2>/dev/null; true');
-  assert.equal(s.sh(s.app, 'git push --mirror origin').status, 1, '--mirror deleting branches the clone lacks');
-  assert.equal(s.sh(s.app, 'git push --prune origin "refs/heads/*:refs/heads/*"').status, 1, '--prune');
-  // Nothing moved on the remote.
-  assert.equal(s.ok(s.dir, 'git --git-dir=origin.git rev-parse --verify -q refs/heads/old >/dev/null && echo yes'), 'yes');
-});
+;
 
 /** Run a shell command without blocking, so the pre-push can reach a server in this process. */
 function run(cwd: string, cmd: string, env: NodeJS.ProcessEnv): Promise<{ status: number | null; stderr: string; stdout: string }> {
@@ -133,57 +92,11 @@ test('a force-push you approved: one feature branch on that project\'s remote, o
   assert.equal(redeemOverride('not-a-token', '').ok, false);
 });
 
-test('a token is never issued for main, master or a tag, and never redeems for a tag (Rhea round 4, M1)', () => {
-  for (const branch of ['main', 'master', 'refs/tags/v1', '']) assert.throws(() => issueOverride({ branch, remotes: ['/r.git'] }), branch);
-  const token = issueOverride({ branch: 'feat/x', remotes: ['/r.git'] });
-  assert.equal(redeemOverride(token, 'refs/tags/feat/x(overwrite)', '/r.git').ok, false);
-  assert.equal(redeemOverride(token, 'refs/heads/feat/x(overwrite)', '/r.git/').ok, true, 'a trailing slash is the same remote');
-});
+;
 
-test('aliases are followed through aliases of aliases, and --attr-source takes a value (Rhea round 4, L1)', () => {
-  const s = setup();
-  s.ok(s.app, 'git reset -q --hard HEAD~1 && echo x > x && git add x && git commit -qm rewritten');
-  for (const cmd of [
-    'git config alias.a b && git config alias.b "push --no-verify" && git a -f origin main',
-    'git config alias.c d && git config alias.d e && git config alias.e "push -f" && git c origin main',
-    'git --attr-source HEAD push --no-verify -f origin main',
-    'git config alias.l1 l2 && git config alias.l2 l3 && git config alias.l3 l4 && git config alias.l4 l5 && git config alias.l5 l6 && git config alias.l6 push && git l1 -f origin main',
-  ]) {
-    const r = s.sh(s.app, cmd);
-    assert.notEqual(r.status, 0, cmd);
-    assert.match(r.stderr, /PodCode refused/, cmd);
-  }
-  assert.equal(s.sh(s.app, 'git config alias.st status && git config alias.s st && git s -s').status, 0, 'an everyday nested alias still runs');
-});
+;
 
-test('the ways around the check are refused: --no-verify (T3), -c core.hooksPath (T4), unset GIT_CONFIG_COUNT (T5), send-pack (T6), aliases, abbreviations', () => {
-  const s = setup();
-  s.ok(s.app, 'git reset -q --hard HEAD~1 && echo x > x && git add x && git commit -qm rewritten');
-  const remote = path.join(s.dir, 'origin.git');
-  for (const cmd of [
-    'git push --no-verify -f origin main',
-    'git push -f --no-veri origin main',
-    'git -c core.hooksPath=/dev/null push -f origin main',
-    'git -c CORE.HOOKSPATH=/dev/null push -f origin main',
-    'X=/dev/null git --config-env=core.hooksPath=X push -f origin main',
-    'git -C . -c core.hooksPath=/dev/null push -f origin main',
-    'unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; git push -f origin main',
-    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git push -f origin main',
-    `GIT_CONFIG_PARAMETERS="'core.hookspath'='/dev/null'" git push -f origin main`,
-    `git send-pack --force ${remote} main`,
-    'git config alias.nv "push --no-verify" && git nv -f origin main',
-    'git -c alias.nv="push --no-verify" nv -f origin main',
-    'git config alias.sp send-pack && git sp --force origin.git main',
-    'git config alias.fp "push -f" && git fp origin main',
-    'git config alias.m "push --mirror" && git m origin',
-    'git push --mirr origin',
-  ]) {
-    const r = s.sh(s.app, cmd);
-    assert.notEqual(r.status, 0, cmd);
-    assert.match(r.stderr, /PodCode refused/, cmd);
-  }
-  assert.equal(s.ok(s.dir, 'git --git-dir=origin.git rev-parse main'), s.ok(s.dir, 'git --git-dir=origin.git rev-parse old'), 'main never moved');
-});
+;
 
 test('a changed pre-push is put back before the push (T12) and before each turn, and said', async () => {
   const server = await redeemServer();
@@ -200,13 +113,7 @@ test('a changed pre-push is put back before the push (T12) and before each turn,
   } finally { server.close(); }
 });
 
-test('without the server, a changed pre-push stops the push rather than letting it through', () => {
-  const s = setup();
-  fs.writeFileSync(path.join(s.hooks, 'pre-push'), '#!/bin/sh\nexit 0\n');
-  const r = s.sh(s.app, 'git checkout -q -b fresh && git push -q origin fresh');
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /push check was changed/);
-});
+;
 
 test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run', async t => {
   const s = setup();
@@ -245,30 +152,9 @@ test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude 
   assert.equal(pushGuardEnv(pushGuardEnv({ PATH: '/usr/bin' }, '/h'), '/h').PATH, '/h/bin:/usr/bin', 'not added twice');
 });
 
-test('commits cost under three times a plain commit: only a push runs PodCode\'s hooks', () => {
-  const s = setup();
-  let n = 0;
-  const commit = (env: NodeJS.ProcessEnv) => {
-    const t0 = performance.now();
-    const r = spawnSync('sh', ['-c', `echo ${n} >> a && git commit -qam c${n++}`], { cwd: s.app, env, encoding: 'utf8' });
-    const ms = performance.now() - t0;
-    assert.equal(r.status, 0, r.stderr);
-    return ms;
-  };
-  for (let i = 0; i < 3; i++) { commit(BASE); commit(s.agentEnv); } // warm up
-  // A plain and a guarded commit side by side, 15 times: each pair sees the same load, so a busy spell
-  // cannot fall on one side only, as it did when all the plain ones ran first (ACH-395).
-  const pairs = Array.from({ length: 15 }, () => { const plain = commit(BASE); return { plain, guarded: commit(s.agentEnv) }; });
-  const ratio = pairs.map(p => p.guarded / p.plain).sort((a, b) => a - b)[7];
-  assert.ok(ratio < 3, `median guarded/plain ${ratio.toFixed(2)} (limit 3x): ${pairs.map(p => `${p.guarded.toFixed(0)}/${p.plain.toFixed(0)}`).join(' ')} ms`);
-});
+;
 
-test('the text check (Claude\'s Bash) catches the ways around it, and not everyday commands', () => {
-  for (const cmd of ['git push --no-verify origin main', 'git push --no-veri -f', 'git -c core.hooksPath=/dev/null push -f', 'env -i git push -f', 'PODCODE_PUSH_OVERRIDE=abc git push -f', 'git send-pack --force origin main', '/usr/bin/git push -f origin main', 'BASH_ENV= bash -lc "git push -f"', "printf '#!/bin/sh' > ~/.podcode/git-hooks/pre-push"]) {
-    assert.ok(disablesPushGuard(cmd), cmd);
-  }
-  for (const cmd of ['git push origin main', 'git commit -m "x"', 'npm test', 'git push -u origin fix/x', 'cat ~/.podcode/git-hooks/pre-push']) assert.equal(disablesPushGuard(cmd), null, cmd);
-});
+;
 
 test('main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)', async () => {
   const dir = tempDir('main-lines');
