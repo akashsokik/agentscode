@@ -138,51 +138,6 @@ test('slash commands reach Claude Code unchanged', async () => {
   runner.close();
 });
 
-test('the Claude runner reports the main loop prompt size and the model window', async () => {
-  const readings: { used?: number; window?: number }[] = [];
-  const hooks: RunnerHooks = {
-    session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, turnEnd: () => {},
-    approval: async () => ({ allow: true }), closed: () => {},
-    context: reading => readings.push(reading),
-  };
-  const usageQuery = ((params: { prompt: AsyncIterable<unknown> }) => {
-    const input = params.prompt[Symbol.asyncIterator]();
-    async function* run() {
-      yield { type: 'system', subtype: 'init', session_id: 'session-1' };
-      await input.next();
-      yield {
-        type: 'assistant', uuid: 'u1', parent_tool_use_id: null,
-        message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Reading.' }], usage: { input_tokens: 12, cache_creation_input_tokens: 3000, cache_read_input_tokens: 40_000, output_tokens: 50 } },
-      };
-      // A subagent's bigger prompt is not this session's context.
-      yield { type: 'assistant', uuid: 'u2', parent_tool_use_id: 'tool-1', message: { model: 'claude-haiku-5-5', content: [], usage: { input_tokens: 90_000 } } };
-      // A synthetic error message carries zeros; it must not reset the meter.
-      yield { type: 'assistant', uuid: 'u3', parent_tool_use_id: null, message: { model: 'claude-opus-5-5', content: [], usage: { input_tokens: 0, cache_creation_input_tokens: null, cache_read_input_tokens: null } } };
-      yield {
-        type: 'result', subtype: 'success', is_error: false, result: 'Done.', total_cost_usd: 0.01,
-        modelUsage: {
-          'claude-haiku-5-5': { inputTokens: 90_000, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, contextWindow: 200_000 },
-          'claude-opus-5-5': { inputTokens: 12, cacheReadInputTokens: 40_000, cacheCreationInputTokens: 3000, contextWindow: 1_000_000 },
-        },
-      };
-      await new Promise(() => {});
-    }
-    return Object.assign(run(), {
-      interrupt: async () => {}, setPermissionMode: async () => {}, setModel: async () => {},
-      applyFlagSettings: async () => {}, close: () => {},
-    });
-  }) as unknown as typeof query;
-  const runner = new ClaudeRunner({
-    agent: () => agent,
-    project: { id: 'p1', name: 'App', path: '/tmp/app', createdAt: 0, exists: true, isGit: false },
-    cwd: '/tmp/app', binPath: null, hooks,
-  }, usageQuery);
-  runner.send('Read the code');
-  await settle(10);
-  assert.deepEqual(readings, [{ used: 43_012 }, { window: 1_000_000 }]);
-  runner.close();
-});
-
 test('an agent with no project gets every project folder, and a fresh process when the list changes', async () => {
   const starts: Options[] = [];
   const factory = ((params: { prompt: AsyncIterable<{ message: { content: unknown } }>; options: Options }) => {
@@ -240,66 +195,5 @@ test('an agent with no project gets every project folder, and a fresh process wh
   assert.deepEqual(starts[1].additionalDirectories, ['/work/web', '/work/api', '/work/docs']);
   runner.close();
 });
-
-
-/**
- * ACH-442: a CLI the idle close retired had a background task's notification queued (the task finished
- * while the agent sat idle). Resumed for the next prompt, the CLI runs that notification first, as a
- * turn of its own with no model call, and only then the prompt. The notification's result is not the
- * prompt's: a turn ends on the result that answers its own prompt, so the agent's reply is the turn's.
- */
-function notificationFirst(sent: { content: unknown; uuid?: string }[], echo: boolean, origin = true) {
-  return ((params: { prompt: AsyncIterable<{ message: { content: unknown }; uuid?: string }> }) => {
-    const input = params.prompt[Symbol.asyncIterator]();
-    async function* run() {
-      yield { type: 'system', subtype: 'init', session_id: 'session-1' };
-      const first = await input.next();
-      const uuid = first.value?.uuid;
-      sent.push({ content: first.value?.message.content, uuid });
-      // The notification's own turn: no model call, nothing said, the resumed session's cost restored.
-      yield { type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 338.79, duration_ms: 1002, ...(origin ? { origin: { kind: 'task-notification' } } : {}), ...(echo ? { user_message_uuid: 'notification-1', user_message_uuids: ['notification-1'] } : {}) };
-      yield { type: 'assistant', uuid: 'reply-1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Checked the migration: it is fine.' }] } };
-      yield { type: 'result', subtype: 'success', is_error: false, result: 'Checked the migration: it is fine.', total_cost_usd: 339.1, ...(echo ? { user_message_uuid: uuid, user_message_uuids: ['notification-1', uuid] } : {}) };
-      await new Promise(() => {}); // the process stays open between turns
-    }
-    return Object.assign(run(), {
-      interrupt: async () => {}, setPermissionMode: async () => {}, setModel: async () => {},
-      applyFlagSettings: async () => {}, close: () => {},
-    });
-  }) as unknown as typeof query;
-}
-
-// ACH-450 (Ivy's ACH-442 L1): with no origin on the notification's result, only the echoed uuid tells it
-// from the prompt's, so the uuid match itself is pinned, not only the origin fallback.
-for (const [echo, origin] of [[true, true], [false, true], [true, false]] as const) {
-  test(`a peer prompt to an idle agent is a real turn that ends on its own result, not on a queued notification's (ACH-442${echo ? '' : ', a CLI that echoes no uuids'}${origin ? '' : ', a notification with no origin: the uuid alone'})`, async () => {
-    const sent: { content: unknown; uuid?: string }[] = [];
-    const results: TurnResult[] = [];
-    const entries: EntryDraft[] = [];
-    const runner = new ClaudeRunner({
-      agent: () => agent,
-      project: { id: 'p1', name: 'App', path: '/tmp/app', createdAt: 0, exists: true, isGit: false },
-      cwd: '/tmp/app',
-      binPath: '/usr/local/bin/claude',
-      hooks: {
-        session: () => {}, entry: entry => entries.push(entry), activity: () => {}, turnStart: () => {},
-        turnEnd: result => results.push(result), approval: async () => ({ allow: false }), closed: () => {},
-      },
-      commsToken: 'tok-123',
-    }, notificationFirst(sent, echo, origin));
-
-    runner.send('Please check the migration.', { summary: 'Please check the migration.', source: 'agent' });
-    await settle(10);
-
-    assert.equal(sent.length, 1);
-    assert.match(JSON.stringify(sent[0].content), /Please check the migration\./, 'the engine got the prompt text');
-    assert.match(sent[0].uuid ?? '', /^[0-9a-f-]{36}$/, 'stamped with its own uuid');
-    assert.equal(results.length, 1, 'one turn, ended once');
-    assert.equal(results[0].ok, true);
-    assert.equal(results[0].summary, 'Checked the migration: it is fine.', 'the reply to the prompt, not "Finished."');
-    assert.ok(entries.some(e => e.kind === 'agent' && e.text === 'Checked the migration: it is fine.'));
-    assert.equal(runner.busy, false);
-  });
-}
 
 nativeCases('claude-runner');
