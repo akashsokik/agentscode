@@ -129,9 +129,9 @@ test('1. review_sandbox runs on the submitted branch and SHA for the reviewer ho
 });
 
 test('the SuperAgent is told about the issue field: its take_action text says how a merge runs in PodCode', () => {
-  const tools = fs.readFileSync(new URL('../server/comms/tools.ts', import.meta.url), 'utf8');
-  assert.match(tools, /For a merge, also give issue \(its id or key\): PodCode then merges it itself \(merge_issue\), locked, at the branch's tip, checked in a pinned worktree before main moves, instead of handing it to the agent/);
-  assert.match(tools, /server\.registerTool\('review_sandbox', \{/);
+  const tools = JSON.parse(fs.readFileSync(new URL('../rust/podcode-mcp/tools.json', import.meta.url), 'utf8')).tools as {name: string; description: string}[];
+  assert.match(tools.find(t => t.name === 'take_action')!.description, /For a merge, also give issue \(its id or key\): PodCode then merges it itself \(merge_issue\), locked, at the branch's tip, checked in a pinned worktree before main moves, instead of handing it to the agent/);
+  assert.ok(tools.some(t => t.name === 'review_sandbox'));
 });
 
 test('1. review_sandbox needs a recorded submission', async () => {

@@ -94,31 +94,40 @@ test('its commands are its alone, and it only looks at pages', async () => {
 });
 
 test('create_agent: the role\'s own permissions, a project by name, a daily cap, logged with an undo', async () => {
-  const t = await team();
+  const t = await superTeam();
+ try {
   const MAX_CREATES_PER_DAY = 3;
-  t.manager.updateSettings({ superMaxCreatesPerDay: MAX_CREATES_PER_DAY, superAutonomy: 'standard' }); // the cap holds on Ask and Standard
+  await t.t.api.settings({ superMaxCreatesPerDay: MAX_CREATES_PER_DAY, superAutonomy: 'standard' }); // the cap holds on Ask and Standard
   const result = await t.call('create_agent', { name: 'Tess', role: 'tester', project: 'WEB', task: 'Run the tests.', why: 'The user wants tests before merging.' }) as { created: { id: string; autonomy: string; projectIds: string[] | null } };
   assert.equal(result.created.autonomy, 'edits', 'a tester\'s default, never Full access');
   assert.deepEqual(result.created.projectIds, [t.web.id]);
-  const tess = t.store.agents.get(result.created.id)!;
+  const tess = await t.agent(result.created.id);
   assert.equal(tess.instructions, ROLES.find(r => r.id === 'tester')!.instructions, 'no instructions of its own');
-  assert.equal(t.runner.ctx.agent().role, 'super');
-  const [entry] = t.view().log;
+  assert.equal((await t.agent(t.sup.id)).role, 'super');
+  const [entry] = (await t.view()).log;
   assert.equal(entry.tool, 'create_agent');
   assert.equal(entry.why, 'The user wants tests before merging.');
   assert.match(entry.summary, /Created Tess \(Tester, Claude Code\) on web, first task: Run the tests\./);
   assert.deepEqual(entry.undo, { kind: 'removeAgent', agentId: tess.id });
-  await assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), e => status(e) === 404 && /^No project called mobile\. Use one of the user's projects; (adding a new one is an ask-first step at your Autonomy level \(ask_user with for_action, kind project\)|add a new one yourself with take_action \(kind project\))/.test((e as Error).message));
-  await assert.rejects(t.call('create_agent', { name: 'Root', autonomy: 'full', why: 'x', role: 'super' }), e => status(e) === 400);
+  await assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), refused(404, /^No project called mobile\. Use one of the user's projects; (adding a new one is an ask-first step at your Autonomy level \(ask_user with for_action, kind project\)|add a new one yourself with take_action \(kind project\))/));
+  await assert.rejects(t.call('create_agent', { name: 'Root', autonomy: 'full', why: 'x', role: 'super' }), refused(400));
 
   // Undo, as the user: the agent goes (Tess is still busy with her first task, so stop her first).
-  await assert.rejects(t.manager.undoSuper(entry.id), e => status(e) === 409);
-  await t.manager.stop(tess.id);
-  await t.manager.undoSuper(entry.id);
-  assert.ok(!t.store.agents.has(tess.id));
+  await assert.rejects(t.t.api.undoSuper(entry.id), refused(409));
+  await t.t.api.stop(tess.id);
+  await t.t.api.undoSuper(entry.id);
+  assert.ok(!(await t.agent(tess.id)));
   assert.ok(t.view().log[0].undoneAt);
-  await assert.rejects(t.manager.undoSuper(entry.id), e => status(e) === 409);
+  await assert.rejects(t.t.api.undoSuper(entry.id), refused(409));
 
+ } finally { await t.t.stop(); }
+});
+
+test('the autonomous update turn enforces its creation cap after a user-requested creation', async () => {
+  const t = await team();
+  const MAX_CREATES_PER_DAY = 3;
+  t.manager.updateSettings({superMaxCreatesPerDay: MAX_CREATES_PER_DAY, superAutonomy: 'standard'});
+  await t.call('create_agent', {name: 'Tess', role: 'tester', project: 'WEB', why: 'The user asked.'});
   // The cap counts agents it makes on its own, in an update turn; Tess was made in your turn.
   t.runner.complete();
   await settle();

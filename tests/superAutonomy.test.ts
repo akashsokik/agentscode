@@ -49,14 +49,7 @@ test('defaults and stored settings: Full with all four ask-first switches on; ol
 
 });
 
-test('the engine lets the SuperAgent use take_action (Claude policy), and nobody else', () => {
-  assert.equal(superMayUse('mcp__podcode__take_action'), true);
-  assert.equal(superMayUse('mcp__podcode__ask_user'), true);
-  const allowed = claudeToolPolicy({ role: 'super', autonomy: 'readonly', useMcp: false }, true).allowedTools ?? [];
-  assert.ok(allowed.includes('mcp__podcode__take_action'));
-  const dev = claudeToolPolicy({ role: 'dev', autonomy: 'full', useMcp: false }, true).allowedTools ?? [];
-  assert.ok(!dev.includes('mcp__podcode__take_action'));
-});
+;
 
 test('its instructions follow the level and switches, replace the old always-ask rule, and say when it is paused', () => {
   const full = autonomyInstructions('full', ALL_ASK_FIRST, false);

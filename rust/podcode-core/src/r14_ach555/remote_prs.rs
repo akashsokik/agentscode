@@ -40,6 +40,12 @@ async fn project_repo_uses_existing_project_folders_github_remotes_and_case_inse
             .args(["init", "-q"])
             .arg(p)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_CONFIG_PARAMETERS")
+            .env_remove("GIT_CONFIG_COUNT")
             .output()
             .unwrap();
         assert!(output.status.success());
@@ -53,6 +59,12 @@ async fn project_repo_uses_existing_project_folders_github_remotes_and_case_inse
             "https://github.com/okikorg/app.git",
         ])
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_CONFIG_PARAMETERS")
+            .env_remove("GIT_CONFIG_COUNT")
         .output()
         .unwrap();
     assert!(result.status.success());

@@ -92,7 +92,9 @@ fn failed_interrupt_redirect_and_dispose_keep_the_gate_and_never_replace_the_pro
                 "still alive"
             );
         }
-        assert_eq!(r.child(), Some(g), "no confirmed provider exit");
+        // ScopedRunner detaches the child while draining. The host still owns it:
+        // the failed disposal has not confirmed an exit or created a replacement.
+        assert_eq!(h.children, [g], "no confirmed provider exit");
         assert_eq!(h.children.len(), 1);
     }
 }

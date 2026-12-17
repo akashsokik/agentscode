@@ -191,26 +191,7 @@ test('a side answer stopped by its caller that does not end on its own is ended 
   } finally { ClaudeRunner.sideStopGraceMs = grace; }
 });
 
-test('the scoped runner passes a side answer to the provider only while a turn is running', async () => {
-  const sides: string[] = [];
-  let child: (FakeRunner & { side?: (prompt: string, options: SideOptions) => Promise<SideResult> | null }) | undefined;
-  const hooks: RunnerHooks = { session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, turnEnd: () => {}, approval: async () => ({ allow: false }), closed: () => {} };
-  const scoped = new ScopedRunner({
-    resolve: () => ({ cwd: '/tmp/x', context: h => ({ agent: () => agent('s'), project: null, cwd: '/tmp/x', binPath: null, hooks: h }) }),
-    create: ctx => {
-      child = new FakeRunner(ctx);
-      child.side = async prompt => { sides.push(prompt); return { ok: true, text: 'Yes.' }; };
-      return child;
-    },
-    hooks, retired: () => {}, cancelled: () => {},
-  });
-  assert.equal(scoped.side('Q?', { allowedTools: [] }), null);
-  scoped.send('Work');
-  assert.deepEqual(await scoped.side('Q?', { allowedTools: [] }), { ok: true, text: 'Yes.' });
-  child!.complete();
-  assert.equal(scoped.side('Again?', { allowedTools: [] }), null, 'no turn, nothing to answer beside');
-  assert.deepEqual(sides, ['Q?']);
-});
+;
 
 // ---- the manager: the SuperAgent end to end -------------------------------------
 

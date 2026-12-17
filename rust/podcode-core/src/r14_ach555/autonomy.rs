@@ -23,7 +23,9 @@ impl CommsTokens for Tokens {
     }
 }
 struct Idle;
-impl TurnHost for Idle {}
+impl TurnHost for Idle {
+    fn busy(&self, agent: &str) -> bool { agent == "sup" }
+}
 struct Team {
     root: tempfile::TempDir,
     core: Arc<Runtime>,
@@ -77,6 +79,8 @@ impl Team {
         let agent = |id: &str, name: &str, role: &str| json!({"id":id,"name":name,"role":role,"engine":"claude","projectIds":["web"],"status":"idle","currentTask":{"source":"user","summary":"Go"}});
         std::fs::write(root.path().join("state.json"),json!({"projects":[{"id":"web","name":"web","path":dir,"code":"WEB"}],"agents":[agent("sup","SuperAgent","super"),agent("ada","Ada","dev"),agent("rhea","Rhea","reviewer")],"settings":{"superQuietFrom":"00:00","superQuietTo":"00:00","superMaxCreatesPerDay":1,"superAutonomy":"full","messageLimit":0}}).to_string()).unwrap();
         let core = Runtime::boot(root.path(), vec![]).unwrap();
+        // Boot clears interrupted turns; establish the test caller after recovery.
+        core.store.lock().await.agent_mut("sup").unwrap()["currentTask"] = json!({"source":"user","summary":"Go"});
         let issues = Arc::new(Issues::new(&core));
         let comms = Arc::new(Comms::default());
         comms.set_tokens(Arc::new(Tokens));

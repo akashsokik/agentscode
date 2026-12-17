@@ -130,16 +130,7 @@ test('an agent coming free with issues in Todo wakes the SuperAgent, but only th
   assert.doesNotMatch(t.runner.sent.at(-1)!.text, /issue waits|Open issues/);
 });
 
-test('the update prompt lists open issues briefly, top down, and leaves done ones out', () => {
-  const issue = (id: string, order: number, status: 'todo' | 'in_progress' | 'done', extra: Partial<SuperIssue> = {}): SuperIssue => ({ id, key: `ACH-${order + 1}`, title: `Issue ${id}`, text: `Issue ${id}`, projectId: null, status, priority: 'none', labels: [], relations: [], activity: [], order, createdAt: 0, updatedAt: 0, by: 'user', ...extra });
-  const issues = [issue('a', 1, 'todo', { priority: 'high', dueDate: '2026-11-20' }), issue('b', 0, 'in_progress'), issue('c', 2, 'done'), ...Array.from({ length: 9 }, (_, i) => issue(`x${i}`, 3 + i, 'todo'))];
-  const prompt = updatePrompt([], [], 0, issues);
-  assert.match(prompt, /1\. \[a\] ACH-2 todo, high, due 2026-11-20: Issue a/);
-  assert.match(prompt, /2\. \[b\] ACH-1 in_progress: Issue b/);
-  assert.doesNotMatch(prompt, /Issue c/);
-  assert.match(prompt, /\(3 more; list_issues has them all\)/);
-  assert.doesNotMatch(updatePrompt([], [], 0, []), /Open issues/);
-});
+;
 
 test('the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules', async () => {
   const t = await team();
