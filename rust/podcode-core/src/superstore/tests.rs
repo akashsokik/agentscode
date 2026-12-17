@@ -500,3 +500,45 @@ fn parsing_preserves_nested_javascript_index_order_and_ordinary_key_order() {
     assert_eq!(serde_json::to_string(&value).unwrap(),
         r#"{"z":[{"0":3,"2":{"1":0,"s":1},"10":0,"4294967294":5,"first":true,"4294967295":null,"02":2}],"a":"end"}"#);
 }
+
+/// ACH-436, ACH-564: tests/staleReviewEvents.test.ts "the staleness rules, on their own" for
+/// sentBackStale and sentBackNotice, with its vectors, and currentSentBack's one line.
+#[test]
+fn a_sent_back_notice_is_checked_against_the_issue_as_it_is_now() {
+    use super::issues::{current_sent_back, sent_back_notice, sent_back_stale};
+    use serde_json::json;
+    let sha = |c: &str| format!("{c}1").repeat(20);
+    let submit = |s: &str| json!({ "at": 1, "by": { "kind": "agent", "id": "a" }, "kind": "status", "from": "in_progress", "to": "in_review", "text": format!("Submitted feat/XY-1 at {s}.") });
+    let fail = |findings: &str| vec![
+        json!({ "at": 2, "by": { "kind": "agent", "id": "r" }, "kind": "comment", "text": format!("Review failed: {findings}") }),
+        json!({ "at": 2, "by": { "kind": "agent", "id": "r" }, "kind": "status", "from": "in_review", "to": "in_progress", "text": "review failed" }),
+    ];
+    let with = |status: &str, activity: Vec<serde_json::Value>| json!({ "key": "XY-1", "status": status, "claim": { "agentId": "a", "claimedAt": 0, "leaseUntil": 1 }, "activity": activity }).as_object().unwrap().clone();
+    let base = || { let mut a = vec![submit(&sha("a"))]; a.extend(fail("at a1a1a1a: no test.")); a };
+    let issue = with("in_progress", base());
+    assert_eq!(sent_back_stale(&issue, "a", "at a1a1a1a: no test."), None);
+    assert_eq!(sent_back_stale(&issue, "a", "at  a1a1a1a:\nno test. "), None, "the findings compare by their words");
+    assert_eq!(sent_back_stale(&issue, "b", "at a1a1a1a: no test.").as_deref(), Some("XY-1 is not yours now"));
+    assert_eq!(sent_back_stale(&with("in_review", base()), "a", "x").as_deref(), Some("XY-1 is in review now"));
+    assert_eq!(sent_back_stale(&with("done", base()), "a", "x").as_deref(), Some("XY-1 is done now"));
+    let mut reviewed_again = base();
+    reviewed_again.extend(fail("at a1a1a1a: other."));
+    assert_eq!(sent_back_stale(&with("in_progress", reviewed_again), "a", "at a1a1a1a: no test.").as_deref(), Some("a later review of XY-1 replaced it"));
+    let mut resubmitted = base();
+    resubmitted.push(submit(&sha("b")));
+    assert_eq!(sent_back_stale(&with("in_progress", resubmitted), "a", "at a1a1a1a: no test.").as_deref(), Some("XY-1 was submitted again since that review"));
+
+    let notice = "PodCode (ACH-131): Rhea reviewed XY-1 \"T\" and it failed. Their findings:\nat a1a1a1a: no test.\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue XY-1 for another review.";
+    assert_eq!(sent_back_notice(notice), Some(("XY-1".to_string(), "at a1a1a1a: no test.".to_string())));
+    assert_eq!(sent_back_notice("Something else"), None);
+    let lines = "PodCode (ACH-131): Rhea reviewed XY-1 \"A \"quoted\" title\" and it failed. Their findings:\none\n\ntwo\n\nIt is in progress with you again. Fix it.";
+    assert_eq!(sent_back_notice(lines), Some(("XY-1".to_string(), "one\n\ntwo".to_string())), "findings of several paragraphs");
+
+    // currentSentBack: unchanged while it holds; one line when it is out of date or the issue is gone.
+    assert_eq!(current_sent_back(notice, "a", |_| Some(issue.clone())), notice);
+    assert_eq!(current_sent_back("Any other prompt", "a", |_| panic!("not looked up")), "Any other prompt");
+    assert_eq!(current_sent_back(notice, "a", |key| { assert_eq!(key, "XY-1"); Some(with("done", base())) }),
+        "PodCode (ACH-436): an earlier notice that XY-1 failed review is out of date, so it was not delivered: XY-1 is done now. Nothing to do for it.");
+    assert_eq!(current_sent_back(notice, "a", |_| None),
+        "PodCode (ACH-436): an earlier notice that XY-1 failed review is out of date, so it was not delivered: XY-1 is gone. Nothing to do for it.");
+}

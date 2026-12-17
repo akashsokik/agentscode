@@ -136,3 +136,42 @@ async fn a_users_post_finds_mentions_retries_by_send_id_and_a_removed_channel_ta
     assert!(core.store.lock().await.channel(&id).is_none(), "the channel is gone");
     assert!(!images.exists(), "and its images with it");
 }
+
+/// ACH-558: a user's channel post with an image gives each agent it names its own copy, under the
+/// same id in the agent's attachments (manager.ts: `attachments.adopt` for each recipient), so the
+/// agent's transcript shows it and it outlives the channel.
+#[tokio::test]
+async fn a_channel_posts_image_is_copied_to_each_agent_it_names() {
+    // A 1x1 PNG.
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    let dir = seeded(json!({
+        "agents": [{ "id": "a1", "name": "Ada", "role": "dev", "projectIds": null }, { "id": "b1", "name": "Bo", "role": "dev", "projectIds": null }],
+        "projects": [], "messages": [], "conversations": []
+    }));
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let comms = Comms::default();
+    let channel = comms.with_channels(&core, |c, cx| c.create(cx, &json!({ "name": "general", "memberIds": ["a1", "b1"] }))).await.unwrap();
+    let id = js::string(channel.get("id"));
+    let image = "0f8fa1d2-3c4b-4d5e-8f90-123456789abc.png";
+    let stored = dir.path().join("channel-attachments").join(&id);
+    std::fs::create_dir_all(&stored).unwrap();
+    std::fs::write(stored.join(image), PNG).unwrap();
+    let post = comms.post_as_user(&core, &id, &json!({ "text": "", "mentions": ["a1", "b1"], "images": [image] })).await.unwrap();
+    assert_eq!(post["images"][0]["id"], image);
+    for agent in ["a1", "b1"] {
+        let own = dir.path().join("attachments").join(agent).join(image);
+        assert_eq!(std::fs::read(&own).ok().as_deref(), Some(PNG), "{agent} has its own copy at {}", own.display());
+    }
+    // The same image named again is the copy already there, not an error.
+    let host = adopt_images(dir.path(), "a1", &[json!({ "attachment": post["images"][0], "path": stored.join(image) })]).unwrap();
+    assert_eq!(host[0]["path"], json!(dir.path().join("attachments").join("a1").join(image)), "the task carries the agent's copy, not the channel's file");
+    assert_eq!(host[0]["attachment"], post["images"][0]);
+    // The channel goes, with its uploads; the agents keep theirs.
+    comms.remove_channel(&core, &id).await.unwrap();
+    assert!(!stored.exists());
+    assert!(dir.path().join("attachments").join("a1").join(image).exists());
+}

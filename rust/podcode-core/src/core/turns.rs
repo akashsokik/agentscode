@@ -443,7 +443,11 @@ impl TurnHost for Seams {
             if view.switching.contains(agent) { return Err("The agent engine is switching. Try again in a moment.".into()); }
             if view.agents.get(agent).is_some_and(|a| a.runner && !a.accepting) { return Err("The agent session is closing. Try again in a moment.".into()); }
         }
-        self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())
+        self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())?;
+        // Busy from now, before the loop's next snapshot says so: a second post right after this one
+        // finds the agent in a turn, and its delivery stays queued (ACH-557).
+        self.0.view.write().unwrap_or_else(|e| e.into_inner()).agents.entry(agent.to_string()).or_default().busy = true;
+        Ok(())
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
     fn turn_alive(&self, agent: &str, now: f64) -> bool {
@@ -1006,7 +1010,7 @@ impl Loop {
     /// queued as work, in order.
     fn scoped_call(&mut self, store: &mut Store, agent: &str, f: impl FnOnce(&mut ScopedRunner, &mut dyn ScopedHost)) {
         let Some(mut runner) = self.rt.scoped.remove(agent) else { return };
-        let mut host = SHost { agent, core: &self.core, store, providers: &mut self.rt.providers, st: &mut self.st, comms: self.comms.as_deref(), engines: self.engines.as_ref(), mcp: self.mcp.as_ref(), host_binary: self.host_binary.clone(), back: &self.back, work: Vec::new() };
+        let mut host = SHost { agent, core: &self.core, store, providers: &mut self.rt.providers, st: &mut self.st, comms: self.comms.as_deref(), issues: self.issues.issues(), engines: self.engines.as_ref(), mcp: self.mcp.as_ref(), host_binary: self.host_binary.clone(), back: &self.back, work: Vec::new() };
         f(&mut runner, &mut host);
         let work = std::mem::take(&mut host.work);
         self.rt.scoped.insert(agent.to_string(), runner);
@@ -1970,7 +1974,7 @@ impl Loop {
 
     /// The provider's next queued turn (external.ts finish's `this.run(next)`).
     fn provider_send(&mut self, store: &mut Store, agent: &str, generation: u64, input: Input) {
-        let mut host = SHost { agent, core: &self.core, store, providers: &mut self.rt.providers, st: &mut self.st, comms: self.comms.as_deref(), engines: self.engines.as_ref(), mcp: self.mcp.as_ref(), host_binary: self.host_binary.clone(), back: &self.back, work: Vec::new() };
+        let mut host = SHost { agent, core: &self.core, store, providers: &mut self.rt.providers, st: &mut self.st, comms: self.comms.as_deref(), issues: self.issues.issues(), engines: self.engines.as_ref(), mcp: self.mcp.as_ref(), host_binary: self.host_binary.clone(), back: &self.back, work: Vec::new() };
         let _ = host.send(generation, &input);
         let work = std::mem::take(&mut host.work);
         self.st.work.extend(work);
@@ -2273,6 +2277,8 @@ struct SHost<'a> {
     providers: &'a mut HashMap<(String, u64), Provider>,
     st: &'a mut Shared,
     comms: Option<&'a Comms>,
+    /// The issues, for a sent-back prompt checked again as it is about to run (ACH-436, ACH-564).
+    issues: Option<Arc<super::issues::Issues>>,
     engines: Option<&'a Value>,
     mcp: Option<&'a McpLaunch>,
     host_binary: Option<PathBuf>,
@@ -2517,9 +2523,15 @@ impl ScopedHost for SHost<'_> {
         let built = Instructions::read(self.core, self.store, &agent);
         // preparePrompt, then (where the engine needs it) instructions(), in TypeScript's order.
         let prepared = if as_typed { input.text.clone() } else {
-            let mailed = match self.comms {
-                Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &input.text)).unwrap_or_else(|_| input.text.clone()),
+            // currentSentBack (ACH-436): a failed-review notice that waited behind a turn is checked
+            // against the issue as it is now; out of date, one line says so instead.
+            let text = match &self.issues {
+                Some(issues) => podcode_core::superstore::current_sent_back(&input.text, self.agent, |key| issues.store.issue_by_ref(key).ok()),
                 None => input.text.clone(),
+            };
+            let mailed = match self.comms {
+                Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &text)).unwrap_or_else(|_| text.clone()),
+                None => text.clone(),
             };
             // withSideNotes, withIssueUpdates, withHeldNotes: what came since the session's last turn.
             let sides = match self.comms {
