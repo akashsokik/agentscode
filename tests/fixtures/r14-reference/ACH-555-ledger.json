@@ -3390,9 +3390,9 @@
           "column": 76,
           "test": "shared fixture/helper",
           "source": "assert.equal(r.status, 0, `${cmd}\\n${r.stderr}`)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 38,
@@ -3525,90 +3525,90 @@
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal((await push('deadbeefdeadbeefdeadbeef')).status, 1, 'a made-up token')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 116,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal((await push('a'.repeat(24))).status, 1, 'a forged token file')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 120,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal(r0.status, 1, 'another repository')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 121,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.match(r0.stderr, /did not take the token: the token is for old on \\/some\\/other\\/repo only/)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 125,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal(r1.status, 1, 'another branch')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 126,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.match(r1.stderr, /the token is for old only; it is still good for that push/)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 128,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal(r.status, 0, r.stderr)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 129,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.match(r.stderr, /the force-push you approved, once/)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 131,
           "column": 5,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal((await push(token)).status, 1, 'used once')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 133,
           "column": 3,
           "test": "'a force-push you approved: one feature branch on that project\\'s remote, once; a token file, a made-up token, another branch or repo do nothing (T7, Rhea round 4)'",
           "source": "assert.equal(redeemOverride('not-a-token', '').ok, false)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the real pre-push check listener with one-time approved-token redemption. Native token and wrapper units cover refusal vectors separately, but not this end-to-end check-listener token consumption, fake-token-file refusal and branch/remote binding."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::an_approved_force_push_is_one_feature_branch_on_the_projects_remote_once",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. Line 25 is setup()'s ok helper, Live::ok in every Live case."
         },
         {
           "line": 137,
@@ -3696,36 +3696,36 @@
           "column": 5,
           "test": "'a changed pre-push is put back before the push (T12) and before each turn, and said'",
           "source": "assert.equal(r.status, 1, r.stderr)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the live check-listener repair after tampering and the turn-start prepare notification. Native fail-closed tests have no repair listener and cannot replace these successful repair/warning assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_changed_pre_push_is_put_back_before_the_push_and_before_each_turn",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 196,
           "column": 5,
           "test": "'a changed pre-push is put back before the push (T12) and before each turn, and said'",
           "source": "assert.match(r.stderr, /PodCode refused this push/)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the live check-listener repair after tampering and the turn-start prepare notification. Native fail-closed tests have no repair listener and cannot replace these successful repair/warning assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_changed_pre_push_is_put_back_before_the_push_and_before_each_turn",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 198,
           "column": 5,
           "test": "'a changed pre-push is put back before the push (T12) and before each turn, and said'",
           "source": "assert.deepEqual(ensurePushGuard(), ['bin/git'])",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the live check-listener repair after tampering and the turn-start prepare notification. Native fail-closed tests have no repair listener and cannot replace these successful repair/warning assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_changed_pre_push_is_put_back_before_the_push_and_before_each_turn",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 199,
           "column": 5,
           "test": "'a changed pre-push is put back before the push (T12) and before each turn, and said'",
           "source": "assert.deepEqual(ensurePushGuard(), [])",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain the live check-listener repair after tampering and the turn-start prepare notification. Native fail-closed tests have no repair listener and cannot replace these successful repair/warning assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_changed_pre_push_is_put_back_before_the_push_and_before_each_turn",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 207,
@@ -3750,54 +3750,54 @@
           "column": 7,
           "test": "'PodCode\\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run'",
           "source": "assert.ifError(r.error)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain login and interactive shell startup coverage, including user BASH_ENV/ZDOTDIR execution and idempotent PATH. The native command-vector port does not reproduce these shell startup modes and environment restoration assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::podcodes_git_stays_first_in_login_shells_and_the_users_startup_files_still_run",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. assert.ifError is the spawn error: only a missing shell skips, any other error panics."
         },
         {
           "line": 226,
           "column": 7,
           "test": "'PodCode\\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run'",
           "source": "assert.equal(r.status, 0, `${shell} ${flag}: status=${r.status}; ${r.stderr}`)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain login and interactive shell startup coverage, including user BASH_ENV/ZDOTDIR execution and idempotent PATH. The native command-vector port does not reproduce these shell startup modes and environment restoration assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::podcodes_git_stays_first_in_login_shells_and_the_users_startup_files_still_run",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. assert.ifError is the spawn error: only a missing shell skips, any other error panics."
         },
         {
           "line": 227,
           "column": 7,
           "test": "'PodCode\\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run'",
           "source": "assert.equal(r.stdout.trim().split('\\n').pop(), expected, `${shell} ${flag}`)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain login and interactive shell startup coverage, including user BASH_ENV/ZDOTDIR execution and idempotent PATH. The native command-vector port does not reproduce these shell startup modes and environment restoration assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::podcodes_git_stays_first_in_login_shells_and_the_users_startup_files_still_run",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. assert.ifError is the spawn error: only a missing shell skips, any other error panics."
         },
         {
           "line": 235,
           "column": 3,
           "test": "'PodCode\\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run'",
           "source": "assert.equal(r.stdout.trim(), shim)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain login and interactive shell startup coverage, including user BASH_ENV/ZDOTDIR execution and idempotent PATH. The native command-vector port does not reproduce these shell startup modes and environment restoration assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::podcodes_git_stays_first_in_login_shells_and_the_users_startup_files_still_run",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. assert.ifError is the spawn error: only a missing shell skips, any other error panics."
         },
         {
           "line": 244,
           "column": 3,
           "test": "'PodCode\\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run'",
           "source": "assert.deepEqual(pushGuardEnv({ PATH: '/usr/bin' }, '/h').PATH, '/h/bin:/usr/bin')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain login and interactive shell startup coverage, including user BASH_ENV/ZDOTDIR execution and idempotent PATH. The native command-vector port does not reproduce these shell startup modes and environment restoration assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::podcodes_git_stays_first_in_login_shells_and_the_users_startup_files_still_run",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. assert.ifError is the spawn error: only a missing shell skips, any other error panics."
         },
         {
           "line": 245,
           "column": 3,
           "test": "'PodCode\\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run'",
           "source": "assert.equal(pushGuardEnv(pushGuardEnv({ PATH: '/usr/bin' }, '/h'), '/h').PATH, '/h/bin:/usr/bin', 'not added twice')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain login and interactive shell startup coverage, including user BASH_ENV/ZDOTDIR execution and idempotent PATH. The native command-vector port does not reproduce these shell startup modes and environment restoration assertions."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::podcodes_git_stays_first_in_login_shells_and_the_users_startup_files_still_run",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. assert.ifError is the spawn error: only a missing shell skips, any other error panics."
         },
         {
           "line": 255,
@@ -3840,198 +3840,198 @@
           "column": 128,
           "test": "'main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)'",
           "source": "assert.equal(r.status, 0, r.stderr)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain actual Git origin/HEAD and init.defaultBranch resolution by mainLines. Native protected-ref string tests do not prove repository discovery, feature-branch exclusion or remote-prefix stripping."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::main_lines_read_origin_head_without_its_remote_and_init_default_branch",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. mainLines is super_commands.rs main_lines, the one take_action force_push uses."
         },
         {
           "line": 279,
           "column": 73,
           "test": "'main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)'",
           "source": "assert.ok(lines.has(name), name)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain actual Git origin/HEAD and init.defaultBranch resolution by mainLines. Native protected-ref string tests do not prove repository discovery, feature-branch exclusion or remote-prefix stripping."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::main_lines_read_origin_head_without_its_remote_and_init_default_branch",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. mainLines is super_commands.rs main_lines, the one take_action force_push uses."
         },
         {
           "line": 280,
           "column": 3,
           "test": "'main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)'",
           "source": "assert.ok(!lines.has('feature/brainy-orca'), 'the checkout\\'s own branch is a feature branch')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain actual Git origin/HEAD and init.defaultBranch resolution by mainLines. Native protected-ref string tests do not prove repository discovery, feature-branch exclusion or remote-prefix stripping."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::main_lines_read_origin_head_without_its_remote_and_init_default_branch",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. mainLines is super_commands.rs main_lines, the one take_action force_push uses."
         },
         {
           "line": 284,
           "column": 3,
           "test": "'main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)'",
           "source": "assert.ok(lines.has('production'), [...lines].join(' '))",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain actual Git origin/HEAD and init.defaultBranch resolution by mainLines. Native protected-ref string tests do not prove repository discovery, feature-branch exclusion or remote-prefix stripping."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::main_lines_read_origin_head_without_its_remote_and_init_default_branch",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. mainLines is super_commands.rs main_lines, the one take_action force_push uses."
         },
         {
           "line": 285,
           "column": 3,
           "test": "'main lines: origin/HEAD read without its remote, init.defaultBranch, and the usual names; never the checked-out feature branch (Rhea follow-ups M1, L1)'",
           "source": "assert.ok(!lines.has('origin/production'))",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain actual Git origin/HEAD and init.defaultBranch resolution by mainLines. Native protected-ref string tests do not prove repository discovery, feature-branch exclusion or remote-prefix stripping."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::main_lines_read_origin_head_without_its_remote_and_init_default_branch",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. mainLines is super_commands.rs main_lines, the one take_action force_push uses."
         },
         {
           "line": 291,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.equal(r.status, 0, r.stderr)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 293,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.ok(remotes.includes('/srv/repos/web.git'), remotes.join(' '))",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 294,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.ok(remotes.includes('fake:web.git'), 'and the raw value')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 295,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.equal(safeRemote('https://x-token:secret123@github.com/o/r.git'), 'https://github.com/o/r.git')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 296,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.equal(safeRemote('git@github.com:o/r.git'), 'git@github.com:o/r.git', 'an scp-style address has a user, not a secret')",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 299,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.equal(miss.ok, false)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 300,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.doesNotMatch(miss.why ?? '', /secret123|x-token/)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 301,
           "column": 3,
           "test": "'push remotes are what git pushes to (insteadOf applied, Rhea L7); a refusal never shows credentials (L8)'",
           "source": "assert.match(miss.why ?? '', /on https:\\/\\/github\\.com\\/o\\/r only/)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain pushRemotes URL insteadOf resolution and raw URL preservation, together with credential-redaction assertions. The native redaction unit matches the latter, but the repository remote discovery assertions do not yet have an equivalent tested native seam."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::push_remotes_apply_instead_of_and_a_refusal_never_shows_credentials",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard. pushRemotes is super_commands.rs push_remotes."
         },
         {
           "line": 309,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.equal(fixture.status, 0, fixture.stderr)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 310,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.ok(fs.existsSync(path.join(dir, '.git')))",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 312,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.equal(s.sh(dir, 'git -c alias.st=status -c include.path=/dev/null status -s').status, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 316,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.equal(ff.status, 0, ff.stderr)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 320,
           "column": 5,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.notEqual(r.status, 0, cmd)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 321,
           "column": 5,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.match(r.stderr, /PodCode refused/, cmd)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 324,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.equal(disablesPushGuard('git -c core.hooksPath=/dev/null init -q repo'), null)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 325,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.equal(disablesPushGuard('git -c core.hooksPath=/dev/null commit -qm x'), null)",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         },
         {
           "line": 326,
           "column": 3,
           "test": "'a hooks-path override on init, commit or config runs under the shim; a push drops it, so the check still runs (test fixtures, ac7b814 regression)'",
           "source": "assert.ok(disablesPushGuard('git -c core.hooksPath=/dev/null push -f origin main'))",
-          "disposition": "retained-reference",
-          "target": "tests/pushGuard.test.ts",
-          "reason": "Retain init/commit/config hook overrides and successful fast-forward push through the check listener. Native bypass refusal tests do not prove that non-push fixture overrides remain usable or that allowed pushes still run the listener."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/push_guard.rs::a_hooks_path_override_runs_except_on_a_push_where_it_is_dropped",
+          "reason": "ACH-578: ported with the same literal inputs and expectations to a real repository, real git and real shells. The guard is written and served by the real process family (families/process.rs boot, its open /api/push-guard/check and /redeem routes on a loopback port) as under core=rust, instead of a test listener calling the TypeScript helpers; tokens come from the process overrides take_action force_push issues into, and the turn-start check is Runtime::ensure_push_guard."
         }
       ]
     },

@@ -28,7 +28,6 @@ tests/eyes.test.ts
 tests/fileCache.test.ts
 tests/frontDoor.test.ts
 tests/providerResources.test.ts
-tests/pushGuard.test.ts
 tests/remoteHardening.test.ts
 tests/remoteMessaging.test.ts
 tests/remotePrsUsage.test.ts
