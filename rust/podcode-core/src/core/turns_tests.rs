@@ -935,6 +935,8 @@ async fn live_access_stages_instructions_before_contacting_the_provider() {
     core.store.lock().await.agent_mut("r").unwrap()["autonomy"] = json!("ask");
     let home = dir.path().join("agents/r");
     let soul = home.join("soul.md");
+    // Boot made Rex's home (ACH-566); a folder where soul.md belongs makes the write fail.
+    std::fs::remove_file(&soul).unwrap();
     std::fs::create_dir_all(&soul).unwrap();
     let patch = json!({"autonomy":"edits","instructions":"  revised  "});
     assert_eq!(update_agent(&core, "r", &patch).await.unwrap_err().status, 500);
@@ -957,7 +959,9 @@ async fn live_access_stages_instructions_before_contacting_the_provider() {
             assert_eq!(result.unwrap_err().status, 502);
             assert_eq!(std::fs::read_to_string(&soul).unwrap(), "previous\n");
         }
-        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "no staged file left behind");
+        // Beside soul.md, only the workspace boot made for an agent on all projects (ACH-566).
+        let left: Vec<String> = std::fs::read_dir(&home).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n != "workspace").collect();
+        assert_eq!(left, ["soul.md"], "no staged file left behind");
     }
 }
 
@@ -970,6 +974,8 @@ async fn live_access_keeps_a_linked_instructions_file() {
     let target = dir.path().join("custom.md");
     std::fs::write(&target, "old").unwrap();
     let link = home.join("soul.md");
+    // Boot seeded Rex's soul.md (ACH-566); a linked one replaces it.
+    std::fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink("../../custom.md", &link).unwrap();
     let agent = podcode_core::dreams::Agent { id: "r".into(), name: "Rex".into(), instructions: "old".into() };
     let staged = super::super::lifecycle::homes(&core).prepare_soul(&agent, "new").unwrap();
