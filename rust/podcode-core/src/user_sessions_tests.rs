@@ -55,3 +55,16 @@ fn a_sign_in_goes_only_to_a_path_on_this_server() {
         assert_eq!(safe_next(to), want, "{to:?}");
     }
 }
+
+/// tests/userAuth.test.ts:168-185, its session lines (R14 final, ACH-556): a browser session is
+/// allowed when made, and not 12 hours and a millisecond later (the original moved Date.now by
+/// 12 * 60 * 60 * 1000 + 1).
+#[test]
+fn browser_sessions_expire() {
+    static AT: AtomicU64 = AtomicU64::new(9_000_000);
+    let s = UserSessions::with_clock(|| AT.load(Ordering::SeqCst));
+    let session = s.new_browser_session();
+    assert!(s.allows(&session));
+    AT.store(9_000_000 + 12 * 60 * 60 * 1000 + 1, Ordering::SeqCst);
+    assert!(!s.allows(&session));
+}

@@ -909,3 +909,22 @@ async fn the_undefined_marker_never_leaves_the_core_in_state_or_on_the_socket() 
     door.core.shutdown();
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
+
+/// tests/userAuth.test.ts:159-166 (R14 final, ACH-556): an API made without a key refuses everything
+/// rather than being open. The core with no user's key given (the front door before the desktop app
+/// hands it over) answers 401, marked as the key's refusal, whatever key is sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_api_made_without_a_key_refuses_everything_rather_than_being_open() {
+    let dir = temp("no-key");
+    let core = Runtime::boot(&dir, super::services()).unwrap();
+    let context = crate::family::Context::new(dir.clone(), 1, None);
+    context.set_core(core.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream: 1, hooks: Arc::new(NoHooks), families: Vec::new(), context }))));
+    assert_eq!(send(port, "GET", "/api/state", &[]).await.0, 401);
+    assert_eq!(send(port, "GET", "/api/state", &[key()]).await.0, 401, "no key was ever given, so none is right");
+    assert_eq!(send(port, "GET", "/api/state", &[("x-podcode-user", String::new())]).await.0, 401, "an empty key is not the missing one");
+    core.shutdown();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
