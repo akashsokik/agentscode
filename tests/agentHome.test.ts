@@ -1,11 +1,11 @@
+import { nativeCases } from './fixtures/r14-reference/native560.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import type { Agent, MemoryEntry } from '../shared/types.ts';
-import { AgentHomes, looksSecret, MEMORY_LIMIT, parseMemory, renderMemory, reservedHomeFile, workspacePath } from '../server/agentHome.ts';
-import { ownFileProblem } from '../server/agents/claude.ts';
+import { AgentHomes, MEMORY_LIMIT, renderMemory, workspacePath } from '../server/agentHome.ts';
 import { systemInstructions } from '../server/agents/runner.ts';
 import { codexArgs, CodexRunner } from '../server/agents/codex.ts';
 import type { RunnerHooks, TurnResult } from '../server/agents/runner.ts';
@@ -212,32 +212,6 @@ test('the session hook records the folder a session started in', async () => {
   assert.equal(nova.sessionCwd, fs.realpathSync(path.join(h.nova.home, 'workspace')));
   runner.ctx.hooks.session('nova-session');
   assert.equal(nova.sessionCwd, runner.ctx.cwd, 'the same session keeps its folder');
-});
-
-test("edit tools may not write an agent's own home files, in any mode; its workspace is its own", () => {
-  const home = tempDir('own-files');
-  const workspace = path.join(home, 'workspace');
-  fs.mkdirSync(workspace, { recursive: true });
-  const denied = (tool: string, input: Record<string, unknown>) => ownFileProblem(home, workspace, tool, input);
-  assert.match(denied('Write', { file_path: path.join(home, 'soul.md') })!, /only PodCode and the user edit/);
-  assert.ok(denied('Edit', { file_path: '../memory.md' }), 'relative to the cwd');
-  assert.ok(denied('MultiEdit', { file_path: path.join(home, 'history', 'memory-x.md') }));
-  assert.ok(denied('Write', { file_path: path.join(fs.realpathSync(home), 'dreams.jsonl') }), 'through the real path too');
-  assert.ok(denied('Write', { file_path: path.join(home, 'SOUL.MD') }), 'in any case, as macOS names are');
-  fs.symlinkSync(path.join(home, 'soul.md'), path.join(workspace, 'link.md'));
-  assert.ok(denied('Write', { file_path: path.join(workspace, 'link.md') }), 'through a symlink');
-  for (const name of ['soul.md', 'memory.md', 'memory.md.tmp', 'soul.proposed.md', 'soul.proposed.json', 'dreams.jsonl', 'dreams.md', 'dream-reverts.jsonl', 'dreaming.jsonl', '.dream.json', '.dream.lock', '.prompt.json', 'history/soul-1.md']) {
-    assert.ok(reservedHomeFile(name), name);
-  }
-  // Anything else in the home stays its own: notes saved there before it had a workspace.
-  for (const name of ['report.md', 'notes.ipynb', 'scratch/a.txt', 'soul-notes.md', 'workspace/x.md']) assert.equal(reservedHomeFile(name), false, name);
-  assert.equal(denied('Edit', { file_path: path.join(home, 'report.md') }), null);
-  assert.equal(denied('NotebookEdit', { notebook_path: path.join(home, 'notes.ipynb') }), null);
-  assert.equal(denied('Write', { file_path: path.join(workspace, 'notes.md') }), null);
-  assert.equal(denied('Write', { file_path: 'draft.md' }), null);
-  assert.equal(denied('Write', { file_path: '/tmp/elsewhere.md' }), null);
-  assert.equal(denied('Read', { file_path: path.join(home, 'soul.md') }), null, 'reading is fine');
-  assert.equal(ownFileProblem(undefined, workspace, 'Write', { file_path: path.join(home, 'soul.md') }), null);
 });
 
 test('remember and forget keep memory.md: duplicates, secrets and the cap', async () => {
@@ -502,77 +476,6 @@ test('transcript rows say what was remembered and forgotten', () => {
   assert.equal(mcpSummary(COMMS_SERVER, 'remember', {}, ''), `${COMMS_SERVER}.remember`);
 });
 
-test('memory.md round-trips, including text that looks like markup', () => {
-  const entries: MemoryEntry[] = [
-    { id: '0a1b2c3d', text: '# not a heading', createdAt: Date.parse('2026-11-05T17:00:00Z') },
-    { id: '1a2b3c4d', text: 'Why: this is the text, not the reason', why: 'Edge case.', createdAt: Date.parse('2026-11-05T17:01:00Z') },
-    { id: '2a3b4c5d', text: '\\backslash first', createdAt: Date.parse('2026-11-05T17:02:00Z') },
-  ];
-  assert.deepEqual(parseMemory(renderMemory('Ada', entries)), entries);
-  assert.ok(!looksSecret('Use the staging database for migrations.'));
-  assert.ok(!looksSecret('The file is src/components/AgentPicker.tsx'));
-  // Branch names, folders and long identifiers are not keys.
-  assert.ok(!looksSecret('Branch feat/channelImagePasteV2WithComposerTray holds the composer work'));
-  assert.ok(!looksSecret('pwd: /Users/u/Workspace/fun-projects/agent-comms-harness is the main checkout'));
-  assert.ok(!looksSecret('Use useComposerImagesWithUploaderAndKey2 for both composers'));
-  assert.ok(looksSecret('Staging uses Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz as its key'));
-  // .env-style and snake_case names given a literal value.
-  for (const text of [
-    'DB_PASSWORD=hunter2hunter2',
-    'OPENAI_API_KEY=abcdef123456',
-    'MY_SERVICE_TOKEN: 8f7e6d5c4b3a',
-    'aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-    'export GITHUB_TOKEN="0123456789abcdef"',
-    'clientSecret: q8w7e6r5t4y3',
-    'The db password is hunter2hunter2',
-    'AWS secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-    // Literal values that only start like a reference: one character does not make one.
-    'DB_PASSWORD=.hunter2hunter2',
-    'DB_PASSWORD=/hunter2hunter2',
-    'DB_PASSWORD=~hunter2hunter2',
-    'API_KEY={abc123def456}',
-    'API_KEY=<abc123def456>',
-    'API_KEY=%abc123def%x',
-    'password: the-real-pass-9921',
-    'DB_PASSWORD=$ecr3t@pass',
-    'password: keychain42pass',
-  ]) assert.ok(looksSecret(text), text);
-  // Where a secret lives is fine to remember, and so are long names.
-  for (const text of [
-    'token = process.env.GITHUB_TOKEN in scripts/release.ts',
-    'api_key: process.env.OPENAI_API_KEY',
-    'DB_PASSWORD=$DB_PASSWORD in the compose file',
-    'DB_PASSWORD=${DB_PASSWORD}',
-    "token = os.environ['GITHUB_TOKEN']",
-    'secret: ${{ secrets.NPM_TOKEN }} in the workflow',
-    'password: see 1Password item "PodCode GitHub"',
-    'The token budget is 4000 tokens; max_tokens: 4096',
-    'Test fixture MyComponentWithVeryLongName2Test3Case4Props is fine',
-    'The password is stored in the macOS keychain',
-    // Whole reference forms are where a secret lives, not the secret.
-    'DB_PASSWORD=%DB_PASSWORD%',
-    'API_KEY={{ api_key }}',
-    'OPENAI_API_KEY=<your-key>',
-    'token: op://vault/item/field',
-    'API_KEY=~/.secrets/key',
-    'token_file: /etc/app/token',
-    'TOKEN=process.env["TOKEN"]',
-    "PASS=os.getenv('PASS')",
-    'password: stored in the keychain',
-    'password: keychain item PodCode',
-    // Base64 image data is a picture, not a key.
-    'Base64 image prefix iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk',
-  ]) assert.ok(!looksSecret(text), text);
-  assert.ok(looksSecret('-----BEGIN OPENSSH PRIVATE KEY-----'));
-
-  // Homes are per agent, and a fresh home starts from the instructions.
-  const homes = new AgentHomes(tempDir('homes'));
-  const agent = { id: 'z9', name: 'Zed', instructions: 'Be brief.' } as Agent;
-  homes.ensure(agent);
-  assert.equal(homes.readSoul(agent), 'Be brief.');
-  assert.deepEqual(homes.memory(agent), []);
-});
-
 test('Codex gives a new thread the full instructions, and a resumed one only what changed', async t => {
   const dir = tempDir('codex-home');
   const bin = path.join(dir, 'codex');
@@ -652,3 +555,5 @@ test('over the limit, an update or merge that makes memory shorter goes through;
   assert.throws(() => homes.merge(agent, [big[5].id, big[6].id], 'Fact 0, short.'), e => status(e) === 409);
   assert.throws(() => homes.merge(agent, [big[5].id, 'gone0000'], 'x'), e => status(e) === 404);
 });
+
+nativeCases('agentHome');

@@ -1,12 +1,12 @@
+import { nativeCases } from './fixtures/r14-reference/native560.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { ANTIGRAVITY_NO_SUPER } from '../server/agents/antigravity.ts';
 import type { AgentHomes } from '../server/agentHome.ts';
-import { HANDOFF_MAX, handoffBody, handoffNote, lastSession } from '../server/engineSwitch.ts';
 import { HttpError } from '../server/errors.ts';
 import { ORCACODE_NO_ADD_DIR } from '../shared/engines.ts';
-import { ALL_ENGINES, type EngineInfo, type EngineKind, type Entry } from '../shared/types.ts';
+import { ALL_ENGINES, type EngineInfo, type EngineKind } from '../shared/types.ts';
 import { FakeRunner, harness, projectDir, settle } from './helpers.ts';
 
 // ACH-154 slice 1 (ACH-155): switching an existing agent's engine on the server. The agent keeps who it
@@ -323,44 +323,6 @@ test('update_agent switches the engine, validated against ALL_ENGINES, and its u
   assert.equal(h.store.agents.get(ada.id)!.engine, 'codex');
 });
 
-// ---- the handoff itself ---------------------------------------------------------------------------------
-
-const entry = (kind: Entry['kind'], text: string, extra: Partial<Entry> = {}): Entry => ({ id: randomUUID(), agentId: 'a', ts: 0, kind, text, ...extra });
-
-test('the handoff: only the last session, its messages oldest first, bounded, the newest kept', () => {
-  const entries = [
-    entry('user', 'An older session, before a fresh start.'),
-    entry('system', 'Started a fresh session.', { sessionStart: true }),
-    entry('user', 'First ask.'),
-    entry('turn', ''),
-    entry('tool', 'ran ls'),
-    entry('agent', 'First reply.'),
-    entry('peer', '', { peer: { fromName: 'Lux', text: 'Check the lease rule.' } as Entry['peer'] }),
-  ];
-  assert.equal(lastSession(entries)[0].text, 'Started a fresh session.');
-  const body = handoffBody({ entries, lastSummary: 'Half done.', held: [{ key: 'ACH-1', title: 'Fix it', status: 'in_progress' }], branch: 'feat/ACH-1-fix' });
-  assert.equal(body, [
-    'Where it had got to: Half done.',
-    'Issues you hold: ACH-1 (in progress) Fix it.',
-    'Your branch: feat/ACH-1-fix.',
-    'Its last messages, oldest first:',
-    '- You were asked: First ask.',
-    '- You replied: First reply.',
-    '- Lux wrote: Check the lease rule.',
-  ].join('\n'));
-  assert.equal(handoffBody({ entries: [] }), 'It had no messages.');
-  // Long sessions: bounded, the newest kept, the dropped ones counted.
-  const long = Array.from({ length: 200 }, (_, i) => entry(i % 2 ? 'agent' : 'user', `Message ${i} ${'x'.repeat(500)}`));
-  const bounded = handoffBody({ entries: long });
-  assert.ok(bounded.length <= HANDOFF_MAX, `${bounded.length} chars`);
-  assert.match(bounded, /- \(\d+ earlier messages left out\)/);
-  assert.match(bounded, /Message 199 x+…$/, 'the newest is kept');
-  assert.doesNotMatch(bounded, /Message 0 /);
-  const note = handoffNote({ from: 'claude', to: 'antigravity', body: bounded });
-  assert.match(note, /^PodCode note, not a new instruction from the user: your engine was switched, so this is a fresh session on Antigravity\. Your last session ran on Claude Code/);
-  assert.ok(note.length <= HANDOFF_MAX + 800, 'the whole note stays about a page');
-});
-
 test('ACH-161: a turn start held by a switch waits for its end, with no setImmediate spin, then runs once', async () => {
   const t = await withSession('claude');
   t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
@@ -416,3 +378,5 @@ test('ACH-162: a mid-turn follow-up held by a switch waits for its end, then run
   assert.ok(codex.sent.some(s => /Lea, message m-asked \(asks for a reply, not answered yet\): Which branch has the fix\?/.test(s.text)));
   assert.equal(ada.midTurnTaken, undefined);
 });
+
+nativeCases('engineSwitch');
