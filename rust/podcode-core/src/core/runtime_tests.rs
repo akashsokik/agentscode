@@ -189,7 +189,10 @@ async fn door_at(dir: PathBuf, services: Vec<Arc<dyn Service>>, families: Vec<Ar
     let typescript = Arc::new(AtomicUsize::new(0));
     let upstream = fake_typescript(typescript.clone()).await;
     let core = Runtime::boot(&dir, services).unwrap();
-    let context = crate::family::Context::new(dir.clone(), upstream, Some(KEY.into()));
+    let mut context = crate::family::Context::new(dir.clone(), upstream, Some(KEY.into()));
+    // No built web app, whatever the environment says: a shell started by the installed app carries
+    // its PODCODE_ASSET_ROOTS, and these tests expect the core's answers without one (ACH-563).
+    context.assets = None;
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();

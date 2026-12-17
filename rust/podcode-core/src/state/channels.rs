@@ -47,6 +47,10 @@ pub trait ChannelHost {
     /// post's images (`{attachment, path}`) and the post's mentions.
     #[allow(clippy::too_many_arguments)]
     fn start_user_task(&mut self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, images: &[Value], mentions: Option<&Value>) -> Result<(), String>;
+    /// Whether a user task started for the agent now would run at once (it is idle), as a turn the
+    /// TypeScript host started inside startUserTask: its delivery is then "working" before the next
+    /// recipient's prompt is built (ACH-557). False keeps the delivery queued until the turn starts.
+    fn user_task_runs_at_once(&mut self, _agent: &str) -> bool { false }
     /// shared/mentions.ts findMentions over the host's agents, projects and issues (with the
     /// composer's hints aligned); empty when the host has no lookup.
     fn find_mentions(&mut self, _text: &str, _hints: &[Value]) -> Vec<Value> { Vec::new() }
@@ -300,8 +304,15 @@ impl Channels {
             let current = cx.store.find_post(&post_id).cloned().unwrap_or(post.clone());
             let prompt = Self::user_prompt(cx, &channel, &current, agent);
             let task = json!({ "summary": summary, "source": "user", "channelId": id, "channelPostId": post_id });
-            let started = cx.host.start_user_task(&agent_id, &text, &prompt, task, json!({ "id": id, "postId": post_id }), images, get(&current, "mentions"));
-            if let Err(error) = started { Self::set_delivery(cx.store, cx.host, &post_id, &agent_id, "failed", Some(&error)); }
+            let at_once = cx.host.user_task_runs_at_once(&agent_id);
+            let started = cx.host.start_user_task(&agent_id, &text, &prompt, task.clone(), json!({ "id": id, "postId": post_id }), images, get(&current, "mentions"));
+            match started {
+                Err(error) => Self::set_delivery(cx.store, cx.host, &post_id, &agent_id, "failed", Some(&error)),
+                // An idle agent's turn starts with the task (channels.ts: host.startUserTask runs
+                // turnStarted before it returns), so whoever is named after it reads it as working.
+                Ok(()) if at_once => self.turn_started(cx, &agent_id, Some(&task)),
+                Ok(()) => {}
+            }
         }
         Ok(cx.store.find_post(&post_id).cloned().unwrap_or(post))
     }
@@ -527,6 +538,15 @@ impl Channels {
         let error = get(message, "error").map(|e| string(Some(e)));
         if is(message, "status", "cancelled") { Self::set_delivery(store, host, post, &to, "stopped", error.as_deref()); }
         else if is(message, "status", "failed") { Self::set_delivery(store, host, post, &to, "failed", error.as_deref()); }
+    }
+
+    /// A mention's mail is being delivered: the mailbox hands it to an agent that is ready, whose turn
+    /// starts with it. The TypeScript host started that turn inside its send, so the post's delivery
+    /// was "working" before the next recipient's prompt was built; the core's turn loop starts it a
+    /// moment later, so the host says so here (ACH-557). turn_started still records the turn.
+    pub fn message_delivering(store: &mut Store, host: &mut dyn ChannelHost, message: &Value) {
+        let Some(post) = str_of(message, "postId").filter(|p| !p.is_empty()) else { return };
+        if is(message, "status", "delivering") { Self::set_delivery(store, host, post, &field(message, "toAgentId"), "working", None); }
     }
 
     pub fn agent_removed(&mut self, cx: &mut ChannelsCtx, agent_id: &str) -> Result<(), MailError> {
