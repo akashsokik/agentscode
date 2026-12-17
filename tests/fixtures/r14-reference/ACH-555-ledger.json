@@ -15879,270 +15879,270 @@
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.match(text, /\\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\\. Check the issue before acting on what the message says about it\\.\\n\\nMessage:\\nPlease review WEB-5/, 'the line, just before the message')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 181,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.deepEqual(seen, [{ keys: ['WEB-5'], ts: stale.ts }], 'asked only for mail about issues')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 183,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.doesNotMatch(delivered[1].text, /after this message was written/)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 188,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.equal(delivered[2].task.messageId, again.id)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 189,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.match(delivered[2].text, new RegExp(`Message ID: ${again.id}\\\\. Answer with the reply tool and message_id ${again.id}\\\\.\\\\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\\\\. Check the issue before acting on what the message says about it\\\\.\\\\nMessage:\\\\nWEB-5 once more\\\\.`))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 190,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.match(delivered[2].text, new RegExp(`Message ID: ${plain.id}\\\\. Answer with the reply tool and message_id ${plain.id}\\\\.\\\\nMessage:\\\\nUnrelated again\\\\.`), 'no line for mail about no issue')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 194,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.match(midTurn, new RegExp(`\\\\n- From A, message ${stale.id} \\\\(answer with the reply tool and message_id ${stale.id}\\\\):\\\\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\\\\. Check the issue before acting on what the message says about it\\\\.\\\\nPlease review WEB-5 at 1a2b3c4d\\\\.\\\\n\\\\nDecisions in force`))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 195,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.doesNotMatch(compactMidTurnMail([stale], [], false, new Set()), /after this message was written/, 'no news given, no line')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 196,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.match(read('../server/manager.ts'), /return compactMidTurnMail\\(messages, notes, this\\.inUserTurn\\(agent\\), seen, m => this\\.mailbox\\.newsFor\\(m\\)\\);/, 'the manager gives it the news')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'mail about an issue that moved after it was written says so, delivered as a turn and mid-turn'",
+          "reason": "ACH-578: the source check that the manager gives compactMidTurnMail its news is now a behavioural check on the native core: mail about an issue done after it was written carries the line mid-turn and as a delivered turn, and mail about no issue does not. It found a runtime gap, fixed here: CoreHost had no issueNews and GHost's mail_news_for was None (comms.rs, turns.rs). The case fails against a core built without the fix."
         },
         {
           "line": 197,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.doesNotMatch(deliveryPrompt(stale), /after this message was written/, 'no line without news')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 212,
           "column": 3,
           "test": "'the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved'",
           "source": "assert.equal(sent[0], 'PodCode: after this message was written, WEB-5 is done. Check the issue before acting on what the message says about it.\\n\\nChannel #web, thread post:\\nWEB-5: can you take a look?')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain issue-change news in ordinary, mid-turn and channel prompts, including unchanged-issue suppression. Native mailbox queue tests record the news hook but do not test all manager/channel prompt integration paths."
+          "disposition": "ported-native",
+          "target": "rust/podcode-core/src/r14_ach578/stale_mail.rs::the_news_line_goes_into_the_delivered_prompt_mid_turn_mail_and_a_channel_prompt_only_when_an_issue_moved",
+          "reason": "ACH-578: ported to the native Mailbox (its Delivery callbacks recorded, the test's own issueNews hook) and compact_mid_turn_mail with the same literal inputs and expectations: the line before the message, asked only for mail about issues, per-message lines in a batch, the mid-turn block with and without news, delivery_prompt without news, and the line above a channel prompt."
         },
         {
           "line": 255,
           "column": 3,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.equal(t.issue(x.id).review?.agentId, t.rhea.id)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 257,
           "column": 9,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.rejects(t.call(t.lea, 'delegate_task', { ...review, to_agent_id: t.rex.id }), e => status(e) === 409 && /review of .* is under way with Rhea, so a second one was not sent/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 258,
           "column": 9,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.rejects(t.call(t.lea, 'delegate_task', { ...review, to_agent_id: t.rhea.id }), e => status(e) === 409 && /Rhea already holds the review/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 259,
           "column": 3,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.equal(handoffs(), 1, 'nothing more was sent')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 261,
           "column": 9,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.rejects(t.call(t.lea, 'delegate_task', { ...review, to_agent_id: t.rex.id }), e => status(e) === 409 && /already passed review at abc1234 \\(Rhea\\) and waits to be merged/.test((e as Error).message))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 262,
           "column": 9,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.rejects(t.call(t.lea, 'delegate_task', { ...review, task: 'Review it again at abc1234.', to_agent_id: t.rex.id }), e => status(e) === 409)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 263,
           "column": 3,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.equal(handoffs(), 1)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 266,
           "column": 3,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.equal(t.issue(x.id).review?.agentId, t.rex.id)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 267,
           "column": 3,
           "test": "'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
           "source": "assert.equal(handoffs(), 2)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain review handoff exclusion while a review is underway or passed at the same SHA, with developer-versus-reviewer ready queues. Native repeated-mail tests do not replace issue eligibility integration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'one review thread per issue: a second review handoff is not sent while one is under way, or after a pass at the same commit'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 273,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok((await t.ready(t.rhea)).includes(x.key))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 277,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok((await t.ready(t.rhea)).includes(x.key))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 280,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.match(String(sent.mailNote), /^It replaces your earlier message .* about WEB-\\d+, still queued, so Rex gets only this one/, 'the lead\\'s earlier note about it was still queued')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 281,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok(!(await t.ready(t.rhea)).includes(x.key), 'kept for Rex')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 282,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok((await t.ready(t.rex)).includes(x.key))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 285,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered again after 15 minutes')",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 288,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok((await t.ready(t.rhea)).includes(x.key))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 291,
           "column": 3,
           "test": "'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
           "source": "assert.ok((await t.ready(t.rhea)).includes(x.key))",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain timed reviewer reservation from lead/SuperAgent mail, replacement warnings, 15-minute expiry, decision-hint exclusion and self-review exclusion. No matching native movable-clock reservation fixture was established."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'a reviewer the SuperAgent or the lead names in a message keeps the review from others for a while'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone. The 15 minutes are REVIEW_RESERVE_MS as a literal, moved on the contract clock (POST /__contract/clock)."
         },
         {
           "line": 298,
           "column": 3,
           "test": "'send_message and reply tell the sender about a repeat'",
           "source": "assert.equal(again.id, first.id)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain the comms tool repeat receipt and exact mailNote. Native Mailbox deduplication is covered, but this assertion tests tool-layer duplicate warning decoration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'send_message and reply tell the sender about a repeat'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         },
         {
           "line": 299,
           "column": 3,
           "test": "'send_message and reply tell the sender about a repeat'",
           "source": "assert.match(String(again.mailNote), /^Identical to the message you sent \\d+ s ago .*, so it was not sent again\\.$/)",
-          "disposition": "retained-reference",
-          "target": "tests/staleMail.test.ts",
-          "reason": "Retain the comms tool repeat receipt and exact mailNote. Native Mailbox deduplication is covered, but this assertion tests tool-layer duplicate warning decoration."
+          "disposition": "ported-native-http",
+          "target": "tests/staleMail.test.ts::'send_message and reply tell the sender about a repeat'",
+          "reason": "ACH-578: ported to the native core over HTTP (startRust, the agents' own comms tokens) with the same literal inputs and expectations; the TypeScript harness and its server/ imports are gone."
         }
       ]
     },

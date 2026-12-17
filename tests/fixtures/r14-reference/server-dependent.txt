@@ -33,7 +33,6 @@ tests/remoteMessaging.test.ts
 tests/remotePrsUsage.test.ts
 tests/reviewMergeTools.test.ts
 tests/sideAnswers.test.ts
-tests/staleMail.test.ts
 tests/superAgent.test.ts
 tests/superAutonomy.test.ts
 tests/superIssues.test.ts
