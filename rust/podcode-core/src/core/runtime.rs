@@ -103,6 +103,9 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     super_commands.set_restart(restart.desk());
     let restart_desk = restart.desk();
     let links = Arc::new(super::issue_links::IssueLinksService::new(issues.clone()));
+    // ACH-567: the minute tick starts Work's idle issue-link refresh.
+    let work = Arc::new(super::work_view::WorkViewService::new(links.clone()));
+    wakeups.set_links_refresh(work.links_refresh());
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -141,7 +144,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         links.clone(),
         // ACH-457: GET /api/work built by the core, the only writer of the Work files; its merges close
         // issues through the links above.
-        Arc::new(super::work_view::WorkViewService::new(links)),
+        work,
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
         Arc::new(super::turns::TurnsService::with_wakeups(comms.clone(), issues.clone(), wakeups_turns)),
