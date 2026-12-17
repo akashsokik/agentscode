@@ -180,7 +180,7 @@ impl ByHand {
     async fn release(&self, windows: Vec<UsageWindow>) {
         for _ in 0..500 {
             let waiting = self.waiting.lock().unwrap().pop_front();
-            if let Some(tx) = waiting { tx.send(Ok(windows)).ok().expect("the read still waits"); return; }
+            if let Some(tx) = waiting { assert!(tx.send(Ok(windows)).is_ok(), "the read still waits"); return; }
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         }
         panic!("no read started");
