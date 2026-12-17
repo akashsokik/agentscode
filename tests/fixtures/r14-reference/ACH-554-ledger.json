@@ -8,8 +8,8 @@
   "counts": {
     "ported-rust": 481,
     "retained-tooling": 13,
-    "ported-native-http": 591,
-    "retained-backend": 68,
+    "ported-native-http": 610,
+    "retained-backend": 49,
     "retired-by-design-ACH279": 1,
     "retained-electron": 40,
     "retired-by-design-J": 11,
@@ -5157,10 +5157,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
+            "kind": "ported-native-http",
             "file": "tests/machines.test.ts",
-            "test": "a machine's agent opens with its memory, dreams and soul proposal, read and edited here, and kept live (ACH-100)",
-            "reason": "This fixture combines local and paired HTTP/WebSocket servers, MachineStore, injected routes, manager operations and terminal relays. Native machine replay coverage does not by itself prove this case has the same end-to-end network and persistence observations. Keep every original assertion for this specific scenario: a machine's agent opens with its memory, dreams and soul proposal, read and edited here, and kept live (ACH-100). No runtime gap is claimed without a reproduction."
+            "test": "native paired memory and dreams publish namespaced edits and proposals",
+            "reason": "Both native cores execute memory edits, remember via authenticated comms, dream model protocol, live namespaced feed, proposal rejection and undo. A run-local copy of the provider stub returns the original literal dream JSON; shared stubs and native production code are unchanged."
           }
         },
         {

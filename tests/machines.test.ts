@@ -162,66 +162,7 @@ function captureConsole() {
 
 
 
-test('a machine\'s agent opens with its memory, dreams and soul proposal, read and edited here, and kept live (ACH-100)', async () => {
-  const mini = await startMini();
-  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
-  const page = await feed(laptop.port, laptop.key);
-  try {
-    const id = ((await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView).id;
-    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const agentId = `${id}--${mini.agent.id}`;
-    const asked = () => mini.seen.length;
 
-    // Opening it: what SoulProposalNotice and the Memory panel load, passed on, no refusal.
-    const before = asked();
-    const opened = await laptop.call('GET', `/api/agents/${agentId}/dreams`);
-    assert.equal(opened.status, 200, opened.text);
-    assert.deepEqual(opened.data.dreams, []);
-    assert.equal(opened.data.proposal, null);
-    const memory = await laptop.call('GET', `/api/agents/${agentId}/memory`);
-    assert.equal(memory.status, 200, memory.text);
-    assert.deepEqual(memory.data, []);
-    assert.equal(asked(), before + 2, 'both went to the mini');
-
-    // It remembers something there: the page here hears it, namespaced, and can edit and forget it.
-    assert.equal((await laptop.call('POST', `/api/agents/${agentId}/messages`, { text: 'Always keep commits small.' })).status, 202);
-    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
-    const saved = await mini.manager.commsTool(runner.ctx.commsToken!, 'remember', { text: 'The user wants small commits.', why: 'They said so.' }) as { remembered: { id: string } };
-    await waitFor('a memory event here', () => page.events.some(e => e.type === 'memory' && e.agentId === agentId && e.entries.length === 1));
-    const entryId = saved.remembered.id;
-    const edited = await laptop.call('PATCH', `/api/agents/${agentId}/memory/${entryId}`, { text: 'The user wants one commit per feature.' });
-    assert.equal(edited.status, 200, edited.text);
-    assert.equal(mini.manager.memory(mini.agent.id)[0].text, 'The user wants one commit per feature.');
-    assert.equal((await laptop.call('DELETE', `/api/agents/${agentId}/memory/${entryId}`)).status, 204);
-    assert.deepEqual(mini.manager.memory(mini.agent.id), []);
-    runner.complete();
-
-    // Dream now from here: the dream and its soul proposal arrive live; reject it, then undo the dream.
-    const soul = `${mini.agent.instructions}\nKeep commits small.`;
-    mini.dreams.replies.push(JSON.stringify({ memory: [], soul: { proposal: soul, why: 'The user said so.', evidence: ['d1'] }, diary: 'Learned a rule.', corrections: [] }));
-    const dreamt = await laptop.call('POST', `/api/agents/${agentId}/dream`);
-    assert.equal(dreamt.status, 202, dreamt.text);
-    const dream = await waitFor('a dream event here', () => page.events.find(e => e.type === 'dream' && e.agentId === agentId));
-    assert.equal(dream.type === 'dream' && dream.dream.agentId, agentId, 'its record is namespaced too');
-    await waitFor('a soul proposal here', () => page.events.some(e => e.type === 'soulProposal' && e.agentId === agentId && e.proposal));
-    const listed = await laptop.call('GET', `/api/agents/${agentId}/dreams`);
-    assert.equal(listed.data.dreams.length, 1);
-    assert.equal(listed.data.dreams[0].agentId, agentId);
-    assert.equal(listed.data.proposal.text, soul);
-    const rejected = await laptop.call('POST', `/api/agents/${agentId}/soul-proposal`, { action: 'reject' });
-    assert.equal(rejected.status, 200, rejected.text);
-    await waitFor('the proposal gone here', () => page.events.some(e => e.type === 'soulProposal' && e.agentId === agentId && e.proposal === null));
-    const dreamId = listed.data.dreams[0].id as string;
-    const undone = await laptop.call('POST', `/api/agents/${agentId}/dreams/${dreamId}/undo`);
-    assert.notEqual(undone.data?.code, 'remote-not-allowed', undone.text);
-    assert.ok([200, 409].includes(undone.status), undone.text);
-  } finally {
-    // Closed even when an assertion fails: an open page socket keeps the laptop's server from closing.
-    page.ws.terminate();
-    await laptop.close();
-    await mini.close();
-  }
-});
 
 
 
@@ -842,4 +783,59 @@ test('native paired memory and dreams publish namespaced edits and proposals', a
   const undone = await laptop.http('POST', `/api/agents/${agentId}/dreams/${listed.json.dreams[0].id}/undo`);
   assert.notEqual(undone.json?.code, 'remote-not-allowed', undone.text);
   assert.ok([200, 409].includes(undone.status), undone.text);
+});
+
+test('native desktop relay opens every peer connection through main and strips its secret', async ctx => {
+  const t = await pairedMachines(ctx);
+  const { desktopLaptop } = await import('./r14GoHarness.ts');
+  const laptop = await desktopLaptop(ctx, t.dialPort);
+  const { mini } = t;
+  const added = await laptop.http('POST', '/api/machines', { link: await t.link() });
+  assert.equal(added.status, 201, added.text);
+  const view = added.json;
+  const machine = async () => (await laptop.http('GET', '/api/machines')).json.find((m: MachineView) => m.id === view.id);
+  await waitFor('connected through main relay', async () => (await machine()).state === 'connected');
+  const targets = () => laptop.routeEvents.filter(e => e.op === 'relay');
+  const pushes = () => laptop.routeEvents.filter(e => e.op === 'machines').map(e => e.machines);
+  const done = () => laptop.routeEvents.filter(e => e.op === 'done').map(e => ({ host: e.host, port: e.port }));
+  const target = (e: Record<string, any>) => ({ id: e.machineId, host: e.host, port: e.port });
+  assert.deepEqual(target(targets()[0]), { id: null, host: '100.64.0.7', port: t.remotePort });
+  assert.deepEqual(done(), [{ host: '100.64.0.7', port: t.remotePort }]);
+  assert.ok(targets().some(e => e.machineId === view.id));
+  assert.deepEqual(pushes().at(-1), [{ id: view.id, host: '100.64.0.7', port: t.remotePort, active: true }]);
+  assert.ok(laptop.lan.openRelays().includes(view.id));
+  assert.ok(!laptop.lan.openRelays().some(k => k.startsWith('pair|')));
+  const before = targets().length;
+  assert.equal((await laptop.http('POST', `/api/agents/${view.id}--${t.agent.id}/messages`, { text: 'over the relay' })).status, 202);
+  assert.ok(targets().length > before);
+  assert.ok(targets().slice(before).every(e => e.machineId === view.id && e.host === '100.64.0.7'));
+  const turn = await mini.engines.nextTurn({ text: 'over the relay' });
+  assert.match(turn.prompt, /over the relay/);
+  const created = await laptop.http('POST', '/api/terminals', { projectId: `${view.id}--${t.project.id}` });
+  assert.equal(created.status, 201, created.text);
+  const ws = new WebSocket(`${laptop.base.replace('http:', 'ws:')}/ws/terminal/${created.json.id}`, { headers: { 'x-podcode-user': laptop.key } });
+  ctx.after(() => ws.terminate());
+  let output = ''; ws.on('message', (data, binary) => { if (binary) output += data.toString(); });
+  await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+  ws.send(Buffer.from('echo relayed-$((6*7))\n'), { binary: true });
+  await waitFor('the shell through both relays', () => output.includes('relayed-42'));
+  ws.close();
+  assert.ok(t.seen.length > 3);
+  assert.ok(t.seen.every(h => h.host === `100.64.0.7:${t.remotePort}`), 'plain HTTP and original Host after main strips the secret');
+  await mini.http('DELETE', `/api/remote/devices/${view.deviceId}`);
+  await waitFor('revoked through main relay', async () => (await machine()).state === 'revoked');
+  await waitFor('main told that the machine is inactive', () => pushes().at(-1)?.[0]?.active === false);
+  assert.deepEqual(pushes().at(-1), [{ id: view.id, host: '100.64.0.7', port: t.remotePort, active: false }]);
+});
+
+test('native paired pull-request detail enforces the peer repository scope', async ctx => {
+  const t = await pairedMachines(ctx);
+  git(t.repo, 'remote', 'add', 'origin', 'https://github.com/okikorg/app.git');
+  const id = t.view.id;
+  const elsewhere = await t.laptop.http('GET', `/api/machines/${id}/prs/detail?repo=someone/else&number=7`);
+  assert.equal(elsewhere.status, 403, 'a repo that is none of its projects');
+  assert.equal(elsewhere.json.code, 'repo-not-allowed');
+  const dotted = await t.laptop.http('GET', `/api/machines/${id}/prs/detail?repo=${encodeURIComponent('../app')}&number=7`);
+  assert.equal(dotted.status, 400, dotted.text);
+  for (const headers of t.seen) assert.equal(headers['x-podcode-user'], undefined);
 });

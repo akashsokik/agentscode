@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import type { TestContext } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -186,5 +186,48 @@ export async function pairedMachines(ctx: TestContext, beforePair?: (laptop: Tar
     if (reconnected.status !== 200) throw new Error(reconnected.text);
     await waitFor(async () => { const m = await machine(); return m.state === 'connected' && JSON.stringify(m.capabilities) === JSON.stringify(value); }, 'peer capability change');
   };
-  return { mini, laptop, project, agent, repo, userHome, setCapabilities, remotePort, view, machine, link, usedLink, added, seen, requests, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
+  return { mini, laptop, project, agent, repo, userHome, setCapabilities, remotePort, dialPort, view, machine, link, usedLink, added, seen, requests, agentId: `${view.id}--${agent.id}`, projectId: `${view.id}--${project.id}` };
+}
+
+/** Real main-process LAN relays joined to a native core by the shipped desktop channel. */
+export async function desktopLaptop(ctx: TestContext, peerPort: number) {
+  const { makeRun, removeRun, seedRustCore, childEnv, freePort, ContractApi } = await import('./contract/target.ts');
+  const { CoreChannel } = await import('../electron/core-protocol.ts');
+  const { LanRelays } = await import('../electron/lanRelay.ts');
+  const { CORE_BINARY } = await import('../electron/coreSidecar.ts');
+  const run = await makeRun(); seedRustCore(run.data);
+  const port = await freePort(); let key = ''; let stderr = '';
+  const routeEvents: Record<string, any>[] = [];
+  const lan = new LanRelays({ connect: host => net.connect({ host: '127.0.0.1', port: host === '100.64.0.7' ? peerPort : 9 }) });
+  const env = childEnv(run, port, ''); delete env.PODCODE_CONTRACT_KEY;
+  const child = spawn(path.resolve(import.meta.dirname, '../rust/target/release', CORE_BINARY), ['--port', String(port), '--upstream', '0', '--data-dir', run.data, '--core-only', '--desktop-channel'], { env, detached: true, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
+  child.stderr.on('data', data => { stderr += data; });
+  const channel = new CoreChannel(child.stdout, child.stdin, {
+    request(payload, reply) {
+      if (payload.type === 'podcode:user-token') { key = String(payload.token); reply({ type: payload.type, ok: true }); }
+      else if (payload.type === 'podcode:secret') {
+        // Test stand-in for main's OS keychain; exercise the real request/reply channel.
+        reply({ type: payload.type, ok: true, data: payload.op === 'seal' ? Buffer.from(String(payload.data)).toString('base64') : Buffer.from(String(payload.data), 'base64').toString() });
+      } else if (payload.type === 'podcode:lan') { routeEvents.push(payload); void lan.handle(payload, value => reply(value as any)); }
+    },
+    event(payload) { if (payload.type === 'podcode:lan') { routeEvents.push(payload); void lan.handle(payload, () => {}); } },
+  });
+  const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* exited */ } };
+  process.once('exit', kill);
+  ctx.after(async () => {
+    lan.closeAll(); child.stdin.end();
+    const timer = setTimeout(kill, 2000);
+    await exited; clearTimeout(timer); kill(); process.off('exit', kill);
+    await channel.closed(); await removeRun(run);
+  });
+  const base = `http://127.0.0.1:${port}`;
+  await waitFor(async () => { try { return !!key && (await fetch(base + '/api/health')).ok; } catch { return false; } }, 'desktop native core').catch(error => { throw new Error(`${error}: ${stderr}`); });
+  const request: Target['http'] = async (method, route, body, headers = {}) => {
+    const response = await fetch(base + route, { method, headers: { 'x-podcode-user': key, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const text = await response.text(); let json: any; try { json = JSON.parse(text); } catch { /* bytes */ }
+    return { status: response.status, text, json, headers: response.headers };
+  };
+  const api = new ContractApi(request); await api.settings({ superPaused: true });
+  return { base, key, http: request, api, lan, routeEvents };
 }

@@ -1494,3 +1494,232 @@ mod machine_identity_ports {
         m.close();
     }
 }
+
+mod machine_usage_pr_ports {
+    use super::relay_ports::Unused;
+    use super::*;
+    use podcode_core::machines::{
+        core::{BoxFuture, CallOptions, CallResult, Caller, Deps, Dest, Feeds, Machines, Timings},
+        forward::{Outcome, Request},
+        route::{ConnectError, DirectRoute, MachineTarget},
+    };
+    use std::sync::{Arc, Mutex, Weak};
+    const ID: &str = "mach_0a1b2c3d";
+    fn meter() -> Value {
+        json!({"windows":[{"usedPercent":42,"minutes":300}],"updatedAt":1})
+    }
+    fn detail() -> Value {
+        json!({"id":"okikorg/app#7","files":[{"path":"a.ts","additions":1,"deletions":0}]})
+    }
+    struct Peer {
+        asked: Mutex<Vec<String>>,
+    }
+    impl Caller for Peer {
+        fn call(
+            &self,
+            _: Dest,
+            o: CallOptions,
+        ) -> BoxFuture<'static, Result<CallResult, ConnectError>> {
+            assert_eq!(
+                o.token,
+                Some(token()),
+                "only the device token reaches the peer"
+            );
+            let mut asked = self.asked.lock().unwrap();
+            let (status, body) = match o.path.as_str() {
+                "/api/remote/hello" => (
+                    200,
+                    json!({"machine":"mac-mini","apiVersion":1,"capabilities":["prs","usage"],"engines":{"claude":{"available":true}}}),
+                ),
+                "/api/github/prs?refresh=1" => {
+                    asked.push("prs refresh".into());
+                    (
+                        200,
+                        json!({"pullRequests":[{"id":"okikorg/app#7","repo":"okikorg/app","number":7,"title":"Add it","url":"https://github.com/okikorg/app/pull/7","state":"open","author":"a","authorIsBot":false,"agentId":"agent-1","branch":"feat/x","updatedAt":"","body":"","checks":[],"checksSummary":{"total":0,"passed":0,"failed":0,"pending":0},"reviews":[],"reviewDecision":null,"projects":[{"id":"project-1","name":"app"}]}],"skipped":[],"fetchedAt":1}),
+                    )
+                }
+                "/api/github/prs/detail?repo=okikorg%2Fapp&number=7" => {
+                    asked.push("detail okikorg/app#7".into());
+                    (200, detail())
+                }
+                "/api/usage/claude" => {
+                    asked.push("usage claude".into());
+                    (200, meter())
+                }
+                "/api/usage/claude/refresh" => {
+                    assert_eq!(o.method, "POST");
+                    asked.push("usage claude refresh".into());
+                    (200, meter())
+                }
+                "/api/usage/codex" => (404, json!({"error":"No usage for that engine."})),
+                _ => panic!("unexpected request {} {}", o.method, o.path),
+            };
+            Box::pin(async move {
+                Ok(CallResult {
+                    status,
+                    headers: vec![("content-type".into(), "application/json".into())],
+                    body: body.to_string().into_bytes(),
+                })
+            })
+        }
+    }
+    struct Connected;
+    impl Feeds for Connected {
+        fn open(
+            &self,
+            m: Weak<Machines>,
+            id: &str,
+            feed: u64,
+            _: &str,
+            _: &MachineTarget,
+            _: &str,
+        ) {
+            let id = id.to_owned();
+            tokio::spawn(async move {
+                if let Some(m) = m.upgrade() {
+                    m.feed_event(
+                        &id,
+                        Some(feed),
+                        json!({"type":"snapshot","data":{"agents":[],"projects":[]}}),
+                    )
+                    .await;
+                }
+            });
+        }
+        fn close(&self, _: &str, _: u64) {}
+    }
+    async fn call(m: &Machines, method: &str, path: &str) -> (u16, Value) {
+        let Outcome::Reply(reply) = m
+            .serve(&Request {
+                method: method.into(),
+                target: path.into(),
+                headers: vec![("x-podcode-user".into(), "never-forward-me".into())],
+                body: vec![],
+            })
+            .await
+        else {
+            panic!("machine route")
+        };
+        (reply.status, serde_json::from_slice(&reply.body).unwrap())
+    }
+    #[tokio::test]
+    async fn paired_pr_results_and_usage_keep_literal_values_and_old_peer_refusals() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(dir.path(), Box::new(PlainSealer));
+        s.put(&record(), &token()).await.unwrap();
+        let peer = Arc::new(Peer {
+            asked: Mutex::new(vec![]),
+        });
+        let m = Machines::new(Deps {
+            store: s,
+            hub: Arc::new(|_| {}),
+            local: Arc::new(Unused),
+            local_network: None,
+            route: Arc::new(DirectRoute::default()),
+            caller: peer.clone(),
+            feeds: Arc::new(Connected),
+            timings: Timings::default(),
+            device_name: Arc::new(|| "M3 laptop".into()),
+            now: Arc::new(|| 1000.0),
+            ids: Box::new(|n| vec![1; n]),
+            nonces: Box::new(|n| vec![2; n]),
+        });
+        m.start();
+        m.settle().await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while m.get(ID).unwrap().state() != "connected" {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let conn = m.get(ID).unwrap();
+        assert!(conn.has_capability("prs") && conn.has_capability("usage"));
+        let (status, list) = call(
+            &m,
+            "GET",
+            &format!("/api/machines/{ID}/prs?refresh=1&other=x"),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let got = &list["pullRequests"][0];
+        assert_eq!(got["id"], "okikorg/app#7");
+        assert_eq!(got["agentId"], format!("{ID}--agent-1"));
+        assert_eq!(
+            got["projects"],
+            json!([{"id":format!("{ID}--project-1"),"name":"app"}])
+        );
+        let shown = call(
+            &m,
+            "GET",
+            &format!("/api/machines/{ID}/prs/detail?repo=okikorg/app&number=7"),
+        )
+        .await;
+        assert_eq!(shown.0, 200);
+        assert_eq!(shown.1, detail());
+        assert_eq!(
+            call(&m, "GET", &format!("/api/machines/{ID}/usage/claude"))
+                .await
+                .1,
+            meter()
+        );
+        assert_eq!(
+            call(
+                &m,
+                "POST",
+                &format!("/api/machines/{ID}/usage/claude/refresh")
+            )
+            .await
+            .0,
+            200
+        );
+        assert_eq!(
+            call(&m, "GET", &format!("/api/machines/{ID}/usage/codex"))
+                .await
+                .0,
+            404
+        );
+        assert_eq!(
+            *peer.asked.lock().unwrap(),
+            vec![
+                "prs refresh",
+                "detail okikorg/app#7",
+                "usage claude",
+                "usage claude refresh"
+            ]
+        );
+        assert_eq!(m.usage(ID, "claude").await.unwrap(), meter());
+        assert_eq!(m.usage(ID, "codex").await.unwrap_err().status, 404);
+        let listed = m.usage_machines();
+        assert_eq!(
+            listed.iter().map(|v| v["id"].clone()).collect::<Vec<_>>(),
+            vec![json!(ID)]
+        );
+        assert!(listed[0]["engines"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("claude")));
+        assert_eq!(peer.asked.lock().unwrap().last().unwrap(), "usage claude");
+        assert_eq!(
+            call(&m, "GET", "/api/machines/mach_00000000/prs").await.1["code"],
+            "machine-gone"
+        );
+        conn.lock().capabilities = Some(vec![]);
+        let before = peer.asked.lock().unwrap().len();
+        for (method, path) in [
+            ("GET", "prs"),
+            ("GET", "prs/detail?repo=okikorg/app&number=7"),
+            ("GET", "usage/claude"),
+            ("POST", "usage/claude/refresh"),
+        ] {
+            let result = call(&m, method, &format!("/api/machines/{ID}/{path}")).await;
+            assert_eq!(result.0, 409);
+            assert_eq!(result.1["code"], "not-supported");
+        }
+        assert_eq!(peer.asked.lock().unwrap().len(), before);
+        assert_eq!(m.usage_machines(), Vec::<Value>::new());
+        assert_eq!(m.usage(ID, "claude").await.unwrap_err().status, 409);
+        assert_eq!(peer.asked.lock().unwrap().len(), before);
+        m.close();
+    }
+}
