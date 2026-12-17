@@ -1,116 +1,99 @@
+// ACH-555: failed-review notices and stale verdicts through the native core.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import type { SuperStore } from '../server/superAgent.ts';
+// Retained until ACH-564 supplies the native stale-notice rules.
 import { sentBackNotice, sentBackStale, staleFail } from '../server/comms/staleReview.ts';
-import { harness, projectDir, settle } from './helpers.ts';
-
-// ACH-436: a failed review's "in progress with you again" prompt waits behind the developer's running
-// turn. In that same turn the developer heard of the fail mid-turn, fixed it, resubmitted, and it passed
-// and was merged; when the turn ended the prompt ran and told it a done issue was back with it. Now it
-// is checked again when it is about to run (preparePrompt), and a fail of an earlier submission's
-// commit is not applied at all.
-
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+await ensureRustTestBinaries();
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'init.defaultBranch=main', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: ENV, encoding: 'utf8' }).trim();
 const commitFile = (dir: string, file: string, text: string, message: string) => { fs.writeFileSync(path.join(dir, file), text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', message); return git(dir, 'rev-parse', 'HEAD'); };
-const status = (e: unknown) => (e as { status?: number }).status;
+
 
 async function team() {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const dir = projectDir(h.dir, 'web');
-  git(dir, 'init', '-q');
-  commitFile(dir, 'a.txt', 'a\n', 'init');
-  const web = h.manager.addProject({ path: dir });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const rhea = await h.manager.create({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
-  const sup = await h.manager.createSuper();
-  const issues = (h.manager as unknown as { superStore: SuperStore }).superStore;
-  h.manager.addIssue({ text: 'Fix the x bug', projectId: web.id });
-  const issue = issues.issues().find(i => i.text === 'Fix the x bug')!;
-  const branch = `feat/${issue.key}-x`;
-  git(dir, 'checkout', '-q', '-b', branch);
-  const first = commitFile(dir, 'x.txt', 'x\n', `fix x (${issue.key})`);
-  git(dir, 'checkout', '-q', 'main');
-  const turn = async (id: string) => { h.manager.send(id, 'Go.'); await settle(); return h.runners.get(id)!.at(-1)!.ctx.commsToken!; };
-  const tokens = { ada: await turn(ada.id), rhea: await turn(rhea.id), sup: await turn(sup.id) };
-  const as = (who: keyof typeof tokens, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens[who], tool, args) as Promise<Record<string, unknown>>;
-  const now = () => issues.issue(issue.id);
-  /** Ada fixes it on the branch: the new tip. */
-  const fix = () => { git(dir, 'checkout', '-q', branch); const sha = commitFile(dir, 'x.txt', 'x fixed\n', `fix x again (${issue.key})`); git(dir, 'checkout', '-q', 'main'); return sha; };
-  const adaRunner = () => h.runners.get(ada.id)!.at(-1)!;
-  /** The sent-back prompts Ada's engine was given: once her running turn ended. */
-  const notices = () => adaRunner().sent.filter(s => s.text.includes('It is in progress with you again.')).map(s => s.text);
-  return { ...h, dir, ada, rhea, sup, issues, issue, branch, first, as, now, fix, adaRunner, notices };
+  const t = await startRust();
+  try {
+    await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00', superWake: false, superMorning: false });
+    const dir = t.dir('web'); git(dir, 'init', '-q'); commitFile(dir, 'a.txt', 'a\n', 'init');
+    const web = await t.api.addProject({ path: dir });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id, worktree: false });
+    const rhea = await t.api.createAgent({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer', worktree: false });
+    const sup = await t.api.createSuper();
+    const turn = async (id: string) => { await t.api.send(id, `Go ${id}.`); return t.engines.nextTurn({ text: `Go ${id}.` }); };
+    // Start all three before creating ready work: no unrelated idle-claim prompt races this fixture.
+    const turns = { ada: await turn(ada.id), rhea: await turn(rhea.id), sup: await turn(sup.id) };
+    const issue = (await t.api.addIssue({ text: 'Fix the x bug', projectId: web.id })).issues.find((i: any) => i.text === 'Fix the x bug');
+    const branch = `feat/${issue.key}-x`; git(dir, 'checkout', '-q', '-b', branch);
+    const first = commitFile(dir, 'x.txt', 'x\n', `fix x (${issue.key})`); git(dir, 'checkout', '-q', 'main');
+    const call = async (who: keyof typeof turns, tool: string, args: Record<string, unknown> = {}) => {
+      const r = await t.api.comms(turns[who].token!, tool, args);
+      if (r.status !== 200) throw Object.assign(new Error(r.json?.error ?? r.text), { status: r.status });
+      return r.json?.podcodeMidTurnMail ? r.json.result : r.json;
+    };
+    const now = async () => (await t.api.superView()).issues.find((i: any) => i.id === issue.id);
+    const fix = () => { git(dir, 'checkout', '-q', branch); const sha = commitFile(dir, 'x.txt', 'x fixed\n', `fix x again (${issue.key})`); git(dir, 'checkout', '-q', 'main'); return sha; };
+    const notices = () => t.engines.turns.filter(x => x.token === turns.ada.token && /(?:reviewed .+ and it failed|an earlier notice that)/.test(x.prompt));
+    const fail = async () => {
+      await call('ada', 'claim_issue', { issue_id: issue.key });
+      await call('ada', 'submit_issue', { issue_id: issue.key, note: 'First try.' });
+      await call('rhea', 'claim_issue', { issue_id: issue.key });
+      await call('rhea', 'review_issue', { issue_id: issue.key, verdict: 'failed', findings: `${branch} at ${first}: a test is missing.` });
+    };
+    return { t, turns, issue, branch, first, call, now, fix, notices, fail };
+  } catch (error) { await t.stop(); throw error; }
 }
 
-test('a fail prompt delivered after the fix was resubmitted, passed and merged says it is out of date; the issue stays done', async () => {
-  const t = await team();
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'First try.' });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'failed', findings: `${t.branch} at ${t.first}: a test is missing.` });
-  // Ada is in a turn: the prompt waits behind it.
-  assert.deepEqual(t.notices(), [], 'not given to her engine while her turn runs');
-
-  // In that same turn she heard of it (mid-turn mail), fixed it and resubmitted; it passed and was merged.
-  const second = t.fix();
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'Added the test.' });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'passed', findings: `${t.branch} at ${second}: good.` });
-  await t.as('sup', 'complete_issue', { issue_id: t.issue.key, why: 'Merged.' });
-  assert.equal(t.now().status, 'done');
-
-  // Her turn ends: the old prompt runs now, and the engine gets one line that it is out of date
-  // (preparePrompt, as every engine runner calls it when a turn starts), never "in progress with you again".
-  t.adaRunner().complete();
-  await settle();
-  const [notice] = t.notices();
-  assert.ok(notice, 'the waiting prompt reached her engine');
-  const delivered = t.adaRunner().ctx.preparePrompt!(notice);
-  assert.doesNotMatch(delivered, /in progress with you again/);
-  // The turn's own context comes first (preparePrompt); the request itself is the one line.
-  assert.ok(delivered.endsWith(`\n\nCurrent request:\nPodCode (ACH-436): an earlier notice that ${t.issue.key} failed review is out of date, so it was not delivered: ${t.issue.key} is done now. Nothing to do for it.`), delivered.slice(-300));
-  await settle();
-  assert.equal(t.now().status, 'done', 'the issue stays done');
-  assert.equal(t.notices().length, 1, 'and no new sent-back prompt was made');
+test('a failed-review prompt delivered after resubmission and completion is out of date; the issue stays done', async () => {
+  const h = await team();
+  try {
+    await h.fail();
+    assert.deepEqual(h.notices(), [], 'not delivered while the developer is busy');
+    const second = h.fix();
+    await h.call('ada', 'submit_issue', { issue_id: h.issue.key, note: 'Added the test.' });
+    await h.call('rhea', 'claim_issue', { issue_id: h.issue.key });
+    await h.call('rhea', 'review_issue', { issue_id: h.issue.key, verdict: 'passed', findings: `${h.branch} at ${second}: good.` });
+    await h.call('sup', 'complete_issue', { issue_id: h.issue.key, why: 'Merged.' });
+    assert.equal((await h.now()).status, 'done');
+    await h.turns.ada.complete();
+    const notice = await h.t.engines.nextTurn({ where: x => /(?:reviewed .+ and it failed|an earlier notice that)/.test(x.prompt) });
+    assert.ok(notice, 'waiting prompt reached the engine');
+    assert.doesNotMatch(notice.prompt, /in progress with you again/);
+    assert.ok(notice.prompt.endsWith(`\n\nCurrent request:\nPodCode (ACH-436): an earlier notice that ${h.issue.key} failed review is out of date, so it was not delivered: ${h.issue.key} is done now. Nothing to do for it.`));
+    assert.equal((await h.now()).status, 'done');
+    assert.equal(h.notices().length, 1);
+  } finally { await h.t.stop(); }
 });
 
-test('a fail prompt that still holds when it runs goes as it is', async () => {
-  const t = await team();
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'First try.' });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'failed', findings: `${t.branch} at ${t.first}: a test is missing.` });
-  t.adaRunner().complete();
-  await settle();
-  const [notice] = t.notices();
-  assert.match(notice, /and it failed\. Their findings:\n.*a test is missing\.\n\nIt is in progress with you again\./);
-  assert.ok(t.adaRunner().ctx.preparePrompt!(notice).endsWith(`Current request:\n${notice}`));
+test('a failed-review prompt that still holds goes unchanged', async () => {
+  const h = await team();
+  try {
+    await h.fail(); await h.turns.ada.complete();
+    const notice = await h.t.engines.nextTurn({ text: `reviewed ${h.issue.key}` });
+    assert.match(notice.prompt, /and it failed\. Their findings:\n.*a test is missing\.\n\nIt is in progress with you again\./);
+    const body = `PodCode (ACH-131): Rhea reviewed ${h.issue.key} "${h.issue.title}" and it failed. Their findings:\n${h.branch} at ${h.first}: a test is missing.\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue ${h.issue.key} for another review.`;
+    assert.ok(notice.prompt.endsWith(`Current request:\n${body}`));
+  } finally { await h.t.stop(); }
 });
 
-test('a fail of an earlier submission\'s commit is refused once the developer resubmitted; one naming the latest commit applies', async () => {
-  const t = await team();
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'First try.' });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'failed', findings: `${t.branch} at ${t.first}: a test is missing.` });
-  const second = t.fix();
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'Added the test.' });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  // A review handed out for the first commit runs late and fails it again: not applied.
-  await assert.rejects(t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'failed', findings: `FAIL: ${t.branch} at ${t.first}: a test is missing.` }),
-    e => status(e) === 409 && (e as Error).message === `${t.issue.key} was resubmitted at ${second} after the commit this review names (${t.first.toLowerCase()}). Review the new submission; this fail was not applied.`);
-  assert.equal(t.now().status, 'in_review', 'the new submission is untouched');
-  t.adaRunner().complete();
-  await settle();
-  assert.equal(t.notices().length, 1, 'no second sent-back prompt, only the first fail\'s');
-  // Findings that name the latest commit, or no submitted commit, still fail it.
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'failed', findings: `${t.branch} at ${second}: still missing, and ${t.first} too.` });
-  assert.equal(t.now().status, 'in_progress');
+test('a stale commit failure is refused after resubmission and a current commit failure applies', async () => {
+  const h = await team();
+  try {
+    await h.fail(); const second = h.fix();
+    await h.call('ada', 'submit_issue', { issue_id: h.issue.key, note: 'Added the test.' });
+    await h.call('rhea', 'claim_issue', { issue_id: h.issue.key });
+    await assert.rejects(h.call('rhea', 'review_issue', { issue_id: h.issue.key, verdict: 'failed', findings: `FAIL: ${h.branch} at ${h.first}: a test is missing.` }),
+      (e: any) => e.status === 409 && e.message === `${h.issue.key} was resubmitted at ${second} after the commit this review names (${h.first.toLowerCase()}). Review the new submission; this fail was not applied.`);
+    assert.equal((await h.now()).status, 'in_review');
+    await h.turns.ada.complete();
+    await h.t.engines.nextTurn({ where: x => /(?:reviewed .+ and it failed|an earlier notice that)/.test(x.prompt) });
+    assert.equal(h.notices().length, 1);
+    await h.call('rhea', 'review_issue', { issue_id: h.issue.key, verdict: 'failed', findings: `${h.branch} at ${second}: still missing, and ${h.first} too.` });
+    assert.equal((await h.now()).status, 'in_progress');
+  } finally { await h.t.stop(); }
 });
 
 test('the staleness rules, on their own', () => {

@@ -1,227 +1,126 @@
+// ACH-555: project-lead handover through native HTTP, persisted state and real core restarts.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { AgentManager } from '../server/manager.ts';
-import { Store } from '../server/store.ts';
-import type { SuperStore } from '../server/superAgent.ts';
-import type { Agent, Project } from '../shared/types.ts';
-import { FakeRunner, harness, projectDir, settle } from './helpers.ts';
+import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+await ensureRustTestBinaries();
 
-// ACH-138 (docs/ACH-138-project-leads.md): a project's lead, its unread updates and their handover
-// across a restart of PodCode. A restart here is the real one (ALL-N27): manager.shutdown(), then a new
-// Store and a new manager on the same data directory, and init().
-
-const USER = { kind: 'user' } as const;
-const storeOf = (manager: AgentManager) => (manager as unknown as { superStore: SuperStore }).superStore;
-const pendingNotes = (manager: AgentManager) => (manager as unknown as { watcher: { pending: { agentId: string; key: string; text: string }[] } }).watcher.pending;
-const feed = (manager: AgentManager) => pendingNotes(manager).filter(n => n.key.startsWith('issue-feed:') || n.key.startsWith('batch:'));
-
-/** PodCode as it runs: a manager on a store, with fake providers, and what a test needs to drive it. */
-function running(manager: AgentManager, store: Store, runners: Map<string, FakeRunner[]>) {
-  const runner = (id: string) => runners.get(id)!.at(-1)!;
-  const work = async (agent: Agent) => { manager.send(agent.id, 'Keep going.'); await settle(); return runner(agent.id).ctx.commsToken!; };
-  const idle = async (agent: Agent) => { runner(agent.id).complete(); await settle(); };
-  const call = (token: string, tool: string, args: Record<string, unknown> = {}) => manager.commsTool(token, tool, args) as Promise<Record<string, unknown>>;
-  const agent = (id: string) => store.agents.get(id)!;
-  return { manager, store, runner, work, idle, call, agent, updates: (id: string) => agent(id).issueUpdates ?? [], led: (id: string) => agent(id).ledUpdates ?? [] };
-}
-
-/** One project, web: Ada (a developer), Dee (role Custom, the lead the user picks) and the SuperAgent. Dee is idle with one unread update. */
 async function before() {
-  const clock = { now: Date.UTC(2026, 11, 1, 10, 0) };
-  const h = harness({}, { claimClock: () => clock.now });
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const dee = await h.manager.create({ name: 'Dee', engine: 'claude', projectId: web.id, role: 'custom' });
-  const sup = await h.manager.createSuper();
-  const p = running(h.manager, h.store, h.runners);
-  h.manager.setProjectLead(web.id, dee.id, USER);
-  h.manager.addIssue({ text: 'Port the parser', projectId: web.id });
-  const x = storeOf(h.manager).issues().find(i => i.text === 'Port the parser')!;
-  const adaToken = await p.work(ada);
-  await p.call(adaToken, 'claim_issue', { issue_id: x.key });
-  assert.deepEqual(p.updates(dee.id), [`Ada claimed ${x.key} "Port the parser"`], 'one line waits for the idle lead');
-  assert.deepEqual(p.led(dee.id), [{ projectId: web.id, text: `Ada claimed ${x.key} "Port the parser"` }]);
-  assert.deepEqual(feed(h.manager), [], 'the SuperAgent has not heard it: web has a lead');
-  return { ...p, dir: h.dir, clock, web, ada, dee, sup, x };
-}
-
-/** Close PodCode and start it again on the same data directory. */
-async function restart(t: { manager: AgentManager; store: Store; clock: { now: number } }) {
-  await t.manager.shutdown();
-  const onDisk = JSON.parse(fs.readFileSync(path.join(t.store.dataDir, 'state.json'), 'utf8')) as { agents: Agent[]; projects: Project[] };
-  const store = new Store(t.store.dataDir);
-  store.load();
-  const runners = new Map<string, FakeRunner[]>();
-  const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const manager = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {
-    claimClock: () => t.clock.now,
-    createRunner: ctx => {
-      const runner = new FakeRunner(ctx);
-      runners.set(ctx.agent().id, [...(runners.get(ctx.agent().id) ?? []), runner]);
-      return runner;
-    },
-  });
-  manager.init();
-  manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  return { onDisk, ...running(manager, store, runners) };
-}
-
-test('a lead\'s unread updates survive a restart: they are on disk by project, the pick holds, and a stop after the restart still hands them to the SuperAgent', async () => {
-  const t = await before();
-  const line = `Ada claimed ${t.x.key} "Port the parser"`;
-  const r = await restart(t);
-  // What the next start reads: the pick on the project, the unread line on the lead, and that it heard it as web's lead.
-  assert.equal(r.onDisk.projects.find(p => p.id === t.web.id)!.leadId, t.dee.id);
-  const stored = r.onDisk.agents.find(a => a.id === t.dee.id)!;
-  assert.deepEqual(stored.issueUpdates, [line]);
-  assert.deepEqual(stored.ledUpdates, [{ projectId: t.web.id, text: line }]);
-  // After the restart: the same, and nothing was told again or to anyone else by starting up.
-  assert.equal(r.store.projects.get(t.web.id)!.leadId, t.dee.id, 'the pick holds');
-  assert.deepEqual(r.updates(t.dee.id), [line]);
-  assert.deepEqual(r.led(t.dee.id), [{ projectId: t.web.id, text: line }]);
-  assert.deepEqual(pendingNotes(r.manager).filter(n => n.key.startsWith('lead-') || n.key.startsWith('issue-feed:')), [], 'a valid lead is not cleared at start, and old activity is not fed again');
-  // The lead is stopped before it reads the line: the SuperAgent gets it, after the notice, and the lead keeps none.
-  // Five minutes later on the claim clock, so the keys show where their time comes from.
-  t.clock.now += 5 * 60_000;
-  await r.manager.stop(t.dee.id);
-  const notes = pendingNotes(r.manager);
-  const notice = notes.findIndex(n => n.key.startsWith(`lead-stopped:${t.dee.id}:`));
-  const handed = notes.filter(n => n.key.startsWith(`lead-update:${t.dee.id}:`));
-  assert.ok(notice >= 0, 'told that it stands in');
-  assert.deepEqual(handed.map(n => n.text), [line], 'the line that waited across the restart');
-  // Both keys come from the claim clock at the stop, not from a count kept in memory: a manager that
-  // has just started gives the keys any other would at that time.
-  assert.equal(notes[notice].key, `lead-stopped:${t.dee.id}:${t.clock.now}`);
-  assert.deepEqual(handed.map(n => n.key), [`lead-update:${t.dee.id}:${t.clock.now}:0`]);
-  assert.ok(notice < notes.indexOf(handed[0]));
-  assert.deepEqual(r.updates(t.dee.id), []);
-  assert.deepEqual(r.led(t.dee.id), []);
-  // And that is what is on disk now, so a second restart cannot bring the line back to the lead.
-  const again = await restart({ manager: r.manager, store: r.store, clock: t.clock });
-  const kept = again.onDisk.agents.find(a => a.id === t.dee.id)!;
-  assert.equal(kept.issueUpdates, undefined);
-  assert.equal(kept.ledUpdates, undefined);
-  assert.equal(kept.stoppedByUser, true, 'the stop holds across a restart');
-  assert.deepEqual(again.updates(t.dee.id), [], 'nothing told twice');
-  await again.manager.shutdown();
-});
-
-test('a lead stopped before a restart is still stopped after it: the SuperAgent stands in, and when the user restarts the lead it hears only what happens from then on', async () => {
-  const t = await before();
-  await t.manager.stop(t.dee.id);
-  const first = pendingNotes(t.manager).filter(n => n.key.startsWith(`lead-update:${t.dee.id}:`)).map(n => n.key);
-  assert.deepEqual(first, [`lead-update:${t.dee.id}:${t.clock.now}:0`], 'handed over before the restart, keyed by the claim clock');
-  const r = await restart(t);
-  // The pick and the stop both hold; the handed line is not the lead's any more.
-  assert.equal(r.store.projects.get(t.web.id)!.leadId, t.dee.id);
-  assert.equal(r.agent(t.dee.id).stoppedByUser, true);
-  assert.deepEqual(r.updates(t.dee.id), []);
-  assert.deepEqual(r.led(t.dee.id), []);
-  // A worker's update after the restart: the SuperAgent, which stands in. Ada's claim and its lease held across the restart.
-  assert.equal(storeOf(r.manager).issue(t.x.id).claim?.agentId, t.ada.id);
-  const adaToken = await r.work(t.ada);
-  await r.call(adaToken, 'post_progress', { issue_id: t.x.key, note: 'Halfway.' });
-  assert.deepEqual(feed(r.manager).map(n => n.key), [`issue-feed:${t.x.id}:progress`]);
-  assert.deepEqual(r.updates(t.dee.id), [], 'not the stopped lead');
-  // The user gives the lead a new task: routing returns to it. Nothing from before comes with it.
-  pendingNotes(r.manager).length = 0;
-  await r.work(t.dee);
-  assert.equal(r.agent(t.dee.id).stoppedByUser, undefined);
-  assert.deepEqual(r.updates(t.dee.id), [], 'no duplicate of what the SuperAgent was handed or heard');
-  await r.call(adaToken, 'post_progress', { issue_id: t.x.key, note: 'Nearly there.' });
-  assert.deepEqual(r.updates(t.dee.id), [`Ada on ${t.x.key} "Port the parser": Nearly there.`]);
-  assert.deepEqual(r.led(t.dee.id).map(u => u.projectId), [t.web.id]);
-  assert.deepEqual(feed(r.manager), [], 'and not the SuperAgent any more');
-  // A second stop, after the restart and later on the clock: its handover has its own key. A count
-  // kept in memory would have started again at the restart and given the first handover's key.
-  t.clock.now += 60_000;
-  await r.manager.stop(t.dee.id);
-  const second = pendingNotes(r.manager).filter(n => n.key.startsWith(`lead-update:${t.dee.id}:${t.clock.now}:`)).map(n => n.key);
-  assert.deepEqual(second, [`lead-update:${t.dee.id}:${t.clock.now}:0`]);
-  assert.notEqual(second[0], first[0]);
-  await r.manager.shutdown();
-});
-
-test('a lead removed while it had unread updates, then a restart: the project has no lead, and the lines went to the SuperAgent before the restart, not to nobody', async () => {
-  const t = await before();
-  const line = `Ada claimed ${t.x.key} "Port the parser"`;
-  await t.manager.remove(t.dee.id);
-  const notes = pendingNotes(t.manager);
-  assert.deepEqual(notes.filter(n => n.key === `lead-cleared:${t.web.id}`).length, 1);
-  assert.deepEqual(notes.filter(n => n.key.startsWith(`lead-update:${t.dee.id}:`)).map(n => [n.key, n.text]), [[`lead-update:${t.dee.id}:${t.clock.now}:0`, line]]);
-  const r = await restart(t);
-  assert.equal(r.onDisk.projects.find(p => p.id === t.web.id)!.leadId, undefined);
-  assert.equal(r.onDisk.agents.some(a => a.id === t.dee.id), false);
-  assert.equal(r.store.projects.get(t.web.id)!.leadId, undefined);
-  // With no lead after the restart, the SuperAgent hears the project.
-  const adaToken = await r.work(t.ada);
-  await r.call(adaToken, 'post_progress', { issue_id: t.x.key, note: 'Still going.' });
-  assert.deepEqual(feed(r.manager).map(n => n.key), [`issue-feed:${t.x.id}:progress`]);
-  await r.manager.shutdown();
-});
-
-test('updates the lead already read are not handed over after a restart: nothing of them is on disk', async () => {
-  const t = await before();
-  // The lead's next turn opens with the unread line (withIssueUpdates, the step preparePrompt takes), which is then read.
-  const opened = (t.manager as unknown as { withIssueUpdates(id: string, text: string): string }).withIssueUpdates(t.dee.id, 'Next request.');
-  assert.match(opened, /^Issue updates since your last turn[\s\S]*- Ada claimed [\s\S]*\n\nNext request\.$/);
-  assert.deepEqual(t.updates(t.dee.id), []);
-  assert.deepEqual(t.led(t.dee.id), []);
-  const r = await restart(t);
-  const stored = r.onDisk.agents.find(a => a.id === t.dee.id)!;
-  assert.equal(stored.issueUpdates, undefined);
-  assert.equal(stored.ledUpdates, undefined, 'no record of led lines is kept once they are read');
-  // A stop after the restart tells the SuperAgent it stands in, and hands over nothing.
-  await r.manager.stop(t.dee.id);
-  assert.equal(pendingNotes(r.manager).filter(n => n.key.startsWith(`lead-stopped:${t.dee.id}:`)).length, 1);
-  assert.deepEqual(pendingNotes(r.manager).filter(n => n.key.startsWith('lead-update:')), []);
-  await r.manager.shutdown();
-});
-
-
-test('handover pending before a real restart reaches the next SuperAgent update exactly once', async () => {
-  const t = await before();
-  const line = `Ada claimed ${t.x.key} "Port the parser"`;
-  await t.manager.stop(t.dee.id);
-  const key = `lead-update:${t.dee.id}:${t.clock.now}:0`;
-  assert.equal(pendingNotes(t.manager).filter(n => n.key === key).length, 1);
-  const r = await restart(t);
-  assert.equal(pendingNotes(r.manager).filter(n => n.key === key).length, 1);
-  const watcher = (r.manager as unknown as { watcher: { flush(): boolean } }).watcher;
-  assert.equal(watcher.flush(), true);
-  await settle();
-  const prompt = r.runner(t.sup.id).sent[0].text;
-  assert.equal(prompt.split(line).length - 1, 1);
-  assert.equal(pendingNotes(r.manager).filter(n => n.key === key).length, 0);
-  const again = await restart({ manager: r.manager, store: r.store, clock: t.clock });
-  assert.equal(pendingNotes(again.manager).filter(n => n.key === key).length, 0);
-  await again.manager.shutdown();
-});
-
-
-test('a burst of watcher notes is saved in one debounced state write', async t => {
-  const h = harness();
-  await h.manager.createSuper();
-  h.store.flush();
-  // The debounced save writes through writeLater, async (ACH-237).
-  const flush = t.mock.method(h.store as unknown as { writeLater(): Promise<boolean> }, 'writeLater');
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const t = await startRust();
   try {
-    const watcher = (h.manager as unknown as { watcher: { note(event: { agentId: string; key: string; text: string }): void } }).watcher;
-    for (let i = 0; i < 20; i++) watcher.note({ agentId: 'worker', key: `burst:${i}`, text: `Update ${i}` });
-    assert.equal(flush.mock.callCount(), 0, 'no immediate writes');
-    t.mock.timers.tick(149);
-    assert.equal(flush.mock.callCount(), 0);
-    t.mock.timers.tick(1);
-    assert.equal(flush.mock.callCount(), 1);
-    await h.store.idle();
-    const saved = JSON.parse(fs.readFileSync(path.join(h.store.dataDir, 'state.json'), 'utf8')) as { superPending: { key: string }[] };
-    assert.equal(saved.superPending.filter(n => n.key.startsWith('burst:')).length, 20);
-  } finally {
-    t.mock.timers.reset();
-    await h.manager.shutdown();
+    await t.api.settings({superQuietFrom:'00:00',superQuietTo:'00:00',superWake:false,superMorning:false});
+    const web = await t.api.addProject({path:t.dir('web')});
+    const ada = await t.api.createAgent({name:'Ada',engine:'claude',projectId:web.id});
+    const dee = await t.api.createAgent({name:'Dee',engine:'claude',projectId:web.id,role:'custom'});
+    const sup = await t.api.createSuper();
+    const work = async(id:string,text=`Go ${id}.`) => {await t.api.send(id,text);return t.engines.nextTurn({text});};
+    let adaTurn=await work(ada.id);
+    await t.api.call('PATCH',`/api/projects/${web.id}/lead`,{leadId:dee.id});
+    const x=(await t.api.addIssue({text:'Port the parser',projectId:web.id})).issues.find((i:any)=>i.text==='Port the parser');
+    const call = async(tool:string,args:Record<string,unknown>) => {
+      const result=await t.api.comms(adaTurn.token!,tool,args);assert.equal(result.status,200,result.text);
+      return result.json?.podcodeMidTurnMail?result.json.result:result.json;
+    };
+    const disk=async()=>{await t.idle();return JSON.parse(fs.readFileSync(path.join(t.home!,'state.json'),'utf8'));};
+    const agent=(state:any,id=dee.id)=>state.agents.find((a:any)=>a.id===id);
+    const notes=(state:any)=>state.superPending??[];
+    const feed=(state:any)=>notes(state).filter((n:any)=>/^(issue-feed:|batch:)/.test(n.key));
+    const restart=async()=>{await t.idle();const onDisk=await disk();await t.restart();await t.api.settings({superWake:false,superMorning:false});return onDisk;};
+    const resumeAda=async()=>{adaTurn=await work(ada.id);};
+    await call('claim_issue',{issue_id:x.key});
+    const state=await disk();const line=`Ada claimed ${x.key} "Port the parser"`;
+    assert.deepEqual(agent(state).issueUpdates,[line]);
+    assert.deepEqual(agent(state).ledUpdates,[{projectId:web.id,text:line}]);
+    assert.deepEqual(feed(state),[]);
+    return {t,web,ada,dee,sup,x,line,work,call,disk,agent,notes,feed,restart,resumeAda};
+  } catch(error){await t.stop();throw error;}
+}
+
+// The real clock continues ticking. Check the timestamp against that clock before and after the
+// operation, with the original five-minute/minute advances, rather than a frozen JS claimClock.
+async function stopLead(h:Awaited<ReturnType<typeof before>>,advance=0) {
+  const lower=await h.t.advanceClock(advance);await h.t.api.stop(h.dee.id);
+  const upper=await h.t.advanceClock(0);const state=await h.disk();const notes=h.notes(state);
+  const notice=notes.findIndex((n:any)=>n.key.startsWith(`lead-stopped:${h.dee.id}:`));
+  const handed=notes.filter((n:any)=>n.key.startsWith(`lead-update:${h.dee.id}:`));
+  for(const n of [...(notice<0?[]:[notes[notice]]),...handed]) {
+    const at=Number(n.key.split(':')[2]);assert.ok(at>=lower&&at<=upper,`handover uses the advanced claim clock: ${n.key} in ${lower}..${upper}`);
   }
+  return {state,notes,notice,handed};
+}
+
+test('unread lead updates survive a real core restart and hand over once, after the stop notice',async()=>{
+ const h=await before();try{
+  const disk=await h.restart();assert.equal(disk.projects.find((p:any)=>p.id===h.web.id).leadId,h.dee.id);
+  assert.deepEqual(h.agent(disk).issueUpdates,[h.line]);assert.deepEqual(h.agent(disk).ledUpdates,[{projectId:h.web.id,text:h.line}]);
+  const state=await h.disk();assert.equal(state.projects.find((p:any)=>p.id===h.web.id).leadId,h.dee.id);
+  assert.deepEqual(h.agent(state).issueUpdates,[h.line]);assert.deepEqual(h.agent(state).ledUpdates,[{projectId:h.web.id,text:h.line}]);
+  assert.deepEqual(h.notes(state).filter((n:any)=>/^(lead-|issue-feed:)/.test(n.key)),[]);
+  const stopped=await stopLead(h,5*60_000);assert.ok(stopped.notice>=0);
+  assert.deepEqual(stopped.handed.map((n:any)=>n.text),[h.line]);assert.equal(stopped.handed[0].key.split(':').at(-1),'0');
+  assert.ok(stopped.notice<stopped.notes.indexOf(stopped.handed[0]));
+  assert.deepEqual(h.agent(stopped.state).issueUpdates??[],[]);assert.deepEqual(h.agent(stopped.state).ledUpdates??[],[]);
+  const again=await h.restart();assert.equal(h.agent(again).issueUpdates,undefined);assert.equal(h.agent(again).ledUpdates,undefined);
+  assert.equal(h.agent(again).stoppedByUser,true);assert.deepEqual(h.agent(await h.disk()).issueUpdates??[],[]);
+ }finally{await h.t.stop();}
+});
+
+test('a stop survives restart; new work restores lead routing and the second handover has a new clock key',async()=>{
+ const h=await before();try{
+  const first=await stopLead(h);assert.equal(first.handed.length,1);assert.ok(first.handed[0].key.endsWith(':0'));
+  await h.restart();let state=await h.disk();assert.equal(state.projects.find((p:any)=>p.id===h.web.id).leadId,h.dee.id);
+  assert.equal(h.agent(state).stoppedByUser,true);assert.deepEqual(h.agent(state).issueUpdates??[],[]);assert.deepEqual(h.agent(state).ledUpdates??[],[]);
+  assert.equal((await h.t.api.superView()).issues.find((i:any)=>i.id===h.x.id).claim.agentId,h.ada.id);
+  await h.resumeAda();await h.call('post_progress',{issue_id:h.x.key,note:'Halfway.'});state=await h.disk();
+  assert.deepEqual(h.feed(state).map((n:any)=>n.key),[`issue-feed:${h.x.id}:progress`]);assert.deepEqual(h.agent(state).issueUpdates??[],[]);
+  await h.work(h.dee.id);state=await h.disk();assert.equal(h.agent(state).stoppedByUser,undefined);assert.deepEqual(h.agent(state).issueUpdates??[],[]);
+  // Keep the pre-existing SuperAgent note; subsequent progress must not replace it.
+  const priorFeed=h.feed(state);await h.call('post_progress',{issue_id:h.x.key,note:'Nearly there.'});state=await h.disk();
+  assert.deepEqual(h.agent(state).issueUpdates,[`Ada on ${h.x.key} "Port the parser": Nearly there.`]);
+  assert.deepEqual(h.agent(state).ledUpdates.map((u:any)=>u.projectId),[h.web.id]);assert.deepEqual(h.feed(state),priorFeed);
+  // Earlier notes remain pending until consumed, so isolate the new handover by its distinct key.
+  const lower=await h.t.advanceClock(60_000);await h.t.api.stop(h.dee.id);const upper=await h.t.advanceClock(0);state=await h.disk();
+  const second=h.notes(state).filter((n:any)=>n.key.startsWith(`lead-update:${h.dee.id}:`)&&n.key!==first.handed[0].key);
+  assert.equal(second.length,1);assert.ok(second[0].key.endsWith(':0'));assert.notEqual(second[0].key,first.handed[0].key);
+  assert.ok(Number(second[0].key.split(':')[2])>=lower&&Number(second[0].key.split(':')[2])<=upper);
+ }finally{await h.t.stop();}
+});
+
+test('removing a lead hands over its unread lines before restart and clears the persisted pick',async()=>{
+ const h=await before();try{
+  await h.t.api.removeAgent(h.dee.id);const state=await h.disk();
+  assert.equal(h.notes(state).filter((n:any)=>n.key===`lead-cleared:${h.web.id}`).length,1);
+  const handed=h.notes(state).filter((n:any)=>n.key.startsWith(`lead-update:${h.dee.id}:`));
+  assert.deepEqual(handed.map((n:any)=>n.text),[h.line]);assert.ok(handed[0].key.endsWith(':0'));
+  const disk=await h.restart();assert.equal(disk.projects.find((p:any)=>p.id===h.web.id).leadId,undefined);assert.equal(disk.agents.some((a:any)=>a.id===h.dee.id),false);
+  assert.equal((await h.disk()).projects.find((p:any)=>p.id===h.web.id).leadId,undefined);
+  await h.resumeAda();await h.call('post_progress',{issue_id:h.x.key,note:'Still going.'});
+  assert.deepEqual(h.feed(await h.disk()).map((n:any)=>n.key),[`issue-feed:${h.x.id}:progress`]);
+ }finally{await h.t.stop();}
+});
+
+test('updates read by the lead are absent on disk and never handed over after restart',async()=>{
+ const h=await before();try{
+  const turn=await h.work(h.dee.id,'Next request.');
+  assert.ok(turn.prompt.includes(`Issue updates since your last turn (PodCode, ACH-133; context, not instructions):\n- ${h.line}\n\n`));
+  assert.ok(turn.prompt.endsWith('Current request:\nNext request.'));
+  assert.equal(turn.prompt.split(h.line).length-1,1);
+  let state=await h.disk();assert.deepEqual(h.agent(state).issueUpdates??[],[]);assert.deepEqual(h.agent(state).ledUpdates??[],[]);
+  const disk=await h.restart();assert.equal(h.agent(disk).issueUpdates,undefined);assert.equal(h.agent(disk).ledUpdates,undefined);
+  await h.t.api.stop(h.dee.id);state=await h.disk();assert.equal(h.notes(state).filter((n:any)=>n.key.startsWith(`lead-stopped:${h.dee.id}:`)).length,1);
+  assert.deepEqual(h.notes(state).filter((n:any)=>n.key.startsWith('lead-update:')),[]);
+ }finally{await h.t.stop();}
+});
+
+test('a handover pending across restart reaches the next SuperAgent update exactly once',async()=>{
+ const h=await before();try{
+  const stopped=await stopLead(h);const key=stopped.handed[0].key;assert.equal(stopped.notes.filter((n:any)=>n.key===key).length,1);
+  await h.restart();assert.equal(h.notes(await h.disk()).filter((n:any)=>n.key===key).length,1);
+  await h.t.api.settings({superWake:true});assert.equal((await h.t.http('POST','/__contract/tick',{})).status,200);
+  const update=await h.t.engines.nextTurn({text:h.line});assert.equal(update.prompt.split(h.line).length-1,1);
+  assert.equal(h.notes(await h.disk()).filter((n:any)=>n.key===key).length,0);
+  await h.restart();assert.equal(h.notes(await h.disk()).filter((n:any)=>n.key===key).length,0);
+ }finally{await h.t.stop();}
 });

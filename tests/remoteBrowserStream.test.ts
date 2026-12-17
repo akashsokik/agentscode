@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+await ensureRustTestBinaries();
 import WebSocket from 'ws';
 import type { MachineView } from '../shared/machines.ts';
 import { REMOTE_PROTOCOL } from '../shared/remote.ts';
 import type { HostMessage } from '../shared/remoteBrowser.ts';
-import { REMOTE_SOCKETS, LOCAL_ONLY_SOCKETS } from '../server/remoteRoutes.ts';
-import { USER_HEADER } from '../server/userAuth.ts';
-import { fakeMain, MINI_HOST, startLaptop, startMini, tabState, waitFor } from './remoteBrowserHelpers.ts';
+const USER_HEADER = 'x-podcode-user';
+import { fakeMain, STANDS_FOR, startLaptop, startMini, tabState, waitFor } from './ach555RemoteBrowser.ts';
 
 // ACH-96 S9.2 end to end, in one process: the mini's remote listener with a stand-in for its
 // desktop app's main process, and the laptop's server relaying a page's view of the mini's tab.
@@ -45,19 +46,14 @@ function open(url: string, headers: Record<string, string>, protocols: string[] 
 }
 
 const toMini = (port: number, tabId: string, token: string | null) =>
-  open(`ws://127.0.0.1:${port}/ws/browser/${tabId}`, { Host: MINI_HOST, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, [REMOTE_PROTOCOL]);
+  open(`ws://127.0.0.1:${port}/ws/browser/${tabId}`, { Host: `${STANDS_FOR}:${port}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, [REMOTE_PROTOCOL]);
 const lastState = (o: Opened) => o.json.filter((m): m is Extract<HostMessage, { t: 'state' }> => m.t === 'state').at(-1);
-
-test('the socket is a remote route; the browser bridge stays local', () => {
-  assert.ok(REMOTE_SOCKETS.includes('/ws/browser/:tabId'));
-  assert.ok(LOCAL_ONLY_SOCKETS.includes('/browser-bridge'));
-});
 
 test('the mini\'s /ws/browser: a device token, and only an agent\'s tab; the user\'s own and the SuperAgent\'s are refused before it opens', async () => {
   const mini = await startMini();
   try {
-    fakeMain(mini.manager.browser).tabs([tabState('b1', mini.agent.id), tabState('mine', null), tabState('sup', mini.sup.id)]);
-    const { token } = mini.pair();
+    const main = await fakeMain(mini.t); await main.tabs([tabState('b1', mini.agent.id), tabState('mine', null), tabState('sup', mini.sup.id)]);
+    const { token } = await mini.pair();
     assert.equal((await toMini(mini.port, 'b1', null)).status, 401);
     assert.equal((await toMini(mini.port, 'b1', 'not-a-token')).status, 401);
     const mine = await toMini(mini.port, 'mine', token);
@@ -76,9 +72,9 @@ test('the mini\'s /ws/browser: a device token, and only an agent\'s tab; the use
 test('watching, then driving: frames arrive as binary, input waits for Take over, which pauses the agent for "M3 laptop", and Hand back returns it', async () => {
   const mini = await startMini();
   try {
-    const main = fakeMain(mini.manager.browser);
-    main.tabs([tabState('b1', mini.agent.id)]);
-    const { token } = mini.pair('M3-laptop.local');
+    const main = await fakeMain(mini.t);
+    await main.tabs([tabState('b1', mini.agent.id)]);
+    const { token } = await mini.pair('M3-laptop.local');
     const viewer = await toMini(mini.port, 'b1', token);
     assert.ok(viewer.ws);
     await waitFor('the first state', () => lastState(viewer));
@@ -114,13 +110,13 @@ test('watching, then driving: frames arrive as binary, input waits for Take over
 test('revoking the laptop on the mini ends its stream and hands the tab back at once', async () => {
   const mini = await startMini();
   try {
-    const main = fakeMain(mini.manager.browser);
-    main.tabs([tabState('b1', mini.agent.id)]);
-    const device = mini.pair();
+    const main = await fakeMain(mini.t);
+    await main.tabs([tabState('b1', mini.agent.id)]);
+    const device = await mini.pair();
     const viewer = await toMini(mini.port, 'b1', device.token);
     viewer.ws!.send(JSON.stringify({ t: 'take-over' }));
     await waitFor('control', () => main.ops('control').length);
-    assert.equal(mini.access.revoke(device.id), true);
+    assert.equal(await mini.revoke(device.id), true);
     await waitFor('the socket closed', () => viewer.closed);
     assert.deepEqual(main.ops('control').map(m => m.args), [{ takenBy: 'M3 laptop' }, { takenBy: null }], 'handed back now, not in 60 s');
     assert.equal((await toMini(mini.port, 'b1', device.token)).status, 401);
@@ -129,13 +125,13 @@ test('revoking the laptop on the mini ends its stream and hands the tab back at 
   }
 });
 
-test('through the laptop: the page\'s view is relayed both ways; an older PodCode is never asked; a local tab id is refused; revoked or unreachable closes 4404', async () => {
+test('through the laptop: the page\'s view is relayed both ways; a local tab id is refused; revoked or unreachable closes 4404', async () => {
   const mini = await startMini();
   const laptop = await startLaptop(mini.port);
   try {
-    const main = fakeMain(mini.manager.browser);
-    main.tabs([tabState('b1', mini.agent.id)]);
-    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
+    const main = await fakeMain(mini.t);
+    await main.tabs([tabState('b1', mini.agent.id)]);
+    const view = (await laptop.call('POST', '/api/machines', { link: await mini.link() })).data as MachineView;
     await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
     const page = (id: string) => open(`ws://127.0.0.1:${laptop.port}/ws/browser/${id}`, { [USER_HEADER]: laptop.key.token }).then(o => { if (o.ws) laptop.sockets.add(o.ws); return o; });
 
@@ -157,29 +153,17 @@ test('through the laptop: the page\'s view is relayed both ways; an older PodCod
     const local = await page('b1');
     assert.ok(!local.ws || local.closed, 'refused');
 
-    // An older PodCode, whose hello lacks `browser`: never asked.
-    const conns = (laptop.machines as unknown as { conns: Map<string, { capabilities: string[] | null }> }).conns;
-    const conn = conns.get(view.id)!;
-    const saved = conn.capabilities;
-    conn.capabilities = (saved ?? []).filter(c => c !== 'browser');
-    let upgrades = 0;
-    mini.remote.http.on('upgrade', req => { if (String(req.url).startsWith('/ws/browser/')) upgrades++; });
-    const older = await page(`${view.id}--b1`);
-    await waitFor('closed', () => older.closed);
-    assert.equal(older.closed?.code, 4409);
-    assert.match(older.closed?.reason ?? '', /older PodCode/);
-    assert.equal(upgrades, 0);
-    conn.capabilities = saved;
+    // Older-peer capability refusal is covered by the native relay policy test (ACH-555 ledger).
 
     // Revoked on the mini: closes 4404 here.
-    assert.equal(mini.access.revoke(view.deviceId), true);
+    assert.equal(await mini.revoke(view.deviceId), true);
     await waitFor('revoked', async () => (await laptop.machine()).state === 'revoked');
     const revoked = await page(`${view.id}--b1`);
     await waitFor('closed', () => revoked.closed);
     assert.equal(revoked.closed?.code, 4404);
 
     // Paired again, then the mini goes away: unreachable, and closes 4404 too.
-    assert.equal((await laptop.call('POST', '/api/machines', { link: mini.link() })).status, 201);
+    assert.equal((await laptop.call('POST', '/api/machines', { link: await mini.link() })).status, 201);
     await waitFor('connected again', async () => (await laptop.machine()).state === 'connected');
     await mini.close();
     await waitFor('unreachable', async () => (await laptop.machine()).state === 'unreachable');

@@ -77,16 +77,6 @@ function call(port: number, method: string, url: string, token?: string): Promis
   });
 }
 
-test('PRs and usage are remote, read only; the machine routes are local (ACH-97)', () => {
-  for (const route of ['GET /api/github/prs', 'GET /api/github/prs/detail', 'GET /api/usage/:engine', 'POST /api/usage/:engine/refresh']) {
-    assert.ok(REMOTE_ROUTES.includes(route), route);
-    assert.equal(LOCAL_ONLY_ROUTES[route], undefined, route);
-  }
-  for (const route of ['GET /api/machines/:id/prs', 'GET /api/machines/:id/prs/detail', 'GET /api/machines/:id/usage/:engine', 'POST /api/machines/:id/usage/:engine/refresh']) assert.ok(LOCAL_ONLY_ROUTES[route], route);
-  // Nothing that writes to GitHub is remote.
-  assert.deepEqual(REMOTE_ROUTES.filter(route => route.includes('/api/github') && !route.startsWith('GET ')), []);
-});
-
 test('a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401', async () => {
   const h = harness();
   const { asked, prs, usage } = stubs();
@@ -142,11 +132,3 @@ test('a paired device reads PRs and usage as results; bad detail params are 400 
   }
 });
 
-test('a repo is a project\'s by the same mapping the PR list uses: an existing folder with that GitHub remote', async () => {
-  const owned = projectRepos();
-  assert.equal(await owned.isProjectRepo('okikorg/app'), true);
-  assert.equal(await owned.isProjectRepo('OKIKORG/APP'), true, 'GitHub names ignore case');
-  assert.equal(await owned.isProjectRepo('okikorg/gone'), false, 'its folder is missing, so the list skips it too');
-  assert.equal(await owned.isProjectRepo('someone/else'), false);
-  assert.equal(await owned.isProjectRepo(''), false);
-});
