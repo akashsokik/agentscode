@@ -165,8 +165,14 @@ impl Door {
 
     /// Turns remote access on at a free port; the LAN port and the Host a device sends.
     async fn turn_on(&self) -> (u16, String) {
-        let port = free_port().await;
-        let (status, state) = self.local("PATCH", "/api/remote", Some(json!({ "enabled": true, "port": port }))).await;
+        // free_port lets its port go before the listener takes it, so a test running beside this one can
+        // get the same port first (the ACH-569 merge gate failed so, with "port-in-use"): another port then.
+        let (mut port, mut status, mut state) = (0, 0, Value::Null);
+        for _ in 0..10 {
+            port = free_port().await;
+            (status, state) = self.local("PATCH", "/api/remote", Some(json!({ "enabled": true, "port": port }))).await;
+            if state["error"]["code"] != "port-in-use" { break }
+        }
         assert_eq!(status, 200, "{state}");
         assert_eq!(state["state"], "listening", "{state}");
         assert_eq!(state["url"], format!("http://{STANDS_FOR}:{port}"));
