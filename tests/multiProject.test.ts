@@ -154,7 +154,17 @@ test('an agent with no projects works only in its own folder, reaches no project
     // Picking projects in its settings restores it; the start folder moves, so a fresh session follows.
     await turn.complete('Done.');
     await t.idle();
-    await t.api.updateAgent('cy', { projectIds: ['p1'] });
+    // The engine's process may take a moment more to hand the turn back after its answer: until then
+    // a start-folder change is refused (409, "in the middle of a turn"), which is not what is tested here.
+    const picked = async () => {
+      for (const deadline = Date.now() + 20_000; ;) {
+        const answer = await t.http('PATCH', '/api/agents/cy', { projectIds: ['p1'] });
+        if (answer.status !== 409 || Date.now() > deadline) return answer;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    };
+    const answer = await picked();
+    assert.equal(answer.status, 200, answer.text);
     assert.deepEqual(((await t.api.state()).agents as { id: string; projectIds: string[] }[]).find(a => a.id === 'cy')!.projectIds, ['p1']);
   } finally { await t.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
   const { railAgents } = await import('../web/sidebar/agentRail.ts');
