@@ -151,3 +151,121 @@ async fn r14_e3d_model_change_drops_only_context_window() {
     );
     core.shutdown();
 }
+
+/// The agent's transcript as written (ACH-566).
+fn transcript(dir: &Path, id: &str) -> Vec<Value> {
+    fs::read_to_string(dir.join("transcripts").join(format!("{id}.jsonl"))).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+}
+
+/// ACH-566, agentHome.test.ts "agents from before homes existed get one on load": a project agent
+/// stored with no home gets `<data dir>/agents/<id>` and soul.md from its instructions, saved; a
+/// hand-edited soul.md is kept on the next boot and is what its instructions read. A project agent
+/// gets no workspace and no note.
+#[tokio::test]
+async fn a_legacy_agent_gets_its_home_and_soul_at_boot_and_keeps_hand_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("web")).unwrap();
+    fs::write(root.join("state.json"), json!({
+        "version": 1,
+        "agents": [{ "id": "a1", "name": "Old", "engine": "claude", "projectId": "p1", "instructions": "Keep the changelog current.", "status": "idle", "role": "dev", "sessionId": null }],
+        "projects": [{ "id": "p1", "name": "web", "path": root.join("web") }],
+    }).to_string()).unwrap();
+    let core = Runtime::boot(root, vec![]).unwrap();
+    let home = root.join("agents/a1");
+    {
+        let store = core.store.lock().await;
+        let agent = store.agent("a1").unwrap();
+        assert_eq!(agent["home"], json!(home), "the uncanonicalised home, as path.resolve gives");
+        assert_eq!(agent["instructions"], "Keep the changelog current.");
+        assert_eq!(agent["projectIds"], json!(["p1"]));
+    }
+    assert_eq!(fs::read_to_string(home.join("soul.md")).unwrap(), "Keep the changelog current.\n");
+    assert!(!home.join("workspace").exists(), "a project agent works in its project");
+    assert!(transcript(root, "a1").is_empty());
+    let saved: Value = serde_json::from_str(&fs::read_to_string(root.join("state.json")).unwrap()).unwrap();
+    assert_eq!(saved["agents"][0]["home"], json!(home), "saved at boot");
+    core.shutdown();
+
+    // A hand edit to soul.md wins over the stored instructions, on disk and in the record.
+    fs::write(home.join("soul.md"), "Write release notes.\n").unwrap();
+    let core = Runtime::boot(root, vec![]).unwrap();
+    assert_eq!(core.store.lock().await.agent("a1").unwrap()["instructions"], "Write release notes.");
+    assert_eq!(fs::read_to_string(home.join("soul.md")).unwrap(), "Write release notes.\n");
+    core.shutdown();
+}
+
+/// ACH-566, agentHome.test.ts "a no-project agent from before the workspace moves into it once": a
+/// Claude session from the old folder ends with one note, even though a workspace folder was already
+/// there; files in the home stay; a Codex thread and a session that started in the workspace resume;
+/// an agent on no projects (`[]`) moves too. All of it holds across restarts.
+#[tokio::test]
+async fn a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("agents/c1/workspace")).unwrap();
+    fs::write(root.join("agents/c1/report.md"), "notes").unwrap();
+    fs::create_dir_all(root.join("agents/w1/workspace")).unwrap();
+    let kept_cwd = root.join("agents/w1/workspace").canonicalize().unwrap();
+    let base = |id: &str, name: &str, engine: &str| json!({ "id": id, "name": name, "engine": engine, "projectId": null, "role": "dev", "status": "idle", "instructions": "" });
+    let mut fen = base("c1", "Fen", "claude");
+    fen["sessionId"] = json!("claude-session");
+    fen["context"] = json!({ "used": 40000, "window": 200000 });
+    fen["threadUsage"] = json!({ "input": 1 });
+    let mut rex = base("x1", "Rex", "codex");
+    rex["sessionId"] = json!("codex-thread");
+    let mut wes = base("w1", "Wes", "claude");
+    wes["sessionId"] = json!("workspace-session");
+    wes["sessionCwd"] = json!(kept_cwd);
+    let mut ned = base("n1", "Ned", "claude");
+    ned["projectIds"] = json!([]);
+    ned["sessionId"] = json!("old-session");
+    fs::write(root.join("state.json"), json!({ "version": 1, "agents": [fen, rex, wes, ned], "projects": [] }).to_string()).unwrap();
+
+    let core = Runtime::boot(root, vec![]).unwrap();
+    let home = root.join("agents/c1");
+    {
+        let store = core.store.lock().await;
+        let fen = store.agent("c1").unwrap();
+        assert_eq!(fen["sessionId"], Value::Null, "Claude keeps a session per folder, so it cannot resume from the new one");
+        for key in ["sessionCwd", "context", "threadUsage"] { assert!(fen.get(key).is_none(), "{key} goes with the session"); }
+        assert_eq!(store.agent("x1").unwrap()["sessionId"], "codex-thread", "a Codex thread resumes from any folder");
+        assert_eq!(store.agent("w1").unwrap()["sessionId"], "workspace-session", "it started in the workspace");
+        assert_eq!(store.agent("w1").unwrap()["sessionCwd"], json!(kept_cwd));
+        assert_eq!(store.agent("n1").unwrap()["sessionId"], Value::Null, "no projects: it works from its workspace too");
+    }
+    assert_eq!(fs::read_to_string(home.join("report.md")).unwrap(), "notes", "files saved before stay where they were");
+    assert!(home.join("workspace").is_dir());
+    assert!(root.join("agents/x1/workspace").is_dir());
+    let said = transcript(root, "c1");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0]["kind"], "system");
+    assert_eq!(said[0]["sessionStart"], true);
+    assert_eq!(said[0]["agentId"], "c1");
+    assert_eq!(said[0]["text"], format!(
+        "Fen now works from {}, so soul.md and memory.md are outside its working folder. The next message starts a fresh session; files saved before are still in {}, and it can still edit them there.",
+        home.join("workspace").display(), home.display(),
+    ));
+    assert!(transcript(root, "x1").is_empty() && transcript(root, "w1").is_empty());
+    assert_eq!(transcript(root, "n1").len(), 1);
+    core.shutdown();
+
+    // Saved: a restart neither brings the old session back nor notes the move again.
+    let core = Runtime::boot(root, vec![]).unwrap();
+    assert_eq!(core.store.lock().await.agent("c1").unwrap()["sessionId"], Value::Null);
+    assert_eq!(transcript(root, "c1").len(), 1);
+    // A session that started in the workspace (the session hook records where) survives a restart.
+    {
+        let mut store = core.store.lock().await;
+        let fen = store.agent_mut("c1").unwrap();
+        fen["sessionId"] = json!("next-session");
+        fen["sessionCwd"] = json!(home.join("workspace").canonicalize().unwrap());
+        store.save();
+    }
+    core.flush().await.unwrap();
+    core.shutdown();
+    let core = Runtime::boot(root, vec![]).unwrap();
+    assert_eq!(core.store.lock().await.agent("c1").unwrap()["sessionId"], "next-session");
+    assert_eq!(transcript(root, "c1").iter().filter(|e| e["text"].as_str().unwrap_or_default().contains("now works from")).count(), 1, "one note");
+    core.shutdown();
+}

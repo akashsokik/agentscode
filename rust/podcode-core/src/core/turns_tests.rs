@@ -1455,3 +1455,38 @@ async fn turn_usage_is_stored_on_done_and_a_new_session_clears_thread_totals() {
     result.await.unwrap().unwrap();
     assert!(store.agent("r").unwrap().get("threadUsage").is_none());
 }
+
+/// ACH-566, manager.ts extraDirectories: an agent on all projects reaches every project folder that
+/// exists, by real path and in order, Codex included (its workspace-write sandbox gets them as
+/// writable roots, agentHome.test.ts "Codex with no project can write to every project"). Codex on a
+/// chosen list, or on none, stays in its start folder; other engines reach their other projects.
+#[test]
+fn codex_on_all_projects_reaches_every_project_and_stays_confined_on_a_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for name in ["web", "api"] { std::fs::create_dir(root.join(name)).unwrap(); }
+    std::fs::write(root.join("notes.txt"), "not a folder").unwrap();
+    let (store, data) = store_with(json!({
+        "projects": [
+            { "id": "web", "name": "web", "path": root.join("web") },
+            { "id": "gone", "name": "gone", "path": root.join("gone") },
+            { "id": "file", "name": "file", "path": root.join("notes.txt") },
+            { "id": "api", "name": "api", "path": root.join("api") },
+        ],
+        "agents": [
+            { "id": "nova", "name": "Nova", "engine": "codex", "projectIds": null },
+            { "id": "cy", "name": "Cy", "engine": "codex", "projectIds": ["web", "api"] },
+            { "id": "ned", "name": "Ned", "engine": "codex", "projectIds": [] },
+            { "id": "ada", "name": "Ada", "engine": "claude", "projectIds": ["web", "api"] },
+            { "id": "fen", "name": "Fen", "engine": "claude", "projectIds": null },
+        ],
+    }));
+    let real = |name: &str| root.join(name).canonicalize().unwrap().to_string_lossy().into_owned();
+    let dirs = |id: &str| extra_directories(&store, store.agent(id).unwrap());
+    assert_eq!(dirs("nova"), vec![real("web"), real("api")], "Codex on all projects gets every project folder");
+    assert_eq!(dirs("fen"), vec![real("web"), real("api")]);
+    assert!(dirs("cy").is_empty(), "Codex on a chosen list writes only in its start folder");
+    assert!(dirs("ned").is_empty(), "no projects is no access");
+    assert_eq!(dirs("ada"), vec![real("api")], "other engines reach their other projects");
+    let _ = std::fs::remove_dir_all(&data);
+}
