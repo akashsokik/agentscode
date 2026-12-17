@@ -366,12 +366,19 @@ impl Inner {
     /// manager.readMemory: an edit made outside the app since the last read is told as an event.
     pub fn read_memory(&self, agent: &Agent) -> Result<Vec<Entry>, Error> {
         let entries = self.host.homes.memory(agent)?;
-        let version = serde_json::to_string(&entries)?;
-        let known = self.memory_versions.lock().unwrap().insert(agent.id.clone(), version.clone());
-        if known.is_some_and(|k| k != version) {
-            self.host.memory_changed(agent, entries.clone());
-        }
+        self.memory_seen(&agent.id, &entries)?;
         Ok(entries)
+    }
+
+    /// readMemory's other half, for entries already read (a prompt's, ACH-574): the app hears of them
+    /// only when they are not what the last read or publication had; an agent's first read is silent.
+    fn memory_seen(&self, agent_id: &str, entries: &[Entry]) -> Result<(), Error> {
+        let version = serde_json::to_string(entries)?;
+        let known = self.memory_versions.lock().unwrap().insert(agent_id.to_string(), version.clone());
+        if known.is_some_and(|k| k != version) {
+            self.host.broadcast_value(json!({ "type": "memory", "agentId": agent_id, "entries": entries }));
+        }
+        Ok(())
     }
 
     /// manager.publishMemory.
@@ -830,6 +837,19 @@ impl super::runtime::DreamsControl for Control {
         self.0.host.profile_read(entries);
     }
 
+    fn memory_read(&self, agent_id: &str, entries: &[Entry]) {
+        if let Err(err) = self.0.memory_seen(agent_id, entries) {
+            eprintln!("[memory] could not compare {agent_id}'s memory.md with the last read: {}", err.message);
+        }
+    }
+
+    fn soul_edited(&self, record: &Value) {
+        let Ok(agent) = serde_json::from_value::<Agent>(record.clone()) else { return };
+        if let Err(err) = self.0.dreamer.soul_edited(&agent) {
+            eprintln!("[dream] could not send {}'s soul proposal again: {}", agent.name, err.message);
+        }
+    }
+
     fn maybe(&self, record: &Value, reason: &str) {
         let id = record["id"].as_str().unwrap_or("").to_string();
         self.0.refresh(&id, Some(record));
@@ -854,6 +874,7 @@ impl super::runtime::DreamsControl for Control {
     fn removed(&self, agent_id: &str) {
         self.0.dreamer.abort(Some(agent_id));
         self.0.refresh(agent_id, None);
+        self.0.memory_versions.lock().unwrap().remove(agent_id);
     }
 }
 

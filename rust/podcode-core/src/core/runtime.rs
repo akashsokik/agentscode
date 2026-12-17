@@ -72,6 +72,12 @@ pub trait DreamsControl: Send + Sync {
     /// user.md was read for a prompt, with these entries: a hand edit since the last read is sent to
     /// the app (manager.readProfile).
     fn profile_read(&self, _entries: &[podcode_core::dreams::homes::Entry]) {}
+    /// memory.md was read for a prompt, with these entries: a change made outside the app since the
+    /// last read or publication is sent to the app (manager.readMemory, ACH-574).
+    fn memory_read(&self, _agent_id: &str, _entries: &[podcode_core::dreams::homes::Entry]) {}
+    /// soul.md changed by hand and the agent now mirrors it: a waiting soul proposal is sent again,
+    /// so the app shows its new diff (dreamer.soulEdited, ACH-574).
+    fn soul_edited(&self, _agent: &Value) {}
 }
 
 /// The PR list's onRead receives the full fresh result, including its fetch time (ACH-386).

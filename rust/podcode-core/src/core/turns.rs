@@ -2405,6 +2405,22 @@ struct Instructions {
     view: podcode_core::prompts::instructions::AgentView,
     project: Option<podcode_core::prompts::instructions::ProjectRef>,
     context: podcode_core::prompts::instructions::PromptContext,
+    /// soul.md as read, when it is not what the agent's instructions say: a hand edit, for the
+    /// caller to mirror into the agent (promptContext, ACH-574).
+    soul_edit: Option<String>,
+}
+
+/// manager.ts promptContext's mirror (ACH-574): soul.md, edited by hand, becomes the agent's
+/// instructions in the Store, the app gets the `agent` event (emitAgent), and a waiting soul proposal
+/// is sent again (dreamer.soulEdited). The agent as it is now.
+fn mirror_soul(core: &Runtime, store: &mut Store, id: &str, soul: &str) -> Option<Value> {
+    let Some(Value::Object(agent)) = store.agent_mut(id) else { return None };
+    agent.insert("instructions".into(), json!(soul));
+    let agent = Value::Object(agent.clone());
+    store.save();
+    emit(core, json!({ "type": "agent", "agent": agent }));
+    if let Some(dreams) = core.dreams() { dreams.soul_edited(&agent); }
+    Some(agent)
 }
 
 fn real_path(path: &str) -> Option<String> { std::fs::canonicalize(path).ok().map(|p| p.to_string_lossy().into_owned()) }
@@ -2417,7 +2433,14 @@ impl Instructions {
         let homes = podcode_core::dreams::homes::AgentHomes::new(core.data_dir.join("agents"), clock.clone());
         let id = str_of(agent, "id").to_string();
         let mut who = podcode_core::dreams::Agent { id: id.clone(), name: str_of(agent, "name").into(), instructions: str_of(agent, "instructions").into() };
-        if let Ok(soul) = homes.read_soul(&who) { who.instructions = soul; }
+        let mut soul_edit = None;
+        match homes.read_soul(&who) {
+            Ok(soul) => {
+                if soul != who.instructions { soul_edit = Some(soul.clone()); }
+                who.instructions = soul;
+            }
+            Err(err) => eprintln!("[agents] could not read {}'s soul.md: {}", who.name, err.message),
+        }
         let project_ids: Option<Vec<String>> = match agent.get("projectIds") {
             Some(Value::Null) => None,
             Some(Value::Array(ids)) => Some(ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()),
@@ -2430,7 +2453,10 @@ impl Instructions {
         let project = project_ids.as_ref().and_then(|ids| ids.first()).and_then(|id| folder(id));
         let all = project_ids.is_none();
         let codex = str_of(agent, "engine") == "codex";
-        let (memory, memory_omitted) = capped_memory(&who.name, &homes.memory(&who).unwrap_or_default());
+        // readMemory: a change made outside the app is sent to the app (ACH-574).
+        let remembered = homes.memory(&who).unwrap_or_default();
+        if let Some(dreams) = core.dreams() { dreams.memory_read(&id, &remembered); }
+        let (memory, memory_omitted) = capped_memory(&who.name, &remembered);
         let user_md = podcode_core::dreams::profile::ProfileStore::new(core.data_dir.clone(), clock).entries();
         if let Some(dreams) = core.dreams() { dreams.profile_read(&user_md); }
         let (profile, profile_omitted) = capped_profile(&user_md);
@@ -2454,7 +2480,7 @@ impl Instructions {
             } else { String::new() },
             leads: leads_text(store, agent),
         };
-        Instructions { homes, who, view, project, context }
+        Instructions { homes, who, view, project, context, soul_edit }
     }
 
     /// manager.ts instructions(): the whole instructions, with the sections now seen recorded.
@@ -2514,6 +2540,11 @@ impl ScopedHost for SHost<'_> {
         // Claude Code only runs a slash command when it starts the message, so those go as typed.
         let as_typed = claude && podcode_core::prompts::skills::parse_command(&input.text).is_some() && input.images.as_ref().is_none_or(Vec::is_empty);
         let built = Instructions::read(self.core, self.store, &agent);
+        // promptContext: a hand edit of soul.md is mirrored into the agent, and the app is told.
+        let agent = match &built.soul_edit {
+            Some(soul) => mirror_soul(self.core, self.store, self.agent, soul).unwrap_or(agent),
+            None => agent,
+        };
         // preparePrompt, then (where the engine needs it) instructions(), in TypeScript's order.
         let prepared = if as_typed { input.text.clone() } else {
             // currentSentBack (ACH-436): a failed-review notice that waited behind a turn is checked

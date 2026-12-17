@@ -656,6 +656,79 @@ async fn a_hand_edit_of_user_md_reaches_the_next_prompt_and_the_app_once() {
     assert_eq!(cleared["profile"]["entries"], json!([]));
 }
 
+/// The next `kind` event on the feed, skipping others; None when there is none waiting.
+fn next_event(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, kind: &str) -> Option<Value> {
+    while let Ok(frame) = rx.try_recv() {
+        let event: Value = serde_json::from_str(&frame).unwrap();
+        if event["type"] == kind { return Some(event) }
+    }
+    None
+}
+
+/// tests/agentHome.test.ts:140-141 (ACH-574): soul.md edited by hand between turns is in the next
+/// prompt, becomes the agent's instructions in the Store, and the app gets the `agent` event; a
+/// prompt after that mirrors nothing again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hand_edit_of_soul_md_is_mirrored_into_the_agent_and_told_to_the_app_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("agents").join("a1");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("soul.md"), "Write tests first.\n").unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({ "agents": [{ "id": "a1", "name": "Ada", "engine": "codex", "role": "dev", "status": "idle", "projectIds": null, "instructions": "Write tests first." }] }).to_string()).unwrap();
+    let core = Runtime::boot(dir.path(), vec![Arc::new(super::super::dreams::DreamsService::default())]).unwrap();
+    let (_client, mut rx) = core.hub.join(None);
+    let mut store = core.store.lock().await;
+    let agent = store.agent("a1").unwrap().clone();
+    let built = Instructions::read(&core, &store, &agent);
+    assert_eq!(built.soul_edit, None, "nothing changed, so nothing is mirrored");
+
+    std::fs::write(home.join("soul.md"), "Always run the linter.\n").unwrap();
+    let built = Instructions::read(&core, &store, &agent);
+    assert!(built.refreshed("Next.").contains("Your standing instructions: Always run the linter."), "the edit is in the next prompt");
+    assert_eq!(built.soul_edit.as_deref(), Some("Always run the linter."));
+    let mirrored = mirror_soul(&core, &mut store, "a1", built.soul_edit.as_deref().unwrap()).unwrap();
+    assert_eq!(store.agent("a1").unwrap()["instructions"], "Always run the linter.", "the hand edit is mirrored");
+    assert!(store.dirty(), "and saved");
+    let event = next_event(&mut rx, "agent").expect("the app is told");
+    assert_eq!((event["agent"]["id"].clone(), event["agent"]["instructions"].clone()), (json!("a1"), json!("Always run the linter.")));
+    assert_eq!(mirrored["instructions"], "Always run the linter.");
+
+    let again = Instructions::read(&core, &store, &mirrored);
+    assert_eq!(again.soul_edit, None, "mirrored once, not every turn");
+    assert!(next_event(&mut rx, "agent").is_none());
+    assert_eq!(mirror_soul(&core, &mut store, "gone", "x"), None, "an agent that is gone is not made");
+}
+
+/// tests/agentHome.test.ts:375-376 (ACH-574): memory.md grown by hand between turns. The prompt gets
+/// what fits, and the app hears once, with every entry, that the file changed on disk.
+#[tokio::test(flavor = "multi_thread")]
+async fn memory_md_changed_on_disk_is_told_to_the_app_once_with_every_entry() {
+    use podcode_core::dreams::homes::{render_memory, Entry};
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("agents").join("a1");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("soul.md"), "Be brief.\n").unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({ "agents": [{ "id": "a1", "name": "Ada", "engine": "codex", "role": "dev", "status": "idle", "projectIds": null, "instructions": "Be brief." }] }).to_string()).unwrap();
+    let core = Runtime::boot(dir.path(), vec![Arc::new(super::super::dreams::DreamsService::default())]).unwrap();
+    let (_client, mut rx) = core.hub.join(None);
+    let store = core.store.lock().await;
+    let agent = store.agent("a1").unwrap().clone();
+    Instructions::read(&core, &store, &agent);
+    assert!(next_event(&mut rx, "memory").is_none(), "an agent's first read is silent");
+
+    let many: Vec<Entry> = (0..30).map(|i| Entry::new(format!("{:x}", 0x1000_0000 + i), format!("Hand-written fact {i}: {}", "context ".repeat(40).trim()), String::new(), 1_793_880_000_000 + i64::from(i) * 1000, None)).collect();
+    std::fs::write(home.join("memory.md"), render_memory("Ada", &many)).unwrap();
+    let prompt = Instructions::read(&core, &store, &agent).whole();
+    assert!(prompt.contains(&format!("[{}] Hand-written fact 0:", many[0].id)));
+    assert!(!prompt.contains(&format!("[{}]", many[29].id)), "past the limit is left out");
+    assert!(prompt.contains("more entries are left out: memory.md is over its limit"));
+    let event = next_event(&mut rx, "memory").expect("the app hears that memory.md changed on disk");
+    assert_eq!((event["agentId"].clone(), event["entries"].as_array().unwrap().len()), (json!("a1"), 30));
+    assert!(next_event(&mut rx, "memory").is_none(), "one event");
+    Instructions::read(&core, &store, &agent);
+    assert!(next_event(&mut rx, "memory").is_none(), "unchanged entries are silent");
+}
+
 // ACH-279, R14-E4: the turn stays open across the PATCH in multiProject.test.ts.
 // Check the live policy callback too, before another turn can rebuild the process arguments.
 #[tokio::test]
