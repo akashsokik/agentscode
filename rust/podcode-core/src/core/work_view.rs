@@ -498,6 +498,11 @@ impl Service for WorkViewService {
     }
 }
 
+// tests/work.test.ts, ported (R14 final, ACH-561).
+#[cfg(test)]
+#[path = "work_ts_tests.rs"]
+mod ts_tests;
+
 #[cfg(test)]
 #[path = "work_view_tests.rs"]
 mod tests;

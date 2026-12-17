@@ -34,6 +34,8 @@ impl Delivery for TestHost {
     fn changed(&mut self, store: &mut Store, m: &Value) {
         self.record(json!(["changed", m]));
         Channels::message_changed(store, self, m);
+        // As the core's host does (core/comms.rs publish_message); the golden trace's host starts no turn.
+        if self.script["turnsStart"] == true { Channels::message_delivering(store, self, m); }
     }
     fn conversation_changed(&mut self, c: &Value) { self.record(json!(["conversationChanged", c])); }
     fn in_channel(&mut self, store: &Store, channel: &str, agent: &str) -> bool { Channels::is_member(store, channel, agent) }
@@ -46,6 +48,7 @@ impl ChannelHost for TestHost {
         self.record(json!(["startUserTask", agent, text, prompt, task, channel, images, mentions]));
         if self.listed("startFails", agent) { Err(format!("No workspace for {agent}.")) } else { Ok(()) }
     }
+    fn user_task_runs_at_once(&mut self, agent: &str) -> bool { self.listed("idle", agent) }
     fn find_mentions(&mut self, text: &str, _hints: &[Value]) -> Vec<Value> {
         let Some(table) = self.mentions.clone() else { return Vec::new() };
         self.record(json!(["mentionLookup"]));
@@ -169,4 +172,91 @@ fn channel_names_as_the_typescript_makes_them() {
         assert_eq!(channel_name(Some(&json!(raw))).unwrap(), want, "{raw}");
     }
     assert_eq!(channel_name(None).unwrap_err().status, 400);
+}
+
+/// tests/threadAnswers.test.ts:140-154 (R14 final, ACH-556): answeringInThread lists the queued or
+/// working deliveries in the thread, once each, working first, never yourself. The same five posts.
+#[test]
+fn answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself() {
+    let post = |id: &str, thread: Option<&str>, to: Value| {
+        let mut p = json!({ "id": id, "channelId": "c", "ts": 1, "from": "agent", "fromName": "X", "kind": "post", "text": "", "to": to });
+        if let Some(thread) = thread { p["threadId"] = json!(thread); }
+        p
+    };
+    let to = |id: &str, name: &str, status: &str| json!({ "agentId": id, "name": name, "status": status });
+    let list = [
+        post("root", None, json!([to("a", "Ada", "replied"), to("b", "Bo", "queued")])),
+        post("r1", Some("root"), json!([to("b", "Bo", "working"), to("s", "Me", "working")])),
+        post("r2", Some("root"), json!([to("c", "Cy", "queued"), to("d", "Dee", "failed")])),
+        post("other", None, json!([to("e", "Eli", "working")])),
+        post("o1", Some("other"), json!([to("f", "Fay", "working")])),
+    ];
+    let set = |ids: &[&str]| -> HashSet<String> { ids.iter().map(|i| i.to_string()).collect() };
+    let me = set(&["s"]);
+    let none = HashSet::new();
+    let rows = |found: Vec<(String, Value, String, Value)>| -> Vec<(String, String, String)> { found.into_iter().map(|(_, name, status, post)| (name.as_str().unwrap().to_string(), status, post["id"].as_str().unwrap().to_string())).collect() };
+    let names = |found: Vec<(String, Value, String, Value)>| -> Vec<String> { rows(found).into_iter().map(|r| r.0).collect() };
+    assert_eq!(rows(answering_in_thread(&list, "root", &me, &none)), [("Bo".to_string(), "working".to_string(), "r1".to_string()), ("Cy".to_string(), "queued".to_string(), "r2".to_string())]);
+    assert_eq!(names(answering_in_thread(&list, "root", &me, &set(&["r2"]))), ["Bo"]);
+    assert_eq!(names(answering_in_thread(&list, "root", &set(&["s", "b"]), &none)), ["Cy"], "the asker is left out");
+    assert_eq!(names(answering_in_thread(&list, "other", &me, &none)), ["Eli", "Fay"]);
+    assert!(answering_in_thread(&list, "missing", &me, &none).is_empty());
+}
+
+/// ACH-557: one post names two members. The first is idle, so its turn starts with the task (as
+/// channels.ts's host.startUserTask starts it) and the second one's prompt says it is working; a
+/// member in another turn stays queued, and a start that fails is failed, never working.
+#[test]
+fn a_second_mention_reads_the_first_as_working_when_its_turn_started_at_once() {
+    let g = golden();
+    let dir = std::env::temp_dir().join(format!("podcode-channels-working-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), g["state"].as_str().unwrap()).unwrap();
+    let mut store = Store::open(&dir).unwrap();
+    let mut host = TestHost { script: json!({ "idle": ["ada", "bo"], "startFails": ["bo"] }), trace: Vec::new(), mentions: None };
+    let mut n = 0;
+    let mut mailbox = Mailbox::new(Box::new(|| 1_796_000_000_000.0), Box::new(move || { n += 1; format!("u{n}") }));
+    let mut channels = Channels::new();
+    let mut cx = ChannelsCtx { store: &mut store, mailbox: &mut mailbox, host: &mut host };
+    let channel = channels.create(&mut cx, &json!({ "name": "core", "topic": "The core", "memberIds": ["ada", "bo", "cy"] })).unwrap();
+    let id = channel["id"].as_str().unwrap().to_string();
+    let post = channels.post_as_user(&mut cx, &id, Some(&json!("Please look, all three.")), Some(&json!(["ada", "cy", "bo"])), None, &[], &[], None).unwrap();
+    let status = |agent: &str| post["to"].as_array().unwrap().iter().find(|d| d["agentId"] == agent).map(|d| d["status"].clone());
+    assert_eq!(status("ada"), Some(json!("working")), "idle: its turn started with the task");
+    assert_eq!(status("cy"), Some(json!("queued")), "in another turn: it waits");
+    assert_eq!(status("bo"), Some(json!("failed")), "a start that fails is not working");
+    // The user's next post in the thread, to Cy: Ada is working on the first one.
+    let first = post["id"].as_str().unwrap().to_string();
+    channels.post_as_user(&mut cx, &id, Some(&json!("Cy, one more thing.")), Some(&json!(["cy"])), Some(&json!(first)), &[], &[], None).unwrap();
+    let sent = host.trace.iter().map(|line| serde_json::from_str::<Value>(line).unwrap()).rfind(|call| call[0] == "startUserTask" && call[1] == "cy").unwrap();
+    let prompt = sent[3].as_str().unwrap();
+    assert!(prompt.contains(&format!("Also answering in this thread right now: ADA (working, on the user's post {first}).")), "{prompt}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// ACH-557: an agent's post names two members. The mailbox hands the first its mention, and its turn
+/// starts with it, so the second one's prompt says the first is working (channels.ts through
+/// manager.ts: host.send started the turn before the next prompt was built).
+#[test]
+fn a_second_mentioned_member_is_told_the_first_is_already_working() {
+    let g = golden();
+    let dir = std::env::temp_dir().join(format!("podcode-channels-mention-working-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), g["state"].as_str().unwrap()).unwrap();
+    let mut store = Store::open(&dir).unwrap();
+    let mut host = TestHost { script: json!({ "turnsStart": true }), trace: Vec::new(), mentions: None };
+    let mut n = 0;
+    let mut mailbox = Mailbox::new(Box::new(|| 1_796_000_000_000.0), Box::new(move || { n += 1; format!("u{n}") }));
+    let mut channels = Channels::new();
+    let mut cx = ChannelsCtx { store: &mut store, mailbox: &mut mailbox, host: &mut host };
+    channels.create(&mut cx, &json!({ "name": "core", "topic": "The core", "memberIds": ["ada", "bo", "cy"] })).unwrap();
+    channels.post_as_agent(&mut cx, "ada", "core", "Bo, Cy: which parts do you take?", &["bo".to_string(), "cy".to_string()], true, None).unwrap();
+    // The mailbox delivers what it scheduled, as the core does after each command.
+    mailbox.run_scheduled(&mut Ctx { store: &mut store, host: &mut host });
+    let sent = |agent: &str| host.trace.iter().map(|line| serde_json::from_str::<Value>(line).unwrap()).find(|call| call[0] == "send" && call[1] == agent).map(|call| call[2].as_str().unwrap().to_string()).unwrap_or_else(|| panic!("{agent} was sent nothing: {:?}", host.trace));
+    assert!(!sent("bo").contains("(working, on the same post)"), "the first to start has nobody working beside it: {}", sent("bo"));
+    assert!(sent("cy").contains("\nAlso answering in this thread right now: BO (working, on the same post)."), "{}", sent("cy"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
