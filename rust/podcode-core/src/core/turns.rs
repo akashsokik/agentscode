@@ -1158,6 +1158,11 @@ impl Loop {
             if let Some(comms) = self.comms.clone() { comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.settle_side(cx, agent, &message_id, answer)); }
             return;
         }
+        // manager.ts sideAnswer: one on work the team started itself counts as a wake, as mail that
+        // starts its turn does (Cmd::Peer); work the user asked for does not (ACH-576).
+        if !user_work(store.messages(), store.conversations(), Some(&message_id)) {
+            if let Some(issues) = self.issues.issues() { let _ = issues.store.note_wake(now_ms() as f64); }
+        }
         self.st.side_tokens.push((token.clone(), agent.to_string()));
         self.st.sides.insert(id.clone(), (agent.to_string(), message_id, token));
         let (back, agent, generation) = (self.back.clone(), agent.to_string(), generation.unwrap_or_default());
@@ -1852,6 +1857,14 @@ impl Loop {
                     js::set(a, "costUsd", json!(total));
                     store.save();
                     if let Some(a) = store.agent(&owner) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+                    // manager.ts sideAnswer: stopped or failed, what it spent on work the team started itself
+                    // counts against the daily budget (addAutonomousCost, ACH-576).
+                    if !user_work(store.messages(), store.conversations(), Some(&message_id)) {
+                        if let Some(issues) = self.issues.issues() {
+                            let now = chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone());
+                            if let Err(e) = issues.store.add_autonomous_cost(cost, &now) { eprintln!("[issues] the SuperAgent's spend was not recorded: {}", e.message); }
+                        }
+                    }
                 }
                 let ok = m.get("ok") == Some(&json!(true));
                 let error = (!ok).then(|| m.get("error").and_then(Value::as_str).unwrap_or("The copy of the session ended without an answer.").to_string());

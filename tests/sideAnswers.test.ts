@@ -153,6 +153,8 @@ test('a side answer runs on the model, effort and tier the agent has now, with i
   const s = await team();
   try {
     await s.t.api.updateAgent(s.sup.id, { model: 'claude-opus-5-5', effort: 'high' });
+    // A fresh session, so the turn below starts its process with these (the harness's fresh runner).
+    await s.t.api.newSession(s.sup.id);
     const main = await start(s.t, s.sup.id, 'Plan the next release.');
     // The user switches mid-session: the live process follows, its start options do not.
     // The fast tier (fastMode on the fork) is turns_engine.rs's a_side_answer_takes_the_fast_tier_the_agent_has_now:
@@ -260,7 +262,7 @@ async function teamAsked(s: Team, question: string) {
   await s.t.api.addIssue({ text: 'Write the release notes' });
   // The claim prompts go out with the minute tick (ACH-388).
   await s.t.http('POST', '/__contract/tick');
-  const prompted = await s.t.engines.nextTurn({ where: turn => turn.prompt.includes('Write the release notes') && !turn.prompt.includes('Plan the next release.') });
+  const prompted = await s.t.engines.nextTurn({ text: '"Write the release notes" is ready for you' });
   const message = await comms(s.t, prompted.token!, 'send_message', { to_agent_id: s.sup.id, text: question }) as { id: string; conversationId: string };
   const conversation = ((await disk(s.t, 'state.json')).conversations as { id: string; userStarted?: boolean }[]).find(c => c.id === message.conversationId);
   assert.notEqual(conversation?.userStarted, true, 'not work you asked for');
