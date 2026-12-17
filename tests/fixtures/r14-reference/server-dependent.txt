@@ -1,4 +1,3 @@
-tests/agentArchive.test.ts
 tests/agentHome.test.ts
 tests/antigravity.test.ts
 tests/channels.test.ts

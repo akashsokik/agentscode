@@ -8,12 +8,7 @@
     "tests/agentArchive.test.ts": {
       "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8",
       "coverage": [],
-      "retained": [
-        {
-          "lines": [388, 389],
-          "reason": "Rust bounds the archive search silently. Keep both warning assertions live until it reports truncation."
-        }
-      ],
+      "retained": [],
       "nativeCases": {
         "bin-podcode-core": [
           "core_runtime::turns::tests::queue_recovery::ach560_removal::successful_removal_archives_home_transcript_and_images_across_reboot",
@@ -29,7 +24,8 @@
           "post_move_failures_leave_the_originals_recoverable",
           "repair_dirty_and_unregister_clean_even_after_data_directory_move",
           "search_is_bounded_and_ignores_dependencies",
-          "unmounted_and_live_sibling_indexes_are_untouched"
+          "unmounted_and_live_sibling_indexes_are_untouched",
+          "truncation_warns_once_at_the_configured_limit"
         ],
         "lib-podcode_core": [
           "dreams::lifecycle_tests::cross_device_failed_copy_keeps_source_and_existing_destination"
@@ -162,6 +158,13 @@
           "cases": [
             "core_runtime::turns::tests::queue_recovery::ach560_removal::unwritable_archive_keeps_agent_but_a_metadata_failure_keeps_live_transcript",
             "post_move_failures_leave_the_originals_recoverable"
+          ]
+        },
+        {
+          "lines": [388, 389],
+          "fixture": "test('the worktree search says so when it stops at its folder limit', () => {",
+          "cases": [
+            "truncation_warns_once_at_the_configured_limit"
           ]
         }
       ]
@@ -2699,8 +2702,8 @@
     }
   },
   "totals": {
-    "retained": 1297,
-    "ports": 497,
+    "ports": 499,
+    "retained": 1295,
     "coverage": 136,
     "pending": 18,
     "retired": 226

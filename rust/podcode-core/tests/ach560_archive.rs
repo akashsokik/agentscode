@@ -455,3 +455,26 @@ fn a_partial_extra_copy_and_failed_transcript_keep_sources_and_record_failures()
     assert!(row["transcriptError"].is_string());
     assert_eq!(fs::read(root.join("source.jsonl")).unwrap(), b"{}\n");
 }
+
+#[test]
+fn truncation_warns_once_at_the_configured_limit() {
+    // Capture only this search's stderr without changing the process-wide logger.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "search_is_bounded_and_ignores_dependencies",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let warnings: Vec<_> = stderr
+        .lines()
+        .filter(|line| line.contains("[archive]"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{stderr}");
+    assert!(warnings[0].contains("stopped looking for worktrees under "));
+    assert!(warnings[0].contains(" after 50 folders"));
+}
