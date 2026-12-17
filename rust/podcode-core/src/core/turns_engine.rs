@@ -235,6 +235,14 @@ impl Provider {
 
     pub fn host_pid(&self) -> Option<u32> { self.host.as_ref()?.pid }
 
+    /// A live host for a test (ACH-577): process `id`, which takes what is written to it and never
+    /// answers, so a disposal waits until the test says it exited.
+    #[cfg(test)]
+    pub fn attach_test_host(&mut self, id: u64) {
+        let (stdin, _dropped) = mpsc::unbounded_channel();
+        self.host = Some(HostProc { pid: None, id, stdin, stderr: Arc::default() });
+    }
+
     pub fn busy(&self) -> bool { self.running }
 
     /// Claude: this turn starts the CLI (none is up, or the folders changed since it started).
