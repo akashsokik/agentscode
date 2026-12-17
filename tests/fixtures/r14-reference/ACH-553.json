@@ -3298,10 +3298,42 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [140, 141, 142, 206, 211, 212, 213, 260, 261, 262, 263, 269, 272, 276, 277, 278, 281, 282, 287, 294, 295, 300, 304, 307, 312, 315, 326, 327, 329, 330, 332],
-          "reason": "Compare the TS Antigravity and OrcaCode adapters to the Rust host on the same scripted streams, including model listing and manager integration. Removing the TS side loses the differential oracle."
+          "lines": [260, 261, 262, 263, 269, 272, 276, 277, 278, 281, 282, 287, 294, 295, 300, 304, 307, 312, 315, 326, 327, 329, 330, 332],
+          "reason": "Run the stub orcacode and agy turn loop on the native core (startRust with the contract stub engines), and compare its model lists with the TypeScript discovery's recorded lists for the same stubs and for a missing agy."
         }
-      ]
+      ],
+      "nativeCases": {
+        "test-ach560_engines": [
+          "agy_replays_the_recorded_typescript_runner",
+          "orcacode_replays_the_recorded_typescript_runner"
+        ],
+        "bin-podcode-core": [
+          "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_missing_cli_never_starts_a_host"
+        ]
+      },
+      "ports": [
+        {
+          "lines": [140, 141, 142],
+          "fixture": "  test(`agy parity: ${c.name}`, { skip, timeout: 60_000 }, async () => {",
+          "cases": [
+            "agy_replays_the_recorded_typescript_runner",
+            "core_runtime::turns_engine::r14_e3d_launch_tests::ach560_external::agy_missing_cli_never_starts_a_host"
+          ]
+        },
+        {
+          "lines": [206, 211, 212, 213],
+          "fixture": "  test(`orcacode parity: ${c.name}`, { skip, timeout: 60_000 }, async () => {",
+          "cases": [
+            "orcacode_replays_the_recorded_typescript_runner"
+          ]
+        }
+      ],
+      "recording": {
+        "source": "c1c609a06739609256a1219827779a5830c1d459",
+        "file": "tests/fixtures/r14-reference/ach560-engines.json",
+        "sha256": "2fba6c2b2baea044c30b33223a6648f04ebf6bbd5777dfe9e92690d0b7620826",
+        "note": "The in-process runners' hooks and CLI traffic are the expected values; ExternalRunner's host input is replay input only. The replay drops the policy's approval hook and its Waiting for approval activity, which the core makes now and tests/antigravity.test.ts and tests/orcacode.test.ts check end to end."
+      }
     },
     "tests/externalRunner.test.ts": {
       "sha256": "3c8ff387bb79e6c961984f54e260b4b3a38e8da756b9ea070e4a85801bc33c03",
@@ -4001,8 +4033,8 @@
     }
   },
   "totals": {
-    "ports": 1449,
-    "retained": 318,
+    "ports": 1456,
+    "retained": 311,
     "coverage": 136,
     "pending": 39,
     "retired": 232

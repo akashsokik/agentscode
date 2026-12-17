@@ -1,6 +1,5 @@
 tests/agentHome.test.ts
 tests/externalClaude.test.ts
-tests/externalEngines.test.ts
 tests/heavyFollowups.test.ts
 tests/issueClaimHardening.test.ts
 tests/issueClaimPrompts.test.ts
