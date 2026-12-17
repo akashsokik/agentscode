@@ -9,12 +9,11 @@
     "ported-rust": 504,
     "retained-tooling": 13,
     "ported-native-http": 631,
-    "retained-backend": 5,
     "retired-by-design-ACH279": 1,
     "retained-electron": 40,
     "retired-by-design-J": 11,
     "retained-shared": 5,
-    "existing-rust": 46,
+    "existing-rust": 51,
     "retained-source-wiring": 10
   },
   "serverIndependentAfter": [
@@ -30,7 +29,8 @@
     "tests/issueClaims.test.ts",
     "tests/issueClaimHardening.test.ts",
     "tests/issueClaimPrompts.test.ts",
-    "tests/machineStore.test.ts"
+    "tests/machineStore.test.ts",
+    "tests/issueLinks.test.ts"
   ],
   "entries": [
     {
@@ -3251,11 +3251,10 @@
             }
           ],
           "target": {
-            "kind": "retained-backend",
-            "file": "tests/issueLinks.test.ts",
-            "test": "idle local issue checks reuse Work evidence without Git reads; main changes refresh, including linked worktrees",
-            "blockedOn": "ACH-567",
-            "reason": "Keep all five original sites across the six Git layouts. Native core/wakeups.rs refresh_issue_links is empty; the issue tick cannot yet refresh changed-main evidence while avoiding idle Git reads. SuperAgent filed the production parity gap as ACH-567 (message f0410fe7-4461-4b99-95df-4942f9327d61)."
+            "kind": "existing-rust",
+            "file": "rust/podcode-core/src/core/work_idle_links_tests.rs",
+            "test": "idle_issue_checks_build_nothing_and_a_changed_main_closes_its_issues_on_six_git_layouts",
+            "reason": "ACH-578: ACH-567 landed the native idle refresh with the same six Git layouts (root, linked, nested, linked-nested, symlink-nested, custom-default). The TypeScript case counted Git calls; the native one counts project builds, since every Git read is in a build and the idle check reads HEAD, the default-branch ref and reflog files directly. Baseline > 0, no reads on idle repeats, reads after a main merge closing ACH-1, and reuse after it all hold. The TypeScript case and its server/ imports are removed."
           }
         },
         {

@@ -4,8 +4,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-// Retained until ACH-564 supplies the native stale-notice rules.
-import { sentBackNotice, sentBackStale, staleFail } from '../server/comms/staleReview.ts';
 import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 await ensureRustTestBinaries();
@@ -96,20 +94,6 @@ test('a stale commit failure is refused after resubmission and a current commit 
   } finally { await h.t.stop(); }
 });
 
-test('the staleness rules, on their own', () => {
-  const sha = (c: string) => `${c}1`.repeat(20);
-  const by = { kind: 'agent' as const, id: 'a' };
-  const submit = (s: string) => ({ at: 1, by, kind: 'status' as const, from: 'in_progress' as const, to: 'in_review' as const, text: `Submitted feat/XY-1 at ${s}.` });
-  const fail = (findings: string) => [{ at: 2, by: { kind: 'agent' as const, id: 'r' }, kind: 'comment' as const, text: `Review failed: ${findings}` }, { at: 2, by: { kind: 'agent' as const, id: 'r' }, kind: 'status' as const, from: 'in_review' as const, to: 'in_progress' as const, text: 'review failed' }];
-  const issue = { key: 'XY-1', status: 'in_progress' as const, claim: { agentId: 'a', claimedAt: 0, leaseUntil: 1 }, activity: [submit(sha('a')), ...fail('at a1a1a1a: no test.')] };
-  assert.equal(sentBackStale(issue, 'a', 'at a1a1a1a: no test.'), null);
-  assert.equal(sentBackStale(issue, 'b', 'at a1a1a1a: no test.'), 'XY-1 is not yours now');
-  assert.equal(sentBackStale({ ...issue, status: 'in_review' }, 'a', 'x'), 'XY-1 is in review now');
-  assert.equal(sentBackStale({ ...issue, activity: [...issue.activity, ...fail('at a1a1a1a: other.')] }, 'a', 'at a1a1a1a: no test.'), 'a later review of XY-1 replaced it');
-  assert.equal(sentBackStale({ ...issue, activity: [...issue.activity, submit(sha('b')), ...fail('x')].slice(0, 4) }, 'a', 'at a1a1a1a: no test.'), 'XY-1 was submitted again since that review');
-  assert.equal(staleFail({ key: 'XY-1', activity: [submit(sha('a'))] }, `at ${sha('a')}`), null, 'one submission: nothing earlier');
-  assert.equal(staleFail({ key: 'XY-1', activity: [submit(sha('a')), submit(sha('b'))] }, 'no commit named'), null);
-  assert.match(staleFail({ key: 'XY-1', activity: [submit(sha('a')), submit(sha('b'))] }, `at ${sha('a').slice(0, 7)}`)!, /resubmitted at (b1){20}/);
-  assert.deepEqual(sentBackNotice('PodCode (ACH-131): Rhea reviewed XY-1 "T" and it failed. Their findings:\nat a1a1a1a: no test.\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue XY-1 for another review.'), { key: 'XY-1', findings: 'at a1a1a1a: no test.' });
-  assert.equal(sentBackNotice('Something else'), null);
-});
+// ACH-578: "the staleness rules, on their own" runs natively in
+// rust/podcode-core/src/superstore/tests.rs (a_sent_back_notice_is_checked_against_the_issue_as_it_is_now
+// and a_fail_of_an_earlier_submission_is_stale), with the same vectors.

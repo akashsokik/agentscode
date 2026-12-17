@@ -16273,45 +16273,45 @@
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.equal(sentBackStale(issue, 'a', 'at a1a1a1a: no test.'), null)",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         },
         {
           "line": 123,
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.equal(sentBackStale(issue, 'b', 'at a1a1a1a: no test.'), 'XY-1 is not yours now')",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         },
         {
           "line": 124,
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.equal(sentBackStale({ ...issue, status: 'in_review' }, 'a', 'x'), 'XY-1 is in review now')",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         },
         {
           "line": 125,
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.equal(sentBackStale({ ...issue, activity: [...issue.activity, ...fail('at a1a1a1a: other.')] }, 'a', 'at a1a1a1a: no test.'), 'a later review of XY-1 replaced it')",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         },
         {
           "line": 126,
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.equal(sentBackStale({ ...issue, activity: [...issue.activity, submit(sha('b')), ...fail('x')].slice(0, 4) }, 'a', 'at a1a1a1a: no test.'), 'XY-1 was submitted again since that review')",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         },
         {
           "line": 127,
@@ -16345,18 +16345,18 @@
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.deepEqual(sentBackNotice('PodCode (ACH-131): Rhea reviewed XY-1 \"T\" and it failed. Their findings:\\nat a1a1a1a: no test.\\n\\nIt is in progress with you again. Fix what they found on its branch, then submit_issue XY-1 for another review.'), { key: 'XY-1', findings: 'at a1a1a1a: no test.' })",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         },
         {
           "line": 131,
           "column": 3,
           "test": "'the staleness rules, on their own'",
           "source": "assert.equal(sentBackNotice('Something else'), null)",
-          "disposition": "retained-reference",
-          "target": "tests/staleReviewEvents.test.ts",
-          "reason": "Retain sentBackStale/sentBackNotice ownership, status, replaced-review, resubmission and notice parsing vectors until ACH-564 supplies the missing native stale-notice path. Existing native staleFail tests cover different verdict-at-commit behavior."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/superstore/tests.rs::a_sent_back_notice_is_checked_against_the_issue_as_it_is_now",
+          "reason": "ACH-578: ACH-564 landed the native sentBackStale/sentBackNotice rules with this test's literal vectors (not yours, in review, a later review replaced it, submitted again since, the parsed notice and 'Something else'). The TypeScript case and its server/ import are removed."
         }
       ]
     },
