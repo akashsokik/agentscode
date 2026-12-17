@@ -330,52 +330,6 @@ test('the app reads, edits and deletes memory over HTTP', async () => {
   }
 });
 
-test('an agent with no project sees, and is seen by, every agent whatever the awareness setting', async () => {
-  const h = await team();
-  const cy = await h.manager.create({ name: 'Cy', engine: 'claude', projectId: h.api.id });
-  for (const awareness of ['off', 'project'] as const) {
-    h.manager.updateSettings({ awareness });
-    const nova = await turn(h, h.nova.id, `check ${awareness}`);
-    const seen = await h.manager.commsTool(nova.ctx.commsToken!, 'list_agents', {}) as { name: string; allProjects?: boolean }[];
-    assert.deepEqual(seen.map(a => a.name).sort(), ['Ada', 'Cy'], awareness);
-
-    const ada = await turn(h, h.ada.id, `check ${awareness}`);
-    const adaSees = await h.manager.commsTool(ada.ctx.commsToken!, 'list_agents', {}) as { name: string; allProjects?: boolean; workspace: string | null }[];
-    // Ada and Cy work on different projects, so only Nova is in Ada's list.
-    assert.deepEqual(adaSees.map(a => a.name), ['Nova'], awareness);
-    assert.equal(adaSees[0].allProjects, true);
-    assert.equal(adaSees[0].workspace, path.join(h.nova.home, 'workspace'));
-    // The team snapshot follows the same rule.
-    const snapshot = ada.ctx.preparePrompt!('next');
-    assert.match(snapshot, /team snapshot[\s\S]*"name":"Nova"/);
-    assert.doesNotMatch(snapshot, /"name":"Cy"/);
-
-    // Messages route both ways.
-    const receipt = await h.manager.commsTool(ada.ctx.commsToken!, 'send_message', { to_agent_id: h.nova.id, text: `ping ${awareness}` }) as { status: string };
-    assert.ok(['queued', 'delivering', 'delivered'].includes(receipt.status));
-    h.runner(h.ada.id).complete();
-    h.runner(h.nova.id).complete();
-    await settle();
-    if (h.runner(h.nova.id).busy) h.runner(h.nova.id).complete();
-    await settle();
-  }
-  // With awareness off, project agents still do not see each other.
-  h.manager.updateSettings({ awareness: 'off' });
-  const cyRunner = await turn(h, cy.id, 'who is around');
-  const cySees = await h.manager.commsTool(cyRunner.ctx.commsToken!, 'list_agents', {}) as { name: string }[];
-  assert.deepEqual(cySees.map(a => a.name), ['Nova']);
-});
-
-test('channels list an agent with no project as working across all projects', async () => {
-  const h = await team();
-  const channel = h.manager.createChannel({ name: 'ops', memberIds: [h.ada.id, h.nova.id] });
-  h.manager.postToChannel(channel.id, '@Ada hi', [h.ada.id]);
-  await settle();
-  assert.match(h.runner(h.ada.id).sent[0].text, /- Nova, id .*: Codex, dev, no project \(works across all projects\), idle\./);
-  const listed = await h.manager.commsTool(h.runner(h.ada.id).ctx.commsToken!, 'list_channels', {}) as { members: { name: string; project: string | null }[] }[];
-  assert.equal(listed[0].members.find(m => m.name === 'Nova')?.project, 'All projects');
-});
-
 test('Codex with no project can write to every project in workspace-write mode', () => {
   const agent = { id: 'n1', autonomy: 'edits', worktree: null, model: '', effort: '', sessionId: null } as unknown as Agent;
   const args = codexArgs(agent, undefined, [], ['/work/web', '/work/api']);

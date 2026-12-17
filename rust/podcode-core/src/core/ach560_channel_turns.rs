@@ -426,3 +426,113 @@ async fn default_thread_is_scoped_to_active_channel() {
         );
     }
 }
+
+impl Team {
+    fn set_all_projects_peer(&self) -> std::path::PathBuf {
+        let mut store = self.actor.core.store.try_lock().unwrap();
+        let home = self._dir.path().join("agents/bo");
+        std::fs::create_dir_all(home.join("workspace")).unwrap();
+        let bo = store.agent_mut("bo").unwrap();
+        bo["name"] = json!("Nova");
+        bo["projectIds"] = Value::Null;
+        bo["home"] = json!(home);
+        bo.as_object_mut().unwrap().remove("workspace");
+        let mut settings = store.settings().clone();
+        settings.insert("autoTeamContext".into(), json!(true));
+        store.replace_settings(settings);
+        home
+    }
+
+    async fn listed_by(&self, id: &str) -> Vec<Value> {
+        let result = self
+            .actor
+            .comms
+            .as_ref()
+            .unwrap()
+            .comms_tool(
+                &self.actor.core,
+                None,
+                &self.actor.st.tokens[id],
+                &json!("list_agents"),
+                &json!({}),
+            )
+            .await
+            .unwrap();
+        result.as_array().unwrap().clone()
+    }
+}
+
+#[tokio::test]
+async fn all_projects_visibility_and_messages_follow_awareness() {
+    for awareness in ["off", "project"] {
+        let mut t = Team::new(awareness).await;
+        let home = t.set_all_projects_peer();
+        let core = t.actor.core.clone();
+        {
+            let mut store = core.store.try_lock().unwrap();
+            for id in ["ada", "bo", "cy"] {
+                t.actor
+                    .send(&mut store, id, &json!({"text":"Who is here?"}), "local")
+                    .unwrap();
+                drain(&mut t.actor, &mut store);
+            }
+            t.actor.publish(&store);
+        }
+        let mut names: Vec<_> = t
+            .listed_by("bo")
+            .await
+            .into_iter()
+            .map(|a| a["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Ada", "Cy"]);
+        for id in ["ada", "cy"] {
+            let peers = t.listed_by(id).await;
+            assert_eq!(peers.len(), 1);
+            assert_eq!(peers[0]["name"], "Nova");
+            assert_eq!(peers[0]["allProjects"], true);
+            assert_eq!(peers[0]["workspace"], json!(home.join("workspace")));
+        }
+        let prompt = t
+            .actor
+            .comms
+            .as_ref()
+            .unwrap()
+            .with_mail(&core, |mail, cx| mail.prepare_prompt(cx, "ada", "next"))
+            .await
+            .unwrap();
+        assert!(prompt.contains("team snapshot") && prompt.contains(r#""name":"Nova""#));
+        assert!(!prompt.contains(r#""name":"Cy""#));
+        let receipt = t
+            .tool(
+                "send_message",
+                json!({"to_agent_id":"bo","text":format!("ping {awareness}")}),
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            receipt["status"].as_str(),
+            Some("queued" | "delivering" | "delivered")
+        ));
+    }
+}
+
+#[tokio::test]
+async fn channel_prompt_and_listing_identify_all_projects_peer() {
+    let mut t = Team::new("project").await;
+    t.set_all_projects_peer();
+    t.user("@Ada hi", &["ada"]).await;
+    let text = &t.inputs()[0].text;
+    assert!(
+        text.contains("- Nova, id bo: Codex, dev, no project (works across all projects), idle."),
+        "{text}"
+    );
+    let list = t.tool("list_channels", json!({})).await.unwrap();
+    let nova = list[0]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "Nova")
+        .unwrap();
+    assert_eq!(nova["project"], "All projects");
+}

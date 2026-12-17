@@ -186,7 +186,7 @@
           "reason": "Check read, edit and delete through the original memory HTTP adapter."
         },
         {
-          "lines": [445, 450, 451, 452, 455, 456, 460, 471, 479, 481, 487, 489, 490],
+          "lines": [487, 489, 490],
           "reason": "Cover projectless manager access, channel visibility, Codex launch arguments and transcript rendering in the TS adapters."
         },
         {
@@ -210,7 +210,9 @@
           "core_runtime::turns::tests::queue_recovery::ach560_removal::project_and_workspace_prompts_include_the_right_folders_and_guidance",
           "core_runtime::turns::tests::queue_recovery::ach560_removal::session_hook_records_the_workspace_and_keeps_it_for_the_same_session",
           "core_runtime::turns::tests::queue_recovery::ach560_removal::legacy_session_receives_missing_sections_once",
-          "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_home_ids_cannot_archive_a_sibling_or_the_agents_folder"
+          "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_home_ids_cannot_archive_a_sibling_or_the_agents_folder",
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::all_projects_visibility_and_messages_follow_awareness",
+          "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer"
         ]
       },
       "ports": [
@@ -275,6 +277,20 @@
           "fixture": "test('over the limit, an update or merge that makes memory shorter goes through; one that adds or grows it does not', () => {",
           "cases": [
             "over_limit_memory_allows_only_shortening_and_preserves_merge_identity"
+          ]
+        },
+        {
+          "lines": [445, 450, 451, 452, 455, 456, 460, 471],
+          "fixture": "test('an agent with no project sees, and is seen by, every agent whatever the awareness setting', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::all_projects_visibility_and_messages_follow_awareness"
+          ]
+        },
+        {
+          "lines": [479, 481],
+          "fixture": "test('channels list an agent with no project as working across all projects', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer"
           ]
         }
       ]
@@ -3776,8 +3792,8 @@
     }
   },
   "totals": {
-    "ports": 1324,
-    "retained": 465,
+    "ports": 1334,
+    "retained": 455,
     "coverage": 136,
     "pending": 18,
     "retired": 231
