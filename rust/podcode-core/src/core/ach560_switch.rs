@@ -971,3 +971,49 @@ async fn a_review_and_a_batch_wait_for_switch_completion_without_polling() {
         .iter()
         .all(|w| !matches!(w, Work::Cmd(Cmd::SentBack { .. } | Cmd::BatchOver { .. }))));
 }
+
+#[tokio::test]
+async fn claude_prepares_instructions_and_passes_slash_commands_verbatim() {
+    for text in ["Add a health check", "/review src/auth.ts"] {
+        let dir = turn_dir();
+        let path = dir.path().join("state.json");
+        let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        state["agents"][0] = json!({"id":"r","name":"Ada","engine":"claude","role":"dev","projectIds":null,"autonomy":"ask","useMcp":false,"status":"idle","instructions":"Prefer small diffs."});
+        state["settings"]["autoTeamContext"] = json!(true);
+        state["agents"].as_array_mut().unwrap().push(json!({"id":"peer","name":"Bo","engine":"codex","role":"dev","projectIds":null,"status":"idle"}));
+        std::fs::write(path, state.to_string()).unwrap();
+        let mut actor = boot(dir.path());
+        let homes = AgentHomes::new(
+            dir.path().join("agents"),
+            Arc::new(crate::core_runtime::dreams::SystemClock),
+        );
+        let who = Agent {
+            id: "r".into(),
+            name: "Ada".into(),
+            instructions: "Prefer small diffs.".into(),
+        };
+        homes.write_soul(&who, &who.instructions).unwrap();
+        capture_prepared(&mut actor);
+        send(&mut actor, text, json!([]));
+        let contexts = actor.st.capture_contexts.as_ref().unwrap();
+        assert_eq!(contexts.len(), 1);
+        let cx = &contexts[0];
+        if text.starts_with('/') {
+            assert_eq!(cx.prepared, text);
+            continue;
+        }
+        assert!(cx.prepared.ends_with(text));
+        assert!(cx.prepared.contains("team snapshot"), "{}", cx.prepared);
+        let start = cx.claude.as_ref().unwrap();
+        let append = start["appendSystemPrompt"].as_str().unwrap();
+        for part in ["You are Ada", "Prefer small diffs.", "send_message"] {
+            assert!(append.contains(part), "missing {part}");
+        }
+        assert_eq!(start["permissionMode"], "default");
+        assert_eq!(start["strictMcpConfig"], true);
+        let tools: Vec<_> = podcode_core::tool_names::comms_tools()
+            .map(|name| format!("mcp__podcode__{name}"))
+            .collect();
+        assert_eq!(start["allowedTools"], json!(tools));
+    }
+}

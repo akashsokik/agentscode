@@ -68,7 +68,7 @@ async fn replay(echo: bool, origin: bool) {
         .await
         .unwrap();
     for (text, expected) in [(PROMPT, REPLY), ("Next.", "Next turn.")] {
-        let frame = json!({"t":"turn","runner":"a1","turn":{"engine":"claude","bin":env!("CARGO_BIN_EXE_fake-engine"),"cwd":dir,"prompt":text,"autonomy":"edits","model":"claude-opus-5-5","env":{"PATH":std::env::var("PATH").unwrap_or_default(),"FAKE_ENGINE_SCRIPT":script,"FAKE_ENGINE_RECORD":record},"claude":{}}});
+        let frame = json!({"t":"turn","runner":"a1","turn":{"engine":"claude","bin":env!("CARGO_BIN_EXE_fake-engine"),"cwd":dir,"prompt":text,"autonomy":"edits","model":"claude-opus-5-5","env":{"PATH":std::env::var("PATH").unwrap_or_default(),"FAKE_ENGINE_SCRIPT":script,"FAKE_ENGINE_RECORD":record,"FAKE_MARK":"ach560"},"claude":{}}});
         stdin
             .write_all(format!("{frame}\n").as_bytes())
             .await
@@ -76,6 +76,7 @@ async fn replay(echo: bool, origin: bool) {
         stdin.flush().await.unwrap();
         let mut readings = Vec::new();
         let mut agent_reply = false;
+        let mut pid = None;
         loop {
             let line = lines
                 .next_line()
@@ -84,6 +85,7 @@ async fn replay(echo: bool, origin: bool) {
                 .expect("host ended before the reply");
             let frame: Value = serde_json::from_str(&line).unwrap();
             match frame["t"].as_str().unwrap() {
+                "processStarted" => pid = frame["pid"].as_u64(),
                 "context" => readings.push((frame["used"].clone(), frame["window"].clone())),
                 "entry" if frame["entry"]["kind"] == "agent" && frame["entry"]["text"] == REPLY => {
                     agent_reply = true
@@ -103,6 +105,27 @@ async fn replay(echo: bool, origin: bool) {
                 [(json!(43012), Value::Null), (Value::Null, json!(1000000))]
             );
             let log: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+            assert_eq!(
+                pid.expect("reported process id"),
+                log["pid"].as_u64().unwrap()
+            );
+            assert_eq!(
+                fs::canonicalize(log["cwd"].as_str().unwrap()).unwrap(),
+                fs::canonicalize(&dir).unwrap()
+            );
+            assert_eq!(log["env"]["FAKE_MARK"], "ach560");
+            let args = log["args"].as_array().unwrap();
+            assert_eq!(
+                &args[..5],
+                &[
+                    json!("--output-format"),
+                    json!("stream-json"),
+                    json!("--verbose"),
+                    json!("--input-format"),
+                    json!("stream-json")
+                ]
+            );
+            assert!(args.contains(&json!("--permission-prompt-tool=stdio")));
             let sent: Vec<Value> = log["stdin"]
                 .as_str()
                 .unwrap()

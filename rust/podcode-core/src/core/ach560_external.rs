@@ -248,3 +248,59 @@ fn engine_selection_and_missing_host() {
         matches!(r.events.as_slice(),[Event::TurnStart(_),Event::TurnEnd(result),Event::Ready] if result["ok"]==false && result["error"].as_str().unwrap().contains("podcode-engines was not found"))
     );
 }
+
+#[tokio::test]
+async fn claude_reuses_its_session_until_project_folders_change() {
+    let mut r = Runner::new();
+    r.provider.claude = true;
+    r.cx.bin = Some("/usr/local/bin/claude".into());
+    r.cx.agent =
+        json!({"id":"a1","engine":"claude","role":"dev","autonomy":"ask","projectIds":null});
+    r.cx.cwd = "/data/agents/a1".into();
+    r.cx.token = Some("tok-123".into());
+    r.cx.directories = vec!["/work/web".into(), "/work/api".into()];
+    for turn in 0..3 {
+        if turn == 2 {
+            r.cx.directories.push("/work/docs".into());
+        }
+        let starting = r.provider.claude_needs_start(&r.cx.directories);
+        assert_eq!(starting, turn != 1);
+        r.cx.claude=starting.then(||json!({"additionalDirectories":r.cx.directories,"appendSystemPrompt":"[built by the manager]"}));
+        r.send("Add a health check");
+        if turn == 0 {
+            r.frame("hello").await;
+        }
+        if turn == 2 {
+            r.frame("close").await;
+        }
+        let frame = r.frame("turn").await;
+        let spec = &frame["turn"];
+        assert_eq!(spec["cwd"], r.cx.cwd);
+        assert_eq!(
+            spec["claude"]["additionalDirectories"],
+            json!(r.cx.directories)
+        );
+        assert_eq!(
+            spec["claude"]["appendSystemPrompt"],
+            "[built by the manager]"
+        );
+        assert_eq!(spec["mcpServers"].as_array().unwrap().len(), 1);
+        assert_eq!(spec["mcpServers"][0]["name"], "podcode");
+        assert_eq!(spec["mcpServers"][0]["env"]["PODCODE_TOKEN"], "tok-123");
+        assert_eq!(spec["prompt"], "PREPARED Add a health check");
+        r.receive(json!({"t":"processStarted","pid":4242,"longLived":true}));
+        r.receive(json!({"t":"session","id":"session-1"}));
+        r.receive(json!({"t":"entry","entry":{"id":"e1","kind":"agent","text":"All done."}}));
+        r.receive(json!({"t":"turnEnd","result":{"ok":true,"summary":"All done.","costUsd":0.02}}));
+        assert!(
+            matches!(r.events.as_slice(),[Event::TurnStart(_),Event::ProcessStarted(pid,_),Event::Session(id),Event::Entry(entry),Event::TurnEnd(result),Event::Ready]
+            if pid==4242 && id=="session-1" && entry["kind"]=="agent" && result["ok"]==true && result["summary"]=="All done." && result["costUsd"]==0.02),
+            "{:?}",
+            r.events
+        );
+        r.events.clear();
+    }
+    r.provider.dispose();
+    r.frame("close").await;
+    assert!(matches!(r.next().await, Cmd::Exited { code: Some(0), .. }));
+}

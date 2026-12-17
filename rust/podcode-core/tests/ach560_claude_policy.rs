@@ -69,6 +69,10 @@ fn guards_registered_in_every_mode() {
             )["permissionDecision"],
             "deny"
         );
+        assert_eq!(
+            start["hooks"]["PreToolUse"][0]["matcher"],
+            "Write|Edit|MultiEdit|NotebookEdit"
+        );
         let edit = |tool: &str, path: PathBuf| {
             pre(
                 &p,
@@ -90,6 +94,7 @@ fn guards_registered_in_every_mode() {
             "deny"
         );
         assert!(edit("Write", temp.path().join("workspace/notes.md")).is_null());
+        assert!(edit("Write", "/work/web/src/app.ts".into()).is_null());
     }
 }
 
@@ -468,4 +473,27 @@ fn live_access_changes_still_respect_questions_and_ask_rules() {
         ),
         "question",
     );
+}
+
+#[test]
+fn command_denial_includes_the_users_note() {
+    let p = ClaudePolicy::new(Arc::new(Session {
+        role: "dev",
+        autonomy: "ask".into(),
+        root: "/tmp/app".into(),
+    }));
+    let Step::Ask { request, finish } =
+        control(&p, "Bash", json!({"command":"rm -rf build"}), json!({}))
+    else {
+        panic!("command should prompt")
+    };
+    assert_eq!(request["type"], "tool");
+    assert!(request["title"].as_str().unwrap().contains("rm -rf build"));
+    let reply = finish(Decision {
+        message: Some("not now".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(reply["behavior"], "deny");
+    assert!(reply["message"].as_str().unwrap().contains("not now"));
 }
