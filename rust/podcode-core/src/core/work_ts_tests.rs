@@ -899,3 +899,150 @@ async fn cleanup_removes_a_worktree_without_executing_configured_clean_or_proces
     assert_eq!(result["removed"]["folders"], json!([real_wt]), "{}", result["skipped"]);
     assert!(!wt.exists());
 }
+
+/// work.test.ts:757-780. The original counted fs.openSync calls on the worktree's numbered files (500
+/// for the summary, 1 for a diff). Here a read shows in the answer itself: a listed untracked file's
+/// `added` is its line count only when it was read (1 for "new\n", 0 otherwise), so 500 reads are 500
+/// rows with added 1; and the one diff succeeds with every other numbered file made unreadable.
+#[tokio::test(flavor = "multi_thread")]
+async fn untracked_summary_work_is_capped_and_selecting_one_diff_does_not_read_every_untracked_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = setup();
+    let many = w.dir.join("many");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/many", &text(&many), "main"]);
+    commit(&many, "branch.txt", "branch\n", "branch change");
+    for n in 0..510 { std::fs::write(many.join(format!("{n:03}.txt")), "new\n").unwrap(); }
+    let svc = service(&w, none(), none());
+    let id = text(&real(&many));
+    svc.project(false).await;
+    let changes = svc.changes("branch", &id).await.unwrap();
+    let files = changes["files"].as_array().unwrap();
+    assert_eq!(files.len(), 500);
+    assert_eq!(changes["truncated"], true);
+    assert_eq!(files.iter().filter(|f| f["status"] == "??" && f["added"] == 1).count(), 500, "each of the 500 listed files was read, and no other is listed");
+    for n in 0..510 {
+        if n != 1 { std::fs::set_permissions(many.join(format!("{n:03}.txt")), std::fs::Permissions::from_mode(0o000)).unwrap(); }
+    }
+    let one = svc.diff("branch", &id, "001.txt").await.unwrap();
+    assert!(diff_of(&one).contains("+new"), "only the selected file is read: the others cannot be");
+}
+
+/// work.test.ts:782-794.
+#[tokio::test(flavor = "multi_thread")]
+async fn dependency_setup_symlinks_do_not_hide_the_branch_diff() {
+    let w = setup();
+    let linked = w.dir.join("linked-deps");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/linked-deps", &text(&linked), "main"]);
+    commit(&linked, "branch.txt", "branch work\n", "branch change");
+    std::os::unix::fs::symlink(&w.dir, linked.join("node_modules")).unwrap();
+    let svc = service(&w, none(), none());
+    let id = text(&real(&linked));
+    let changes = svc.changes("branch", &id).await.unwrap();
+    assert_eq!(changes["basis"], "branch");
+    assert_eq!(paths(&changes), ["branch.txt"]);
+    std::fs::write(linked.join("new.txt"), "new\n").unwrap();
+    assert_eq!(paths(&svc.changes("branch", &id).await.unwrap()), ["new.txt"]);
+}
+
+/// work.test.ts:796-820.
+#[tokio::test(flavor = "multi_thread")]
+async fn cleanup_preserves_dirty_submodules_even_with_a_dependency_link_that_would_allow_forced_removal() {
+    let w = setup();
+    let source = w.dir.join("submodule-source");
+    std::fs::create_dir(&source).unwrap();
+    git(&source, &["init", "-q"]);
+    commit(&source, "nested.txt", "committed\n", "nested base");
+    let wt = w.dir.join("data").join("submodule-worktree");
+    std::fs::create_dir_all(w.dir.join("data")).unwrap();
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/submodule", &text(&wt), "main"]);
+    git(&wt, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &text(&source), "sub"]);
+    git(&wt, &["commit", "-q", "-am", "add submodule"]);
+    merge(&w.repo, "feat/submodule", "Merge feat/submodule (Hal): nested work");
+    std::fs::write(wt.join("sub").join("nested.txt"), "uncommitted nested work\n").unwrap();
+    std::os::unix::fs::symlink(&w.dir, wt.join("node_modules")).unwrap();
+    let svc = service(&w, none(), none());
+    assert!(!has(&svc.project(true).await["cleanup"]["folders"], |f| f["branch"] == "feat/submodule"));
+    let result = svc.cleanup(json!({ "projectId": "p1", "folders": [text(&wt)], "branches": ["feat/submodule"], "forceFolders": [] })).await.unwrap();
+    assert_eq!(result["removed"], json!({ "folders": [], "branches": [] }));
+    assert_eq!(std::fs::read_to_string(wt.join("sub").join("nested.txt")).unwrap(), "uncommitted nested work\n");
+    // Removing the index entries must not bypass protection for an initialized submodule.
+    git(&wt, &["rm", "--cached", "-f", "sub", ".gitmodules"]);
+    std::fs::remove_file(wt.join(".gitmodules")).unwrap();
+    let forced = svc.cleanup(json!({ "projectId": "p1", "folders": [text(&wt)], "branches": [], "forceFolders": [text(&wt)] })).await.unwrap();
+    assert_eq!(forced["removed"]["folders"], json!([]));
+    assert_eq!(std::fs::read_to_string(wt.join("sub").join("nested.txt")).unwrap(), "uncommitted nested work\n");
+}
+
+/// work.test.ts:822-849.
+#[tokio::test(flavor = "multi_thread")]
+async fn old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window() {
+    let w = setup();
+    let agents = [("fen", "Fen"), ("ada", "Ada")];
+    let mut tips = Vec::new();
+    for (i, (id, _)) in agents.iter().enumerate() {
+        let wt = w.dir.join("data").join("agents").join(id).join("workspace").join("branch");
+        git(&w.repo, &["worktree", "add", "-q", "-b", &format!("feat/{id}-old"), &text(&wt), "main"]);
+        if i > 0 { commit(&wt, &format!("{id}-1.txt"), "one", "old branch parent"); }
+        tips.push(commit(&wt, &format!("{id}-2.txt"), "two", "old branch tip"));
+    }
+    for i in 0..25 { commit(&w.repo, "recent.txt", &i.to_string(), &format!("recent main {i}")); }
+    let records: Vec<Value> = agents.iter().map(|(id, name)| json!({ "id": id, "name": name, "role": "dev", "status": "idle", "worktree": null })).collect();
+    let view = service(&w, json!(records), none()).project(true).await;
+    let graph = view["graph"].as_array().unwrap();
+    assert_eq!(graph.len(), 20);
+    assert!(graph.iter().any(|c| c["head"] == true && c["key"] == "main"), "main is retained");
+    for (i, tip) in tips.iter().enumerate() {
+        let row = graph.iter().find(|c| c["hash"] == json!(tip)).expect("old active tip is visible");
+        assert_eq!(row["key"], agents[i].1);
+        assert!(row["lane"].as_u64().unwrap() > 0);
+        assert_eq!(view["laneOwners"][agents[i].1], agents[i].0);
+        assert!(has(&view["graphEdges"], |e| e["key"] == agents[i].1));
+    }
+    let position = |hash: &Value| graph.iter().position(|c| &c["hash"] == hash);
+    for (i, c) in graph.iter().enumerate() {
+        if c["key"] == "main" { assert_eq!(c["lane"], 0, "sparse context never shifts main to a side lane"); }
+        for parent in c["parents"].as_array().unwrap() {
+            if let Some(at) = position(parent) { assert!(at > i, "a visible parent stays below its child"); }
+        }
+    }
+}
+
+/// work.test.ts:851-867.
+#[tokio::test(flavor = "multi_thread")]
+async fn sparse_graph_retains_git_ancestry_order_across_omitted_commits_in_stacked_active_branches() {
+    let w = setup();
+    let mut tips = Vec::new();
+    for (name, base) in [("a", "main"), ("b", "feat/stack-a")] {
+        let wt = w.dir.join("data").join("agents").join(name).join("workspace").join("branch");
+        git(&w.repo, &["worktree", "add", "-q", "-b", &format!("feat/stack-{name}"), &text(&wt), base]);
+        for i in 0..4 { commit(&wt, &format!("{name}.txt"), &i.to_string(), &format!("stack {name} {i}")); }
+        tips.push(git(&wt, &["rev-parse", "HEAD"]));
+    }
+    for i in 0..26 { commit(&w.repo, "recent.txt", &i.to_string(), &format!("recent main {i}")); }
+    let view = service(&w, none(), none()).project(true).await;
+    let graph = view["graph"].as_array().unwrap();
+    let index = |hash: &str| graph.iter().position(|c| c["hash"] == hash);
+    assert_eq!(graph.len(), 20);
+    assert!(index(&tips[1]).is_some() && index(&tips[0]) > index(&tips[1]), "descendant B appears before ancestor A even with a gap");
+    let on_main: HashSet<String> = git(&w.repo, &["rev-list", "--first-parent", "main"]).split('\n').map(str::to_string).collect();
+    for c in graph { if on_main.contains(c["hash"].as_str().unwrap()) { assert_eq!(c["lane"], 0); } }
+}
+
+/// work.test.ts:869-883.
+#[tokio::test(flavor = "multi_thread")]
+async fn cleanup_branches_come_in_code_point_order_the_same_on_every_machine_not_the_locales() {
+    let w = setup();
+    // Where ICU and code points disagree: case (Z before a; ICU puts it last) and punctuation ('-' before
+    // '_'; ICU the other way). Not feat/B beside feat/b: a case-insensitive disk cannot hold both refs.
+    for branch in ["feat/Zed", "feat/a-x", "feat/a_x"] {
+        git(&w.repo, &["checkout", "-q", "-b", branch, "main"]);
+        commit(&w.repo, &format!("{}.txt", branch.replace('/', "-")), branch, &format!("work on {branch}"));
+        git(&w.repo, &["checkout", "-q", "main"]);
+        merge(&w.repo, branch, &format!("Merge {branch}"));
+    }
+    let view = service(&w, none(), none()).project(true).await;
+    let listed = names(&view["cleanup"]["branches"], "name");
+    assert_eq!(listed, ["feat/Zed", "feat/a", "feat/a-x", "feat/a_x", "feat/b", "feat/c"]);
+    // What `[...names].sort((a, b) => a.localeCompare(b, 'en'))` gives for these names (ICU's order).
+    assert_ne!(listed, ["feat/a", "feat/a_x", "feat/a-x", "feat/b", "feat/c", "feat/Zed"], "the locale would order these otherwise");
+}
