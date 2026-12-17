@@ -174,15 +174,11 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 61, 62, 64, 68, 69, 70, 71, 75, 78, 79, 84, 85, 86, 87, 88, 95, 96, 97, 98, 99, 100, 101, 105, 106, 107, 108, 109, 110, 114, 115, 122, 123, 125, 130, 134, 135, 137, 138, 139, 140, 141, 142, 165, 166, 167, 190, 192, 193, 194, 195, 196, 202, 203],
+          "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 61, 62, 64, 68, 69, 70, 71, 75, 78, 79, 122, 123, 125, 130, 134, 135, 137, 138, 139, 140, 141, 142, 165, 166, 167, 190, 192, 193, 194, 195, 196, 202, 203],
           "reason": "Assert the actual workspace, generated prompt and on-disk soul seen by AgentManager, including legacy agents without a project."
         },
         {
-          "lines": [211, 212, 214],
-          "reason": "Exercise the TS session and edit hooks against protected home files and alternate paths."
-        },
-        {
-          "lines": [250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 341, 345, 348, 349, 357, 358, 359, 360, 366, 371, 372, 373, 375, 376, 377, 379, 389, 390, 392, 393, 395, 396, 397],
+          "lines": [250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 341, 345, 348, 349, 366, 371, 372, 373, 375, 376, 377, 379],
           "reason": "Exercise live manager memory changes, session invalidation, old files and home path refusal at the manager boundary."
         },
         {
@@ -190,11 +186,11 @@
           "reason": "Check read, edit and delete through the original memory HTTP adapter."
         },
         {
-          "lines": [445, 450, 451, 452, 455, 456, 460, 471, 479, 481, 487, 489, 490, 496, 497, 498, 499, 500, 501, 502],
+          "lines": [445, 450, 451, 452, 455, 456, 460, 471, 479, 481, 487, 489, 490],
           "reason": "Cover projectless manager access, channel visibility, Codex launch arguments and transcript rendering in the TS adapters."
         },
         {
-          "lines": [618, 619, 620, 624, 627, 628, 629, 630, 631, 640, 641, 642, 643, 645, 646, 647, 650, 651, 652, 653],
+          "lines": [618, 619, 620, 624, 627, 628, 629, 630, 631],
           "reason": "Preserve exact memory round trips, new Codex session context and over-limit recovery through the original file and runner interfaces."
         }
       ],
@@ -205,7 +201,16 @@
           "rejects_credential_text_and_reasons_without_writing",
           "replacement_same_size_and_atomic_soul_edits_are_seen_immediately",
           "round_trip_markup_and_distinguish_references_from_secrets",
-          "write_guard_normalizes_paths_but_preserves_workspaces"
+          "write_guard_normalizes_paths_but_preserves_workspaces",
+          "transcript_rows_describe_remember_and_forget",
+          "over_limit_memory_allows_only_shortening_and_preserves_merge_identity"
+        ],
+        "bin-podcode-core": [
+          "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_project_choices_leave_no_agent_or_home",
+          "core_runtime::turns::tests::queue_recovery::ach560_removal::project_and_workspace_prompts_include_the_right_folders_and_guidance",
+          "core_runtime::turns::tests::queue_recovery::ach560_removal::session_hook_records_the_workspace_and_keeps_it_for_the_same_session",
+          "core_runtime::turns::tests::queue_recovery::ach560_removal::legacy_session_receives_missing_sections_once",
+          "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_home_ids_cannot_archive_a_sibling_or_the_agents_folder"
         ]
       },
       "ports": [
@@ -221,6 +226,55 @@
           "fixture": "test('memory.md round-trips, including text that looks like markup', () => {",
           "cases": [
             "round_trip_markup_and_distinguish_references_from_secrets"
+          ]
+        },
+        {
+          "lines": [84, 85, 86, 87, 88],
+          "fixture": "test('an agent with no project cannot have a worktree, and a missing project is still an error', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_project_choices_leave_no_agent_or_home"
+          ]
+        },
+        {
+          "lines": [95, 96, 97, 98, 99, 100, 101, 105, 106, 107, 108, 109, 110, 114, 115],
+          "fixture": "test('the prompt names the project, or lists every project for an agent with no project', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_removal::project_and_workspace_prompts_include_the_right_folders_and_guidance"
+          ]
+        },
+        {
+          "lines": [211, 212, 214],
+          "fixture": "test('the session hook records the folder a session started in', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_removal::session_hook_records_the_workspace_and_keeps_it_for_the_same_session"
+          ]
+        },
+        {
+          "lines": [357, 358, 359, 360],
+          "fixture": "test('a session from before sections were tracked gets the whole block once', async () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_removal::legacy_session_receives_missing_sections_once"
+          ]
+        },
+        {
+          "lines": [389, 390, 392, 393, 395, 396, 397],
+          "fixture": "test('agent homes refuse ids that are not a single folder name inside the agents folder', () => {",
+          "cases": [
+            "core_runtime::turns::tests::queue_recovery::ach560_removal::invalid_home_ids_cannot_archive_a_sibling_or_the_agents_folder"
+          ]
+        },
+        {
+          "lines": [496, 497, 498, 499, 500, 501, 502],
+          "fixture": "test('transcript rows say what was remembered and forgotten', () => {",
+          "cases": [
+            "transcript_rows_describe_remember_and_forget"
+          ]
+        },
+        {
+          "lines": [640, 641, 642, 643, 645, 646, 647, 650, 651, 652, 653],
+          "fixture": "test('over the limit, an update or merge that makes memory shorter goes through; one that adds or grows it does not', () => {",
+          "cases": [
+            "over_limit_memory_allows_only_shortening_and_preserves_merge_identity"
           ]
         }
       ]
@@ -2812,8 +2866,8 @@
     }
   },
   "totals": {
-    "ports": 601,
-    "retained": 1193,
+    "ports": 653,
+    "retained": 1141,
     "coverage": 136,
     "pending": 18,
     "retired": 226

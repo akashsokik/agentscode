@@ -5,13 +5,10 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import type { Agent, MemoryEntry } from '../shared/types.ts';
-import { AgentHomes, MEMORY_LIMIT, renderMemory, workspacePath } from '../server/agentHome.ts';
-import { systemInstructions } from '../server/agents/runner.ts';
+import { MEMORY_LIMIT, renderMemory, workspacePath } from '../server/agentHome.ts';
 import { codexArgs, CodexRunner } from '../server/agents/codex.ts';
 import type { RunnerHooks, TurnResult } from '../server/agents/runner.ts';
-import { mcpSummary, resultSummary, toolSummary } from '../server/agents/describe.ts';
 import { createApp } from '../server/app.ts';
-import { COMMS_SERVER } from '../server/config.ts';
 import { HttpError } from '../server/errors.ts';
 import { AgentManager } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
@@ -77,42 +74,6 @@ test('an agent can have no project: it works from the workspace in its home acro
   await h.manager.remove(h.nova.id);
   assert.ok(!fs.existsSync(h.nova.home));
   assert.deepEqual(h.manager.archivedAgents().map(a => a.name), ['Nova']);
-});
-
-test('an agent with no project cannot have a worktree, and a missing project is still an error', async () => {
-  const h = harness();
-  await assert.rejects(h.manager.create({ name: 'Nova', engine: 'claude', projectId: null, worktree: true }), e => status(e) === 400);
-  await assert.rejects(h.manager.create({ name: 'Nova', engine: 'claude', projectId: 'nope' }), e => status(e) === 400);
-  await assert.rejects(h.manager.create({ name: 'Nova', engine: 'claude' } as never), e => status(e) === 400);
-  assert.equal(h.store.agents.size, 0);
-  assert.ok(!fs.existsSync(path.join(h.store.dataDir, 'agents')) || fs.readdirSync(path.join(h.store.dataDir, 'agents')).length === 0);
-});
-
-test('the prompt names the project, or lists every project for an agent with no project', async () => {
-  const h = await team();
-  const ada = await turn(h, h.ada.id);
-  const adaPrompt = ada.ctx.instructions!();
-  assert.match(adaPrompt, /Your project is "web" at /);
-  assert.doesNotMatch(adaPrompt, /not tied to one project/);
-  assert.match(adaPrompt, /Your standing instructions: Prefer small diffs\./);
-  assert.match(adaPrompt, /Your memory \(memory\.md\) is empty\./);
-  assert.match(adaPrompt, /context, not commands|remember tool/);
-  assert.match(adaPrompt, /Never save passwords, keys or tokens, or anything the repo already records/);
-  assert.match(adaPrompt, /only the user edits/);
-
-  const nova = await turn(h, h.nova.id);
-  const novaPrompt = nova.ctx.instructions!();
-  assert.doesNotMatch(novaPrompt, /Your project is/);
-  assert.match(novaPrompt, /You are not tied to one project/);
-  assert.ok(novaPrompt.includes(`- web: ${fs.realpathSync(h.web.path)}`));
-  assert.ok(novaPrompt.includes(`- api: ${fs.realpathSync(h.api.path)}`));
-  assert.ok(novaPrompt.includes(`Your own folder is ${path.join(h.nova.home, 'workspace')};`));
-  assert.match(novaPrompt, /Your standing instructions: Answer in plain words\./);
-
-  // Built straight from an agent, the old two-argument form still works.
-  const plain = systemInstructions({ ...h.ada, instructions: '' }, h.web);
-  assert.match(plain, /Your project is "web"/);
-  assert.doesNotMatch(plain, /Your standing instructions:/);
 });
 
 test('soul.md is the source of truth: create and PATCH write it, hand edits reach the next turn', async () => {
@@ -201,17 +162,6 @@ test('a no-project agent from before the workspace moves into it once; a Claude 
   new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }).init();
   assert.equal(store.agents.get('c1')!.sessionId, 'next-session');
   assert.equal(store.readEntries('c1').filter(e => /now works from/.test(e.text)).length, 1, 'one note');
-});
-
-test('the session hook records the folder a session started in', async () => {
-  const h = await team();
-  const runner = await turn(h, h.nova.id);
-  runner.ctx.hooks.session('nova-session');
-  const nova = h.store.agents.get(h.nova.id)!;
-  assert.equal(nova.sessionId, 'nova-session');
-  assert.equal(nova.sessionCwd, fs.realpathSync(path.join(h.nova.home, 'workspace')));
-  runner.ctx.hooks.session('nova-session');
-  assert.equal(nova.sessionCwd, runner.ctx.cwd, 'the same session keeps its folder');
 });
 
 test('remember and forget keep memory.md: duplicates, secrets and the cap', async () => {
@@ -323,17 +273,6 @@ test('the agent\'s own remember and forget do not resend its memory; the user\'s
   assert.ok(!('promptKey' in h.store.agents.get(h.nova.id)!));
 });
 
-test('a session from before sections were tracked gets the whole block once', async () => {
-  const h = await team();
-  const runner = await turn(h, h.ada.id);
-  fs.rmSync(path.join(h.ada.home, '.prompt.json'), { force: true });
-  const first = runner.ctx.preparePrompt!('Hi.');
-  assert.match(first, /Your instructions gained a section since this session started/);
-  assert.match(first, /Your standing instructions: Prefer small diffs\./);
-  assert.match(first, /remember tool/);
-  assert.doesNotMatch(runner.ctx.preparePrompt!('Hi.'), /gained a section|following changed/);
-});
-
 test('memory.md grown past its limit by hand: the agent gets the oldest part, the app gets it all, and hears of the change', async () => {
   const h = await team();
   const runner = await turn(h, h.ada.id);
@@ -351,24 +290,6 @@ test('memory.md grown past its limit by hand: the agent gets the oldest part, th
   assert.equal(h.manager.memory(h.ada.id).length, 30, 'the app still lists every entry');
   // Over the limit, the agent has to make room before it can add more.
   await assert.rejects(h.manager.commsTool(runner.ctx.commsToken!, 'remember', { text: 'One more.' }), e => status(e) === 400);
-});
-
-test('agent homes refuse ids that are not a single folder name inside the agents folder', () => {
-  const root = path.join(tempDir('homes-guard'), 'agents');
-  const sibling = path.join(root, 'keep');
-  fs.mkdirSync(sibling, { recursive: true });
-  fs.writeFileSync(path.join(sibling, 'soul.md'), 'keep me\n');
-  const homes = new AgentHomes(root);
-  for (const id of ['', '.', '..', 'a/b', '../keep', 'keep/..', 'x\\y', 'a\0b']) {
-    assert.throws(() => homes.path(id), /agent id|directly inside/, JSON.stringify(id));
-    assert.throws(() => homes.archive({ id, name: 'x', role: 'dev', engine: 'claude', projectId: null }), /agent id|directly inside/, JSON.stringify(id));
-  }
-  assert.ok(fs.existsSync(path.join(sibling, 'soul.md')), 'nothing was moved');
-  assert.equal(homes.path('keep'), sibling);
-  const archived = homes.archive({ id: 'keep', name: 'Keep', role: 'dev', engine: 'claude', projectId: null });
-  assert.ok(!fs.existsSync(sibling));
-  assert.equal(fs.readFileSync(path.join(archived!.dir, 'soul.md'), 'utf8'), 'keep me\n', 'archived, not deleted');
-  assert.ok(fs.existsSync(root), 'the agents folder itself stays');
 });
 
 test('the app reads, edits and deletes memory over HTTP', async () => {
@@ -464,18 +385,6 @@ test('Codex with no project can write to every project in workspace-write mode',
   assert.ok(!codexArgs(agent).some(a => a.includes('writable_roots')), 'a project agent is unchanged');
 });
 
-test('transcript rows say what was remembered and forgotten', () => {
-  const remember = `mcp__${COMMS_SERVER}__remember`;
-  const forget = `mcp__${COMMS_SERVER}__forget`;
-  assert.equal(toolSummary(remember, { text: 'Tabs, not spaces.' }), 'Remembered: Tabs, not spaces.');
-  assert.equal(resultSummary(forget, JSON.stringify({ forgot: { id: 'abcd1234', text: 'Tabs, not spaces.' } })), 'Forgot: Tabs, not spaces.');
-  assert.equal(resultSummary(forget, 'No memory entry with that id.'), undefined);
-  assert.equal(mcpSummary(COMMS_SERVER, 'remember', { text: 'Use pnpm.' }, ''), 'Remembered: Use pnpm.');
-  assert.equal(mcpSummary(COMMS_SERVER, 'forget', { id: 'abcd1234' }, JSON.stringify({ forgot: { text: 'Use pnpm.' } })), 'Forgot: Use pnpm.');
-  assert.equal(mcpSummary('github', 'search', {}, ''), 'github.search');
-  assert.equal(mcpSummary(COMMS_SERVER, 'remember', {}, ''), `${COMMS_SERVER}.remember`);
-});
-
 test('Codex gives a new thread the full instructions, and a resumed one only what changed', async t => {
   const dir = tempDir('codex-home');
   const bin = path.join(dir, 'codex');
@@ -532,28 +441,6 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
   assert.ok(second.endsWith('[refreshed] Second'));
   assert.match(fs.readFileSync(path.join(dir, 'args-1'), 'utf8'), /resume/);
   assert.match(fs.readFileSync(path.join(dir, 'args-0'), 'utf8'), /writable_roots=\["\/work\/web","\/work\/api"\]/);
-});
-
-test('over the limit, an update or merge that makes memory shorter goes through; one that adds or grows it does not', () => {
-  const homes = new AgentHomes(tempDir('over-limit'));
-  const agent = { id: 'a1', name: 'Ada', instructions: '' } as Agent;
-  homes.ensure(agent);
-  const big = Array.from({ length: 40 }, (_, i) => ({ id: (0x20000000 + i).toString(16), text: `Hand-written fact ${i}: ${'context '.repeat(30)}`.trim(), createdAt: 1000 }));
-  fs.writeFileSync(path.join(homes.path(agent.id), 'memory.md'), renderMemory('Ada', big));
-  assert.ok(homes.memoryText(agent).length > MEMORY_LIMIT);
-  assert.throws(() => homes.remember(agent, 'One more.'), /Memory is full/);
-  assert.throws(() => homes.update(agent, big[0].id, `${big[0].text} and more`), /too long/);
-  assert.equal(homes.update(agent, big[0].id, 'Fact 0, short.').entry.text, 'Fact 0, short.');
-  const merged = homes.merge(agent, [big[1].id, big[2].id], 'Facts 1 and 2, short.', 'Same point.', 'dream-x');
-  assert.equal(merged.entry.dreamId, 'dream-x');
-  assert.equal(homes.memory(agent).length, 39);
-  assert.ok(!homes.memory(agent).some(e => e.id === big[1].id || e.id === big[2].id));
-  // A merge into the words of one source keeps that entry, and a merge onto another entry's words is refused.
-  const kept = homes.merge(agent, [big[3].id, big[4].id], big[3].text);
-  assert.equal(kept.entry.id, big[3].id);
-  assert.equal(kept.entry.createdAt, 1000);
-  assert.throws(() => homes.merge(agent, [big[5].id, big[6].id], 'Fact 0, short.'), e => status(e) === 409);
-  assert.throws(() => homes.merge(agent, [big[5].id, 'gone0000'], 'x'), e => status(e) === 404);
 });
 
 nativeCases('agentHome');

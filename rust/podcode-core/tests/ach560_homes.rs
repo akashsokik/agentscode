@@ -313,3 +313,117 @@ fn round_trip_markup_and_distinguish_references_from_secrets() {
         assert!(!looks_secret(text), "{text}");
     }
 }
+
+#[test]
+fn over_limit_memory_allows_only_shortening_and_preserves_merge_identity() {
+    use podcode_core::dreams::homes::{render_memory, Entry, MEMORY_LIMIT};
+    let (_dir, homes, a) = fixture();
+    let home = homes.ensure(&a).unwrap();
+    let big: Vec<_> = (0..40)
+        .map(|i| {
+            Entry::new(
+                format!("{:08x}", 0x20000000 + i),
+                format!("Hand-written fact {i}: {}", "context ".repeat(30).trim()),
+                String::new(),
+                1000,
+                None,
+            )
+        })
+        .collect();
+    fs::write(home.join("memory.md"), render_memory(&a.name, &big)).unwrap();
+    assert!(homes.memory_text(&a).unwrap().len() > MEMORY_LIMIT);
+    let before = homes.memory(&a).unwrap();
+    let error = homes
+        .remember(&a, &json!("One more."), &json!(""), None)
+        .unwrap_err();
+    assert!(error.message.contains("Memory is full"));
+    let grow = json!(format!("{} and more", big[0].text));
+    let error = homes.update(&a, &big[0].id, &grow, None, None).unwrap_err();
+    assert!(error.message.contains("too long"), "{}", error.message);
+    assert_eq!(homes.memory(&a).unwrap(), before);
+    let short = json!("Fact 0, short.");
+    assert_eq!(
+        homes
+            .update(&a, &big[0].id, &short, None, None)
+            .unwrap()
+            .entry
+            .text,
+        "Fact 0, short."
+    );
+    let pair = |i: usize, j: usize| [big[i].id.clone(), big[j].id.clone()];
+    let merged = homes
+        .merge(
+            &a,
+            &pair(1, 2),
+            &json!("Facts 1 and 2, short."),
+            &json!("Same point."),
+            Some("dream-x"),
+        )
+        .unwrap();
+    assert_eq!(merged.entry.dream_id.as_deref(), Some("dream-x"));
+    let entries = homes.memory(&a).unwrap();
+    assert_eq!(entries.len(), 39);
+    assert!(!entries.iter().any(|e| pair(1, 2).contains(&e.id)));
+    let kept = homes
+        .merge(&a, &pair(3, 4), &json!(big[3].text), &json!(""), None)
+        .unwrap();
+    assert_eq!(kept.entry.id, big[3].id);
+    assert_eq!(kept.entry.created_at, 1000);
+    let before = homes.memory(&a).unwrap();
+    let merge_error = |ids: &[String], text: &serde_json::Value| {
+        homes
+            .merge(&a, ids, text, &json!(""), None)
+            .unwrap_err()
+            .status
+    };
+    assert_eq!(merge_error(&pair(5, 6), &short), 409);
+    assert_eq!(
+        merge_error(&[big[5].id.clone(), "gone0000".into()], &json!("x")),
+        404
+    );
+    assert_eq!(homes.memory(&a).unwrap(), before);
+}
+
+#[test]
+fn transcript_rows_describe_remember_and_forget() {
+    use podcode_core::describe::{mcp_summary, result_summary, tool_summary, COMMS_SERVER};
+    let tool = |name: &str| format!("mcp__{COMMS_SERVER}__{name}");
+    let empty = serde_json::Map::new();
+    let input = json!({"text":"Tabs, not spaces."});
+    let output = json!({"forgot":{"id":"abcd1234","text":"Tabs, not spaces."}}).to_string();
+    assert_eq!(
+        tool_summary(&tool("remember"), input.as_object().unwrap(), None),
+        "Remembered: Tabs, not spaces."
+    );
+    assert_eq!(
+        result_summary(&tool("forget"), &output).as_deref(),
+        Some("Forgot: Tabs, not spaces.")
+    );
+    assert_eq!(
+        result_summary(&tool("forget"), "No memory entry with that id."),
+        None
+    );
+    assert_eq!(
+        mcp_summary(
+            COMMS_SERVER,
+            "remember",
+            json!({"text":"Use pnpm."}).as_object().unwrap(),
+            ""
+        ),
+        "Remembered: Use pnpm."
+    );
+    assert_eq!(
+        mcp_summary(
+            COMMS_SERVER,
+            "forget",
+            json!({"id":"abcd1234"}).as_object().unwrap(),
+            r#"{"forgot":{"text":"Use pnpm."}}"#
+        ),
+        "Forgot: Use pnpm."
+    );
+    assert_eq!(mcp_summary("github", "search", &empty, ""), "github.search");
+    assert_eq!(
+        mcp_summary(COMMS_SERVER, "remember", &empty, ""),
+        format!("{COMMS_SERVER}.remember")
+    );
+}
