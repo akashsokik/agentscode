@@ -309,7 +309,7 @@ the reason. The groups are:
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk and settings | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`. Models refresh (ACH-93), Pull requests and usage meters (ACH-97) are remote, results only. |
 | Reshaping and deleting | Channel create, patch and delete. Agent create, change and delete, project add, rename and remove, walkthrough delete, cleanup, models refresh and the archive list are remote since ACH-92, ACH-93 and ACH-94 (sections above). |
-| The user on this Mac | Dream stats across every agent, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
+| The user on this Mac | Dream stats across every agent, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/issues/:issueId/decisions`; the `/api/notes/:id/issues` alias went at R14), which return issue keys and titles |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.
 
