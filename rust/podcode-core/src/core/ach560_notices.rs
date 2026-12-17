@@ -382,3 +382,6 @@ async fn assignment_notifies_but_handoff_needs_no_second_prompt() {
         .prompts(&format!("the SuperAgent gave you {z}"))
         .is_empty());
 }
+
+#[path = "ach560_leases.rs"]
+mod ach560_leases;
