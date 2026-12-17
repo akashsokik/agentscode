@@ -55,8 +55,9 @@ impl ProfileStore {
             proposal_writes: Mutex::new(()),
         }
     }
+    /// user.md's entries, parsed again only when the file changed (ACH-570).
     pub fn entries(&self) -> Vec<Entry> {
-        parse_profile(&read(&self.dir.join("user.md")))
+        crate::file_cache::shared().read_or(&self.dir.join("user.md"), parse_profile, Vec::new).map(|entries| entries.as_ref().clone()).unwrap_or_default()
     }
     pub fn view(&self) -> Value {
         self.view_with_entries(&self.entries())

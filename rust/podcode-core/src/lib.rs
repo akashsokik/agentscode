@@ -4,6 +4,7 @@ pub mod desktop_channel;
 pub mod auth;
 pub mod dreams;
 pub mod files;
+pub mod file_cache;
 pub mod git;
 pub mod statics;
 pub mod statics_core;
