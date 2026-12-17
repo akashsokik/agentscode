@@ -426,17 +426,15 @@ impl Service for IssueLinksService {
                 links.decisions(&src, &projects, &issues, &kinds, &id).await
             })
         })?;
-        for pattern in ["/api/refs/:id/issues"] {
-            self.route(router, pattern, "id", |links, core, issues, raw| {
-                Box::pin(async move {
-                    let (src, projects, live) = gather(&core).await;
-                    let kinds = kinds(&core, &live);
-                    let mut guard = links.lock().await;
-                    let links = guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts")));
-                    links.issues_for_decision(&src, &projects, &issues, &kinds, &raw).await
-                })
-            })?;
-        }
+        self.route(router, "/api/refs/:id/issues", "id", |links, core, issues, raw| {
+            Box::pin(async move {
+                let (src, projects, live) = gather(&core).await;
+                let kinds = kinds(&core, &live);
+                let mut guard = links.lock().await;
+                let links = guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts")));
+                links.issues_for_decision(&src, &projects, &issues, &kinds, &raw).await
+            })
+        })?;
         Ok(())
     }
 

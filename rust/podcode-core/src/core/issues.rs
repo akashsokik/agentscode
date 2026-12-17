@@ -423,12 +423,10 @@ impl Service for IssuesService {
         Ok(())
             .and_then(|_| self.route(router, Method::GET, "/api/super", |i, c, _, _| Box::pin(async move { i.flush(&c).await })))
             .and_then(|_| {
-                for base in ["/api/super/issues"] {
-                    self.route(router, Method::POST, base, |i, c, _, b| Box::pin(async move { i.add_issue(&c, &b).await }))?;
-                    self.route(router, Method::PATCH, &format!("{base}/:issueId"), |i, c, r, b| Box::pin(async move { i.update_issue(&c, &r["issueId"], &b).await }))?;
-                    self.route(router, Method::DELETE, &format!("{base}/:issueId"), |i, c, r, _| Box::pin(async move { i.remove_issue(&c, &r["issueId"]).await }))?;
-                    self.route(router, Method::POST, &format!("{base}/:issueId/move"), |i, c, r, b| Box::pin(async move { i.move_issue(&c, &r["issueId"], &b).await }))?;
-                }
+                self.route(router, Method::POST, "/api/super/issues", |i, c, _, b| Box::pin(async move { i.add_issue(&c, &b).await }))?;
+                self.route(router, Method::PATCH, "/api/super/issues/:issueId", |i, c, r, b| Box::pin(async move { i.update_issue(&c, &r["issueId"], &b).await }))?;
+                self.route(router, Method::DELETE, "/api/super/issues/:issueId", |i, c, r, _| Box::pin(async move { i.remove_issue(&c, &r["issueId"]).await }))?;
+                self.route(router, Method::POST, "/api/super/issues/:issueId/move", |i, c, r, b| Box::pin(async move { i.move_issue(&c, &r["issueId"], &b).await }))?;
                 Ok(())
             })
             .and_then(|_| self.route(router, Method::POST, "/api/super/issues/:issueId/retry", |i, c, r, _| Box::pin(async move { i.issue_action(&c, &r["issueId"], "retry").await })))
