@@ -4,11 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { AgentManager, CLAIM_PROMPT_SUMMARY, existingFolder, namesKey } from '../server/manager.ts';
+import { nativeCases } from './fixtures/r14-reference/native560.ts';
+import { AgentManager, CLAIM_PROMPT_SUMMARY, existingFolder } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import { CLAIM_LEASE_MS, CLAIM_WARN_MS, type SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
 import { FakeRunner, harness, projectDir, settle } from './helpers.ts';
+
+nativeCases('claimFollowups');
 
 // ACH-150: the claim follow-ups from Rhea's review (ACH-N140) that ACH-147 left open.
 // H2: a split's notice carries the sub-issues' briefs, and the batch records its parent.
@@ -89,14 +92,6 @@ test('H2: the split notice carries each sub-issue\'s brief, and the batch record
   assert.match(notice.text, new RegExp(`- ${out.created[0].key} "Design note": Write the design note\\. Do not run a real prompt on the user's account\\.`));
   assert.match(notice.text, new RegExp(`- ${out.created[1].key} "Adapter": Build the adapter against the fake binary only\\.`));
   for (const made of out.created) assert.equal(t.issue(made.id).batch?.parentId, parent.id);
-});
-
-test('namesKey matches a whole key only', () => {
-  assert.ok(namesKey('git checkout -b feat/ACH-150-claim-followups', 'ACH-150'));
-  assert.ok(namesKey('Refs: ach-150', 'ACH-150'));
-  assert.ok(namesKey('ACH-15', 'ACH-15'));
-  assert.ok(!namesKey('feat/ACH-150-x', 'ACH-15'), 'ACH-15 is not in ACH-150');
-  assert.ok(!namesKey('XACH-15 done', 'ACH-15'));
 });
 
 test('M2: with two claims, the one the turn works on is kept and renewed; the other lapses mid-turn, and its holder is told after', async () => {

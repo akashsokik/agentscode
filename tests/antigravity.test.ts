@@ -2,19 +2,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { nativeCases } from './fixtures/r14-reference/native560.ts';
 import { ALL_ENGINES, ENGINES, type Agent, type Entry } from '../shared/types.ts';
 import { engineProblem } from '../shared/engines.ts';
 import { COMMS_INSTRUCTIONS, createAgentInput } from '../server/comms/tools.ts';
 import { HttpError } from '../server/errors.ts';
-import { discoverAntigravityModels, emptyModels, parseAntigravityModels, runWithoutStdin } from '../server/models.ts';
 import { defaultDreamEngine } from '../server/dream.ts';
 import { discoverCommands } from '../server/skills.ts';
 import type { ApprovalRequest, RunnerHooks, TurnResult } from '../server/agents/runner.ts';
 import {
-  ANTIGRAVITY_COMMS_NOTE, ANTIGRAVITY_NO_ANSWER, ANTIGRAVITY_NO_SUPER, ANTIGRAVITY_NOT_INSTALLED, ANTIGRAVITY_NOT_SIGNED_IN, antigravityArgs, antigravityFriendlyError,
-  antigravityMcpServers, AntigravityRunner, antigravityUsage, normalizeAntigravityTool, type AntigravityTimings,
+  ANTIGRAVITY_COMMS_NOTE, ANTIGRAVITY_NO_SUPER, ANTIGRAVITY_NOT_INSTALLED, ANTIGRAVITY_NOT_SIGNED_IN, antigravityArgs, antigravityFriendlyError,
+  antigravityMcpServers, AntigravityRunner, antigravityUsage, normalizeAntigravityTool,
 } from '../server/agents/antigravity.ts';
 import { harness, projectDir, tempDir } from './helpers.ts';
+
+nativeCases('antigravity');
 
 // ACH-144 (ACH-142, docs/ACH-142-antigravity-engine.md): the Antigravity engine, `agy acp` over the
 // Agent Client Protocol. A fake agy (fixtures/antigravity/fake-agy.mjs) replays the merged recordings
@@ -37,7 +39,6 @@ type Decision = { allow: boolean; always?: boolean };
 interface Options {
   approve?: (request: ApprovalRequest) => Decision | Promise<Decision>;
   binPath?: string | null;
-  timings?: AntigravityTimings;
   directories?: string[];
 }
 
@@ -71,7 +72,7 @@ function runnerFor(agent: Agent, options: Options = {}) {
     commsToken: 'tok-secret-1',
     instructions: () => 'FULL INSTRUCTIONS',
     directories: () => options.directories ?? [],
-  }, options.timings);
+  });
   /** One turn on a fixture; the fake's settings sit in the environment for this turn only. */
   const turn = async (name: string, fake: Record<string, string> = {}, during?: { onEntry?: (entry: Entry) => void }) => {
     const env = { FAKE_AGY_FIXTURE: fixture(name), FAKE_AGY_LOG: logFile, ...fake };
@@ -231,105 +232,6 @@ test('autonomy, model and effort go through set_config_option; extra folders thr
   assert.equal(sent(plain.log(), 'session/new')[0].params?.additionalDirectories, undefined);
 });
 
-test('a refused mode fails the turn before any prompt, so it never runs in agy\'s default auto', async () => {
-  const r = runnerFor({ ...base });
-  await r.turn('synthetic-mode-refused.ndjson');
-  assert.equal(sent(r.log(), 'session/prompt').length, 0);
-  assert.equal(r.results[0].ok, false);
-  assert.match(r.results[0].error ?? '', /unknown mode/);
-});
-
-test('not signed in: the turn says what to do and PodCode never logs in', async () => {
-  const r = runnerFor({ ...base });
-  await r.turn('synthetic-not-signed-in.ndjson');
-  const log = r.log();
-  assert.ok(r.results[0].error?.startsWith(ANTIGRAVITY_NOT_SIGNED_IN), r.results[0].error ?? 'no error');
-  assert.equal(sent(log, 'authenticate').length, 0);
-  assert.ok(!log[0].argv?.includes('--login'));
-  assert.equal(sent(log, 'session/prompt').length, 0);
-});
-
-test('an error from agy fails the turn with its text', async () => {
-  const r = runnerFor({ ...base });
-  await r.turn('synthetic-error.ndjson');
-  assert.equal(r.results[0].ok, false);
-  assert.equal(r.results[0].stopped, undefined);
-  assert.equal(r.results[0].error, 'Internal error: model overloaded, try again later');
-});
-
-test('-32002, a session agy no longer has: a new session starts and the transcript says so', async () => {
-  const r = runnerFor({ ...base, sessionId: 'gone-session' });
-  await r.turn('synthetic-missing-session.ndjson');
-  const log = r.log();
-  assert.deepEqual(methods(log).slice(0, 3), ['initialize', 'session/resume', 'session/new']);
-  assert.deepEqual(r.sessions, ['fresh-session-2']);
-  assert.ok(r.entries.some(e => e.kind === 'system' && /no longer has the last session/.test(e.text)));
-  // A new session gets the full instructions again.
-  assert.match(promptText(log), /^FULL INSTRUCTIONS/);
-  assert.equal(r.results[0].ok, true);
-});
-
-test('any other resume error fails the turn and keeps the session', async () => {
-  const r = runnerFor({ ...base, sessionId: 'kept-session' });
-  await r.turn('synthetic-resume-auth.ndjson');
-  assert.equal(sent(r.log(), 'session/new').length, 0);
-  assert.deepEqual(r.sessions, []);
-  assert.ok(r.results[0].error?.startsWith(ANTIGRAVITY_NOT_SIGNED_IN));
-});
-
-test('agy that never answers initialize: the turn fails with the #318 message and the process ends', async () => {
-  const r = runnerFor({ ...base }, { timings: { startMs: 300 } });
-  await r.turn('synthetic-hang-start.ndjson');
-  assert.equal(r.results[0].ok, false);
-  assert.equal(r.results[0].error, ANTIGRAVITY_NO_ANSWER);
-  assert.equal(r.runner.busy, false);
-});
-
-test('a prompt that stalls: the watchdog cancels it and fails the turn, not as a Stop', async () => {
-  const r = runnerFor({ ...base }, { timings: { watchdogMs: 300, cancelMs: 2000 } });
-  await r.turn('synthetic-hang-prompt.ndjson');
-  assert.equal(sent(r.log(), 'session/cancel').length, 1);
-  assert.equal(r.results[0].ok, false);
-  assert.notEqual(r.results[0].stopped, true);
-  assert.match(r.results[0].error ?? '', /made no progress/);
-});
-
-test('a stalled agy that ignores the cancel: the watchdog kills it and the turn fails, not as a Stop', async () => {
-  const r = runnerFor({ ...base }, { timings: { watchdogMs: 300, cancelMs: 300 } });
-  await r.turn('synthetic-hang-prompt.ndjson', { FAKE_AGY_IGNORE_CANCEL: '1' });
-  assert.equal(sent(r.log(), 'session/cancel').length, 1, 'the cancel still goes first');
-  assert.equal(r.results[0].ok, false);
-  assert.notEqual(r.results[0].stopped, true);
-  assert.match(r.results[0].error ?? '', /made no progress/);
-  assert.equal(r.runner.busy, false);
-});
-
-test('Stop on an agy that ignores the cancel: the process is killed after the wait and the turn ends stopped', async () => {
-  const r = runnerFor({ ...base }, { timings: { cancelMs: 300 } });
-  let asked = false;
-  await r.turn('synthetic-hang-prompt.ndjson', { FAKE_AGY_IGNORE_CANCEL: '1' }, {
-    onEntry: entry => { if (entry.kind === 'agent' && !asked) { asked = true; void r.runner.interrupt(); } },
-  });
-  assert.equal(sent(r.log(), 'session/cancel').length, 1);
-  assert.equal(r.results[0].stopped, true);
-  assert.equal(r.runner.busy, false);
-});
-
-test('the watchdog does not count time spent waiting for the user', async () => {
-  const r = runnerFor({ ...base }, { timings: { watchdogMs: 300 }, approve: () => new Promise(resolve => setTimeout(() => resolve({ allow: true }), 700)) });
-  await r.turn('synthetic-permissions.ndjson');
-  assert.equal(sent(r.log(), 'session/cancel').length, 0);
-  assert.equal(r.results[0].ok, true);
-});
-
-test('agy\'s own schedule tool ends the turn, with why', async () => {
-  const r = runnerFor({ ...base });
-  await r.turn('synthetic-schedule.ndjson');
-  assert.equal(sent(r.log(), 'session/cancel').length, 1);
-  assert.equal(r.results[0].ok, false);
-  assert.match(r.results[0].error ?? '', /Antigravity called its own schedule tool/);
-});
-
 test('not installed: the turn says so and nothing is spawned', async () => {
   const r = runnerFor({ ...base }, { binPath: null });
   await r.turn('turn.ndjson');
@@ -375,13 +277,6 @@ test('agy\'s pieces: tool names, usage, errors, args and the MCP server shape', 
   assert.ok((server.env as { name: string; value: string }[]).every(e => typeof e.name === 'string' && typeof e.value === 'string'));
 });
 
-test('`agy models` folds one model at four thinking levels into one model with four efforts', () => {
-  const listed = 'Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\ngemini-4-hydrogen-medium   Gemini 4 Hydrogen (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
-  assert.deepEqual(parseAntigravityModels(listed), [{ value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: '4 effort levels', efforts: ['low', 'medium', 'high', 'xhigh'] }]);
-  assert.equal(parseAntigravityModels('m1\tModel One\n')[0].description, '', 'one level or none: no hint');
-  assert.deepEqual(parseAntigravityModels('Fetching available models...\n'), []);
-});
-
 test('the engine in the server: create_agent takes it, the SuperAgent refuses it, agy\'s version is checked, no dreams or skills yet', async () => {
   const h = harness({ antigravity: { available: true, path: '/x/agy', version: '1.5.21' } });
   const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
@@ -406,15 +301,6 @@ test('Antigravity is in the app\'s pickers (ACH-152, ACH-D171), and create_agent
   assert.equal(createAgentInput.parse({ name: 'Gia', engine: 'antigravity', why: 'test' }).engine, 'antigravity');
 });
 
-test('steady progress keeps a long turn alive past the watchdog period (ACH-151)', async () => {
-  // 8 chunks 120 ms apart: about a second, over three watchdog periods, never 300 ms without progress.
-  const r = runnerFor({ ...base }, { timings: { watchdogMs: 300 } });
-  await r.turn('synthetic-steady.ndjson', { FAKE_AGY_STEP_MS: '120' });
-  assert.equal(sent(r.log(), 'session/cancel').length, 0);
-  assert.equal(r.results[0].ok, true, r.results[0].error ?? '');
-  assert.equal(r.results[0].summary, '1\n2\n3\n4\n5\n6\n7\n8\n');
-});
-
 test('read-only fails closed: an unmapped agy write tool is refused unasked, and nothing is ever allowed always (ACH-151)', async () => {
   const ro = runnerFor({ ...base, autonomy: 'readonly' }, { approve: () => ({ allow: true, always: true }) });
   await ro.turn('synthetic-unmapped-write.ndjson');
@@ -427,22 +313,4 @@ test('read-only fails closed: an unmapped agy write tool is refused unasked, and
   await ask.turn('synthetic-unmapped-write.ndjson');
   assert.deepEqual(ask.approvals.map(a => [a.toolName, a.canAlwaysAllow]), [['apply_patch', true], ['Read', true]]);
   assert.deepEqual(answers(ask.log()).map(a => a.optionId), ['always', 'always']);
-});
-
-test('`agy models` runs with no stdin: a signed-out agy observes EOF and returns no models (ACH-151)', async () => {
-  const dir = tempDir('agy-models');
-  const bin = path.join(dir, 'agy');
-  const stdinClosed = path.join(dir, 'stdin-closed');
-  // A signed-out agy that waits for input before it prints anything. With stdin closed it reads
-  // end-of-file and exits; with stdin left open it would wait for the 30 s timeout. ACH-306:
-  // prove EOF directly, so slow script startup is allowed but a timeout cannot pass this test.
-  fs.writeFileSync(bin, `#!/usr/bin/env node
-process.stdin.resume();
-process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(stdinClosed)}, "closed"); process.stderr.write("Sign in to continue\\n"); process.exit(1); });
-`);
-  fs.chmodSync(bin, 0o755);
-  const models = await discoverAntigravityModels(bin);
-  assert.ok(fs.existsSync(stdinClosed), 'the fixture must observe stdin EOF, not be killed by the probe timeout');
-  assert.deepEqual(models, emptyModels('antigravity'));
-  assert.equal(await runWithoutStdin(path.join(dir, 'missing'), ['models']), null, 'a binary that cannot start is null, not an error');
 });

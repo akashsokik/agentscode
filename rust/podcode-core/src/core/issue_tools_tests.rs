@@ -232,3 +232,13 @@ fn a_reviewer_never_reviews_an_issue_it_built() {
     assert_eq!(IssueTools::review_barred(&store, &assigned, "r1").as_deref(), Some("Rex built ACH-4"), "a past assignee");
     assert_eq!(IssueTools::review_barred(&store, &holder, "r3").as_deref(), Some("Sam is not a reviewer the user made (ALL-D1)"));
 }
+
+// ACH-560, from claimFollowups.test.ts. A numeric prefix cannot renew a different claim.
+#[test]
+fn whole_issue_keys_in_branches_and_text() {
+    assert!(names_key("git checkout -b feat/ACH-150-claim-followups", "ACH-150"));
+    assert!(names_key("Refs: ach-150", "ACH-150"));
+    assert!(names_key("ACH-15", "ACH-15"));
+    assert!(!names_key("feat/ACH-150-x", "ACH-15"));
+    assert!(!names_key("XACH-15 done", "ACH-15"));
+}

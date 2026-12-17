@@ -288,18 +288,132 @@
           "reason": "Compare captured ACP packets, session identity, approval callbacks and mode changes from the in-process AntigravityRunner."
         },
         {
-          "lines": [237, 238, 239, 246, 247, 248, 249, 255, 256, 257, 264, 265, 266, 268, 269, 275, 276, 277, 283, 284, 285, 291, 292, 293, 294, 300, 301, 302, 303, 304, 313, 314, 315, 321, 322],
-          "reason": "Fault-inject sign-in, resume and mode failures, fake process stalls and delayed stop acknowledgements into the TS runner."
-        },
-        {
-          "lines": [328, 329, 330, 336, 337, 349, 350, 351, 355, 356, 357, 358, 359, 360, 361, 362, 365, 366, 367, 368, 369, 370, 371, 372, 374, 375],
+          "lines": [336, 337, 349, 350, 351, 355, 356, 357, 358, 359, 360, 361, 362, 365, 366, 367, 368, 369, 370, 371, 372, 374, 375],
           "reason": "Exercise the in-process runner scheduler, input queue, stream framing and missing executable handling."
         },
         {
-          "lines": [380, 381, 382, 389, 390, 391, 393, 394, 395, 398, 399, 403, 404, 405, 406, 413, 414, 415, 422, 423, 428, 429, 445, 446, 447],
+          "lines": [389, 390, 391, 393, 394, 395, 398, 399, 403, 404, 405, 406, 422, 423, 428, 429],
           "reason": "Keep TS model discovery, engine registration, command stdin isolation and progress/read-only safety checks tied to the TS adapter."
         }
-      ]
+      ],
+      "ports": [
+        {
+          "lines": [237, 238, 239],
+          "fixture": "test('a refused mode fails the turn before any prompt, so it never runs in agy\\'s default auto', async () => {",
+          "cases": [
+            "mode_refused_before_prompt"
+          ]
+        },
+        {
+          "lines": [246, 247, 248, 249],
+          "fixture": "test('not signed in: the turn says what to do and PodCode never logs in', async () => {",
+          "cases": [
+            "signed_out_never_logs_in"
+          ]
+        },
+        {
+          "lines": [255, 256, 257],
+          "fixture": "test('an error from agy fails the turn with its text', async () => {",
+          "cases": [
+            "provider_error_preserves_message"
+          ]
+        },
+        {
+          "lines": [264, 265, 266, 268, 269],
+          "fixture": "test('-32002, a session agy no longer has: a new session starts and the transcript says so', async () => {",
+          "cases": [
+            "only_missing_sessions_restart_with_fresh_instructions"
+          ]
+        },
+        {
+          "lines": [275, 276, 277],
+          "fixture": "test('any other resume error fails the turn and keeps the session', async () => {",
+          "cases": [
+            "only_missing_sessions_restart_with_fresh_instructions"
+          ]
+        },
+        {
+          "lines": [283, 284, 285],
+          "fixture": "test('agy that never answers initialize: the turn fails with the #318 message and the process ends', async () => {",
+          "cases": [
+            "initialize_timeout"
+          ]
+        },
+        {
+          "lines": [291, 292, 293, 294],
+          "fixture": "test('a prompt that stalls: the watchdog cancels it and fails the turn, not as a Stop', async () => {",
+          "cases": [
+            "stalled_prompt_cancels_before_kill"
+          ]
+        },
+        {
+          "lines": [300, 301, 302, 303, 304],
+          "fixture": "test('a stalled agy that ignores the cancel: the watchdog kills it and the turn fails, not as a Stop', async () => {",
+          "cases": [
+            "stalled_prompt_cancels_before_kill"
+          ]
+        },
+        {
+          "lines": [313, 314, 315],
+          "fixture": "test('Stop on an agy that ignores the cancel: the process is killed after the wait and the turn ends stopped', async () => {",
+          "cases": [
+            "explicit_stop_survives_unanswered_cancel"
+          ]
+        },
+        {
+          "lines": [321, 322],
+          "fixture": "test('the watchdog does not count time spent waiting for the user', async () => {",
+          "cases": [
+            "approval_wait_pauses_watchdog"
+          ]
+        },
+        {
+          "lines": [328, 329, 330],
+          "fixture": "test('agy\\'s own schedule tool ends the turn, with why', async () => {",
+          "cases": [
+            "schedule_tool_cancels_prompt"
+          ]
+        },
+        {
+          "lines": [380, 381, 382],
+          "fixture": "test('`agy models` folds one model at four thinking levels into one model with four efforts', () => {",
+          "cases": [
+            "core_runtime::models::ach560_models::agy_groups_efforts_in_picker_order"
+          ]
+        },
+        {
+          "lines": [413, 414, 415],
+          "fixture": "test('steady progress keeps a long turn alive past the watchdog period (ACH-151)', async () => {",
+          "cases": [
+            "steady_progress_resets_watchdog"
+          ]
+        },
+        {
+          "lines": [445, 446, 447],
+          "fixture": "test('`agy models` runs with no stdin: a signed-out agy observes EOF and returns no models (ACH-151)', async () => {",
+          "cases": [
+            "core_runtime::models::ach560_models::signed_out_agy_observes_eof_and_missing_binary_returns_none"
+          ]
+        }
+      ],
+      "nativeCases": {
+        "test-ach560_agy": [
+          "mode_refused_before_prompt",
+          "signed_out_never_logs_in",
+          "provider_error_preserves_message",
+          "only_missing_sessions_restart_with_fresh_instructions",
+          "initialize_timeout",
+          "stalled_prompt_cancels_before_kill",
+          "explicit_stop_survives_unanswered_cancel",
+          "approval_wait_pauses_watchdog",
+          "schedule_tool_cancels_prompt",
+          "steady_progress_resets_watchdog"
+        ],
+        "bin-podcode-core": [
+          "core_runtime::models::ach560_models::agy_groups_efforts_in_picker_order",
+          "core_runtime::models::ach560_models::signed_out_agy_observes_eof_and_missing_binary_returns_none"
+        ]
+      }
     },
     "tests/askUserGuard.test.ts": {
       "sha256": "e61fbfd9c1bc54797d2e77bcb4ceccf808edd3b910220a70df64f89807555fc1",
@@ -988,7 +1102,7 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [61, 62, 63, 64, 69, 70, 73, 74, 87, 88, 89, 90, 91, 95, 96, 97, 98, 99, 120, 121, 122, 123, 125, 127, 128, 131, 148, 160, 164, 165, 168, 170, 174],
+          "lines": [61, 62, 63, 64, 69, 70, 73, 74, 87, 88, 89, 90, 91, 120, 121, 122, 123, 125, 127, 128, 131, 148, 160, 164, 165, 168, 170, 174],
           "reason": "Keep the original review handback, split notifications and key parsing fixtures plus manager selection among concurrent claims."
         },
         {
@@ -1003,7 +1117,21 @@
           "lines": [397, 398, 399, 426, 433, 434, 435, 443, 444, 445, 446, 447, 460, 471, 479, 494, 508, 511, 512, 525, 529],
           "reason": "Keep branch and tool activity observations for cloned folders and live, idle, stopped, quiet and hung turns at the timeout boundaries."
         }
-      ]
+      ],
+      "ports": [
+        {
+          "lines": [95, 96, 97, 98, 99],
+          "fixture": "test('namesKey matches a whole key only', () => {",
+          "cases": [
+            "core_runtime::issue_tools::tests::whole_issue_keys_in_branches_and_text"
+          ]
+        }
+      ],
+      "nativeCases": {
+        "bin-podcode-core": [
+          "core_runtime::issue_tools::tests::whole_issue_keys_in_branches_and_text"
+        ]
+      }
     },
     "tests/claude-runner.test.ts": {
       "sha256": "4df82d66a5f08e66125a7b8748fb166f57c59a8f4ebbc8461189d2782b2cd81c",
@@ -3164,8 +3292,8 @@
     }
   },
   "totals": {
-    "ports": 829,
-    "retained": 962,
+    "ports": 881,
+    "retained": 910,
     "coverage": 136,
     "pending": 18,
     "retired": 229
