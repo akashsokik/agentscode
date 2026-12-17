@@ -139,3 +139,21 @@ async fn stopped_finished_and_removed_queues_stay_empty_and_missing_images_are_o
 
 #[path = "ach553_attachments.rs"]
 mod ach553_attachments;
+
+#[path = "ach560_switch.rs"]
+mod ach560_switch;
+
+#[path = "ach560_removal.rs"]
+mod ach560_removal;
+
+#[path = "ach560_channel_turns.rs"]
+mod ach560_channel_turns;
+
+#[path = "ach560_host_approval.rs"]
+mod ach560_host_approval;
+
+#[path = "ach560_notices.rs"]
+mod ach560_notices;
+
+#[path = "ach560_dream_runs.rs"]
+mod ach560_dream_runs;

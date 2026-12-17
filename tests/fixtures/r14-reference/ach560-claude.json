@@ -1,0 +1,483 @@
+{
+ "source": "07ab00760424ef9221e2e6cce148371accd25ee7",
+ "note": "Recorded once from tests/externalClaude.test.ts at the source commit, with server/ present. parity: the Agent SDK side (ClaudeRunner) of 'one recorded Claude session': the CLI's argv and entrypoint (head), what it read on stdin less request ids and uuids (stdin), and the runner's hooks (calls). dream: claudeDreamEngine's head, stdin and answer. input is what ExternalRunner (parity) or claudeHostDreamEngine (dream) wrote to the host, kept as replay input only; its environment is emptied (the host adds the SDK's entrypoint), the query id is QUERY, and the comms server's node and script paths are NODE and MCP_SERVER. At recording the host side matched the SDK side, and two recordings, made with an empty HOME (the SDK reads ~/.claude/settings.json for the default model and effort), matched apart from those paths, ids and environment. models: discoverClaudeModels through the Agent SDK on the contract stub claude. recordingClaude is the test's recording CLI with __RECORD__ and __MODE__ for its file and mode.",
+ "recordingClaude": "\nimport fs from 'node:fs'; import readline from 'node:readline';\nconst out = m => process.stdout.write(JSON.stringify(m) + '\\n');\nif (process.argv.includes('--version')) { console.log('2.1.321 (Claude Code)'); process.exit(0); }\nfs.writeFileSync(__RECORD__, JSON.stringify({ argv: process.argv.slice(2), entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null }) + '\\n');\nconst session = 'sess-parity';\nconst mode = __MODE__;\nlet users = 0;\nconst asst = (uuid, content, usage = { input_tokens: 0, output_tokens: 0 }) => out({ type: 'assistant', uuid, session_id: session, parent_tool_use_id: null, message: { model: 'opus', content, usage } });\nreadline.createInterface({ input: process.stdin }).on('line', line => {\n  fs.appendFileSync(__RECORD__, line + '\\n');\n  const m = JSON.parse(line);\n  if (m.type === 'control_request' && m.request.subtype === 'initialize') return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { commands: [], models: [] } } });\n  if (m.type === 'control_request') return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } });\n  if (m.type !== 'user') return;\n  users++;\n  out({ type: 'system', subtype: 'init', session_id: session, uuid: 'u0' });\n  if (mode === 'askdie') {\n    out({ type: 'control_request', request_id: 'ask-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'toolu_9', permission_suggestions: [] } });\n    return setTimeout(() => process.exit(1), 300);\n  }\n  if (mode === 'stall' && users === 1) return asst('s1', [{ type: 'text', text: 'Working on it.' }]);\n  if (mode === 'stall') out({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [], session_id: session, uuid: 'late', duration_ms: 600000, num_turns: 1, total_cost_usd: 0, usage: {} });\n  asst('u1', [{ type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'src/a.ts' } }], { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 3 });\n  out({ type: 'user', uuid: 'u2', session_id: session, parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'line1\\nline2' }] } });\n  asst('u3', [{ type: 'tool_use', id: 'toolu_2', name: 'Bash', input: { command: 'cd sub && npm test' } }]);\n  out({ type: 'user', uuid: 'u4', session_id: session, parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: 'boom', is_error: true }] } });\n  out({ type: 'system', subtype: 'compact_boundary', uuid: 'u5', session_id: session });\n  asst('u6', [{ type: 'text', text: 'Done.' }]);\n  out({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: session, uuid: 'u7', duration_ms: 5, num_turns: 2, total_cost_usd: 0.0123, usage: { input_tokens: 12, output_tokens: 7, cache_read_input_tokens: 90, cache_creation_input_tokens: 4 }, modelUsage: { opus: { inputTokens: 12, contextWindow: 200000 } } });\n});\n",
+ "parity": {
+  "input": [
+   {
+    "t": "hello",
+    "protocol": 1
+   },
+   {
+    "t": "turn",
+    "runner": "p1",
+    "turn": {
+     "engine": "claude",
+     "bin": "FAKE_CLAUDE",
+     "cwd": "CWD",
+     "env": {},
+     "autonomy": "edits",
+     "model": "opus",
+     "effort": "high",
+     "serviceTier": "fast",
+     "mcpServers": [
+      {
+       "name": "podcode",
+       "command": "NODE",
+       "args": [
+        "MCP_SERVER"
+       ],
+       "env": {
+        "PODCODE_TOKEN": "tok",
+        "PODCODE_TOOLS_URL": "http://127.0.0.1:4320/api/comms"
+       }
+      }
+     ],
+     "claude": {
+      "permissionMode": "acceptEdits",
+      "allowDangerouslySkipPermissions": false,
+      "allowedTools": [
+       "mcp__podcode__list_agents",
+       "mcp__podcode__engine_usage",
+       "mcp__podcode__send_message",
+       "mcp__podcode__reply",
+       "mcp__podcode__read_messages",
+       "mcp__podcode__set_task_summary",
+       "mcp__podcode__remember",
+       "mcp__podcode__forget",
+       "mcp__podcode__delegate_task",
+       "mcp__podcode__list_delegations",
+       "mcp__podcode__report_result",
+       "mcp__podcode__list_channels",
+       "mcp__podcode__read_channel",
+       "mcp__podcode__post_to_channel",
+       "mcp__podcode__create_walkthrough",
+       "mcp__podcode__openui_guide",
+       "mcp__podcode__note_add",
+       "mcp__podcode__decision_add",
+       "mcp__podcode__ref_get",
+       "mcp__podcode__ref_search",
+       "mcp__podcode__list_ready_issues",
+       "mcp__podcode__claim_issue",
+       "mcp__podcode__release_issue",
+       "mcp__podcode__submit_issue",
+       "mcp__podcode__review_issue",
+       "mcp__podcode__post_progress",
+       "mcp__podcode__fail_issue",
+       "mcp__podcode__cancel_issue",
+       "mcp__podcode__reopen_issue",
+       "mcp__podcode__create_issues",
+       "mcp__podcode__schedule_checkback",
+       "mcp__podcode__cancel_checkback",
+       "mcp__podcode__watch_issue",
+       "mcp__podcode__unwatch_issue",
+       "mcp__podcode__browser_open",
+       "mcp__podcode__browser_list",
+       "mcp__podcode__browser_close",
+       "mcp__podcode__browser_snapshot",
+       "mcp__podcode__browser_screenshot",
+       "mcp__podcode__browser_console",
+       "mcp__podcode__browser_click",
+       "mcp__podcode__browser_type",
+       "mcp__podcode__browser_press",
+       "mcp__podcode__browser_eval"
+      ],
+      "strictMcpConfig": true,
+      "settingSources": [
+       "user",
+       "project",
+       "local"
+      ],
+      "additionalDirectories": [
+       "DIR/extra"
+      ],
+      "appendSystemPrompt": "INSTRUCTIONS",
+      "hooks": {
+       "PreToolUse": [
+        {
+         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+         "hookCallbackIds": [
+          "hook_0"
+         ]
+        },
+        {
+         "matcher": "Bash",
+         "hookCallbackIds": [
+          "hook_1"
+         ]
+        },
+        {
+         "matcher": "Read|Grep|Glob|WebFetch",
+         "hookCallbackIds": [
+          "hook_2"
+         ]
+        }
+       ],
+       "PostToolUse": [
+        {
+         "hookCallbackIds": [
+          "hook_3"
+         ]
+        }
+       ]
+      },
+      "settings": {
+       "fastMode": true
+      }
+     },
+     "prompt": "PREPARED Fix the watcher.",
+     "images": [
+      {
+       "path": "PNG",
+       "mediaType": "image/png"
+      }
+     ]
+    }
+   },
+   {
+    "t": "close",
+    "runner": "p1"
+   }
+  ],
+  "head": {
+   "argv": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--effort=high",
+    "--model=opus",
+    "--permission-prompt-tool=stdio",
+    "--allowedTools=mcp__podcode__list_agents,mcp__podcode__engine_usage,mcp__podcode__send_message,mcp__podcode__reply,mcp__podcode__read_messages,mcp__podcode__set_task_summary,mcp__podcode__remember,mcp__podcode__forget,mcp__podcode__delegate_task,mcp__podcode__list_delegations,mcp__podcode__report_result,mcp__podcode__list_channels,mcp__podcode__read_channel,mcp__podcode__post_to_channel,mcp__podcode__create_walkthrough,mcp__podcode__openui_guide,mcp__podcode__note_add,mcp__podcode__decision_add,mcp__podcode__ref_get,mcp__podcode__ref_search,mcp__podcode__list_ready_issues,mcp__podcode__claim_issue,mcp__podcode__release_issue,mcp__podcode__submit_issue,mcp__podcode__review_issue,mcp__podcode__post_progress,mcp__podcode__fail_issue,mcp__podcode__cancel_issue,mcp__podcode__reopen_issue,mcp__podcode__create_issues,mcp__podcode__schedule_checkback,mcp__podcode__cancel_checkback,mcp__podcode__watch_issue,mcp__podcode__unwatch_issue,mcp__podcode__browser_open,mcp__podcode__browser_list,mcp__podcode__browser_close,mcp__podcode__browser_snapshot,mcp__podcode__browser_screenshot,mcp__podcode__browser_console,mcp__podcode__browser_click,mcp__podcode__browser_type,mcp__podcode__browser_press,mcp__podcode__browser_eval",
+    "--mcp-config",
+    "{\"mcpServers\":{\"podcode\":{\"command\":\"NODE\",\"args\":[\"MCP_SERVER\"],\"env\":{\"PODCODE_TOKEN\":\"tok\",\"PODCODE_TOOLS_URL\":\"http://127.0.0.1:4320/api/comms\"}}}}",
+    "--setting-sources=user,project,local",
+    "--strict-mcp-config",
+    "--permission-mode=acceptEdits",
+    "--add-dir=DIR/extra",
+    "--settings",
+    "{\"fastMode\":true}"
+   ],
+   "entrypoint": "sdk-ts"
+  },
+  "stdin": [
+   {
+    "type": "control_request",
+    "request": {
+     "subtype": "initialize",
+     "hooks": {
+      "PreToolUse": [
+       {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hookCallbackIds": [
+         "hook_0"
+        ]
+       },
+       {
+        "matcher": "Bash",
+        "hookCallbackIds": [
+         "hook_1"
+        ]
+       },
+       {
+        "matcher": "Read|Grep|Glob|WebFetch",
+        "hookCallbackIds": [
+         "hook_2"
+        ]
+       }
+      ],
+      "PostToolUse": [
+       {
+        "hookCallbackIds": [
+         "hook_3"
+        ]
+       }
+      ]
+     },
+     "appendSystemPrompt": "INSTRUCTIONS"
+    }
+   },
+   {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "image",
+       "source": {
+        "type": "base64",
+        "media_type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg=="
+       }
+      },
+      {
+       "type": "text",
+       "text": "PREPARED Fix the watcher."
+      }
+     ]
+    },
+    "parent_tool_use_id": null
+   }
+  ],
+  "calls": [
+   [
+    "processStarted",
+    "number",
+    true
+   ],
+   [
+    "turnStart"
+   ],
+   [
+    "session",
+    "sess-parity"
+   ],
+   [
+    "context",
+    {
+     "used": 100
+    }
+   ],
+   [
+    "activity",
+    "Thinking"
+   ],
+   [
+    "entry",
+    {
+     "id": "u1-1",
+     "kind": "agent",
+     "text": "Looking."
+    }
+   ],
+   [
+    "entry",
+    {
+     "id": "toolu_1",
+     "kind": "tool",
+     "text": "",
+     "tool": {
+      "name": "Read",
+      "summary": "src/a.ts",
+      "detail": "{\n  \"file_path\": \"src/a.ts\"\n}",
+      "status": "running"
+     }
+    }
+   ],
+   [
+    "activity",
+    "Reading a.ts"
+   ],
+   [
+    "touched",
+    [
+     "CWD/src/a.ts"
+    ]
+   ],
+   [
+    "entry",
+    {
+     "id": "toolu_1",
+     "kind": "tool",
+     "text": "",
+     "tool": {
+      "name": "Read",
+      "summary": "src/a.ts",
+      "detail": "{\n  \"file_path\": \"src/a.ts\"\n}",
+      "status": "ok",
+      "output": "line1\nline2"
+     }
+    }
+   ],
+   [
+    "activity",
+    "Thinking"
+   ],
+   [
+    "entry",
+    {
+     "id": "toolu_2",
+     "kind": "tool",
+     "text": "",
+     "tool": {
+      "name": "Bash",
+      "summary": "cd sub && npm test",
+      "detail": "cd sub && npm test",
+      "status": "running"
+     }
+    }
+   ],
+   [
+    "activity",
+    "Running cd sub && npm test"
+   ],
+   [
+    "touched",
+    [
+     "CWD/sub"
+    ]
+   ],
+   [
+    "entry",
+    {
+     "id": "toolu_2",
+     "kind": "tool",
+     "text": "",
+     "tool": {
+      "name": "Bash",
+      "summary": "cd sub && npm test",
+      "detail": "cd sub && npm test",
+      "status": "error",
+      "output": "boom"
+     }
+    }
+   ],
+   [
+    "activity",
+    "Thinking"
+   ],
+   [
+    "entry",
+    {
+     "id": "u5",
+     "kind": "system",
+     "text": "Context compacted."
+    }
+   ],
+   [
+    "entry",
+    {
+     "id": "u6-0",
+     "kind": "agent",
+     "text": "Done."
+    }
+   ],
+   [
+    "context",
+    {
+     "window": 200000
+    }
+   ],
+   [
+    "turnEnd",
+    {
+     "ok": true,
+     "stopped": false,
+     "summary": "Done.",
+     "costUsd": 0.0123,
+     "usage": {
+      "inputTokens": 12,
+      "outputTokens": 7,
+      "cacheReadTokens": 90,
+      "cacheWriteTokens": 4
+     },
+     "pending": 0
+    }
+   ],
+   [
+    "ready"
+   ]
+  ]
+ },
+ "dream": {
+  "input": [
+   {
+    "t": "hello",
+    "protocol": 1
+   },
+   {
+    "t": "query",
+    "id": "QUERY",
+    "query": {
+     "engine": "claude",
+     "bin": "FAKE_CLAUDE",
+     "cwd": "CWD",
+     "prompt": "Review this.",
+     "env": {},
+     "model": "haiku",
+     "effort": "low",
+     "kind": "turn",
+     "maxTurns": 1,
+     "persistSession": false,
+     "systemPrompt": "You review coding sessions and reply with one JSON object only. You have no tools.",
+     "textPrompt": true,
+     "claude": {
+      "tools": [],
+      "settingSources": [],
+      "strictMcpConfig": true
+     }
+    }
+   }
+  ],
+  "head": {
+   "argv": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--input-format",
+    "stream-json",
+    "--effort=low",
+    "--max-turns=1",
+    "--model=haiku",
+    "--tools=",
+    "--setting-sources=",
+    "--strict-mcp-config",
+    "--no-session-persistence"
+   ],
+   "entrypoint": "sdk-ts"
+  },
+  "stdin": [
+   {
+    "type": "control_request",
+    "request": {
+     "subtype": "initialize",
+     "systemPrompt": [
+      "You review coding sessions and reply with one JSON object only. You have no tools."
+     ]
+    }
+   },
+   {
+    "type": "user",
+    "session_id": "",
+    "message": {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Review this."
+      }
+     ]
+    },
+    "parent_tool_use_id": null
+   }
+  ],
+  "answer": {
+   "text": "Done.",
+   "tokens": 113,
+   "costUsd": 0.0123
+  }
+ },
+ "models": {
+  "defaultLabel": "stub-model",
+  "defaultEffort": null,
+  "models": [
+   {
+    "value": "stub-model",
+    "label": "Stub model",
+    "description": "PodCode stub",
+    "efforts": [
+     "low",
+     "medium",
+     "high"
+    ]
+   }
+  ],
+  "efforts": [
+   "low",
+   "medium",
+   "high"
+  ],
+  "discovered": true
+ }
+}

@@ -41,6 +41,8 @@ pub(super) fn turn_alive(last: Option<i64>, tools_running: bool, now: f64) -> bo
 /// The manager's claim memory that the upkeep keeps.
 #[derive(Default)]
 pub(super) struct Upkeep {
+    /// Failed reviews wait for the runner switch, in the order received.
+    pub sent_back_waits: HashMap<String, Vec<Cmd>>,
     /// noticesFrom: events before the start are not told again.
     pub notices_from: f64,
     /// splitNoticed: activity events already told (issue id and index).
@@ -468,14 +470,9 @@ impl Loop {
         if !self.can_start_turn(&dev_id) {
             // afterSwitch: the switch's end retries it.
             if self.st.switching.contains(&dev_id) {
-                let tx = self.back.clone();
-                let (issue, reviewer, findings) = (issue.clone(), reviewer.to_string(), findings.to_string());
-                if let Ok(rt) = tokio::runtime::Handle::try_current() {
-                    rt.spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                        let _ = tx.send(Cmd::SentBack { issue, reviewer, findings });
-                    });
-                }
+                self.st.upkeep.sent_back_waits.entry(dev_id).or_default().push(Cmd::SentBack {
+                    issue: issue.clone(), reviewer: reviewer.into(), findings: findings.into(),
+                });
             }
             return;
         }

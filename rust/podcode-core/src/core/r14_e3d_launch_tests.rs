@@ -71,3 +71,6 @@ fn worktree_git_directory_and_token_reach_the_codex_adapter() {
         "secret-token"
     );
 }
+
+#[path = "ach560_external.rs"]
+mod ach560_external;
