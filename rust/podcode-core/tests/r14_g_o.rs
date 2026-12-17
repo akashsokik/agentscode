@@ -1580,7 +1580,7 @@ mod machine_usage_pr_ports {
                     m.feed_event(
                         &id,
                         Some(feed),
-                        json!({"type":"snapshot","data":{"agents":[],"projects":[]}}),
+                        json!({"type":"snapshot","data":{"agents":[],"projects":[],"engines":{"claude":{"available":true}}}}),
                     )
                     .await;
                 }

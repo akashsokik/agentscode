@@ -3429,8 +3429,8 @@
           "target": {
             "kind": "ported-native-http",
             "file": "tests/issueTools.test.ts",
-            "test": "<support>",
-            "reason": "Identical assertions through the shipped Rust MCP binary, its schemas, native core HTTP dispatch and real engine protocol. ContractHttpError is the HTTP representation of the same status."
+            "test": "status",
+            "reason": "The helper checks the typed ContractHttpError returned by the native HTTP boundary, retaining the original status guard before reading the HTTP status."
           }
         },
         {
@@ -6883,8 +6883,8 @@
           "target": {
             "kind": "ported-native-http",
             "file": "tests/manager.test.ts",
-            "test": "<support>",
-            "reason": "The same assertion now uses startRust and engine protocol stubs. Complete result-only Claude events preserve the original transcript kinds; the stop fixture holds the recipient to reproduce the original queued-message boundary. ContractHttpError replaces HttpError with identical status checks."
+            "test": "status",
+            "reason": "The helper checks the typed ContractHttpError returned by the native HTTP boundary, retaining the original status guard before reading the HTTP status."
           }
         },
         {
