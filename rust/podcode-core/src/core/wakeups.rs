@@ -191,8 +191,14 @@ pub struct WakeupsService {
     stuck: Arc<Mutex<HashSet<String>>>,
     /// One tick at a time: the runner's and the contract route's never overlap.
     ticking: Arc<tokio::sync::Mutex<()>>,
+    /// The tick's issue-link refresh (Work's, ACH-567); nothing until Work sets it.
+    links_refresh: LinksRefresh,
     env: Env,
 }
+
+/// What the tick calls to refresh the issue links: it starts the refresh and does not wait for it
+/// (manager.ts `void this.issueLinks.refresh()`).
+pub type LinksRefresh = Arc<RwLock<Option<Arc<dyn Fn(Arc<Runtime>) + Send + Sync>>>>;
 
 /// The wake tools (manager.ts WAKE_TOOLS).
 pub const WAKE_TOOLS: [&str; 4] = ["schedule_checkback", "cancel_checkback", "watch_issue", "unwatch_issue"];
@@ -210,8 +216,14 @@ impl WakeupsService {
             turns: Arc::new(RwLock::new(Arc::new(NoTurns))),
             stuck: Arc::new(Mutex::new(HashSet::new())),
             ticking: Arc::new(tokio::sync::Mutex::new(())),
+            links_refresh: Arc::default(),
             env,
         }
+    }
+
+    /// Work's idle issue-link refresh, for the tick to start (ACH-567).
+    pub fn set_links_refresh(&self, refresh: Arc<dyn Fn(Arc<Runtime>) + Send + Sync>) {
+        *self.links_refresh.write().unwrap() = Some(refresh);
     }
 
     /// The wake tools on the core's /api/comms dispatch, once mail is up.
@@ -250,7 +262,7 @@ impl WakeupsService {
     }
 
     fn ticker(&self) -> Ticker {
-        Ticker { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), stuck: self.stuck.clone(), ticking: self.ticking.clone(), env: self.env.clone() }
+        Ticker { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), stuck: self.stuck.clone(), ticking: self.ticking.clone(), links_refresh: self.links_refresh.clone(), env: self.env.clone() }
     }
 }
 
@@ -340,12 +352,16 @@ struct Ticker {
     turns: Arc<RwLock<Arc<dyn WakeTurns>>>,
     stuck: Arc<Mutex<HashSet<String>>>,
     ticking: Arc<tokio::sync::Mutex<()>>,
+    links_refresh: LinksRefresh,
     env: Env,
 }
 
 impl Ticker {
     async fn tick(&self, core: &Arc<Runtime>) {
         let _one = self.ticking.lock().await;
+        // refreshIssueLinks, the tick's first step: started, not waited for (ACH-567).
+        let refresh = self.links_refresh.read().unwrap().clone();
+        if let Some(refresh) = refresh { refresh(core.clone()); }
         // The tick's async steps first, in its order: claims past their lease go back (ACH-363).
         if let Some(desk) = self.comms.comms().and_then(|c| c.issue_desk()) {
             desk.expire_claims(core, (self.env.now)()).await;
@@ -477,8 +493,8 @@ impl WakeHost for Planner<'_, '_> {
 }
 
 impl TickHost for Host<'_> {
-    /// issueLinks.refresh (Work's merges onto their issues): not in the core yet; ACH-377 ported the
-    /// decisions' routes only.
+    /// issueLinks.refresh (Work's merges onto their issues): started before the tick took the Store
+    /// (Ticker::tick, ACH-567).
     fn refresh_issue_links(&mut self) {}
     /// Ran before the tick took the Store (Ticker::tick).
     fn expire_claims(&mut self) {}

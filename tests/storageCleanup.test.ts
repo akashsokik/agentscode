@@ -104,7 +104,9 @@ async function fixture(t: TestContext, options: { aliasData?: boolean } = {}) {
       id: agent.id, name: agent.name, engine: 'claude', projectIds: null, worktree: agent.worktree, home: configured(agent.home), model: '', effort: '',
       autonomy: 'ask', useMcp: false, status: 'done', createdAt: 1, turns: 0, costUsd: 0,
     });
-    const wanted = JSON.stringify([agents.map(a => [a.id, configured(a.home), a.worktree?.path ?? null, a.worktree?.branch ?? null]), projects.length]);
+    // The core gives every agent the home its id names, as manager.ts init does (ACH-566): a forged
+    // home in state.json does not survive the restart.
+    const wanted = JSON.stringify([agents.map(a => [a.id, path.join(core.home, 'agents', a.id), a.worktree?.path ?? null, a.worktree?.branch ?? null]), projects.length]);
     // The core reads state.json at start, and writes it when it stops with a change of its own not
     // saved yet (a turn it was holding, what it tidied on load): then this write is lost, and is made
     // again once the core has nothing left to save. A restart ends every turn.
@@ -177,6 +179,8 @@ test('excludes working/waiting owners, original projects, forged homes and symli
     const owner = f.owner(status); owner.status = status; f.output(f.workspace(owner));
   }
   const original = f.owner('original'); f.output(f.workspace(original)); f.projects.push({ path: f.workspace(original) });
+  // A home forged outside the data folder: the core restores foreign's own (ACH-566), so the output
+  // beside the forged one is never scanned.
   const foreign = f.owner('foreign'); foreign.home = path.join(f.base, 'outside'); f.output(f.workspace(foreign));
   const idle = f.owner(); f.output(path.join(f.workspace(idle), 'real'));
   fs.symlinkSync(path.join(f.workspace(idle), 'real'), path.join(f.workspace(idle), 'alias'), 'dir');

@@ -2303,18 +2303,20 @@ impl SHost<'_> {
 
 }
 
-/// The folders an agent may reach beyond its start folder (manager.ts extraDirectories): every
-/// project for an agent with no project; its other chosen projects for one on several. Codex gets
-/// none (its sandbox writes only in the folder it runs in).
+/// The folders an agent may reach beyond its start folder (manager.ts extraDirectories), each by
+/// real path, in order, only folders that exist: every project for an agent on all projects
+/// (`projectIds: null`), Codex included, whose workspace-write sandbox gets them as writable roots
+/// (codexArgs); its other chosen projects for one on several. Codex gets none of those: on a chosen
+/// list (or `[]`) its sandbox writes only in the folder it runs in (it still reads the others).
 fn extra_directories(store: &Store, agent: &Value) -> Vec<String> {
-    if str_of(agent, "engine") == "codex" { return Vec::new(); }
     let all = agent.get("projectIds").is_some_and(Value::is_null);
+    if !all && str_of(agent, "engine") == "codex" { return Vec::new(); }
     let ids: Vec<String> = if all {
         store.projects().filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_string)).collect()
     } else {
         agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().skip(1).filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
     };
-    ids.iter().filter_map(|id| store.project(id)).filter_map(|p| p.get("path").and_then(Value::as_str)).filter_map(|p| std::fs::canonicalize(p).ok()).map(|p| p.to_string_lossy().into_owned()).collect()
+    ids.iter().filter_map(|id| store.project(id)).filter_map(|p| p.get("path").and_then(Value::as_str)).filter_map(|p| std::fs::canonicalize(p).ok()).filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned()).collect()
 }
 
 /// manager.ts leadsText: the SuperAgent's list of every project's lead; another agent's line for the
@@ -2640,3 +2642,5 @@ mod user_work_tests;
 #[cfg(test)]
 #[path = "r14_e5c_refs_tests.rs"]
 mod r14_e5c_refs_tests;
+
+#[cfg(test)] #[path = "../r14_g_o_tests/claim_turns.rs"] mod r14_g_o_claim_turns;

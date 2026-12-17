@@ -390,7 +390,10 @@ fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(".tmp");
     fs::write(&tmp, text)?;
-    fs::rename(&tmp, file)
+    fs::rename(&tmp, file)?;
+    // The app's own write shows at once, even within the same mtime tick (ACH-570).
+    crate::file_cache::shared().forget(file);
+    Ok(())
 }
 
 fn io(err: std::io::Error) -> RefError { RefError::new(500, err.to_string()) }
@@ -424,7 +427,8 @@ impl RefFiles {
     /// Every entry of one kind in one project, in file order; [] when there is no file.
     pub fn entries(&self, code: &str, kind: char) -> Vec<Entry> {
         match self.file(code, kind) {
-            Ok(file) => parse_lossy(&read_text(&file), code, kind),
+            // Parsed again only when the file changed (ACH-570); the path names the code and the kind.
+            Ok(file) => crate::file_cache::shared().read_or(&file, |text| parse_lossy(text, code, kind), Vec::new).map(|entries| entries.as_ref().clone()).unwrap_or_default(),
             Err(_) => vec![],
         }
     }

@@ -122,6 +122,20 @@ impl DeviceApp {
         self.terminals.lock().unwrap().remove(device).map(|ids| ids.into_iter().collect()).unwrap_or_default()
     }
 
+    /// A terminal a device opened, as open_terminal notes it.
+    #[cfg(test)]
+    pub fn note_terminal(&self, device: &str, id: &str) {
+        self.terminals.lock().unwrap().entry(device.to_string()).or_default().insert(id.to_string());
+    }
+
+    /// The listener closed (remote access turned off, moved to another address, or PodCode stopping):
+    /// gives back every terminal a device opened, with its device, as remoteServer.ts closeAll ends
+    /// them (ACH-569). The conversation caps stay: they are about time, not the listener.
+    pub fn listener_closed(&self) -> Vec<(String, String)> {
+        let all = std::mem::take(&mut *self.terminals.lock().unwrap());
+        all.into_iter().flat_map(|(device, ids)| ids.into_iter().map(move |id| (device.clone(), id))).collect()
+    }
+
     async fn route(&self, caller: &Caller<'_>, req: Request<Incoming>) -> Response<Body> {
         let target = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".into());
         let query = req.uri().query().map(str::to_string);

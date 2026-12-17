@@ -723,3 +723,28 @@ async fn each_concurrent_repeat_gets_its_own_note() {
     }
     assert_eq!(message_count(&core).await, 1);
 }
+
+/// ACH-568: a report on a delegated issue is published, not only recorded: the issue feed's
+/// listeners run with the report on the issue's activity (manager.ts logReportOnIssue calls
+/// publishSuper), so the project's lead and the SuperAgent hear of it at once and not at the next
+/// unrelated change.
+#[tokio::test]
+async fn a_report_on_a_delegated_issue_runs_the_issue_listeners_at_once() {
+    let (_dir, core, comms) = home(json!({}), json!([]), json!([]));
+    let issues = Arc::new(Issues::new(&core));
+    let issue = issues.store.add_issue(&podcode_core::superstore::NewIssue { text: json!("Ship dark mode"), project_id: None, by_user: true, title: None, status: None, priority: None, due_date: None, labels: None, parent_id: None }, 1.0).unwrap();
+    let id = issue["id"].as_str().unwrap().to_string();
+    let request = json!({ "id": "q-delegated", "conversationId": "c-del", "fromAgentId": "a1", "fromName": "Ada", "toAgentId": "b2", "toName": "Bo", "text": "Build it", "expectsReply": true, "ts": T, "status": "delivered", "delegation": { "kind": "implementation", "issue": { "id": id, "key": issue["key"] } } });
+    let conversation = json!({ "id": "c-del", "startedBy": "a1", "messageLimit": 0, "stopped": false, "createdAt": T });
+    comms.with_mail(&core, |m, cx| m.copy(cx, request, conversation, false)).await.unwrap();
+    // What a feed listener is given when it runs: the last line of the issue's activity.
+    let heard: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let seen = heard.clone();
+    let watched = id.clone();
+    issues.on_change(Arc::new(move |_store, all| {
+        let last = all.iter().find(|i| i.get("id").and_then(Value::as_str) == Some(watched.as_str())).and_then(|i| i.get("activity")).and_then(Value::as_array).and_then(|a| a.last()).and_then(|e| e.get("text")).and_then(Value::as_str).unwrap_or("").to_string();
+        seen.lock().unwrap().push(last);
+    }));
+    comms.log_report(&core, Some(issues.clone()), "b2", "q-delegated", &json!({ "outcome": "done", "summary": "Built on feat/dark-mode." }), &json!({ "id": "m-report" }), 5.0).await.unwrap();
+    assert_eq!(*heard.lock().unwrap(), vec!["Reported done: Built on feat/dark-mode.".to_string()], "the listeners ran once, with the report on the issue");
+}

@@ -148,9 +148,12 @@ pub(crate) fn atomic(path: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
     tmp.push(".tmp");
     fs::write(&tmp, bytes)?;
     fs::rename(tmp, path)?;
+    // The app's own write shows at once, even within the same mtime tick (ACH-570).
+    crate::file_cache::shared().forget(path);
     Ok(())
 }
 pub(crate) fn remove(path: &Path) -> Result<()> {
+    crate::file_cache::shared().forget(path);
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
