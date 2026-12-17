@@ -96,7 +96,9 @@ test('Blocked lists only the open issues that block this one, by the server\'s o
   assert.deepEqual(openBlockers([target], target), []);
   // Rust owns ready-issue filtering; the UI still re-exports its shared rule.
   const native = read('rust/podcode-core/src/superstore/issues.rs');
-  assert.match(native, /filter\(\|i\| open_blockers\(&issues, i\)\.is_empty\(\)\)/);
+  // The ready list keeps only issues with no open blocker; `issues` is a slice or a borrow of the
+  // list, as the function around it holds it (a borrow before ACH-279's shared snapshot).
+  assert.match(native, /filter\(\|i\| open_blockers\(&?issues, i\)\.is_empty\(\)\)/);
   assert.match(fs.readFileSync(new URL('../web/issues/issueClaims.ts', import.meta.url), 'utf8'), /import \{ openBlockers \} from '\.\.\/\.\.\/shared\/issues\.ts';\n[\s\S]*export \{ openBlockers \};/);
   assert.deepEqual(sharedBlockers(issues, target).map(b => b.key), ['ACH-11', 'ACH-12']);
   assert.equal(blockedNote(1), 'Ready once it is done or canceled.');

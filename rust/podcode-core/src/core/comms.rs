@@ -536,6 +536,19 @@ pub struct CoreHost<'a> {
     lookup: Option<Lookup>,
 }
 
+/// attachments.adopt for each of a channel post's images (`{attachment, path}`): a copy in the
+/// agent's own attachments folder under the same id, and the image again with that copy's path. A
+/// copy already there is this same image, delivered before.
+fn adopt_images(data_dir: &std::path::Path, agent: &str, images: &[Value]) -> Result<Vec<Value>, String> {
+    if images.is_empty() { return Ok(Vec::new()); }
+    let own = Attachments { root: data_dir.join("attachments"), runtime: Arc::new(super::dreams::SystemClock) };
+    images.iter().map(|image| {
+        let resolved = serde_json::from_value(image.clone()).map_err(|e| e.to_string())?;
+        let adopted = own.adopt(agent, &resolved).map_err(|e| e.message)?;
+        serde_json::to_value(adopted).map_err(|e| e.to_string())
+    }).collect()
+}
+
 /// A mention needs four fields, even when the issue has a long activity history.
 fn mention_records(store: &podcode_core::superstore::SuperStore) -> Vec<podcode_core::prompts::mentions::MentionIssue> {
     let Ok(issues) = store.issue_snapshot() else { return Vec::new() };
@@ -602,6 +615,7 @@ impl CoreHost<'_> {
     /// `message` event.
     fn publish_message(&mut self, store: &mut Store, message: &Value) {
         Channels::message_changed(store, self, message);
+        Channels::message_delivering(store, self, message);
         let to = js::string(jsjson::get(message, "toAgentId"));
         let parties: Vec<String> = if js::has(message, "channelId") { vec![to.clone()] } else { vec![js::string(jsjson::get(message, "fromAgentId")), to.clone()] };
         for id in parties {
@@ -666,9 +680,13 @@ impl Delivery for CoreHost<'_> {
 
 impl ChannelHost for CoreHost<'_> {
     fn broadcast(&mut self, event: Value) { self.emit(event); }
+    /// manager.ts's Channels host: each recipient gets its own copy of the post's images, so its
+    /// transcript shows them and they outlive the channel (ACH-558).
     fn start_user_task(&mut self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, images: &[Value], mentions: Option<&Value>) -> Result<(), String> {
-        self.turns.start_user_task(agent, text, prompt, task, channel, images, mentions)
+        let own = adopt_images(&self.core.data_dir, agent, images)?;
+        self.turns.start_user_task(agent, text, prompt, task, channel, &own, mentions)
     }
+    fn user_task_runs_at_once(&mut self, agent: &str) -> bool { !self.turns.busy(agent) }
     /// channels.ts postAsUser: findMentions in a channel over the mention lookup, with the
     /// composer's hints (parseHints, as manager.ts takes them) aligned to the text.
     /// channels.ts mentionPrompt's note (ACH-346): mentionContext over the post's mentions, with the

@@ -75,5 +75,3 @@ tests/usage.test.ts
 tests/usageContract.test.ts
 tests/usageRust.test.ts
 tests/userAuth.test.ts
-tests/wakeups.test.ts
-tests/work.test.ts
