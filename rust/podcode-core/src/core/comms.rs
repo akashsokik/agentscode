@@ -656,9 +656,12 @@ pub(super) fn autonomous_pending(store: &Store, id: &str) -> usize {
 }
 
 impl Delivery for CoreHost<'_> {
-    fn hold(&mut self, store: &Store, agent: &str, _: &Value, conversation: &Value) -> Option<String> {
+    fn hold(&mut self, store: &Store, agent: &str, message: &Value, conversation: &Value) -> Option<String> {
         if conversation["userStarted"] == true || store.agent(agent)?["role"] != "super" { return None; }
-        super::wakeups::mail_hold(store, self.issues.as_deref()).map(String::from)
+        let reason = super::wakeups::mail_hold(store, self.issues.as_deref()).map(String::from);
+        // manager.ts's hold: the watcher hears of it (noteHeld), to tell it in the next update (ACH-576).
+        if let (Some(why), Some(issues)) = (&reason, &self.issues) { issues.note_held(&js::string(message.get("id")), why); }
+        reason
     }
     fn ready(&mut self, agent: &str) -> bool { self.turns.ready(agent) }
     fn send(&mut self, agent: &str, text: &str, task: Value) -> Result<(), String> { self.turns.send(agent, text, task) }

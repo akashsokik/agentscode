@@ -344,3 +344,49 @@ async fn agent_removal_requires_the_right_approval_and_keeps_the_files() {
 
 #[path = "ach560_asks.rs"]
 mod ach560_asks;
+
+/// ACH-576 (manager.ts addIssue): an issue the user added is news for the SuperAgent's next update,
+/// under its own key, with the time it came; a second note for the same issue replaces the first.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_the_user_added_is_noted_for_the_super_agents_next_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join(".podcode");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("state.json"), jsjson::to_string(&json!({ "agents": [{ "id": "s9", "name": "SuperAgent", "role": "super", "engine": "claude", "status": "idle" }], "projects": [] }))).unwrap();
+    let core = Runtime::boot(&data, vec![]).unwrap();
+    let hooks = Answers { core: Arc::downgrade(&core), comms: Arc::new(Comms::default()) };
+    let before = wall_ms();
+    let added = |text: &str| json!({ "agentId": "user", "key": "issue:i1", "text": format!("The user added an issue: \"{text}\"") });
+    super::super::issues::IssueHooks::issue_added(&hooks, &added("Write the release notes"));
+    let pending = || async { core.store.lock().await.super_pending().to_vec() };
+    for _ in 0..100 {
+        if !pending().await.is_empty() { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let notes = pending().await;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!((&notes[0]["agentId"], &notes[0]["key"], &notes[0]["text"]), (&json!("user"), &json!("issue:i1"), &json!("The user added an issue: \"Write the release notes\"")));
+    assert!(notes[0]["at"].as_f64().is_some_and(|at| at >= before), "{notes:?}");
+    super::super::issues::IssueHooks::issue_added(&hooks, &added("Write the release notes, reworded"));
+    for _ in 0..100 {
+        if pending().await.first().is_some_and(|n| n["text"].as_str().unwrap_or("").contains("reworded")) { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(pending().await.len(), 1, "the same key replaces its older note");
+}
+
+/// ACH-576 (watcher.noteHeld): mail the SuperAgent's limits held is kept by message, its newest reason,
+/// until its update tells it.
+#[test]
+fn held_mail_is_kept_by_message_until_the_update_tells_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let issues = Issues::new(&core);
+    assert!(issues.held().is_empty());
+    issues.note_held("m1", "wake-ups are off");
+    issues.note_held("m2", "quiet hours");
+    issues.note_held("m1", "the daily budget is used");
+    assert_eq!(issues.held(), vec![("m1".to_string(), "the daily budget is used".to_string()), ("m2".to_string(), "quiet hours".to_string())]);
+    issues.clear_held();
+    assert!(issues.held().is_empty());
+}

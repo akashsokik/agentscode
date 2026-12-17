@@ -283,9 +283,9 @@ test('mail about work it began on its own waits on the wake-up limits, is shown 
   const toAda = await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Tidy the docs.', acceptance_criteria: 'Tidy.' }) as { id: string; conversationId: string };
   assert.equal((await conversation(t, toAda.conversationId))?.userStarted, undefined);
   await t.done();
-  const turnsBefore = t.t.engines.turns.length;
   // ownTurn left wake-ups off.
   const ada = await t.t.engines.nextTurn({ text: /Tidy the docs\./ });
+  const turnsBefore = t.t.engines.turns.length;
   await comms(t.t, ada.token!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Tidied.', evidence: 'docs/' });
   await ada.complete('Reported.'); await ended(t.t, t.ada.id);
   const report = (await reportTo(t, t.sup.id, t.ada.id))!;
@@ -354,6 +354,7 @@ test('the daily budget holds only what it starts on its own, and says so; work y
   assert.equal((await conversation(t, fromBo.conversationId))!.stopped, false);
   // A bigger budget lets it through.
   await t.t.api.settings({ superDailyBudgetUsd: 100 });
+  await tick(t);
   await waitFor(async () => (await reportTo(t, t.sup.id, t.bo.id))!.status === 'delivering', 'the held report goes');
   await t.t.api.settings({ superWake: false });
  } finally { await t.t.stop(); }
@@ -476,7 +477,7 @@ test('the daily budget counts only its own turns: what you start, and mail on yo
   const t = await team();
  try {
   await t.t.api.settings({ superDailyBudgetUsd: 10 });
-  const spent = async () => (await disk(t.t, 'super.json')).autoSpend?.usd ?? 0;
+  const spent = async () => { await t.t.idle(); const file = path.join(t.t.home, 'super.json'); return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).autoSpend?.usd ?? 0 : 0; };
   // A turn you started, however costly, is not counted.
   await t.done(40);
   assert.equal(await spent(), 0);
