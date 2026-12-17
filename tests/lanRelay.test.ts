@@ -4,7 +4,6 @@ import os from 'node:os';
 import test from 'node:test';
 import { LanRelays } from '../electron/lanRelay.ts';
 import { LAN_MESSAGE, type LanMachine, type LanReply } from '../shared/desktopMessages.ts';
-import { parentPortLan } from '../server/lanClient.ts';
 
 // ACH-89: the desktop app's main process opens LAN connections for the server through loopback
 // relays, so macOS counts them as PodCode (com.agentscode.app), not the PodCode Helper. Here the
@@ -240,44 +239,7 @@ test('a new relay first reaches the machine, so the server learns why it cannot 
   refusedHere.closeAll();
 });
 
-test('the message channel: the server asks for relays and the Local Network check; main answers only well-formed requests', async () => {
-  const target = await echo();
-  const lan = new LanRelays({
-    connect: () => net.connect({ host: '127.0.0.1', port: target.port }),
-    probe: async fresh => ({ state: 'granted', reason: 'refused', message: fresh ? 'fresh' : 'kept', checkedAt: 1 }),
-  });
-  // A fake parentPort joining the server's client (server/lanClient.ts) to main's relays.
-  const listeners: ((event: { data?: unknown }) => void)[] = [];
-  const posted: unknown[] = [];
-  const port = {
-    postMessage(message: unknown) {
-      posted.push(message);
-      void lan.handle(message, reply => { for (const l of listeners) l({ data: reply }); });
-    },
-    on(_event: 'message', listener: (event: { data?: unknown }) => void) { listeners.push(listener); },
-  };
-  const client = parentPortLan(port, 500);
-  try {
-    client.machines?.([MINI]);
-    const where = await client.target({ id: MINI.id, host: MINI.host, port: MINI.port });
-    assert.equal(where.host, '127.0.0.1', 'the server connects to main\'s relay');
-    assert.equal(where.prefix?.length, 32, 'with the relay\'s secret');
-    assert.equal(await roundTrip(await connectTo({ port: where.port, secret: where.prefix! }), 'via main'), 'via main');
-    await assert.rejects(client.target({ id: MINI.id, host: '8.8.8.8', port: 80 }), /private/);
-    assert.equal((await client.probe(true)).message, 'fresh', 'the check runs in main');
-    // Garbage is ignored, not answered.
-    const replies: LanReply[] = [];
-    for (const junk of [null, 42, { type: 'other' }, { type: LAN_MESSAGE, op: 'relay' }, { type: LAN_MESSAGE, op: 'machines', machines: 'x' }]) await lan.handle(junk, r => replies.push(r));
-    assert.deepEqual(replies, []);
-    // Main does not answer: fail (ETIMEDOUT), never connect from the server's own process.
-    const silent = parentPortLan({ postMessage: () => undefined, on: () => undefined }, 50);
-    await assert.rejects(silent.target({ id: MINI.id, host: MINI.host, port: MINI.port }), (err: NodeJS.ErrnoException) => err.code === 'ETIMEDOUT');
-    assert.equal((await silent.probe(false)).state, 'unknown');
-  } finally {
-    lan.closeAll();
-    await target.close();
-  }
-});
+// ACH-554 / slice J: obsolete utility-process parentPort case retired; see ACH-554-ledger.json.
 
 test('requests that arrive together for one machine share one relay; nothing is left listening', async () => {
   const target = await echo();
