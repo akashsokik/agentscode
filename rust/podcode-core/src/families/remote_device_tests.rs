@@ -178,3 +178,39 @@ fn a_devices_feed_never_carries_another_devices_mail_or_what_stays_on_this_mac()
         assert!(view(&event(kind.clone())).is_none(), "{kind}");
     }
 }
+
+/// tests/remoteHardening.test.ts "a device starts at most so many conversations..." (ACH-577), the
+/// clock and the window: with two allowed a minute, a device's third start ten seconds later is
+/// refused with the wait left in the window (50 s) and the text; another device has its own count;
+/// once the window has passed the device may start again.
+#[test]
+fn the_cap_counts_each_devices_new_conversations_inside_its_window() {
+    let app = DeviceApp::default();
+    let (max, window) = (2, 60_000.0);
+    let mut now = 1_000_000.0;
+    for _ in 0..2 {
+        assert_eq!(app.capped("one", now, max, window), None);
+        app.note_start("one", now);
+    }
+    now += 10_000.0;
+    let (wait, text) = app.capped("one", now, max, window).expect("the third is refused");
+    assert_eq!(wait, 50);
+    assert_eq!(text, "Too many new conversations from that machine's agents: at most 2 every minute. Answers still go through. Try again in 50 s.");
+    assert!(!text.contains("Mac"), "machine, not Mac (ACH-D146)");
+    assert_eq!(app.capped("one", now, max, window).map(|(wait, _)| wait), Some(50), "a refused start is not counted");
+    // Another device has its own count.
+    assert_eq!(app.capped("two", now, max, window), None);
+    // One millisecond before the window has passed it still waits; once it has, the device may start again.
+    assert_eq!(app.capped("one", now + 49_999.0, max, window).map(|(wait, _)| wait), Some(1));
+    now += 50_000.0;
+    assert_eq!(app.capped("one", now, max, window), None);
+    app.note_start("one", now);
+    assert_eq!(app.capped("one", now, max, window), None, "the two old starts have left the window");
+    // Revoking the device forgets its count.
+    app.note_start("one", now);
+    assert!(app.capped("one", now, max, window).is_some());
+    app.revoked("one");
+    assert_eq!(app.capped("one", now, max, window), None);
+    // The shipped cap leaves room for real work.
+    const { assert!(NEW_CONVERSATIONS_MAX >= 10 && NEW_CONVERSATIONS_WINDOW_MS >= 60_000.0) };
+}
