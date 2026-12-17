@@ -170,3 +170,6 @@ fn channel_names_as_the_typescript_makes_them() {
     }
     assert_eq!(channel_name(None).unwrap_err().status, 400);
 }
+
+#[path = "ach560_channels.rs"]
+mod ach560_channels;

@@ -695,22 +695,200 @@
       "coverage": [],
       "retained": [
         {
-          "lines": [13, 34, 35, 36, 37, 38, 39, 47, 48, 49, 50, 51, 52, 53, 57, 58, 63, 64, 65, 66, 67, 68, 70, 76, 78, 79, 84, 85, 96, 99, 100, 105, 108, 109, 110, 111, 112, 114, 115, 121, 122, 123, 124, 125, 130, 131, 132, 133, 134, 135, 136, 146, 147, 148, 150, 152, 159, 160],
+          "lines": [13, 47, 48, 49, 50, 51, 52, 53, 57, 58, 63, 64, 65, 66, 67, 68, 70, 96, 99, 100, 105, 108, 109, 110, 111, 112, 114, 115, 121, 122, 123, 124, 125, 130, 131, 132, 133, 134, 135, 136, 146, 147, 148, 150, 152],
           "reason": "These manager fixtures inspect channel membership, sender scope and the exact number of fake runner turns for each kind of post."
-        },
-        {
-          "lines": [172, 173, 174, 178, 179, 181, 192, 193, 194, 195, 208, 209, 213, 224, 225, 227, 235, 236, 237, 247, 248, 249, 250, 251, 257, 260, 261, 262, 276, 277, 278],
-          "reason": "Verify reply budgets, approval routing, member deletion and recovery through the shared manager and live mailbox."
         },
         {
           "lines": [291, 294, 297, 299, 301, 302, 305, 306, 310, 311, 313, 314, 315, 317, 318],
           "reason": "Keep HTTP creation, posting, listing and deletion round trip against the TS mount."
         },
         {
-          "lines": [331, 332, 333, 334, 335, 336, 346, 348, 363, 364, 365, 366, 367, 368, 371, 384, 385, 386, 388, 389, 391, 393, 395, 410, 411, 412, 413, 417, 418, 433, 434, 435, 437, 438, 439, 440, 441, 460, 462, 463, 467, 477, 478, 479, 490, 492, 497, 498, 514, 515, 519, 520, 536, 537],
+          "lines": [384, 385, 386, 388, 389, 391, 393, 395],
           "reason": "Check stored thread roots, per-agent prompt context, read_channel results and malformed legacy migrations across Store recovery."
         }
-      ]
+      ],
+      "ports": [
+        {
+          "lines": [34, 35, 36, 37, 38, 39],
+          "fixture": "test('channels get a slug name, unique, and record who created them', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::slug_validation_and_creation_event"
+          ]
+        },
+        {
+          "lines": [76, 78, 79],
+          "fixture": "test('a post without mentions is a note: it starts nobody, and shows up as context later', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::notes_only_supply_context"
+          ]
+        },
+        {
+          "lines": [84, 85],
+          "fixture": "test('only members can be mentioned', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::mentions_require_member_and_text"
+          ]
+        },
+        {
+          "lines": [159, 160],
+          "fixture": "test('agents cannot mention non-members or themselves', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::no_self_or_outside_mentions"
+          ]
+        },
+        {
+          "lines": [172, 173, 174, 178, 179, 181],
+          "fixture": "test('the reply tool on a mention answers in the channel, and the final reply does not answer twice', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::reply_tool_prevents_duplicate_delivery"
+          ]
+        },
+        {
+          "lines": [192, 193, 194, 195],
+          "fixture": "test('a reply over budget still posts once, and reports the failed delivery instead of throwing', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::over_budget_reply_posts_once"
+          ]
+        },
+        {
+          "lines": [208, 209, 213],
+          "fixture": "test('the message budget ends a ping-pong between two agents', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::budget_stops_ping_pong"
+          ]
+        },
+        {
+          "lines": [224, 225, 227],
+          "fixture": "test('approval requests and stops show up on the channel post', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::first_approval_and_stop"
+          ]
+        },
+        {
+          "lines": [235, 236, 237],
+          "fixture": "test('removing an agent drops its memberships and settles its deliveries', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::removed_agent_leaves_channel"
+          ]
+        },
+        {
+          "lines": [247, 248, 249, 250, 251],
+          "fixture": "test('members can be added and removed; queued mentions to a removed member are cancelled', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::membership_edits_cancel_queued_mentions"
+          ]
+        },
+        {
+          "lines": [257, 260, 261, 262],
+          "fixture": "test('a channel cannot be deleted while members work on it', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::busy_channel_deletion"
+          ]
+        },
+        {
+          "lines": [276, 277, 278],
+          "fixture": "test('a restart fails deliveries that were in flight, and keeps the history', async () => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::restart_fails_inflight_delivery"
+          ]
+        },
+        {
+          "lines": [331, 332, 333, 334, 335, 336],
+          "fixture": "test('thread replies normalize any parent to the root and retain the exact parent', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::nested_notes_keep_parent_and_root"
+          ]
+        },
+        {
+          "lines": [346, 348],
+          "fixture": "test('thread references reject missing posts, other channels, events and invalid values without posting', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::invalid_parent_never_posts"
+          ]
+        },
+        {
+          "lines": [363, 364, 365, 366, 367, 368, 371],
+          "fixture": "test('a user mention in a thread gets the thread context and replies to that exact post', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::user_thread_prompt_and_response"
+          ]
+        },
+        {
+          "lines": [410, 411, 412, 413, 417, 418],
+          "fixture": "test('a mentioned agent and the reply tool keep the originating thread in their prompts and posts', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::agent_thread_prompt_and_response"
+          ]
+        },
+        {
+          "lines": [433, 434, 435, 437, 438, 439, 440, 441],
+          "fixture": "test('read_channel exposes thread metadata and can return one thread from any reply id', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::thread_read_counts_and_limits"
+          ]
+        },
+        {
+          "lines": [460, 462, 463, 467],
+          "fixture": "test('recover backfills legacy reply chains to their root and persists the migration', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::backfill_out_of_order_parents"
+          ]
+        },
+        {
+          "lines": [477, 478, 479],
+          "fixture": "test('the recent posts window includes roots of the replies it returns', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::recent_window_includes_root"
+          ]
+        },
+        {
+          "lines": [490, 492, 497, 498],
+          "fixture": "test('thread roots survive the memory limit and a reload while their replies are recent', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::active_root_survives_eviction_and_reload"
+          ]
+        },
+        {
+          "lines": [514, 515, 519, 520],
+          "fixture": "test('legacy migration finds roots outside the memory window and persists past a torn last line', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::legacy_backfill_past_torn_line_is_idempotent"
+          ]
+        },
+        {
+          "lines": [536, 537],
+          "fixture": "test('invalid legacy reply chains do not cross channels or loop during migration', async t => {",
+          "cases": [
+            "state::channels::tests::ach560_channels::broken_legacy_chains_are_not_threads"
+          ]
+        }
+      ],
+      "nativeCases": {
+        "bin-podcode-core": [
+          "state::channels::tests::ach560_channels::slug_validation_and_creation_event",
+          "state::channels::tests::ach560_channels::notes_only_supply_context",
+          "state::channels::tests::ach560_channels::mentions_require_member_and_text",
+          "state::channels::tests::ach560_channels::no_self_or_outside_mentions",
+          "state::channels::tests::ach560_channels::reply_tool_prevents_duplicate_delivery",
+          "state::channels::tests::ach560_channels::over_budget_reply_posts_once",
+          "state::channels::tests::ach560_channels::budget_stops_ping_pong",
+          "state::channels::tests::ach560_channels::first_approval_and_stop",
+          "state::channels::tests::ach560_channels::removed_agent_leaves_channel",
+          "state::channels::tests::ach560_channels::membership_edits_cancel_queued_mentions",
+          "state::channels::tests::ach560_channels::busy_channel_deletion",
+          "state::channels::tests::ach560_channels::restart_fails_inflight_delivery",
+          "state::channels::tests::ach560_channels::nested_notes_keep_parent_and_root",
+          "state::channels::tests::ach560_channels::invalid_parent_never_posts",
+          "state::channels::tests::ach560_channels::user_thread_prompt_and_response",
+          "state::channels::tests::ach560_channels::agent_thread_prompt_and_response",
+          "state::channels::tests::ach560_channels::thread_read_counts_and_limits",
+          "state::channels::tests::ach560_channels::backfill_out_of_order_parents",
+          "state::channels::tests::ach560_channels::recent_window_includes_root",
+          "state::channels::tests::ach560_channels::active_root_survives_eviction_and_reload",
+          "state::channels::tests::ach560_channels::legacy_backfill_past_torn_line_is_idempotent",
+          "state::channels::tests::ach560_channels::broken_legacy_chains_are_not_threads"
+        ]
+      }
     },
     "tests/checks.test.ts": {
       "sha256": "4e065965736983feeb9097657631db30ac60c5a1b6d82c0879f554c23250f2c2",
@@ -2866,8 +3044,8 @@
     }
   },
   "totals": {
-    "ports": 653,
-    "retained": 1141,
+    "ports": 743,
+    "retained": 1051,
     "coverage": 136,
     "pending": 18,
     "retired": 226
