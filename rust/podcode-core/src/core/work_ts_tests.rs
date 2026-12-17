@@ -551,3 +551,192 @@ async fn a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_fold
     let tried = service(&w, none(), none()).cleanup(json!({ "projectId": "p1", "folders": [text(&wt)], "branches": ["feat/u"] })).await.unwrap();
     assert_eq!(tried["removed"], json!({ "folders": [], "branches": [] }));
 }
+
+/// work.test.ts:465-482.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_kept_only_in_a_backup_ref_from_before_a_rewrite_counts_and_says_where_its_commits_are() {
+    let w = setup();
+    let before = service(&w, none(), none()).project(false).await;
+    let merge_a = by_branch(&before, "feat/a")["originalHash"].as_str().unwrap().to_string();
+    // Rewrite main without the old commits: feat/a's merge kept as one commit with its files, then a commit
+    // that changes them (as when private text was removed), so feat/b and feat/c are neither on main nor the same.
+    git(&w.repo, &["branch", "-f", "backup/pre-x", "main"]);
+    let tree = git(&w.repo, &["rev-parse", &format!("{merge_a}^{{tree}}")]);
+    let a = git(&w.repo, &["commit-tree", &tree, "-p", &w.base, "-m", "A"]);
+    git(&w.repo, &["update-ref", "refs/heads/main", &a]);
+    git(&w.repo, &["reset", "-q", "--hard", "main"]);
+    std::fs::write(w.repo.join("README.md"), "rewritten\n").unwrap();
+    git(&w.repo, &["commit", "-qam", "rewritten history"]);
+    let view = service(&w, none(), none()).project(true).await;
+    let c = find(&view["merged"], |m| m["branch"] == "feat/c");
+    assert_eq!(c.map(|c| c["evidence"].clone()), Some(json!({ "kind": "backup", "backup": "backup/pre-x" })), "kept in the backup, which holds feat/a's merge, proven on main");
+    assert_eq!(find(&view["cleanup"]["branches"], |b| b["name"] == "feat/c").map(|b| b["backup"].clone()), Some(json!("backup/pre-x")));
+    assert_eq!(find(&view["merged"], |m| m["branch"] == "feat/a").map(|m| m["evidence"]["kind"].clone()), Some(json!("content")));
+}
+
+/// work.test.ts:484-493.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_an_agent_is_working_in_is_never_listed_whether_or_not_it_is_its_recorded_worktree() {
+    let w = setup();
+    let home = w.dir.join("data").join("agents").join("cy").join("workspace");
+    std::fs::create_dir_all(&home).unwrap();
+    let wt = home.join("wt-a");
+    git(&w.repo, &["worktree", "add", "-q", &text(&wt), "feat/a"]);
+    let agents = json!([{ "id": "cy", "name": "Cy", "role": "dev", "status": "working", "worktree": null, "workingIn": { "projectId": "p1", "root": real(&wt), "branch": "feat/a", "at": 1 } }]);
+    let view = service(&w, agents, none()).project(true).await;
+    assert!(folder(&view, &real(&wt)).is_none());
+}
+
+/// work.test.ts:495-519.
+#[tokio::test(flavor = "multi_thread")]
+async fn ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes() {
+    use std::io::Write;
+    let w = setup();
+    // Ignore rules every worktree shares (feat/a and feat/b have no .gitignore of their own).
+    std::fs::OpenOptions::new().append(true).open(w.repo.join(".git").join("info").join("exclude")).unwrap().write_all(b"dist/\n.env\n").unwrap();
+    let home = fen_home(&w);
+    let built = home.join("wt-built");
+    git(&w.repo, &["worktree", "add", "-q", &text(&built), "feat/a"]);
+    std::fs::create_dir(built.join("dist")).unwrap();
+    std::fs::write(built.join("dist").join("app.js"), "x").unwrap();
+    let secret = home.join("wt-secret");
+    git(&w.repo, &["worktree", "add", "-q", &text(&secret), "feat/b"]);
+    std::fs::write(secret.join(".env"), "TOKEN=1").unwrap();
+    let svc = service(&w, none(), none());
+    let view = svc.project(true).await;
+    let (built_row, secret_row) = (folder(&view, &real(&built)).expect("the built folder"), folder(&view, &real(&secret)).expect("the secret folder"));
+    assert_eq!(built_row["dirty"], false, "only build output: not dirty");
+    assert_eq!(built_row["changes"]["built"], 1);
+    assert_eq!(secret_row["dirty"], true, ".env: dirty");
+    assert_eq!(secret_row["changes"]["ignored"], json!([".env"]));
+    let built_listed = built_row["path"].clone();
+    let result = svc.cleanup(json!({ "projectId": "p1", "folders": [text(&built), text(&secret)], "branches": [] })).await.unwrap();
+    assert_eq!(result["removed"]["folders"], json!([built_listed]));
+    assert!(secret.join(".env").exists(), "the .env folder stays without a second yes");
+}
+
+/// work.test.ts:521-536.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_with_another_worktree_inside_it_is_never_listed_so_remove_anyway_cannot_take_it() {
+    let w = setup();
+    let home = fen_home(&w);
+    let outer = home.join("wt-outer");
+    git(&w.repo, &["worktree", "add", "-q", &text(&outer), "feat/a"]);
+    let inner = outer.join("nested");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/inner", &text(&inner), "main"]);
+    commit(&inner, "i.txt", "i", "inner work");
+    let svc = service(&w, none(), none());
+    let view = svc.project(true).await;
+    assert!(folder(&view, &real(&outer)).is_none());
+    let tried = svc.cleanup(json!({ "projectId": "p1", "folders": [text(&outer)], "forceFolders": [text(&outer)], "branches": [] })).await.unwrap();
+    assert_eq!(tried["removed"]["folders"], json!([]));
+    assert!(inner.join("i.txt").exists());
+}
+
+/// work.test.ts:538-548.
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_names_that_look_like_options_are_deleted_as_names_never_read_as_options() {
+    let w = setup();
+    let feat_a = git(&w.repo, &["rev-parse", "feat/a"]);
+    git(&w.repo, &["update-ref", "refs/heads/-p", &feat_a]);
+    let svc = service(&w, none(), none());
+    let view = svc.project(true).await;
+    assert!(has(&view["cleanup"]["branches"], |b| b["name"] == "-p"));
+    let result = svc.cleanup(json!({ "projectId": "p1", "folders": [], "branches": ["-p"] })).await.unwrap();
+    assert_eq!(result["removed"]["branches"], json!(["-p"]));
+    assert_eq!(git(&w.repo, &["for-each-ref", "refs/heads/-p"]), "");
+    assert!(!git(&w.repo, &["rev-parse", "feat/a"]).is_empty(), "feat/a is untouched");
+}
+
+fn base_names(list: Vec<&Value>) -> Vec<String> {
+    list.into_iter().map(|f| Path::new(f["path"].as_str().unwrap()).file_name().unwrap().to_string_lossy().into_owned()).collect()
+}
+
+fn missing(view: &Value) -> Vec<&Value> {
+    view["cleanup"]["folders"].as_array().unwrap().iter().filter(|f| f["reason"] == "missing").collect()
+}
+
+/// work.test.ts:550-571.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_whose_folder_is_gone_only_its_own_record_is_removed_and_only_inside_the_data_folder() {
+    let w = setup();
+    let home = fen_home(&w);
+    let gone = home.join("wt-gone");
+    git(&w.repo, &["worktree", "add", "-q", &text(&gone), "feat/a"]);
+    let kept = home.join("wt-kept");
+    git(&w.repo, &["worktree", "add", "-q", &text(&kept), "feat/b"]);
+    let outside = w.dir.join("outside-gone");
+    git(&w.repo, &["worktree", "add", "-q", &text(&outside), "feat/c"]);
+    std::fs::remove_dir_all(&gone).unwrap();
+    std::fs::remove_dir_all(&outside).unwrap();
+    let svc = service(&w, none(), none());
+    let view = svc.project(true).await;
+    assert_eq!(base_names(missing(&view)), ["wt-gone"], "the one outside the data folder is not listed");
+    let listed = missing(&view)[0]["path"].clone();
+    let result = svc.cleanup(json!({ "projectId": "p1", "folders": [listed, text(&outside)], "branches": [] })).await.unwrap();
+    assert_eq!(result["removed"]["folders"].as_array().unwrap().len(), 1);
+    let left = git(&w.repo, &["worktree", "list", "--porcelain"]);
+    assert!(!left.contains("wt-gone"));
+    assert!(left.contains("wt-kept") && left.contains("outside-gone"), "other records are intact");
+}
+
+/// work.test.ts:573-587.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gone_worktree_git_records_under_the_old_data_folder_name_a_link_to_the_new_one_is_still_ours() {
+    let w = setup();
+    fen_home(&w);
+    std::os::unix::fs::symlink(w.dir.join("data"), w.dir.join("old-data")).unwrap();
+    let gone = real(&w.dir).join("data").join("agents").join("fen").join("workspace").join("wt-gone");
+    git(&w.repo, &["worktree", "add", "-q", &text(&gone), "feat/a"]);
+    // A record made before the move names ~/.agentscode/... (git keeps the path it was given when the
+    // folder was real); that name is now a link to ~/.podcode. Write the record that way.
+    let record = w.repo.join(".git").join("worktrees").join("wt-gone").join("gitdir");
+    std::fs::write(&record, format!("{}\n", real(&w.dir).join("old-data").join("agents").join("fen").join("workspace").join("wt-gone").join(".git").display())).unwrap();
+    std::fs::remove_dir_all(&gone).unwrap();
+    assert!(git(&w.repo, &["worktree", "list", "--porcelain"]).contains("old-data"));
+    let view = service(&w, none(), none()).project(true).await;
+    assert_eq!(base_names(missing(&view)), ["wt-gone"]);
+}
+
+/// work.test.ts:589-610.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten() {
+    let w = setup();
+    let home = fen_home(&w);
+    for name in ["v", "u"] {
+        let wt = home.join(format!("wt-{name}"));
+        git(&w.repo, &["worktree", "add", "-q", "-b", &format!("feat/{name}"), &text(&wt), "main"]);
+        commit(&wt, &format!("{name}.txt"), name, &format!("work on {name}"));
+        merge(&w.repo, &format!("feat/{name}"), &format!("Merge feat/{name} (Fen): {name}"));
+    }
+    let svc = service(&w, none(), none());
+    svc.project(true).await;
+    drop(svc);
+    git(&w.repo, &["branch", "backup/before-undo", "main"]);
+    git(&w.repo, &["reset", "-q", "--hard", "HEAD~1"]);
+    let view = service(&w, none(), none()).project(true).await;
+    assert!(!has(&view["merged"], |m| m["branch"] == "feat/u"), "not merged, though backup/before-undo holds it");
+    assert!(has(&view["merged"], |m| m["branch"] == "feat/v" && m["evidence"]["kind"] == "main"), "feat/v is still on main");
+    assert!(has(&view["inProgress"], |b| b["branch"] == "feat/u"), "feat/u is in progress again");
+    assert!(!has(&view["cleanup"]["branches"], |b| b["name"] == "feat/u"));
+    assert!(!has(&view["cleanup"]["folders"], |f| f["branch"] == "feat/u"));
+    assert_eq!(find(&view["cleanup"]["branches"], |b| b["name"] == "feat/v").map(|b| b["evidence"].clone()), Some(json!("main")), "a plain merge reads as merged, not \"by record\"");
+}
+
+/// work.test.ts:612-626.
+#[tokio::test(flavor = "multi_thread")]
+async fn file_names_are_never_pathspec_magic_an_odd_name_cannot_exclude_itself_from_the_content_proof() {
+    let w = setup();
+    git(&w.repo, &["checkout", "-q", "-b", "feat/p", "main"]);
+    commit(&w.repo, "y.txt", "y", "y");
+    commit(&w.repo, ":!x.txt", "only on the branch", "odd name");
+    git(&w.repo, &["checkout", "-q", "main"]);
+    merge(&w.repo, "feat/p", "Merge feat/p (Fen): p");
+    service(&w, none(), none()).project(true).await;
+    // Undo the merge, then bring only y.txt to main by another route.
+    git(&w.repo, &["reset", "-q", "--hard", "HEAD~1"]);
+    commit(&w.repo, "y.txt", "y", "y on main");
+    let view = service(&w, none(), none()).project(true).await;
+    assert!(!has(&view["merged"], |m| m["branch"] == "feat/p"), "\":!x.txt\" is not on main, so the branch is not proven");
+    assert!(!has(&view["cleanup"]["branches"], |b| b["name"] == "feat/p"));
+}
