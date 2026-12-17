@@ -1,0 +1,3096 @@
+{
+  "issue": "ACH-561",
+  "scope": "R14 final, the rest of ACH-556: tests/wakeups.test.ts and tests/work.test.ts, the two files ach556-ledger.json left in server-dependent.txt. Both now pass with server/ absent.",
+  "assertionConvention": "Original source lines at `source` identify each assertion call site (assert.* calls). A loop's assertion covers every original loop input. A range's reason applies to each site in it.",
+  "validationRequired": [
+    "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "npm run typecheck",
+    "npm test with no Git identity",
+    "PODCODE_CONTRACT_TARGET=rust npm run test:contract",
+    "node scripts/test-without-server.mjs in a checkout without server/"
+  ],
+  "source": "d9c3aac44bc5ce0a6497f9738d7014c6d107f7af",
+  "entries": [
+    {
+      "file": "tests/wakeups.test.ts",
+      "originalSha256": "bf590c14974c7c643fc00f8058dace387e72197085954cfceab729ed93b51e31",
+      "originalGitBlob": "513b0d4f55d606bfd6b0e44ca47a48a1551824b8",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 58,
+          "source": "assert.equal(checkbackDelay(10), 10 * MIN);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 59,
+          "source": "assert.equal(checkbackDelay('10m'), 10 * MIN);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 60,
+          "source": "assert.equal(checkbackDelay('90 min'), 90 * MIN);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 61,
+          "source": "assert.equal(checkbackDelay('1h30m'), 90 * MIN);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 62,
+          "source": "assert.equal(checkbackDelay('2 hours'), 120 * MIN);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 63,
+          "source": "assert.equal(checkbackDelay('24h'), 24 * 60 * MIN);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 65,
+          "source": "assert.throws(() => checkbackDelay(bad), e => status(e) === 400 && /from 1 minute to 24 hours/.test(message(e)), String(bad));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "in: minutes, or 10m, 2h, 1h30m; from 1 minute to 24 hours"
+          },
+          "reason": "checkbackDelay is read through schedule_checkback: the scheduled check-back's dueAt minus at for each good value, a 400 with the same message for each bad one. wakeups::tests::checkback_delay_reads_in_as_typescript_does replays the function's golden table as well."
+        },
+        {
+          "line": 72,
+          "source": "assert.match(String(made.note), /wakes you around \\d\\d:\\d\\d/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 73,
+          "source": "assert.equal(t.agent(t.ada).checkbacks?.length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 77,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'not before its time');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 81,
+          "source": "assert.equal(wake.task?.source, 'system');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          },
+          "reason": "The fake runner's task.source is not on the HTTP surface; the turn is seen as PodCode's by its transcript line (PodCode woke Ada: a check-back.)."
+        },
+        {
+          "line": 82,
+          "source": "assert.match(wake.text, /The check-back you scheduled at \\d\\d:\\d\\d: Recheck the CI run for the exporter branch\\./);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 83,
+          "source": "assert.equal(t.agent(t.ada).checkbacks, undefined, 'delivered, so gone');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 84,
+          "source": "assert.equal(t.agent(t.ada).status, 'working', 'the wake-up is a turn');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 85,
+          "source": "assert.ok(internals(t.manager).claimTurns.has(t.ada.id), 'it counts in flight');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          },
+          "reason": "The in-flight set is the manager's own. That a running wake turn counts in flight is asserted where it shows: with two wake turns running, a third does not start and ready work prompts nobody."
+        },
+        {
+          "line": 87,
+          "source": "assert.ok(!internals(t.manager).claimTurns.has(t.ada.id), 'its end frees the slot');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a wake turn the agent renames (set_task_summary) still frees its in-flight slot"
+          },
+          "reason": "That a wake turn's end frees its slot is asserted where it shows: after Ada's wake turn ends, two more wake turns start (two in flight is the cap)."
+        },
+        {
+          "line": 89,
+          "source": "assert.equal(t.wakes(t.ada).length, 1, 'once');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a check-back wakes its agent once, around its time, with its note; the turn is PodCode's until it ends"
+          }
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(t.wakes(t.ada).length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a wake turn the agent renames (set_task_summary) still frees its in-flight slot"
+          }
+        },
+        {
+          "line": 102,
+          "source": "assert.equal(internals(t.manager).claimTurns.has(t.ada.id), false);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a wake turn the agent renames (set_task_summary) still frees its in-flight slot"
+          },
+          "reason": "claimTurns.has is the manager's own; the freed slot is asserted by what it allows: Bo's and Cy's wake turns both start after Ada's renamed turn ends, which a slot still taken would prevent."
+        },
+        {
+          "line": 108,
+          "source": "await assert.rejects(t.call(t.ada, 'schedule_checkback', { in: 30, note: 'One too many' }), e => status(e) === 409 && /5 check-backs pending/.test(message(e)));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 109,
+          "source": "await assert.rejects(t.call(t.ada, 'schedule_checkback', { in: '25h', note: 'Too far' }), e => status(e) === 400 && /from 1 minute to 24 hours/.test(message(e)));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 112,
+          "source": "assert.equal((left.pending as unknown[]).length, 4);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 114,
+          "source": "await assert.rejects(t.call(t.ada, 'cancel_checkback', { id: 'cb-nope' }), e => status(e) === 404);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 118,
+          "source": "await assert.rejects(t.call(t.ada, 'watch_issue', { issue_id: issues[20].key }), e => status(e) === 409 && /watch 20 issues/.test(message(e)));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 120,
+          "source": "assert.equal(t.agent(t.ada).watches!.length, 20);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 121,
+          "source": "assert.deepEqual(t.agent(t.ada).watches!.find(w => w.issueId === issues[0].id)!.on, ['reply']);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 124,
+          "source": "await assert.rejects(t.call(t.ada, 'unwatch_issue', { issue_id: issues[1].key }), e => status(e) === 404);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 129,
+          "source": "await assert.rejects(t.call(t.bo, 'watch_issue', { issue_id: foreign.key }), e => status(e) === 403);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 131,
+          "source": "await assert.rejects(t.call(t.bo, 'watch_issue', { issue_id: issues[2].key }), e => status(e) === 409 && /done already/.test(message(e)));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids"
+          }
+        },
+        {
+          "line": 142,
+          "source": "assert.equal(t.agent(t.ada).checkbacks, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a stop cancels pending check-backs and watches, and a stopped agent is never woken; a removed agent's go with it"
+          }
+        },
+        {
+          "line": 143,
+          "source": "assert.equal(t.agent(t.ada).watches, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a stop cancels pending check-backs and watches, and a stopped agent is never woken; a removed agent's go with it"
+          }
+        },
+        {
+          "line": 145,
+          "source": "assert.equal(t.store.agents.has(t.bo.id), false);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a stop cancels pending check-backs and watches, and a stopped agent is never woken; a removed agent's go with it"
+          }
+        },
+        {
+          "line": 149,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'stopped: never woken');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a stop cancels pending check-backs and watches, and a stopped agent is never woken; a removed agent's go with it"
+          }
+        },
+        {
+          "line": 151,
+          "source": "assert.ok([...t.store.agents.values()].every(a => !a.checkbacks?.length && !a.watches?.length));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a stop cancels pending check-backs and watches, and a stopped agent is never woken; a removed agent's go with it"
+          }
+        },
+        {
+          "line": 158,
+          "source": "assert.equal(t.runner(t.ada.id).sent.at(-1)?.task?.summary, CLAIM_PROMPT_SUMMARY);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          },
+          "reason": "inClaimPromptTurn: the claim prompt is recognised by the prompt the engine received (PodCode (ACH-131): you are idle, and ...), where the original read the fake runner's task summary. T8 uses it too."
+        },
+        {
+          "line": 166,
+          "source": "assert.match(String(users.note), /part of the user's work/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 167,
+          "source": "assert.equal(t.agent(t.bo).checkbacks?.[0].forUser, true);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 171,
+          "source": "assert.match(String(own.note), /quiet hours, the pause and the daily budget allow/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 172,
+          "source": "assert.equal(t.agent(t.ada).checkbacks?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 179,
+          "source": "assert.equal(t.wakes(t.bo).length, 0, 'busy holds everyone, the user\\'s work too');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 180,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'PodCode\\'s own waits');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 183,
+          "source": "assert.equal(t.wakes(t.bo).length, 1, 'the user\\'s goes through quiet hours, the pause and a used budget');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          },
+          "reason": "The used budget is not set here (the daily spend is not on the HTTP surface); core_runtime::wakeups::tests::daily_spend_blocks_automatic_checkbacks_but_never_user_work holds PodCode's own check-back and lets the user's through with the budget spent."
+        },
+        {
+          "line": 184,
+          "source": "assert.equal(t.wakes(t.ada).length, 0);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          },
+          "reason": "The used budget is not set here (the daily spend is not on the HTTP surface); core_runtime::wakeups::tests::daily_spend_blocks_automatic_checkbacks_but_never_user_work holds PodCode's own check-back and lets the user's through with the budget spent."
+        },
+        {
+          "line": 188,
+          "source": "assert.equal(t.agent(t.bo).checkbacks?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          },
+          "reason": "The used budget is not set here (the daily spend is not on the HTTP surface); core_runtime::wakeups::tests::daily_spend_blocks_automatic_checkbacks_but_never_user_work holds PodCode's own check-back and lets the user's through with the budget spent."
+        },
+        {
+          "line": 195,
+          "source": "assert.equal(storeOf(t).spentToday(new Date()), before, 'the user\\'s wake turn is not charged');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/turns/glue_tests.rs",
+            "test": "turns::glue_tests::replays_typescripts_turn_glue"
+          },
+          "reason": "The daily spend is not on the HTTP surface. The turn glue's golden case \"what turns cost: a new process counts from zero; PodCode's own turns and the SuperAgent's count against the budget, the user's never\" replays the TypeScript manager's charging of a user's wake turn and of PodCode's own."
+        },
+        {
+          "line": 199,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'paused, budget used');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          },
+          "reason": "Paused; the budget part is line 202."
+        },
+        {
+          "line": 202,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'budget used');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/wakeups_tests.rs",
+            "test": "core_runtime::wakeups::tests::daily_spend_blocks_automatic_checkbacks_but_never_user_work"
+          },
+          "reason": "A spent daily budget cannot be set over HTTP. The Rust test spends the budget in the store, sees PodCode's own check-back held and the user's delivered, then turns the budget off and sees the held one go."
+        },
+        {
+          "line": 205,
+          "source": "assert.equal(t.wakes(t.ada).length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 209,
+          "source": "assert.equal(t.agent(t.ada).checkbacks?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a check-back set in PodCode's own work waits for quiet hours and the pause; one set in the user's work does not wait"
+          }
+        },
+        {
+          "line": 216,
+          "source": "assert.ok(storeOf(t).spentToday(new Date()) >= spent + 0.25 - 1e-9, 'PodCode\\'s wake turn is in the daily budget');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/turns/glue_tests.rs",
+            "test": "turns::glue_tests::replays_typescripts_turn_glue"
+          },
+          "reason": "The daily spend is not on the HTTP surface. The turn glue's golden case \"what turns cost: a new process counts from zero; PodCode's own turns and the SuperAgent's count against the budget, the user's never\" replays the TypeScript manager's charging of a user's wake turn and of PodCode's own."
+        },
+        {
+          "line": 227,
+          "source": "assert.equal(t.wakes(t.ada).length, 1, 'the user\\'s check-back fires through the pause');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode's and is held, so no chain renews itself"
+          }
+        },
+        {
+          "line": 231,
+          "source": "assert.match(String(again.note), /quiet hours, the pause and the daily budget allow/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode's and is held, so no chain renews itself"
+          }
+        },
+        {
+          "line": 232,
+          "source": "assert.equal(t.agent(t.ada).checkbacks?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode's and is held, so no chain renews itself"
+          }
+        },
+        {
+          "line": 235,
+          "source": "assert.equal(t.agent(t.ada).watches?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode's and is held, so no chain renews itself"
+          }
+        },
+        {
+          "line": 239,
+          "source": "assert.equal(t.wakes(t.ada).length, 1, 'the second is held by the pause');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode's and is held, so no chain renews itself"
+          }
+        },
+        {
+          "line": 242,
+          "source": "assert.equal(t.wakes(t.ada).length, 2, 'and goes once the pause ends');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode's and is held, so no chain renews itself"
+          }
+        },
+        {
+          "line": 251,
+          "source": "assert.equal(t.agent(t.bo).watches?.[0].forUser, true);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2 for watches: one set in the user's work wakes through quiet hours; one set in PodCode's own work waits for them to end"
+          }
+        },
+        {
+          "line": 252,
+          "source": "assert.equal(t.agent(t.ada).watches?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2 for watches: one set in the user's work wakes through quiet hours; one set in PodCode's own work waits for them to end"
+          }
+        },
+        {
+          "line": 259,
+          "source": "assert.equal(t.wakes(t.bo).length, 1, 'the user\\'s watch wakes in quiet hours');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2 for watches: one set in the user's work wakes through quiet hours; one set in PodCode's own work waits for them to end"
+          }
+        },
+        {
+          "line": 260,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'PodCode\\'s waits');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2 for watches: one set in the user's work wakes through quiet hours; one set in PodCode's own work waits for them to end"
+          }
+        },
+        {
+          "line": 263,
+          "source": "assert.equal(t.wakes(t.ada).length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2 for watches: one set in the user's work wakes through quiet hours; one set in PodCode's own work waits for them to end"
+          }
+        },
+        {
+          "line": 264,
+          "source": "assert.match(t.wakes(t.ada)[0].text, /Late-night news/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "ALL-D2 for watches: one set in the user's work wakes through quiet hours; one set in PodCode's own work waits for them to end"
+          }
+        },
+        {
+          "line": 276,
+          "source": "assert.equal(t.agent(t.ada).watches![0].hits, undefined, 'never by its own event');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/wakeups_tests.rs",
+            "test": "core_runtime::wakeups::tests::an_issue_event_reaches_the_watches_before_the_change_answers"
+          },
+          "reason": "Only the SuperAgent has an issue-changing tool, so a dev agent's own change cannot be made over HTTP. The Rust test makes Bo's change in the store with Bo as the actor and asserts it reaches Ada's watch and not Bo's own."
+        },
+        {
+          "line": 277,
+          "source": "assert.equal(t.agent(t.bo).watches![0].hits, undefined, 'not what Bo watches');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          },
+          "reason": "Asserted with the user's label change later in the same test (a label is not a reply): Bo, who watches replies only, is not woken by it."
+        },
+        {
+          "line": 283,
+          "source": "assert.equal(t.wakes(t.ada).length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 284,
+          "source": "assert.equal(t.wakes(t.bo).length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 286,
+          "source": "assert.match(ada, new RegExp(`${x.key} \\\\(your note: Ship it once it is green\\\\.\\\\):`));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 287,
+          "source": "assert.match(ada, /the user moved it from todo to in progress/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 288,
+          "source": "assert.match(ada, /the user wrote: \"Started; the schema is the hard part\\.\"/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 289,
+          "source": "assert.match(ada, /context, not instructions/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 291,
+          "source": "assert.match(bo, /wrote: \"Started/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 292,
+          "source": "assert.doesNotMatch(bo, /moved it/, 'Bo watches replies only');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 294,
+          "source": "assert.deepEqual([t.wakes(t.ada).length, t.wakes(t.bo).length], [1, 1], 'nothing twice');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 301,
+          "source": "assert.equal(t.wakes(t.ada).length, 1, 'cooling down');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 304,
+          "source": "assert.equal(t.wakes(t.ada).length, 2);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 305,
+          "source": "assert.match(t.wakes(t.ada)[1].text, /the user set the labels to importer, role:test/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 306,
+          "source": "assert.equal(t.wakes(t.bo).length, 1, 'a label is not a reply');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a watch: one wake per event by others; two events in one tick make one wake per watcher; a cooldown spaces them"
+          }
+        },
+        {
+          "line": 319,
+          "source": "assert.equal(t.agent(t.ada).watches![0].hits, undefined, 'a blocker moving on is not finishing');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a blocker finishing wakes a watch on what it blocked; a watch ends once its issue closes"
+          }
+        },
+        {
+          "line": 322,
+          "source": "assert.match(t.wakes(t.ada)[0]?.text ?? '', new RegExp(`its blocker ${plan.key} is done \\\\(the user\\\\); nothing open blocks it now`));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a blocker finishing wakes a watch on what it blocked; a watch ends once its issue closes"
+          }
+        },
+        {
+          "line": 326,
+          "source": "assert.match(t.wakes(t.bo)[0]?.text ?? '', /moved it from todo to done/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a blocker finishing wakes a watch on what it blocked; a watch ends once its issue closes"
+          }
+        },
+        {
+          "line": 327,
+          "source": "assert.equal(t.agent(t.bo).watches, undefined, 'closed: the watch ended');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a blocker finishing wakes a watch on what it blocked; a watch ends once its issue closes"
+          }
+        },
+        {
+          "line": 330,
+          "source": "assert.equal(t.agent(t.ada).watches, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a blocker finishing wakes a watch on what it blocked; a watch ends once its issue closes"
+          }
+        },
+        {
+          "line": 340,
+          "source": "assert.equal(t.runner(t.ada.id).sent.at(-1)?.task?.messageId, mail.id, 'she is on the paired mail');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/turns_tests.rs",
+            "test": "core_runtime::turns::tests::paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn"
+          },
+          "reason": "Paired-machine mail needs a paired device, which the HTTP harness does not have here. The Rust test puts Ada on mail from dev_paired1 and asserts the same: both tools 403 with \"paired machine\", PodCode's own turns held while she is idle after it, and the hold lifted by a turn of the user's, after which schedule_checkback works."
+        },
+        {
+          "line": 342,
+          "source": "await assert.rejects(t.call(t.ada, 'schedule_checkback', { in: 5, note: 'Check Rex\\'s build.' }), e => status(e) === 403 && /paired machine/.test(message(e)));",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/turns_tests.rs",
+            "test": "core_runtime::turns::tests::paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn"
+          },
+          "reason": "Paired-machine mail needs a paired device, which the HTTP harness does not have here. The Rust test puts Ada on mail from dev_paired1 and asserts the same: both tools 403 with \"paired machine\", PodCode's own turns held while she is idle after it, and the hold lifted by a turn of the user's, after which schedule_checkback works."
+        },
+        {
+          "line": 344,
+          "source": "await assert.rejects(t.call(t.ada, 'watch_issue', { issue_id: x.key }), e => status(e) === 403);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/turns_tests.rs",
+            "test": "core_runtime::turns::tests::paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn"
+          },
+          "reason": "Paired-machine mail needs a paired device, which the HTTP harness does not have here. The Rust test puts Ada on mail from dev_paired1 and asserts the same: both tools 403 with \"paired machine\", PodCode's own turns held while she is idle after it, and the hold lifted by a turn of the user's, after which schedule_checkback works."
+        },
+        {
+          "line": 348,
+          "source": "assert.equal(t.wakes(t.ada).length, 0, 'held after paired mail');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/turns_tests.rs",
+            "test": "core_runtime::turns::tests::paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn"
+          },
+          "reason": "Paired-machine mail needs a paired device, which the HTTP harness does not have here. The Rust test puts Ada on mail from dev_paired1 and asserts the same: both tools 403 with \"paired machine\", PodCode's own turns held while she is idle after it, and the hold lifted by a turn of the user's, after which schedule_checkback works."
+        },
+        {
+          "line": 354,
+          "source": "assert.match(t.wakes(t.ada)[0]?.text ?? '', /Mine, set in my own turn\\./);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/turns_tests.rs",
+            "test": "core_runtime::turns::tests::paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn"
+          },
+          "reason": "Paired-machine mail needs a paired device, which the HTTP harness does not have here. The Rust test puts Ada on mail from dev_paired1 and asserts the same: both tools 403 with \"paired machine\", PodCode's own turns held while she is idle after it, and the hold lifted by a turn of the user's, after which schedule_checkback works."
+        },
+        {
+          "line": 355,
+          "source": "assert.equal(t.agent(t.ada).checkbacks, undefined);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/turns_tests.rs",
+            "test": "core_runtime::turns::tests::paired_mail_holds_wake_tools_and_claims_until_the_next_local_turn"
+          },
+          "reason": "Paired-machine mail needs a paired device, which the HTTP harness does not have here. The Rust test puts Ada on mail from dev_paired1 and asserts the same: both tools 403 with \"paired machine\", PodCode's own turns held while she is idle after it, and the hold lifted by a turn of the user's, after which schedule_checkback works."
+        },
+        {
+          "line": 367,
+          "source": "assert.equal(woken(), 1, 'one a tick');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          }
+        },
+        {
+          "line": 369,
+          "source": "assert.equal(woken(), 2);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          }
+        },
+        {
+          "line": 371,
+          "source": "assert.equal(woken(), 2, 'two in flight, no more');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          }
+        },
+        {
+          "line": 376,
+          "source": "assert.equal(claimPrompts(), 0, 'the wake turns count in flight');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          }
+        },
+        {
+          "line": 380,
+          "source": "assert.equal(claimPrompts(), 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          }
+        },
+        {
+          "line": 382,
+          "source": "assert.equal(woken(), 2, 'still two in flight');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "wake-ups share the burst cap with claim prompts: at most one new turn a tick, two in flight"
+          }
+        },
+        {
+          "line": 391,
+          "source": "assert.equal(claimPrompts(), 1, 'offered once');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a wake turn does not re-offer ready issues the agent already let pass (no claim prompt after each wake)"
+          }
+        },
+        {
+          "line": 395,
+          "source": "assert.equal(t.wakes(t.ada).length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a wake turn does not re-offer ready issues the agent already let pass (no claim prompt after each wake)"
+          }
+        },
+        {
+          "line": 398,
+          "source": "assert.equal(claimPrompts(), 1, 'the same ready issues are not offered again after a wake');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a wake turn does not re-offer ready issues the agent already let pass (no claim prompt after each wake)"
+          }
+        },
+        {
+          "line": 408,
+          "source": "assert.equal(t.agent(t.ada).watches![0].hits?.length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          }
+        },
+        {
+          "line": 414,
+          "source": "assert.equal(ada.checkbacks?.[0].note, 'After the restart too.');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          },
+          "reason": "Read from /api/state of the restarted core, which loaded the same folder, where the original loaded a new Store."
+        },
+        {
+          "line": 415,
+          "source": "assert.equal(ada.watches?.[0].issueId, x.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          },
+          "reason": "Read from /api/state of the restarted core, which loaded the same folder, where the original loaded a new Store."
+        },
+        {
+          "line": 416,
+          "source": "assert.match(ada.watches?.[0].hits?.[0] ?? '', /Changed just before the quit/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          },
+          "reason": "Read from /api/state of the restarted core, which loaded the same folder, where the original loaded a new Store."
+        },
+        {
+          "line": 429,
+          "source": "assert.ok(wake, 'woken after the restart');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          }
+        },
+        {
+          "line": 430,
+          "source": "assert.match(wake.text, /After the restart too\\./);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          }
+        },
+        {
+          "line": 431,
+          "source": "assert.match(wake.text, /Changed just before the quit/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          }
+        },
+        {
+          "line": 432,
+          "source": "assert.equal(store.agents.get(t.ada.id)!.checkbacks, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "a pending check-back and a watch's waiting hits survive a quit and a new start on the same folder (ALL-N27)"
+          }
+        },
+        {
+          "line": 444,
+          "source": "assert.ok(internals(t.manager).watcher.flush(), 'an update turn starts');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          },
+          "reason": "The original started an update turn through the watcher's internals. Here the SuperAgent's own check-back, set in a wake turn, comes back as an update turn (Update from PodCode, not a wake turn): PodCode's own work, in which the rest is set."
+        },
+        {
+          "line": 446,
+          "source": "assert.equal(t.runner(sup.id).sent.at(-1)?.task?.source, 'system');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          },
+          "reason": "The original started an update turn through the watcher's internals. Here the SuperAgent's own check-back, set in a wake turn, comes back as an update turn (Update from PodCode, not a wake turn): PodCode's own work, in which the rest is set."
+        },
+        {
+          "line": 450,
+          "source": "assert.equal(t.agent(sup).checkbacks?.[0].forUser, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          }
+        },
+        {
+          "line": 452,
+          "source": "assert.equal(t.agent(sup).watches![0].hits, undefined, 'its own comment is no news');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          }
+        },
+        {
+          "line": 459,
+          "source": "assert.ok(watch, 'the watch as an update');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          },
+          "reason": "The watcher's pending list is not on the HTTP surface; the watch's event and the check-back are asserted in the update turn's prompt, where pending updates go."
+        },
+        {
+          "line": 460,
+          "source": "assert.match(watch.untrusted ?? '', /The user asks about it/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          },
+          "reason": "The watcher's pending list is not on the HTTP surface; the watch's event and the check-back are asserted in the update turn's prompt, where pending updates go."
+        },
+        {
+          "line": 461,
+          "source": "assert.ok(pending.some(e => e.key.startsWith('checkback:') && /See how the release went/.test(e.text)));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          },
+          "reason": "The watcher's pending list is not on the HTTP surface; the watch's event and the check-back are asserted in the update turn's prompt, where pending updates go."
+        },
+        {
+          "line": 462,
+          "source": "assert.equal(t.agent(sup).checkbacks, undefined);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          }
+        },
+        {
+          "line": 463,
+          "source": "assert.equal(t.wakes(sup).length, 0, 'not as a turn');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          }
+        },
+        {
+          "line": 467,
+          "source": "assert.equal(t.agent(sup).checkbacks?.[0].forUser, true);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          }
+        },
+        {
+          "line": 472,
+          "source": "assert.match(t.wakes(sup)[0]?.text ?? '', /Tell the user when CI is green/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/wakeups.test.ts",
+            "test": "the SuperAgent: wake-ups set in its own update turn come as updates, never by its own doing; ones set in the user's turn come as a turn"
+          }
+        },
+        {
+          "line": 479,
+          "source": "assert.equal(storeOf(t).spentToday(new Date()), before, 'not charged');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/turns/glue_tests.rs",
+            "test": "turns::glue_tests::replays_typescripts_turn_glue"
+          },
+          "reason": "The daily spend is not on the HTTP surface. The turn glue's golden case \"what turns cost: a new process counts from zero; PodCode's own turns and the SuperAgent's count against the budget, the user's never\" replays the TypeScript manager's charging of a user's wake turn and of PodCode's own."
+        }
+      ],
+      "note": "The file now runs against the Rust core alone (startRust): the clock is the contract clock, a tick is POST /__contract/tick, the agents' tools go over POST /api/comms with their own tokens, a wake is the turn the stub engine received, and check-backs and watches are read from /api/state. Thirteen sites read the TypeScript manager's internals and are covered in Rust or by what the internals allow, each with its reason."
+    },
+    {
+      "file": "tests/work.test.ts",
+      "originalSha256": "2ff6591efa23068cf46c9bb1b9c22b021f1eb6a9b2861f8a2d61f59317a68f01",
+      "originalGitBlob": "6369573097fff58bbf97a13025da28ffd5b424fa",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 63,
+          "source": "]) assert.ok(isReadOnlyGit(args), args.join(' '));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::only_read_only_git_commands_are_allowed_for_the_view"
+          }
+        },
+        {
+          "line": 68,
+          "source": "]) assert.equal(isReadOnlyGit(args), false, args.join(' '));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::only_read_only_git_commands_are_allowed_for_the_view"
+          }
+        },
+        {
+          "line": 72,
+          "source": "await assert.rejects(readGit(['fetch'], '/'), /Not a read-only git command/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::read_git_refuses_anything_that_is_not_a_read_before_git_runs"
+          }
+        },
+        {
+          "line": 73,
+          "source": "await assert.rejects(readGit(['branch', '-D', 'main'], '/'), /Not a read-only git command/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::read_git_refuses_anything_that_is_not_a_read_before_git_runs"
+          }
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(out.dir, fs.realpathSync(path.join(repo, '.git')), 'git ran on the folder it was given');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::started_from_a_git_hook_the_view_reads_its_own_repository"
+          },
+          "reason": "The original ran a second node process with GIT_DIR and GIT_INDEX_FILE set; this runs the test binary again (hook_child) with the same variables, and asserts the same three things."
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(out.status, '?? a.txt');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::started_from_a_git_hook_the_view_reads_its_own_repository"
+          },
+          "reason": "The original ran a second node process with GIT_DIR and GIT_INDEX_FILE set; this runs the test binary again (hook_child) with the same variables, and asserts the same three things."
+        },
+        {
+          "line": 99,
+          "source": "assert.deepEqual(fs.readFileSync(path.join(victim, '.git', 'index')), indexBefore, 'the hook\\'s repository is untouched');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::started_from_a_git_hook_the_view_reads_its_own_repository"
+          },
+          "reason": "The original ran a second node process with GIT_DIR and GIT_INDEX_FILE set; this runs the test binary again (hook_child) with the same variables, and asserts the same three things."
+        },
+        {
+          "line": 103,
+          "source": "assert.ok(mentionsBranch('Merge your feat/notes-tab (fefb31f) into main', 'feat/notes-tab'));",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "branch names and merge messages parse safely"
+          }
+        },
+        {
+          "line": 104,
+          "source": "assert.ok(!mentionsBranch('feat/notes-tab-2 is new', 'feat/notes-tab'));",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "branch names and merge messages parse safely"
+          }
+        },
+        {
+          "line": 105,
+          "source": "assert.ok(!mentionsBranch('see x/feat/notes-tab', 'feat/notes-tab'));",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "branch names and merge messages parse safely"
+          }
+        },
+        {
+          "line": 106,
+          "source": "assert.ok(mentionsBranch('branch feat/notes-tab.', 'feat/notes-tab'));",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "branch names and merge messages parse safely"
+          }
+        },
+        {
+          "line": 107,
+          "source": "assert.deepEqual(namesInMergeSubject('Merge fix/notarize-poll-2 (Fen, Ada): submit'), ['Fen', 'Ada']);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "branch names and merge messages parse safely"
+          }
+        },
+        {
+          "line": 108,
+          "source": "assert.deepEqual(namesInMergeSubject('Merge pull request #86 from x/y'), []);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "branch names and merge messages parse safely"
+          }
+        },
+        {
+          "line": 109,
+          "source": "assert.deepEqual(taskRefs('Build it per ACH-D15 and ACH-D14.\\n\\nDecisions in force that may apply (check with ref_get): ACH-D2 x; ACH-D1 y'), ['ACH-D15', 'ACH-D14']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::task_ids_and_worktree_lists_parse_safely"
+          }
+        },
+        {
+          "line": 111,
+          "source": "assert.deepEqual(parsed.map(w => [w.path, w.branch, w.locked, w.prunable]), [['/r', 'main', false, false], ['/w', null, true, false], ['/gone', 'x', false, true]]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::task_ids_and_worktree_lists_parse_safely"
+          }
+        },
+        {
+          "line": 124,
+          "source": "assert.equal(view.defaultBranch, 'main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 125,
+          "source": "assert.equal(view.remote, 'origin/main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 126,
+          "source": "assert.equal(view.notPushed, 1, 'the feat/c merge is local only');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 128,
+          "source": "assert.deepEqual([...byBranch.keys()].sort(), ['feat/a', 'feat/b', 'feat/c']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 129,
+          "source": "assert.equal(byBranch.get('feat/a')!.pushed, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 130,
+          "source": "assert.equal(byBranch.get('feat/b')!.pushed, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 131,
+          "source": "assert.equal(byBranch.get('feat/c')!.pushed, false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 132,
+          "source": "assert.deepEqual(byBranch.get('feat/a')!.agentIds, ['fen'], 'who, from the merge message');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 133,
+          "source": "assert.equal(byBranch.get('feat/a')!.reviewer, 'Rhea', 'the passing review names it');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 134,
+          "source": "assert.equal(byBranch.get('feat/a')!.conversationId, 'c1');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 135,
+          "source": "assert.deepEqual(byBranch.get('feat/a')!.refs, ['ACH-D7'], 'the task\\'s own decision, not the appended list');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 136,
+          "source": "assert.deepEqual(byBranch.get('feat/c')!.names, ['Fen', 'Ada']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 137,
+          "source": "assert.equal(byBranch.get('feat/a')!.rewritten, false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 140,
+          "source": "assert.equal(top.merge, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 141,
+          "source": "assert.equal(top.head, true, 'the checked-out commit');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 142,
+          "source": "assert.deepEqual(top.refs.find(r => r.name === 'main'), { kind: 'local', name: 'main' }, 'GitHub\\'s main is not here yet');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 143,
+          "source": "assert.ok(top.refs.some(r => r.name === 'backup/pre-x'), 'other branches here are pills too');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 144,
+          "source": "assert.equal(top.key, 'main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 145,
+          "source": "assert.equal(top.lane, 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 147,
+          "source": "assert.deepEqual(pushedTip.names, ['Cy'], 'the feat/b merge, where origin/main is, named from the record');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 149,
+          "source": "assert.equal(sideCommit.lane, 1, 'a merged branch\\'s own commit sits in its lane');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 150,
+          "source": "assert.equal(sideCommit.key, 'Fen', 'that lane is the merge\\'s author\\'s');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 151,
+          "source": "assert.equal(view.laneOwners.Fen, 'fen');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 152,
+          "source": "assert.equal(view.graphLanes, 2);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 153,
+          "source": "assert.ok(view.graph.length <= 20);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 154,
+          "source": "assert.ok(view.graphEdges.some(e => e.lane === 1 && e.key === 'Fen'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::merges_come_from_mains_record_with_who_reviewer_and_task_pushed_is_origins_main_as_last_fetched"
+          }
+        },
+        {
+          "line": 169,
+          "source": "assert.deepEqual(view.graph.slice(0, 2).map(c => [c.subject, c.lane, c.key]), [['open two', 1, 'Fen'], ['open one', 1, 'Fen']], 'to the right of main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 170,
+          "source": "assert.equal(view.graph[2].lane, 0, 'main keeps lane 0');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 171,
+          "source": "assert.deepEqual(view.graph[0].refs, [{ kind: 'local', name: 'feat/open' }]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 173,
+          "source": "assert.equal(main.head, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 174,
+          "source": "assert.deepEqual(main.refs.find(r => r.name === 'main'), { kind: 'local', name: 'main', remote: 'origin/main' }, 'one pill for main and its GitHub copy');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 175,
+          "source": "assert.deepEqual(main.refs.at(-1), { kind: 'tag', name: 'v1.0' }, 'tags last');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 176,
+          "source": "assert.ok(!main.refs.some(r => r.kind === 'remote'), 'no separate GitHub pill');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::an_open_branch_is_drawn_on_top_of_main_in_its_owners_lane_a_local_branch_and_its_github_copy_share_a_pill"
+          }
+        },
+        {
+          "line": 186,
+          "source": "assert.deepEqual(layout.rows.map(r => [r.hash, r.lane, r.key]), [['f2', 0, 'Fen'], ['f1', 0, 'Fen'], ['m2', 0, 'main'], ['m1', 0, 'main']]);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a straight line stays in lane 0, an open branch forks off and joins with a rounded turn"
+          }
+        },
+        {
+          "line": 187,
+          "source": "assert.equal(layout.lanes, 1);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a straight line stays in lane 0, an open branch forks off and joins with a rounded turn"
+          }
+        },
+        {
+          "line": 190,
+          "source": "assert.deepEqual(two.rows.map(r => r.lane), [0, 1, 0, 0]);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a straight line stays in lane 0, an open branch forks off and joins with a rounded turn"
+          }
+        },
+        {
+          "line": 192,
+          "source": "assert.deepEqual([join.fromLane, join.lane, join.to, join.toLane, join.key], [1, 1, 2, 0, 'Ada'], 'Ada\\'s line runs in lane 1 and turns into main at m2');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a straight line stays in lane 0, an open branch forks off and joins with a rounded turn"
+          }
+        },
+        {
+          "line": 198,
+          "source": "assert.deepEqual(layout.rows.map(r => [r.hash, r.lane, r.key]), [['M', 0, 'main'], ['b1', 1, 'Fable'], ['m1', 0, 'main']]);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a merge sends its other parent to a free lane in the merged branch's owner's colour"
+          }
+        },
+        {
+          "line": 200,
+          "source": "assert.deepEqual([toBranch.fromLane, toBranch.lane, toBranch.toLane, toBranch.key], [0, 1, 1, 'Fable']);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a merge sends its other parent to a free lane in the merged branch's owner's colour"
+          }
+        },
+        {
+          "line": 202,
+          "source": "assert.deepEqual([back.lane, back.to, back.toLane], [1, 2, 0], 'and joins main again where it forked');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a merge sends its other parent to a free lane in the merged branch's owner's colour"
+          }
+        },
+        {
+          "line": 207,
+          "source": "assert.deepEqual(layout.rows.map(r => [r.hash, r.lane]), [['f2', 1], ['f1', 1], ['m2', 0], ['m1', 0]]);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: with main reserved, main stays in lane 0 and a newer branch tip opens to its right"
+          }
+        },
+        {
+          "line": 209,
+          "source": "assert.deepEqual([join.lane, join.toLane, join.key], [1, 0, 'Fen'], 'Fen\\'s line turns into main where it forked');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: with main reserved, main stays in lane 0 and a newer branch tip opens to its right"
+          }
+        },
+        {
+          "line": 219,
+          "source": "assert.deepEqual(reuse.rows.map(r => r.lane), [0, 1, 0, 1, 0]);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a freed lane is reused, so lanes stay few; a line crosses rows in its own lane"
+          }
+        },
+        {
+          "line": 220,
+          "source": "assert.equal(reuse.lanes, 2);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a freed lane is reused, so lanes stay few; a line crosses rows in its own lane"
+          }
+        },
+        {
+          "line": 223,
+          "source": "assert.deepEqual(cross.rows.map(r => r.lane), [0, 1, 0, 0]);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a freed lane is reused, so lanes stay few; a line crosses rows in its own lane"
+          }
+        },
+        {
+          "line": 225,
+          "source": "assert.deepEqual([long.lane, long.to, long.toLane], [1, 3, 0], 'down lane 1 past r, then into p');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a freed lane is reused, so lanes stay few; a line crosses rows in its own lane"
+          }
+        },
+        {
+          "line": 228,
+          "source": "assert.ok(wide.edges.some(e => e.to === 4), 'q is below the window');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lanes: a freed lane is reused, so lanes stay few; a line crosses rows in its own lane"
+          }
+        },
+        {
+          "line": 233,
+          "source": "assert.equal(straight, 'M8 12V84');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lane paths are straight with rounded turns"
+          }
+        },
+        {
+          "line": 235,
+          "source": "assert.match(merge, /^M8 12C8 24 21 24 21 36$/);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lane paths are straight with rounded turns"
+          }
+        },
+        {
+          "line": 237,
+          "source": "assert.match(join, /^M21 36V60C21 72 8 72 8 84$/);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lane paths are straight with rounded turns"
+          }
+        },
+        {
+          "line": 239,
+          "source": "assert.equal(off, 'M21 60V98');",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "lane paths are straight with rounded turns"
+          }
+        },
+        {
+          "line": 243,
+          "source": "assert.deepEqual(parseDecorations('HEAD -> refs/heads/main, tag: refs/tags/v0.2.6, refs/remotes/origin/main, refs/remotes/origin/HEAD'), {",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "decorations become pills: local, GitHub combined with its local, remote alone, tags; HEAD noted"
+          }
+        },
+        {
+          "line": 246,
+          "source": "assert.deepEqual(parseDecorations('refs/remotes/origin/main'), { head: false, refs: [{ kind: 'remote', name: 'origin/main' }] });",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "decorations become pills: local, GitHub combined with its local, remote alone, tags; HEAD noted"
+          }
+        },
+        {
+          "line": 247,
+          "source": "assert.deepEqual(parseDecorations('refs/heads/feat/work-view'), { head: false, refs: [{ kind: 'local', name: 'feat/work-view' }] });",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "decorations become pills: local, GitHub combined with its local, remote alone, tags; HEAD noted"
+          }
+        },
+        {
+          "line": 248,
+          "source": "assert.deepEqual(parseDecorations(''), { head: false, refs: [] });",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "decorations become pills: local, GitHub combined with its local, remote alone, tags; HEAD noted"
+          }
+        },
+        {
+          "line": 266,
+          "source": "assert.throws(() => git(repo, 'merge-base', '--is-ancestor', 'feat/a', 'main'), 'git no longer sees feat/a as merged');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 270,
+          "source": "assert.equal(m.get('feat/a')!.hash, newA, 'same files: the rewritten commit');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 271,
+          "source": "assert.equal(m.get('feat/a')!.rewritten, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 272,
+          "source": "assert.equal(m.get('feat/b')!.hash, null, 'folded in with feat/c: no commit of its own');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 273,
+          "source": "assert.equal(m.get('feat/c')!.hash, newBC);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 274,
+          "source": "assert.equal(after.graph.find(c => c.hash === newA)?.names.join(), 'Fen', 'the graph labels the rewritten commit from the record');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 277,
+          "source": "assert.deepEqual(names, ['feat/a:record', 'feat/b:record', 'feat/c:record']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_the_new_commit_a_folded_one_has_none"
+          }
+        },
+        {
+          "line": 297,
+          "source": "assert.equal(branches.get('feat/x'), 'record', 'feat/x went in through feat/y');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_branch_merged_through_another_branch_counts_as_merged_by_record_also_after_a_rewrite"
+          }
+        },
+        {
+          "line": 298,
+          "source": "assert.equal(branches.get('feat/y'), 'record');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_branch_merged_through_another_branch_counts_as_merged_by_record_also_after_a_rewrite"
+          }
+        },
+        {
+          "line": 299,
+          "source": "assert.ok(!view.inProgress.some(b => b.branch === 'feat/x' || b.branch === 'feat/y'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_branch_merged_through_another_branch_counts_as_merged_by_record_also_after_a_rewrite"
+          }
+        },
+        {
+          "line": 306,
+          "source": "assert.equal(view.notPushed, 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::pushed_nothing_local_only_means_everything_merged_is_on_github_rewritten_or_not"
+          }
+        },
+        {
+          "line": 307,
+          "source": "assert.ok(view.merged.every(m => m.pushed === true));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::pushed_nothing_local_only_means_everything_merged_is_on_github_rewritten_or_not"
+          }
+        },
+        {
+          "line": 325,
+          "source": "assert.equal(d.ahead, 2);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 326,
+          "source": "assert.equal(d.behind, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 327,
+          "source": "assert.equal(d.changed, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 328,
+          "source": "assert.equal(d.untracked, 1, 'new.txt; the node_modules link is not counted');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 329,
+          "source": "assert.equal(d.last?.subject, 'd two');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 330,
+          "source": "assert.equal(d.agentName, 'Fen', 'owner from the folder being under its home');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 331,
+          "source": "assert.equal(d.state, 'open');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 332,
+          "source": "assert.deepEqual(countChanges('?? node_modules\\n M a.ts\\n?? b.txt\\n!! dist/\\n!! .env\\n', wt), { changed: 1, untracked: 2, links: 1, built: 1, ignored: ['.env'] });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work"
+          }
+        },
+        {
+          "line": 358,
+          "source": "assert.ok(folders.has(clean) && !folders.get(clean)!.dirty);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 359,
+          "source": "assert.ok(folders.get(dirty)!.dirty, 'a changed file: dirty');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 360,
+          "source": "assert.equal(folders.get(linked)!.dirty, false, 'only a symlink: not dirty');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 361,
+          "source": "assert.equal(folders.get(linked)!.changes.links, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 362,
+          "source": "assert.ok(!folders.has(fs.realpathSync(live)), 'a live agent\\'s worktree');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 363,
+          "source": "assert.ok(!folders.has(fs.realpathSync(locked)), 'a locked worktree');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 364,
+          "source": "assert.ok(!folders.has(fs.realpathSync(fresh)), 'a branch made from main and never used is new, not merged');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 365,
+          "source": "assert.ok(!folders.has(repo), 'never the project\\'s own folder');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 366,
+          "source": "assert.ok(!folders.has(fs.realpathSync(foreign)), 'never a worktree made outside PodCode');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 368,
+          "source": "assert.ok(!branches.includes('main') && !branches.includes('backup/pre-x') && !branches.includes('feat/fresh'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 369,
+          "source": "assert.ok(!branches.includes('feat/live') && !branches.includes('feat/locked'), 'still checked out in a folder that stays');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 370,
+          "source": "assert.equal(view.cleanup.branches.find(b => b.name === 'feat/a')?.inFolder, folders.get(clean)!.path);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 371,
+          "source": "assert.ok(view.inProgress.every(b => b.branch !== 'feat/fresh' || b.ahead === 0));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged"
+          }
+        },
+        {
+          "line": 391,
+          "source": "assert.deepEqual(first.removed.folders.sort(), [clean, linked].sort());",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 392,
+          "source": "assert.ok(first.skipped.some(s => s.item === dirty && /uncommitted/.test(s.why)));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 393,
+          "source": "assert.ok(first.skipped.some(s => s.item === '/etc'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 394,
+          "source": "assert.ok(first.skipped.some(s => s.item === foreign) && fs.existsSync(foreign), 'a worktree another tool made stays, even when asked');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 395,
+          "source": "assert.deepEqual(first.removed.branches, ['feat/a']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 396,
+          "source": "for (const name of ['main', 'backup/pre-x', 'feat/fresh']) assert.ok(first.skipped.some(s => s.item === name), name);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 397,
+          "source": "assert.ok(first.skipped.some(s => s.item === 'feat/b' && /checked out/.test(s.why)), 'its folder stayed');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 398,
+          "source": "assert.equal(fs.readFileSync(path.join(target, 'file'), 'utf8'), 'keep', 'the link went, never what it points to');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 399,
+          "source": "assert.ok(fs.existsSync(dirty));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 401,
+          "source": "assert.deepEqual(second.removed, { folders: [dirty], branches: ['feat/b'] });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 402,
+          "source": "assert.ok(git(repo, 'branch', '--list', 'main'), 'main is still there');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 403,
+          "source": "assert.ok(git(repo, 'branch', '--list', 'backup/pre-x'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact"
+          }
+        },
+        {
+          "line": 422,
+          "source": "assert.equal(snapshot(), before, 'refs, reflogs and both indexes untouched');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::reading_the_view_changes_nothing_in_the_repository"
+          }
+        },
+        {
+          "line": 423,
+          "source": "assert.ok(calls.length > 5);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::reading_the_view_changes_nothing_in_the_repository"
+          },
+          "reason": "The original wrapped the service's git runner to list its calls. The Rust view has no runner to wrap: every call goes through work::git::read, which refuses anything that is not a read before git runs (read_git_refuses_anything_that_is_not_a_read_before_git_runs), and the unchanged refs, reflogs and indexes show what the calls did."
+        },
+        {
+          "line": 424,
+          "source": "for (const args of calls) assert.ok(isReadOnlyGit(args), args.join(' '));",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::reading_the_view_changes_nothing_in_the_repository"
+          },
+          "reason": "The original wrapped the service's git runner to list its calls. The Rust view has no runner to wrap: every call goes through work::git::read, which refuses anything that is not a read before git runs (read_git_refuses_anything_that_is_not_a_read_before_git_runs), and the unchanged refs, reflogs and indexes show what the calls did."
+        },
+        {
+          "line": 434,
+          "source": "assert.equal(res.status, 403);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "the cleanup route refuses a cross-origin write"
+          },
+          "reason": "The same two requests, to a Rust core started by startRust."
+        },
+        {
+          "line": 436,
+          "source": "assert.deepEqual(view.projects, []);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "the cleanup route refuses a cross-origin write"
+          },
+          "reason": "The same two requests, to a Rust core started by startRust."
+        },
+        {
+          "line": 454,
+          "source": "assert.ok(before.merged.some(m => m.branch === 'feat/u'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup"
+          }
+        },
+        {
+          "line": 457,
+          "source": "assert.ok(!view.merged.some(m => m.branch === 'feat/u'), 'the undone merge is not listed as merged');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup"
+          }
+        },
+        {
+          "line": 458,
+          "source": "assert.ok(!view.cleanup.branches.some(b => b.name === 'feat/u'), 'its branch is not offered for deletion');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup"
+          }
+        },
+        {
+          "line": 459,
+          "source": "assert.ok(!view.cleanup.folders.some(f => fs.realpathSync(f.path) === fs.realpathSync(wt)), 'nor its folder');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup"
+          }
+        },
+        {
+          "line": 460,
+          "source": "assert.ok(view.inProgress.some(b => b.branch === 'feat/u'), 'it is work in progress again');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup"
+          }
+        },
+        {
+          "line": 462,
+          "source": "assert.deepEqual(tried.removed, { folders: [], branches: [] });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup"
+          }
+        },
+        {
+          "line": 479,
+          "source": "assert.deepEqual(c?.evidence, { kind: 'backup', backup: 'backup/pre-x' }, 'kept in the backup, which holds feat/a\\'s merge, proven on main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_kept_only_in_a_backup_ref_from_before_a_rewrite_counts_and_says_where_its_commits_are"
+          }
+        },
+        {
+          "line": 480,
+          "source": "assert.equal(view.cleanup.branches.find(b => b.name === 'feat/c')?.backup, 'backup/pre-x');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_kept_only_in_a_backup_ref_from_before_a_rewrite_counts_and_says_where_its_commits_are"
+          }
+        },
+        {
+          "line": 481,
+          "source": "assert.equal(view.merged.find(m => m.branch === 'feat/a')?.evidence.kind, 'content');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_kept_only_in_a_backup_ref_from_before_a_rewrite_counts_and_says_where_its_commits_are"
+          }
+        },
+        {
+          "line": 492,
+          "source": "assert.ok(!view.cleanup.folders.some(f => fs.realpathSync(f.path) === fs.realpathSync(wt)));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_folder_an_agent_is_working_in_is_never_listed_whether_or_not_it_is_its_recorded_worktree"
+          }
+        },
+        {
+          "line": 511,
+          "source": "assert.equal(folders.get(fs.realpathSync(built))!.dirty, false, 'only build output: not dirty');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes"
+          }
+        },
+        {
+          "line": 512,
+          "source": "assert.equal(folders.get(fs.realpathSync(built))!.changes.built, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes"
+          }
+        },
+        {
+          "line": 513,
+          "source": "assert.equal(folders.get(fs.realpathSync(secret))!.dirty, true, '.env: dirty');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes"
+          }
+        },
+        {
+          "line": 514,
+          "source": "assert.deepEqual(folders.get(fs.realpathSync(secret))!.changes.ignored, ['.env']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes"
+          }
+        },
+        {
+          "line": 517,
+          "source": "assert.deepEqual(result.removed.folders, [builtListed]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes"
+          }
+        },
+        {
+          "line": 518,
+          "source": "assert.ok(fs.existsSync(path.join(secret, '.env')), 'the .env folder stays without a second yes');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::ignored_files_build_output_is_noted_anything_else_makes_the_folder_need_a_second_yes"
+          }
+        },
+        {
+          "line": 532,
+          "source": "assert.ok(!view.cleanup.folders.some(f => fs.realpathSync(f.path) === fs.realpathSync(outer)));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_folder_with_another_worktree_inside_it_is_never_listed_so_remove_anyway_cannot_take_it"
+          }
+        },
+        {
+          "line": 534,
+          "source": "assert.deepEqual(tried.removed.folders, []);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_folder_with_another_worktree_inside_it_is_never_listed_so_remove_anyway_cannot_take_it"
+          }
+        },
+        {
+          "line": 535,
+          "source": "assert.ok(fs.existsSync(path.join(inner, 'i.txt')));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_folder_with_another_worktree_inside_it_is_never_listed_so_remove_anyway_cannot_take_it"
+          }
+        },
+        {
+          "line": 543,
+          "source": "assert.ok(view.cleanup.branches.some(b => b.name === '-p'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_names_that_look_like_options_are_deleted_as_names_never_read_as_options"
+          }
+        },
+        {
+          "line": 545,
+          "source": "assert.deepEqual(result.removed.branches, ['-p']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_names_that_look_like_options_are_deleted_as_names_never_read_as_options"
+          }
+        },
+        {
+          "line": 546,
+          "source": "assert.equal(git(repo, 'for-each-ref', 'refs/heads/-p'), '');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_names_that_look_like_options_are_deleted_as_names_never_read_as_options"
+          }
+        },
+        {
+          "line": 547,
+          "source": "assert.ok(git(repo, 'rev-parse', 'feat/a'), 'feat/a is untouched');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_names_that_look_like_options_are_deleted_as_names_never_read_as_options"
+          }
+        },
+        {
+          "line": 565,
+          "source": "assert.deepEqual(missing, ['wt-gone'], 'the one outside the data folder is not listed');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_worktree_whose_folder_is_gone_only_its_own_record_is_removed_and_only_inside_the_data_folder"
+          }
+        },
+        {
+          "line": 567,
+          "source": "assert.equal(result.removed.folders.length, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_worktree_whose_folder_is_gone_only_its_own_record_is_removed_and_only_inside_the_data_folder"
+          }
+        },
+        {
+          "line": 569,
+          "source": "assert.ok(!left.includes('wt-gone'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_worktree_whose_folder_is_gone_only_its_own_record_is_removed_and_only_inside_the_data_folder"
+          }
+        },
+        {
+          "line": 570,
+          "source": "assert.ok(left.includes('wt-kept') && left.includes('outside-gone'), 'other records are intact');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_worktree_whose_folder_is_gone_only_its_own_record_is_removed_and_only_inside_the_data_folder"
+          }
+        },
+        {
+          "line": 584,
+          "source": "assert.match(git(repo, 'worktree', 'list', '--porcelain'), /old-data/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_gone_worktree_git_records_under_the_old_data_folder_name_a_link_to_the_new_one_is_still_ours"
+          }
+        },
+        {
+          "line": 586,
+          "source": "assert.deepEqual(view.cleanup.folders.filter(f => f.reason === 'missing').map(f => path.basename(f.path)), ['wt-gone']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_gone_worktree_git_records_under_the_old_data_folder_name_a_link_to_the_new_one_is_still_ours"
+          }
+        },
+        {
+          "line": 604,
+          "source": "assert.ok(!view.merged.some(m => m.branch === 'feat/u'), 'not merged, though backup/before-undo holds it');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten"
+          }
+        },
+        {
+          "line": 605,
+          "source": "assert.ok(view.merged.some(m => m.branch === 'feat/v' && m.evidence.kind === 'main'), 'feat/v is still on main');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten"
+          }
+        },
+        {
+          "line": 606,
+          "source": "assert.ok(view.inProgress.some(b => b.branch === 'feat/u'), 'feat/u is in progress again');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten"
+          }
+        },
+        {
+          "line": 607,
+          "source": "assert.ok(!view.cleanup.branches.some(b => b.name === 'feat/u'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten"
+          }
+        },
+        {
+          "line": 608,
+          "source": "assert.ok(!view.cleanup.folders.some(f => f.branch === 'feat/u'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten"
+          }
+        },
+        {
+          "line": 609,
+          "source": "assert.equal(view.cleanup.branches.find(b => b.name === 'feat/v')?.evidence, 'main', 'a plain merge reads as merged, not \"by record\"');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::a_merge_undone_after_a_backup_was_taken_is_not_merged_a_backup_counts_only_when_main_itself_was_rewritten"
+          }
+        },
+        {
+          "line": 624,
+          "source": "assert.ok(!view.merged.some(m => m.branch === 'feat/p'), '\":!x.txt\" is not on main, so the branch is not proven');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::file_names_are_never_pathspec_magic_an_odd_name_cannot_exclude_itself_from_the_content_proof"
+          }
+        },
+        {
+          "line": 625,
+          "source": "assert.ok(!view.cleanup.branches.some(b => b.name === 'feat/p'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::file_names_are_never_pathspec_magic_an_odd_name_cannot_exclude_itself_from_the_content_proof"
+          }
+        },
+        {
+          "line": 638,
+          "source": "assert.equal(changes.basis, 'commit');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges"
+          }
+        },
+        {
+          "line": 639,
+          "source": "assert.deepEqual(changes.files.map(f => f.path), ['c.txt']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges"
+          }
+        },
+        {
+          "line": 641,
+          "source": "assert.match(diff.diff, /\\+c/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges"
+          }
+        },
+        {
+          "line": 642,
+          "source": "assert.doesNotMatch(diff.diff, /not the selected commit/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges"
+          }
+        },
+        {
+          "line": 644,
+          "source": "assert.deepEqual(initial.files.map(f => f.path), ['README.md']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges"
+          }
+        },
+        {
+          "line": 645,
+          "source": "assert.match((await svc.diff(project, { kind: 'commit', id: base }, 'README.md')).diff, /\\+app/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::commit_inspection_reads_the_selected_revision_including_root_commits_and_first_parent_merges"
+          }
+        },
+        {
+          "line": 656,
+          "source": "assert.equal(committed.basis, 'branch');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 657,
+          "source": "assert.deepEqual(committed.files.map(f => f.path), ['branch.txt']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 662,
+          "source": "assert.equal(dirty.basis, 'uncommitted');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 663,
+          "source": "assert.deepEqual(dirty.files.map(f => f.path).sort(), ['branch.txt', 'empty.txt', 'new.txt']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 664,
+          "source": "assert.equal(dirty.files.find(f => f.path === 'empty.txt')!.added, 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 665,
+          "source": "assert.match((await svc.diff(project, target, 'branch.txt')).diff, /\\+second/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 666,
+          "source": "assert.match((await svc.diff(project, target, 'new.txt')).diff, /\\+new/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 667,
+          "source": "assert.equal(git(repo, 'status', '--porcelain'), '', 'main checkout untouched');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::branch_inspection_uses_its_own_worktree_and_switches_between_branch_and_uncommitted_changes"
+          }
+        },
+        {
+          "line": 679,
+          "source": "await assert.rejects(svc.changes(project, { kind: 'branch', id: dir }), /no longer in this project/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree"
+          }
+        },
+        {
+          "line": 680,
+          "source": "await assert.rejects(svc.changes(project, { kind: 'commit', id: '--output=oops' }), /no longer in this view/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree"
+          }
+        },
+        {
+          "line": 681,
+          "source": "await assert.rejects(svc.diff(project, target, '../outside.txt'), /not in these changes/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree"
+          }
+        },
+        {
+          "line": 683,
+          "source": "assert.ok(changed.files.some(f => f.path === 'linked.txt'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree"
+          }
+        },
+        {
+          "line": 685,
+          "source": "assert.ok(linked.diff.includes(secret), 'shows link target string');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree"
+          }
+        },
+        {
+          "line": 686,
+          "source": "assert.doesNotMatch(linked.diff, /outside workspace/, 'never reads the link target contents');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_inspection_rejects_unlisted_targets_and_files_and_does_not_follow_untracked_symlinks_outside_the_worktree"
+          }
+        },
+        {
+          "line": 698,
+          "source": "assert.deepEqual(changes.files.map(f => f.path).sort(), names.sort());",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::inspection_treats_unusual_git_file_names_literally_and_disables_external_diff_programs"
+          }
+        },
+        {
+          "line": 699,
+          "source": "for (const name of names) assert.match((await svc.diff(project, target, name)).diff, /\\+literal/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::inspection_treats_unusual_git_file_names_literally_and_disables_external_diff_programs"
+          }
+        },
+        {
+          "line": 709,
+          "source": "assert.equal((await svc.project(project, true)).fetchedAt, when.getTime());",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::last_fetch_metadata_is_separate_from_the_time_work_was_refreshed"
+          }
+        },
+        {
+          "line": 710,
+          "source": "assert.equal((await svc.project(project, true)).fetchedAt, when.getTime(), 'a refresh is not a fetch');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::last_fetch_metadata_is_separate_from_the_time_work_was_refreshed"
+          }
+        },
+        {
+          "line": 728,
+          "source": "assert.ok(changes.files.some(f => f.path === 'filtered.txt'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_status_and_diffs_never_execute_configured_clean_or_process_filters"
+          }
+        },
+        {
+          "line": 729,
+          "source": "assert.match((await svc.diff(project, target, 'filtered.txt')).diff, /\\+after/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_status_and_diffs_never_execute_configured_clean_or_process_filters"
+          }
+        },
+        {
+          "line": 730,
+          "source": "assert.equal(fs.existsSync(marker), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::work_status_and_diffs_never_execute_configured_clean_or_process_filters"
+          }
+        },
+        {
+          "line": 752,
+          "source": "assert.equal(fs.existsSync(marker), false, 'the configured filter never ran');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_a_worktree_without_executing_configured_clean_or_process_filters"
+          }
+        },
+        {
+          "line": 753,
+          "source": "assert.deepEqual(result.removed.folders, [real], JSON.stringify(result.skipped));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_a_worktree_without_executing_configured_clean_or_process_filters"
+          }
+        },
+        {
+          "line": 754,
+          "source": "assert.equal(fs.existsSync(folder), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_removes_a_worktree_without_executing_configured_clean_or_process_filters"
+          }
+        },
+        {
+          "line": 773,
+          "source": "assert.equal(changes.files.length, 500);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::untracked_summary_work_is_capped_and_selecting_one_diff_does_not_read_every_untracked_file"
+          }
+        },
+        {
+          "line": 774,
+          "source": "assert.equal(changes.truncated, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::untracked_summary_work_is_capped_and_selecting_one_diff_does_not_read_every_untracked_file"
+          }
+        },
+        {
+          "line": 775,
+          "source": "assert.equal(reads, 500);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::untracked_summary_work_is_capped_and_selecting_one_diff_does_not_read_every_untracked_file"
+          },
+          "reason": "The original counted fs.openSync calls (500). A read shows in the answer here: a listed untracked file's `added` is its line count only when it was read, so the test asserts 500 rows with added 1."
+        },
+        {
+          "line": 778,
+          "source": "assert.equal(reads, 1, 'only the selected file is read');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::untracked_summary_work_is_capped_and_selecting_one_diff_does_not_read_every_untracked_file"
+          },
+          "reason": "The original counted one fs.openSync call. Here every other numbered file is made unreadable (mode 000) before the one diff is asked for, and it still answers."
+        },
+        {
+          "line": 790,
+          "source": "assert.equal(changes.basis, 'branch');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::dependency_setup_symlinks_do_not_hide_the_branch_diff"
+          }
+        },
+        {
+          "line": 791,
+          "source": "assert.deepEqual(changes.files.map(f => f.path), ['branch.txt']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::dependency_setup_symlinks_do_not_hide_the_branch_diff"
+          }
+        },
+        {
+          "line": 793,
+          "source": "assert.deepEqual((await svc.changes(project, target)).files.map(f => f.path), ['new.txt']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::dependency_setup_symlinks_do_not_hide_the_branch_diff"
+          }
+        },
+        {
+          "line": 810,
+          "source": "assert.ok(!((await svc.project(project, true)).cleanup.folders.some(f => f.branch === 'feat/submodule')));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_preserves_dirty_submodules_even_with_a_dependency_link_that_would_allow_forced_removal"
+          }
+        },
+        {
+          "line": 812,
+          "source": "assert.deepEqual(result.removed, { folders: [], branches: [] });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_preserves_dirty_submodules_even_with_a_dependency_link_that_would_allow_forced_removal"
+          }
+        },
+        {
+          "line": 813,
+          "source": "assert.equal(fs.readFileSync(path.join(folder, 'sub', 'nested.txt'), 'utf8'), 'uncommitted nested work\\n');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_preserves_dirty_submodules_even_with_a_dependency_link_that_would_allow_forced_removal"
+          }
+        },
+        {
+          "line": 818,
+          "source": "assert.deepEqual(forced.removed.folders, []);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_preserves_dirty_submodules_even_with_a_dependency_link_that_would_allow_forced_removal"
+          }
+        },
+        {
+          "line": 819,
+          "source": "assert.equal(fs.readFileSync(path.join(folder, 'sub', 'nested.txt'), 'utf8'), 'uncommitted nested work\\n');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_preserves_dirty_submodules_even_with_a_dependency_link_that_would_allow_forced_removal"
+          }
+        },
+        {
+          "line": 834,
+          "source": "assert.equal(view.graph.length, 20);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 835,
+          "source": "assert.ok(view.graph.some(c => c.head && c.key === 'main'), 'main is retained');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 838,
+          "source": "assert.ok(row, 'old active tip is visible');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 839,
+          "source": "assert.equal(row.key, agents[i].name);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 840,
+          "source": "assert.ok(row.lane > 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 841,
+          "source": "assert.equal(view.laneOwners[row.key!], agents[i].id);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 842,
+          "source": "assert.ok(view.graphEdges.some(e => e.key === agents[i].name));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 846,
+          "source": "if (c.key === 'main') assert.equal(c.lane, 0, 'sparse context never shifts main to a side lane');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 847,
+          "source": "for (const parent of c.parents) if (positions.has(parent)) assert.ok(positions.get(parent)! > i, 'a visible parent stays below its child');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::old_active_branches_retain_their_owner_lanes_when_recent_main_history_fills_the_graph_window"
+          }
+        },
+        {
+          "line": 863,
+          "source": "assert.equal(view.graph.length, 20);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::sparse_graph_retains_git_ancestry_order_across_omitted_commits_in_stacked_active_branches"
+          }
+        },
+        {
+          "line": 864,
+          "source": "assert.ok(index(tips[1]) >= 0 && index(tips[0]) > index(tips[1]), 'descendant B appears before ancestor A even with a gap');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::sparse_graph_retains_git_ancestry_order_across_omitted_commits_in_stacked_active_branches"
+          }
+        },
+        {
+          "line": 866,
+          "source": "for (const c of view.graph) if (onMain.has(c.hash)) assert.equal(c.lane, 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::sparse_graph_retains_git_ancestry_order_across_omitted_commits_in_stacked_active_branches"
+          }
+        },
+        {
+          "line": 881,
+          "source": "assert.deepEqual(names, ['feat/Zed', 'feat/a', 'feat/a-x', 'feat/a_x', 'feat/b', 'feat/c']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_branches_come_in_code_point_order_the_same_on_every_machine_not_the_locales"
+          },
+          "reason": "The locale's order (the original's localeCompare) is written out as the list ICU gives for these names."
+        },
+        {
+          "line": 882,
+          "source": "assert.notDeepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')), 'the locale would order these otherwise');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/work_ts_tests.rs",
+            "test": "core_runtime::work_view::ts_tests::cleanup_branches_come_in_code_point_order_the_same_on_every_machine_not_the_locales"
+          },
+          "reason": "The locale's order (the original's localeCompare) is written out as the list ICU gives for these names."
+        },
+        {
+          "line": 887,
+          "source": "assert.deepEqual([...names].sort(codePointCompare), ['feat/B', 'feat/a', 'feat/a', 'feat/a-x', 'feat/a_x', 'z', 'é', '￿', '😀']);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "codePointCompare orders by code point: case, punctuation and characters past U+FFFF as Rust does"
+          }
+        },
+        {
+          "line": 888,
+          "source": "assert.equal(codePointCompare('a', 'ab'), -1);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "codePointCompare orders by code point: case, punctuation and characters past U+FFFF as Rust does"
+          }
+        },
+        {
+          "line": 889,
+          "source": "assert.equal(codePointCompare('ab', 'a'), 1);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "codePointCompare orders by code point: case, punctuation and characters past U+FFFF as Rust does"
+          }
+        },
+        {
+          "line": 890,
+          "source": "assert.equal(codePointCompare('', ''), 0);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "codePointCompare orders by code point: case, punctuation and characters past U+FFFF as Rust does"
+          }
+        },
+        {
+          "line": 892,
+          "source": "assert.deepEqual(['￿', '😀'].sort(), ['😀', '￿']);",
+          "disposition": "retained-shared",
+          "coverage": {
+            "file": "tests/work.test.ts",
+            "test": "codePointCompare orders by code point: case, punctuation and characters past U+FFFF as Rust does"
+          }
+        }
+      ],
+      "note": "The Work view's service cases are ported to rust/podcode-core/src/core/work_ts_tests.rs: the same git fixtures built in a temp folder, a core booted on them, and the view, inspection and cleanup asked of the Rust service. The file keeps the shared/ cases and the HTTP route, against the Rust core."
+    }
+  ]
+}
