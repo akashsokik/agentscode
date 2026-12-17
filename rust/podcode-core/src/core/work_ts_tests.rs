@@ -241,3 +241,313 @@ async fn after_main_is_rewritten_merges_still_count_by_record_same_files_map_to_
     names.sort();
     assert_eq!(names, ["feat/a:record", "feat/b:record", "feat/c:record"]);
 }
+
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn text(path: &Path) -> String { path.to_str().unwrap().to_string() }
+
+fn has(list: &Value, test: impl Fn(&Value) -> bool) -> bool { find(list, test).is_some() }
+
+fn names(list: &Value, key: &str) -> Vec<String> {
+    list.as_array().map(|l| l.iter().map(|v| v[key].as_str().unwrap_or_default().to_string()).collect()).unwrap_or_default()
+}
+
+/// The cleanup folder whose real path is `path`.
+fn folder<'a>(view: &'a Value, path: &Path) -> Option<&'a Value> {
+    find(&view["cleanup"]["folders"], |f| f["path"].as_str().is_some_and(|p| std::fs::canonicalize(p).is_ok_and(|r| r == path)))
+}
+
+fn fen() -> Value { json!([{ "id": "fen", "name": "Fen", "role": "dev", "status": "idle", "worktree": null }]) }
+
+fn none() -> Value { json!([]) }
+
+// ---- small pieces -------------------------------------------------------------------------------
+
+/// work.test.ts:57-69.
+#[test]
+fn only_read_only_git_commands_are_allowed_for_the_view() {
+    use crate::work::text::is_read_only_git;
+    let reads: [&[&str]; 11] = [
+        &["reflog", "show", "refs/heads/main"], &["worktree", "list", "--porcelain"], &["rev-list", "--count", "a..b"], &["log", "-1"],
+        &["status", "--porcelain"], &["rev-parse", "--show-toplevel"], &["merge-base", "--is-ancestor", "a", "b"], &["for-each-ref", "refs/heads"],
+        &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], &["merge-base", "a", "b"],
+        &["diff", "--no-ext-diff", "--no-textconv", "--quiet", "a", "b", "--", "f"],
+    ];
+    for args in reads { assert!(is_read_only_git(args), "{}", args.join(" ")); }
+    let writes: [&[&str]; 20] = [
+        &["fetch"], &["pull"], &["push"], &["worktree", "remove", "x"], &["worktree", "prune"], &["worktree", "list"], &["branch", "-D", "x"], &["status"],
+        &["merge-base", "--fork-point", "a"], &["diff", "a", "b"], &["diff", "--no-ext-diff", "--quiet", "a", "b"], &["reset", "--hard"], &["checkout", "x"], &["gc"], &["reflog", "expire"], &["log", "--output=/tmp/x"], &["update-ref", "x", "y"],
+        &["symbolic-ref", "HEAD", "refs/heads/x"], &["symbolic-ref", "--short", "HEAD", "refs/remotes/x"], &["config", "x", "y"],
+    ];
+    for args in writes { assert!(!is_read_only_git(args), "{}", args.join(" ")); }
+}
+
+/// work.test.ts:71-74.
+#[tokio::test]
+async fn read_git_refuses_anything_that_is_not_a_read_before_git_runs() {
+    use crate::work::git::read;
+    let refused = |args: &'static [&'static str]| async move { read(args, Path::new("/")).await.expect_err("refused").0 };
+    assert!(refused(&["fetch"]).await.to_lowercase().contains("not a read-only git command"));
+    assert!(refused(&["branch", "-D", "main"]).await.to_lowercase().contains("not a read-only git command"));
+}
+
+/// The child of the test below: with a hook's GIT_DIR and GIT_INDEX_FILE in this process's own
+/// environment from its start, the view's git reads the repository it is given. Does nothing unless
+/// that test started it.
+#[tokio::test]
+async fn hook_child() {
+    let Ok(repo) = std::env::var("PODCODE_TEST_HOOK_REPO") else { return };
+    use crate::work::git::read;
+    let dir = read(&["rev-parse", "--path-format=absolute", "--absolute-git-dir"], Path::new(&repo)).await.unwrap();
+    let status = read(&["status", "--porcelain"], Path::new(&repo)).await.unwrap();
+    println!("HOOK_RESULT {}", json!({ "dir": dir.out.trim(), "status": status.out.trim() }));
+}
+
+/// work.test.ts:76-100: started from a git hook (GIT_DIR and GIT_INDEX_FILE set when the process
+/// starts), the view reads its own repository. A child process, as the original's: this test binary
+/// again, running only `hook_child`, with the hook's variables in its environment.
+#[test]
+fn started_from_a_git_hook_the_view_reads_its_own_repository() {
+    let tmp = tempfile::tempdir().unwrap();
+    let victim = tmp.path().join("victim");
+    std::fs::create_dir_all(&victim).unwrap();
+    git(&victim, &["init", "-q"]);
+    git(&victim, &["commit", "-q", "--allow-empty", "-m", "victim"]);
+    let repo = tmp.path().join("own");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+    let index_before = std::fs::read(victim.join(".git").join("index")).unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["core_runtime::work_view::ts_tests::hook_child", "--exact", "--nocapture", "--test-threads=1"])
+        .env("GIT_DIR", victim.join(".git"))
+        .env("GIT_INDEX_FILE", victim.join(".git").join("index"))
+        .env("PODCODE_TEST_HOOK_REPO", &repo)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let line = stdout.lines().find_map(|l| l.split("HOOK_RESULT ").nth(1)).unwrap_or_else(|| panic!("the child's answer: {stdout}\n{}", String::from_utf8_lossy(&out.stderr)));
+    let answer: Value = serde_json::from_str(line).unwrap();
+    assert_eq!(PathBuf::from(answer["dir"].as_str().unwrap()), real(&repo.join(".git")), "git ran on the folder it was given");
+    assert_eq!(answer["status"], "?? a.txt");
+    assert_eq!(std::fs::read(victim.join(".git").join("index")).unwrap(), index_before, "the hook's repository is untouched");
+}
+
+/// work.test.ts:102-114, its server lines (108 and 110): task ids and worktree lists parse safely.
+/// The shared lines (mentionsBranch, namesInMergeSubject) stay in tests/work.test.ts.
+#[test]
+fn task_ids_and_worktree_lists_parse_safely() {
+    assert_eq!(super::super::work_writer::task_refs("Build it per ACH-D15 and ACH-D14.\n\nDecisions in force that may apply (check with ref_get): ACH-D2 x; ACH-D1 y"), ["ACH-D15", "ACH-D14"]);
+    let parsed = crate::work::text::parse_worktrees("worktree /r\nHEAD aaa\nbranch refs/heads/main\n\nworktree /w\nHEAD bbb\ndetached\nlocked\n\nworktree /gone\nHEAD ccc\nbranch refs/heads/x\nprunable gitdir file points to non-existent location\n");
+    let rows: Vec<Value> = parsed.iter().map(|w| { let j = w.to_json(); json!([j["path"], j["branch"], j["locked"], j["prunable"]]) }).collect();
+    assert_eq!(json!(rows), json!([["/r", "main", false, false], ["/w", null, true, false], ["/gone", "x", false, true]]));
+}
+
+// ---- merges, pushed ---------------------------------------------------------------------------------
+
+/// work.test.ts:280-300.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_merged_through_another_branch_counts_as_merged_by_record_also_after_a_rewrite() {
+    let w = setup();
+    git(&w.repo, &["checkout", "-q", "-b", "feat/x", &w.base]);
+    commit(&w.repo, "x.txt", "x", "work on x");
+    git(&w.repo, &["checkout", "-q", "-b", "feat/y", "feat/x"]);
+    commit(&w.repo, "y.txt", "y", "work on y");
+    git(&w.repo, &["checkout", "-q", "main"]);
+    merge(&w.repo, "feat/y", "Merge feat/y (Cy): x and y");
+    let svc = service(&w, none(), none());
+    svc.project(false).await;
+    drop(svc);
+    // Rewrite main to a single commit with the same files, and let git forget the old ones.
+    let tree = git(&w.repo, &["rev-parse", "main^{tree}"]);
+    let everything = git(&w.repo, &["commit-tree", &tree, "-p", &w.base, "-m", "everything"]);
+    git(&w.repo, &["update-ref", "refs/heads/main", &everything]);
+    git(&w.repo, &["reset", "-q", "--hard", "main"]);
+    git(&w.repo, &["reflog", "expire", "--expire=now", "--all"]);
+    let view = service(&w, none(), none()).project(true).await;
+    let by = |name: &str| find(&view["cleanup"]["branches"], |b| b["name"] == name).map(|b| b["by"].clone());
+    assert_eq!(by("feat/x"), Some(json!("record")), "feat/x went in through feat/y");
+    assert_eq!(by("feat/y"), Some(json!("record")));
+    assert!(!has(&view["inProgress"], |b| b["branch"] == "feat/x" || b["branch"] == "feat/y"));
+}
+
+/// work.test.ts:302-308.
+#[tokio::test(flavor = "multi_thread")]
+async fn pushed_nothing_local_only_means_everything_merged_is_on_github_rewritten_or_not() {
+    let w = setup();
+    git(&w.repo, &["push", "-q", "origin", "main"]);
+    let view = service(&w, none(), none()).project(true).await;
+    assert_eq!(view["notPushed"], 0);
+    assert!(view["merged"].as_array().unwrap().iter().all(|m| m["pushed"] == true));
+}
+
+// ---- in progress and cleanup ----------------------------------------------------------------------
+
+/// work.test.ts:312-333.
+#[tokio::test(flavor = "multi_thread")]
+async fn in_progress_ahead_and_behind_main_changes_last_commit_symlinks_are_not_work() {
+    let w = setup();
+    let wt = w.dir.join("data").join("agents").join("fen").join("workspace").join("wt-d");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/d", &text(&wt), "main"]);
+    commit(&wt, "d1.txt", "1", "d one");
+    commit(&wt, "d2.txt", "2", "d two");
+    commit(&w.repo, "main-only.txt", "m", "main moves on");
+    std::fs::write(wt.join("d1.txt"), "changed").unwrap();
+    std::fs::write(wt.join("new.txt"), "new").unwrap();
+    std::os::unix::fs::symlink(&w.dir, wt.join("node_modules")).unwrap();
+    let view = service(&w, fen(), none()).project(true).await;
+    let d = find(&view["inProgress"], |b| b["branch"] == "feat/d").expect("feat/d in progress");
+    assert_eq!(d["ahead"], 2);
+    assert_eq!(d["behind"], 1);
+    assert_eq!(d["changed"], 1);
+    assert_eq!(d["untracked"], 1, "new.txt; the node_modules link is not counted");
+    assert_eq!(d["last"]["subject"], "d two");
+    assert_eq!(d["agentName"], "Fen", "owner from the folder being under its home");
+    assert_eq!(d["state"], "open");
+    assert_eq!(crate::work::worktrees::folder_changes("?? node_modules\n M a.ts\n?? b.txt\n!! dist/\n!! .env\n", &wt), json!({ "changed": 1, "untracked": 2, "links": 1, "built": 1, "ignored": [".env"] }));
+}
+
+/// A worktree of `branch` under the agent's home, as the originals' `add`: its real path.
+fn add_worktree(w: &World, home: &Path, name: &str, branch: &str) -> PathBuf {
+    let p = home.join(name);
+    git(&w.repo, &["worktree", "add", "-q", &text(&p), branch]);
+    real(&p)
+}
+
+fn fen_home(w: &World) -> PathBuf {
+    let home = w.dir.join("data").join("agents").join("fen").join("workspace");
+    std::fs::create_dir_all(&home).unwrap();
+    home
+}
+
+/// work.test.ts:335-372.
+#[tokio::test(flavor = "multi_thread")]
+async fn cleanup_lists_merged_work_only_never_main_or_backup_never_a_live_agents_worktree_a_locked_one_or_a_new_branch_dirty_folders_flagged() {
+    let w = setup();
+    let home = fen_home(&w);
+    let clean = add_worktree(&w, &home, "wt-a", "feat/a");
+    let dirty = add_worktree(&w, &home, "wt-b", "feat/b");
+    std::fs::write(dirty.join("feat/b.txt"), "edited").unwrap();
+    let linked = add_worktree(&w, &home, "wt-c", "feat/c");
+    std::os::unix::fs::symlink(&w.dir, linked.join("node_modules")).unwrap();
+    let live = home.join("wt-live");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/live", &text(&live), "feat/a"]);
+    let locked = home.join("wt-locked");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/locked", &text(&locked), "feat/a"]);
+    git(&w.repo, &["worktree", "lock", &text(&locked)]);
+    let fresh = home.join("wt-fresh");
+    // A worktree another tool made, outside PodCode's data folder: never PodCode's to remove.
+    let foreign = w.dir.join("other-tool").join("wt");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/foreign", &text(&foreign), "feat/a"]);
+    git(&w.repo, &["worktree", "add", "-q", &text(&fresh), "feat/fresh"]);
+    let agents = json!([{ "id": "x", "name": "X", "role": "dev", "status": "idle", "worktree": { "path": live, "cwd": live, "branch": "feat/live" } }]);
+    let view = service(&w, agents, none()).project(true).await;
+    assert!(folder(&view, &clean).is_some_and(|f| f["dirty"] != true));
+    assert_eq!(folder(&view, &dirty).expect("the dirty folder")["dirty"], true, "a changed file: dirty");
+    assert_eq!(folder(&view, &linked).expect("the linked folder")["dirty"], false, "only a symlink: not dirty");
+    assert_eq!(folder(&view, &linked).unwrap()["changes"]["links"], 1);
+    assert!(folder(&view, &real(&live)).is_none(), "a live agent's worktree");
+    assert!(folder(&view, &real(&locked)).is_none(), "a locked worktree");
+    assert!(folder(&view, &real(&fresh)).is_none(), "a branch made from main and never used is new, not merged");
+    assert!(folder(&view, &w.repo).is_none(), "never the project's own folder");
+    assert!(folder(&view, &real(&foreign)).is_none(), "never a worktree made outside PodCode");
+    let branches = names(&view["cleanup"]["branches"], "name");
+    let listed = |name: &str| branches.iter().any(|b| b == name);
+    assert!(!listed("main") && !listed("backup/pre-x") && !listed("feat/fresh"));
+    assert!(!listed("feat/live") && !listed("feat/locked"), "still checked out in a folder that stays");
+    assert_eq!(find(&view["cleanup"]["branches"], |b| b["name"] == "feat/a").map(|b| b["inFolder"].clone()), Some(folder(&view, &clean).unwrap()["path"].clone()));
+    assert!(view["inProgress"].as_array().unwrap().iter().all(|b| b["branch"] != "feat/fresh" || b["ahead"] == 0));
+}
+
+fn skipped(result: &Value, test: impl Fn(&str, &str) -> bool) -> bool {
+    has(&result["skipped"], |s| test(s["item"].as_str().unwrap_or(""), s["why"].as_str().unwrap_or("")))
+}
+
+/// work.test.ts:374-404.
+#[tokio::test(flavor = "multi_thread")]
+async fn cleanup_removes_exactly_what_was_ticked_rechecked_now_a_dirty_folder_needs_a_second_yes_links_stay_intact() {
+    let w = setup();
+    let home = fen_home(&w);
+    let clean = add_worktree(&w, &home, "wt-a", "feat/a");
+    let dirty = add_worktree(&w, &home, "wt-b", "feat/b");
+    std::fs::write(dirty.join("feat/b.txt"), "edited").unwrap();
+    let linked = add_worktree(&w, &home, "wt-c", "feat/c");
+    let foreign = w.dir.join("other-tool").join("wt");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/foreign", &text(&foreign), "feat/a"]);
+    let target = w.dir.join("kept");
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("file"), "keep").unwrap();
+    std::os::unix::fs::symlink(&target, linked.join("node_modules")).unwrap();
+    let svc = service(&w, none(), none());
+    let (clean_s, dirty_s, linked_s, foreign_s) = (text(&clean), text(&dirty), text(&linked), text(&foreign));
+    let first = svc.cleanup(json!({ "projectId": "p1", "folders": [clean_s, dirty_s, linked_s, "/etc", foreign_s], "forceFolders": [foreign_s], "branches": ["feat/a", "main", "backup/pre-x", "feat/fresh", "feat/b"] })).await.unwrap();
+    let mut removed = strs(&first["removed"]["folders"]);
+    removed.sort();
+    let mut want = vec![clean_s.clone(), linked_s.clone()];
+    want.sort();
+    assert_eq!(removed, want);
+    assert!(skipped(&first, |item, why| item == dirty_s && why.contains("uncommitted")));
+    assert!(skipped(&first, |item, _| item == "/etc"));
+    assert!(skipped(&first, |item, _| item == foreign_s) && foreign.exists(), "a worktree another tool made stays, even when asked");
+    assert_eq!(first["removed"]["branches"], json!(["feat/a"]));
+    for name in ["main", "backup/pre-x", "feat/fresh"] { assert!(skipped(&first, |item, _| item == name), "{name}"); }
+    assert!(skipped(&first, |item, why| item == "feat/b" && why.contains("checked out")), "its folder stayed");
+    assert_eq!(std::fs::read_to_string(target.join("file")).unwrap(), "keep", "the link went, never what it points to");
+    assert!(dirty.exists());
+    let second = svc.cleanup(json!({ "projectId": "p1", "folders": [dirty_s], "forceFolders": [dirty_s], "branches": ["feat/b"] })).await.unwrap();
+    assert_eq!(second["removed"], json!({ "folders": [dirty_s], "branches": ["feat/b"] }));
+    assert!(!git(&w.repo, &["branch", "--list", "main"]).is_empty(), "main is still there");
+    assert!(!git(&w.repo, &["branch", "--list", "backup/pre-x"]).is_empty());
+}
+
+/// work.test.ts:406-425. The original wrapped the service's git runner to list every call and checked
+/// each was a read. The Rust view has one way to run git, work::git::read, which refuses anything
+/// that is not a read before git runs (the test above); what the calls did not do is checked the same
+/// way: refs, reflogs and both indexes are as they were.
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_the_view_changes_nothing_in_the_repository() {
+    let w = setup();
+    let wt = w.dir.join("wt-a");
+    git(&w.repo, &["worktree", "add", "-q", &text(&wt), "feat/a"]);
+    std::fs::write(wt.join("feat/a.txt"), "edited").unwrap();
+    let snapshot = || {
+        let refs = git(&w.repo, &["for-each-ref", "--format=%(refname) %(objectname)"]);
+        let logs = String::from_utf8(Command::new("find").arg(w.repo.join(".git").join("logs")).args(["-type", "f", "-exec", "cat", "{}", "+"]).output().unwrap().stdout).unwrap();
+        let index = std::fs::metadata(w.repo.join(".git").join("index")).unwrap().modified().unwrap();
+        let wt_index = std::fs::metadata(w.repo.join(".git").join("worktrees").join("wt-a").join("index")).unwrap().modified().unwrap();
+        format!("{refs}\n{logs}\n{index:?}\n{wt_index:?}")
+    };
+    let before = snapshot();
+    let view = service(&w, none(), none()).project(true).await;
+    assert_eq!(snapshot(), before, "refs, reflogs and both indexes untouched");
+    assert!(view["merged"].as_array().is_some_and(|m| m.len() == 3), "and the view was built: {view}");
+}
+
+// ---- evidence before cleanup (Rhea's review of 579d48e) -------------------------------------------
+
+/// work.test.ts:444-463.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_undone_by_a_reset_is_not_merged_no_merged_row_no_branch_no_folder_for_cleanup() {
+    let w = setup();
+    let home = fen_home(&w);
+    let wt = home.join("wt-u");
+    git(&w.repo, &["worktree", "add", "-q", "-b", "feat/u", &text(&wt), "main"]);
+    commit(&wt, "u.txt", "u", "work on u");
+    merge(&w.repo, "feat/u", "Merge feat/u (Fen): u");
+    let svc = service(&w, none(), none());
+    let before = svc.project(true).await;
+    assert!(has(&before["merged"], |m| m["branch"] == "feat/u"));
+    drop(svc);
+    git(&w.repo, &["reset", "-q", "--hard", "HEAD~1"]);
+    let svc = service(&w, none(), none());
+    let view = svc.project(true).await;
+    assert!(!has(&view["merged"], |m| m["branch"] == "feat/u"), "the undone merge is not listed as merged");
+    assert!(!has(&view["cleanup"]["branches"], |b| b["name"] == "feat/u"), "its branch is not offered for deletion");
+    assert!(folder(&view, &real(&wt)).is_none(), "nor its folder");
+    assert!(has(&view["inProgress"], |b| b["branch"] == "feat/u"), "it is work in progress again");
+    drop(svc);
+    let tried = service(&w, none(), none()).cleanup(json!({ "projectId": "p1", "folders": [text(&wt)], "branches": ["feat/u"] })).await.unwrap();
+    assert_eq!(tried["removed"], json!({ "folders": [], "branches": [] }));
+}
