@@ -1583,3 +1583,15 @@ fn a_side_answer_may_take_three_minutes_as_typescripts_and_only_a_contract_run_s
     assert_eq!(side_answer_wait_of(true, Some("1500")), std::time::Duration::from_millis(1500));
     for bad in ["0", "-5", "soon", ""] { assert_eq!(side_answer_wait_of(true, Some(bad)), three, "{bad}"); }
 }
+
+/// ACH-576, sideAnswers.test.ts "side answers can be switched off": PODCODE_SIDE_ANSWERS=0 turns them
+/// off; a contract run may say so as PODCODE_CONTRACT_SIDE_ANSWERS, and only a contract run.
+#[test]
+fn side_answers_are_on_unless_switched_off() {
+    assert!(side_answers_on_of(None, false, None));
+    assert!(!side_answers_on_of(Some("0"), false, None));
+    assert!(side_answers_on_of(Some("1"), false, None));
+    assert!(side_answers_on_of(None, false, Some("0")), "outside a contract run the contract switch is ignored");
+    assert!(!side_answers_on_of(None, true, Some("0")));
+    assert!(side_answers_on_of(Some("1"), true, Some("0")), "PODCODE_SIDE_ANSWERS itself wins");
+}

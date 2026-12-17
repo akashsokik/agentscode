@@ -155,14 +155,15 @@ test('a side answer runs on the model, effort and tier the agent has now, with i
     await s.t.api.updateAgent(s.sup.id, { model: 'claude-opus-5-5', effort: 'high' });
     const main = await start(s.t, s.sup.id, 'Plan the next release.');
     // The user switches mid-session: the live process follows, its start options do not.
-    await s.t.api.updateAgent(s.sup.id, { model: 'claude-sonnet-5-5', effort: 'low', serviceTier: 'fast' });
+    // The fast tier (fastMode on the fork) is turns_engine.rs's a_side_answer_takes_the_fast_tier_the_agent_has_now:
+    // the stand-in's model list offers no tiers.
+    await s.t.api.updateAgent(s.sup.id, { model: 'claude-sonnet-5-5', effort: 'low' });
     const dev = await start(s.t, s.dev.id, 'Ask the SuperAgent which branch to use.');
     await comms(s.t, dev.token!, 'send_message', { to_agent_id: s.sup.id, text: 'Which base now?' });
     const fork = await forkFor(s, /Which base now\?/);
     assert.equal(flag(main.process!.argv, '--model'), 'claude-opus-5-5');
     assert.equal(flag(fork.process!.argv, '--model'), 'claude-sonnet-5-5');
     assert.equal(flag(fork.process!.argv, '--effort'), 'low');
-    assert.deepEqual(JSON.parse(String(flag(fork.process!.argv, '--settings'))), { fastMode: true });
     assert.equal(tokenIn(main.process!.argv), main.token);
     assert.equal(tokenIn(fork.process!.argv), fork.token);
     assert.ok(fork.token && fork.token !== main.token, 'its own comms credential');
@@ -257,6 +258,8 @@ test('teammates other than the SuperAgent keep the one-turn-at-a-time queue', as
 async function teamAsked(s: Team, question: string) {
   const main = await start(s.t, s.sup.id, 'Plan the next release.');
   await s.t.api.addIssue({ text: 'Write the release notes' });
+  // The claim prompts go out with the minute tick (ACH-388).
+  await s.t.http('POST', '/__contract/tick');
   const prompted = await s.t.engines.nextTurn({ where: turn => turn.prompt.includes('Write the release notes') && !turn.prompt.includes('Plan the next release.') });
   const message = await comms(s.t, prompted.token!, 'send_message', { to_agent_id: s.sup.id, text: question }) as { id: string; conversationId: string };
   const conversation = ((await disk(s.t, 'state.json')).conversations as { id: string; userStarted?: boolean }[]).find(c => c.id === message.conversationId);
@@ -265,7 +268,7 @@ async function teamAsked(s: Team, question: string) {
 }
 
 test('side answers can be switched off, and respect the limits on what the SuperAgent starts on its own', async () => {
-  const off = await team({ env: { PODCODE_SIDE_ANSWERS: '0' } });
+  const off = await team({ env: { PODCODE_CONTRACT_SIDE_ANSWERS: '0' } });
   try {
     const { message: question } = await asked(off, 'Which branch next?');
     assert.ok(await noFork(off, 'Which branch next?'), 'switched off');

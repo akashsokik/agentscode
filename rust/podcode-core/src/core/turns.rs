@@ -58,6 +58,14 @@ const SIDE_ANSWER_MS: std::time::Duration = std::time::Duration::from_secs(3 * 6
 fn side_answer_wait() -> std::time::Duration {
     side_answer_wait_of(std::env::var("PODCODE_CONTRACT").is_ok_and(|v| v == "1"), std::env::var("PODCODE_CONTRACT_SIDE_ANSWER_MS").ok().as_deref())
 }
+/// manager.ts sideAnswers: on unless PODCODE_SIDE_ANSWERS is 0; a contract run may say so as
+/// PODCODE_CONTRACT_SIDE_ANSWERS (ACH-576), the only settings its harness passes a core.
+fn side_answers_on() -> bool {
+    side_answers_on_of(std::env::var("PODCODE_SIDE_ANSWERS").ok().as_deref(), std::env::var("PODCODE_CONTRACT").is_ok_and(|v| v == "1"), std::env::var("PODCODE_CONTRACT_SIDE_ANSWERS").ok().as_deref())
+}
+fn side_answers_on_of(given: Option<&str>, contract: bool, contract_given: Option<&str>) -> bool {
+    given.or(if contract { contract_given } else { None }).is_none_or(|v| v != "0")
+}
 fn side_answer_wait_of(contract: bool, given: Option<&str>) -> std::time::Duration {
     let given = given.and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0).map(std::time::Duration::from_millis);
     if contract { given.unwrap_or(SIDE_ANSWER_MS) } else { SIDE_ANSWER_MS }
@@ -982,7 +990,7 @@ impl Loop {
             let busy = runner.is_some_and(ScopedRunner::busy);
             // manager.ts inUserTurn: the running turn is the user's task, or a wake-up the user asked for.
             let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
-            let side_on = std::env::var("PODCODE_SIDE_ANSWERS").map(|v| v != "0").unwrap_or(true);
+            let side_on = side_answers_on();
             (id.to_string(), AgentView {
                 only_asking: agent["status"] == "waiting" && self.glue.only_asking(id),
                 side: side_on && str_of(agent, "role") == "super" && str_of(agent, "engine") == "claude" && runner.and_then(ScopedRunner::side).is_some(),
