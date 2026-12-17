@@ -200,7 +200,7 @@ fn a_second_mention_reads_the_first_as_working_when_its_turn_started_at_once() {
     // The user's next post in the thread, to Cy: Ada is working on the first one.
     let first = post["id"].as_str().unwrap().to_string();
     channels.post_as_user(&mut cx, &id, Some(&json!("Cy, one more thing.")), Some(&json!(["cy"])), Some(&json!(first)), &[], &[], None).unwrap();
-    let sent = host.trace.iter().map(|line| serde_json::from_str::<Value>(line).unwrap()).filter(|call| call[0] == "startUserTask" && call[1] == "cy").last().unwrap();
+    let sent = host.trace.iter().map(|line| serde_json::from_str::<Value>(line).unwrap()).rfind(|call| call[0] == "startUserTask" && call[1] == "cy").unwrap();
     let prompt = sent[3].as_str().unwrap();
     assert!(prompt.contains(&format!("Also answering in this thread right now: ADA (working, on the user's post {first}).")), "{prompt}");
     std::fs::remove_dir_all(&dir).unwrap();
