@@ -356,31 +356,6 @@ static ROUTES: &[Route] = &[
         200,
         "json"
     ),
-    route!("POST", "/api/super/goals", "addIssue", [Body], 200, "json"),
-    route!(
-        "PATCH",
-        "/api/super/goals/:issueId",
-        "updateIssue",
-        [Param("issueId"), Body],
-        200,
-        "json"
-    ),
-    route!(
-        "DELETE",
-        "/api/super/goals/:issueId",
-        "removeIssue",
-        [Param("issueId")],
-        200,
-        "json"
-    ),
-    route!(
-        "POST",
-        "/api/super/goals/:issueId/move",
-        "moveIssue",
-        [Param("issueId"), Field("to")],
-        200,
-        "json"
-    ),
     Route {
         method: "GET",
         path: "/api/issues/:issueId/decisions",
@@ -393,15 +368,6 @@ static ROUTES: &[Route] = &[
     Route {
         method: "GET",
         path: "/api/refs/:id/issues",
-        service: "manager.issueLinks",
-        operation: "issuesForDecision",
-        args: &[Param("id")],
-        status: 200,
-        output: "json",
-    },
-    Route {
-        method: "GET",
-        path: "/api/notes/:id/issues",
         service: "manager.issueLinks",
         operation: "issuesForDecision",
         args: &[Param("id")],
@@ -657,6 +623,28 @@ fn uuid(v: &Value) -> Option<&str> {
     }
 }
 /// None means another family owns the route. No implicit 404 and no mutation on validation errors.
+/// Routes the TypeScript server still mounted for old clients, dropped at R14 (ACH-579, PLAN sections
+/// 6.2 and 7): the super/goals names for the issue routes and the notes alias of the decision's
+/// issues. The frozen route manifest (tests/contract/routes.json) and the TypeScript recordings keep
+/// them; podcode-core answers neither, and treats them as unknown routes (404).
+pub const DROPPED_AT_R14: &[(&str, &str)] = &[
+    ("POST", "/api/super/goals"),
+    ("PATCH", "/api/super/goals/:issueId"),
+    ("DELETE", "/api/super/goals/:issueId"),
+    ("POST", "/api/super/goals/:issueId/move"),
+    ("GET", "/api/notes/:id/issues"),
+];
+
+/// Whether `method` and `path` (a request's path, or a route pattern) name a route dropped at R14.
+pub fn dropped_at_r14(method: &str, path: &str) -> bool {
+    let method = if method == "HEAD" { "GET" } else { method };
+    let parts: Vec<&str> = path.split('?').next().unwrap_or("").trim_end_matches('/').split('/').collect();
+    DROPPED_AT_R14.iter().any(|(m, pattern)| {
+        let want: Vec<&str> = pattern.split('/').collect();
+        *m == method && want.len() == parts.len() && want.iter().zip(&parts).all(|(w, p)| (w.starts_with(':') && !p.is_empty()) || w == p)
+    })
+}
+
 pub fn route(r: &Request) -> Result<Option<Plan>, ApiError> {
     let method = if r.method.eq_ignore_ascii_case("HEAD") {
         "GET"

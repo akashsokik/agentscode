@@ -46,6 +46,10 @@ fn remote_listener_uses_the_frozen_complete_route_inventory_and_five_pairing_att
     let lists: Value =
         serde_json::from_str(include_str!("../../fixtures/remote-routes/lists.json")).unwrap();
     assert_eq!(json!(remote_routes::REMOTE_ROUTES), lists["remote"]);
-    assert_eq!(json!(remote_routes::LOCAL_ONLY_ROUTES), lists["localOnly"]);
+    // The frozen lists keep the aliases dropped at R14 (ACH-579), which podcode-core no longer classifies.
+    let local: Vec<Value> = lists["localOnly"].as_array().unwrap().iter()
+        .filter(|row| row[0].as_str().and_then(|key| key.split_once(' ')).is_none_or(|(m, p)| !podcode_core::core_routes::routes::dropped_at_r14(m, p)))
+        .cloned().collect();
+    assert_eq!(json!(remote_routes::LOCAL_ONLY_ROUTES), json!(local));
     assert_eq!(remote_store::PAIR_LIMIT_PER_PEER, 5);
 }

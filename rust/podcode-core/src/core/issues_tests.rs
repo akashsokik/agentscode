@@ -117,8 +117,9 @@ async fn the_user_manages_issues_over_http_as_the_contract_has_it() {
     }
     let (_, assigned) = http(door.port, "PATCH", &format!("{base}/{id}"), Some(json!({ "assignee": "ada" }))).await;
     assert_eq!(assigned["issues"][0]["agentId"], "ada");
-    // The old name for the backlog still works.
-    assert_eq!(http(door.port, "POST", "/api/super/goals", Some(json!({ "text": "Third" }))).await.0, 200);
+    // The old super/goals name went at R14 (ACH-579): an unknown route now, and nothing is added.
+    assert_eq!(http(door.port, "POST", "/api/super/goals", Some(json!({ "text": "Third" }))).await.0, 404);
+    assert_eq!(http(door.port, "POST", base, Some(json!({ "text": "Third" }))).await.0, 200);
     let (status, left) = http(door.port, "DELETE", &format!("{base}/{id}"), None).await;
     assert_eq!(status, 200);
     assert_eq!(texts(&left), ["First", "Third"]);

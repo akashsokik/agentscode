@@ -23,6 +23,10 @@ fn inventories() -> (BTreeSet<String>, BTreeSet<String>) {
     let mut local = BTreeSet::new();
     for row in manifest["routes"].as_array().unwrap() {
         let path = row["path"].as_str().expect("every route path is a string");
+        // The frozen manifest keeps the aliases dropped at R14 (ACH-579); the app has them no more.
+        if podcode_core::core_routes::routes::dropped_at_r14(row["method"].as_str().unwrap(), path) {
+            continue;
+        }
         local.insert(route_key(row["method"].as_str().unwrap(), path));
     }
     let mut device: BTreeSet<String> = serde_json::from_str(include_str!(
