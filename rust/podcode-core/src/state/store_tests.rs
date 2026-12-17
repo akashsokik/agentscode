@@ -306,3 +306,24 @@ fn append_recreates_a_missing_transcript_directory() {
     let line = fs::read_to_string(dir.path().join("transcripts/a.jsonl")).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["text"], "hello");
 }
+
+#[test]
+fn conversation_lookup_tracks_first_match_across_trim_and_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.push_conversation(json!({"id":"obsolete","createdAt":1}));
+    store.push_conversation(json!({"id":"dup","createdAt":2,"stopped":true}));
+    store.push_conversation(json!({"id":"dup","createdAt":100,"stopped":false}));
+    store.push_conversation(json!({"id":"kept","createdAt":3}));
+    assert_eq!(store.conversation_index("dup"), Some(1));
+    for i in 0..=MAX_MESSAGES {
+        store.push_message(json!({"id":format!("m{i}"),"conversationId":"kept","ts":i+10}));
+    }
+    store.flush().unwrap();
+    for s in [&store, &Store::open(dir.path()).unwrap()] {
+        assert_eq!(s.conversation_index("obsolete"), None);
+        assert_eq!(s.conversation_index("dup"), Some(0));
+        assert_eq!(s.conversations()[0]["stopped"], false);
+        assert_eq!(s.conversation_index("kept"), Some(1));
+    }
+}

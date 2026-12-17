@@ -352,3 +352,46 @@ fn history_limits_after_filtering_and_delegations_use_the_last_valid_report() {
     assert_eq!(tasks[0]["state"], "latest");
     assert_eq!(tasks[0]["report"]["outcome"], "latest");
 }
+
+#[test]
+fn supersession_only_replaces_eligible_mail_in_recipient_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut host = Host { script: json!({}), trace: vec![], channel_prompt: false, answers_beside: false, sides: vec![] };
+    let m = Mailbox::new(Box::new(|| 0.0), Box::new(String::new));
+    let next = json!({"id":"new","fromAgentId":"a","toAgentId":"b","text":"ALL-1 and ALL-2","status":"queued"});
+    for (id, field, value) in [
+        ("first", "text", "ALL-2"), ("other_target", "toAgentId", "c"),
+        ("other_sender", "fromAgentId", "c"), ("answer", "replyTo", "parent"),
+        ("done", "status", "delivered"), ("more", "text", "ALL-1 ALL-3"),
+        ("last", "text", "ALL-1"),
+    ] {
+        let mut row = next.clone();
+        row["id"] = json!(id);
+        row[field] = json!(value);
+        store.push_message(row);
+    }
+    let mut cx = Ctx { store: &mut store, host: &mut host };
+    let replaced = m.supersede_older(&mut cx, &next);
+    assert_eq!(replaced.iter().map(id_of).collect::<Vec<_>>(), ["first", "last"]);
+    assert_eq!(cx.store.pending_mail("b"), 3);
+    assert_eq!(cx.store.pending_mail("c"), 1);
+    assert!(m.supersede_older(&mut cx, &next).is_empty());
+}
+
+#[test]
+fn paired_conversation_reuses_the_stopped_record_and_checks_reply_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.set_agent(json!({"id":"local","name":"Local","role":"dev","projectIds":[]}));
+    let mut host = Host { script: json!({}), trace: vec![], channel_prompt: false, answers_beside: false, sides: vec![] };
+    let mut m = Mailbox::new(Box::new(|| 0.0), Box::new(String::new));
+    let mut cx = Ctx { store: &mut store, host: &mut host };
+    for (id, stopped) in [("first", true), ("second", false)] {
+        let msg = json!({"id":id,"conversationId":"peer","fromAgentId":"remote","toAgentId":"local","status":"queued"});
+        m.copy(&mut cx, msg, json!({"id":"peer","stopped":stopped}), true).unwrap();
+    }
+    assert_eq!(cx.store.conversations().len(), 1);
+    assert_eq!(m.conversation_for(&mut cx, "local", "remote", Some("second")).unwrap_err().status, 409);
+    assert_eq!(m.conversation_for(&mut cx, "other", "remote", Some("first")).unwrap_err().status, 403);
+}

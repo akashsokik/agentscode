@@ -109,6 +109,7 @@ pub struct Store {
     mail_index: MailIndex,
     messages: Vec<Value>,
     conversations: Vec<Value>,
+    conversation_ids: HashMap<String,usize>,
     super_pending: Vec<Value>,
     channels: IndexMap<String, Value>,
     /// Recent posts per channel, oldest first, in the order the channels were read or made.
@@ -277,7 +278,7 @@ impl Store {
     pub fn open(data_dir: &Path) -> io::Result<Store> {
         let mut store = Store {
             data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
-            mail_index: MailIndex::default(), messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
+            mail_index: MailIndex::default(), messages: Vec::new(), conversations: Vec::new(), conversation_ids: HashMap::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
             dirty: false, flushes: 0, writer: Default::default(),
         };
         fs::create_dir_all(data_dir.join("transcripts"))?;
@@ -333,6 +334,7 @@ impl Store {
         self.messages = raw.get("messages").filter(|v| !v.is_null()).map(|v| list(Some(v))).unwrap_or_default();
         self.mail_index.rebuild(&self.messages);
         self.conversations = raw.get("conversations").filter(|v| !v.is_null()).map(|v| list(Some(v))).unwrap_or_default();
+        self.reindex_conversations();
         let pending: Vec<Value> = list(raw.get("superPending")).into_iter().filter(|e| {
             e.get("agentId").map(Value::is_string).unwrap_or(false) && e.get("key").map(Value::is_string).unwrap_or(false)
                 && e.get("text").map(Value::is_string).unwrap_or(false) && e.get("at").map(Value::is_number).unwrap_or(false)
@@ -366,6 +368,7 @@ impl Store {
                 c.get("id").and_then(Value::as_str).map(|id| self.mail_index.counts.contains_key(id)).unwrap_or(false)
                     || c.get("createdAt").and_then(Value::as_f64).map(|t| t >= oldest).unwrap_or(false)
             });
+            self.reindex_conversations();
         }
     }
 
@@ -499,9 +502,26 @@ impl Store {
     pub(super) fn conversation_size(&self, id: &str) -> usize {
         self.mail_index.counts.get(id).copied().unwrap_or(0)
     }
-    pub(super) fn conversations_mut(&mut self) -> &mut Vec<Value> { &mut self.conversations }
+    /// Only change metadata in place. IDs and positions back the conversation index.
+    pub(super) fn conversations_mut(&mut self) -> &mut [Value] { &mut self.conversations }
+
+    fn reindex_conversations(&mut self) {
+        self.conversation_ids.clear();
+        for (i,c) in self.conversations.iter().enumerate() {
+            if let Some(id) = id_of(c) {
+                self.conversation_ids.entry(id).or_insert(i);
+            }
+        }
+    }
+
+    pub(super) fn push_conversation(&mut self, row: Value) {
+        if let Some(id) = id_of(&row) {
+            self.conversation_ids.entry(id).or_insert(self.conversations.len());
+        }
+        self.conversations.push(row);
+    }
     pub fn message_index(&self, id: &str) -> Option<usize> { self.mail_index.by_id.get(id).copied() }
-    pub fn conversation_index(&self, id: &str) -> Option<usize> { self.conversations.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id)) }
+    pub fn conversation_index(&self, id: &str) -> Option<usize> { self.conversation_ids.get(id).copied() }
     pub fn projects(&self) -> impl Iterator<Item = &Value> { self.projects.values() }
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 

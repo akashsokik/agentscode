@@ -534,7 +534,9 @@ impl Mailbox {
         let keys = self.issue_keys(cx, message);
         if keys.is_empty() { return Vec::new(); }
         let mut replaced = Vec::new();
-        for i in 0..cx.store.messages().len() {
+        let Some(to) = str_of(message, "toAgentId") else { return replaced };
+        let candidates: Vec<_> = cx.store.queued_indices(to).collect();
+        for i in candidates {
             let older = &cx.store.messages()[i];
             if !status_is(older, "queued") || get(older, "fromAgentId") != get(message, "fromAgentId") || get(older, "toAgentId") != get(message, "toAgentId") || has(older, "replyTo") || !plain_mail(older) { continue; }
             let about = self.issue_keys(cx, older);
@@ -587,7 +589,7 @@ impl Mailbox {
     }
 
     fn add_root(&mut self, cx: &mut Ctx, from: &str, conversation: Value) {
-        cx.store.conversations_mut().push(conversation.clone());
+        cx.store.push_conversation(conversation.clone());
         self.roots.insert(from.into(), conversation);
         let last = cx.store.conversations().len() - 1;
         cx.host.conversation_changed(&cx.store.conversations()[last]);
@@ -613,7 +615,7 @@ impl Mailbox {
         } else {
             if has(input, "report") { return err(400, "A report answers a delegated task: give its message id."); }
             let c = json!({ "id": (self.new_id)(), "startedBy": from_id, "messageLimit": cx.store.settings().get("messageLimit").cloned().unwrap_or(undefined()), "stopped": false, "createdAt": (self.now)() });
-            cx.store.conversations_mut().push(c);
+            cx.store.push_conversation(c);
             let i = cx.store.conversations().len() - 1;
             cx.host.conversation_changed(&cx.store.conversations()[i]);
             i
@@ -688,7 +690,7 @@ impl Mailbox {
         if deliver { Self::agent(cx, &field(&message, "toAgentId"))?; }
         if cx.store.conversation_index(&id_of(&conversation)).is_none() {
             if deliver {
-                cx.store.conversations_mut().push(conversation);
+                cx.store.push_conversation(conversation);
                 let i = cx.store.conversations().len() - 1;
                 cx.host.conversation_changed(&cx.store.conversations()[i]);
             } else {
