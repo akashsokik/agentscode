@@ -1,0 +1,2356 @@
+{
+  "issue": "ACH-556",
+  "scope": "R14 final, the server-dependent top-level tests whose names start t-z (Cy's dec16 inventory at 275139ec: terminals, threadAnswers, usage, usageContract, usageRust, userAuth, wakeups, work). This ledger maps six of the eight. usageContract and usageRust are slice J (TypeScript rollback) and stay as they are until server/ goes. wakeups and work keep every assertion and stay in server-dependent.txt for the next batch.",
+  "assertionConvention": "Original source lines at `source` identify each assertion call site (assert.* calls). A loop's assertion covers every original loop input. A range's reason applies to each site in it.",
+  "validationRequired": [
+    "cargo test --locked --workspace --manifest-path rust/Cargo.toml",
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "npm run typecheck",
+    "npm test with no Git identity",
+    "PODCODE_CONTRACT_TARGET=rust npm run test:contract",
+    "node scripts/test-without-server.mjs in a checkout without server/"
+  ],
+  "source": "d9c3aac44bc5ce0a6497f9738d7014c6d107f7af",
+  "entries": [
+    {
+      "file": "tests/threadAnswers.test.ts",
+      "originalSha256": "2ab29aee856caa94e2a168742d16dd06422e383f50952f731d1d0eddab346323",
+      "originalGitBlob": "b136d3e5c504756de1378443799feb37f48b516e",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 35,
+          "source": "assert.equal(bo.sent.length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 36,
+          "source": "assert.equal(cy.sent.length, 1);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 37,
+          "source": "assert.deepEqual(h.post(ask.post_id).to.map(d => [d.name, d.status]), [['Bo', 'working'], ['Cy', 'working']]);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 39,
+          "source": "assert.match(bo.sent[0].text, /\\nAlso answering in this thread right now: Cy \\(queued, on the same post\\)\\. Each reply is posted here as it finishes; do your own part without waiting for theirs or repeating it\\.\\n/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 40,
+          "source": "assert.match(cy.sent[0].text, /\\nAlso answering in this thread right now: Bo \\(working, on the same post\\)\\./);",
+          "disposition": "runtime-gap-kept-as-todo",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together: the second to start is told the first is already working"
+          },
+          "reason": "ACH-557: the Rust core builds every recipient's prompt before any of their turns starts, so Cy's prompt says Bo is queued where TypeScript said working. The exact assertion is a todo test that passes once ACH-557 is fixed; the main test accepts either word there and nothing else changes."
+        },
+        {
+          "line": 41,
+          "source": "assert.doesNotMatch(cy.sent[0].text, /Ada \\((working|queued)/, 'the asker, mid-turn on the kickoff, is not listed: she asked');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 50,
+          "source": "assert.ok(reply, `${name} replied`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 51,
+          "source": "assert.equal(reply.threadId, kickoff.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 52,
+          "source": "assert.deepEqual(reply.to.map(d => d.name), ['Ada'], `${name}'s answer goes back to the asker`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 54,
+          "source": "assert.deepEqual(h.post(ask.post_id).to.map(d => d.status), ['replied', 'replied']);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 61,
+          "source": "assert.equal(ada.sent[1].task?.channelPostId, cyReply.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 62,
+          "source": "assert.match(ada.sent[1].text, /Cy answered your earlier mention/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 64,
+          "source": "assert.match(ada.sent[1].text, /Bo \\(reply\\): Bo: I take the UI\\. \\(post id [^)]+\\) \\[posted after the message you are answering\\]/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 65,
+          "source": "assert.doesNotMatch(ada.sent[1].text, /Also answering in this thread/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 69,
+          "source": "assert.equal(h.post(toBo.post_id).inReplyTo, ask.post_id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 70,
+          "source": "assert.equal(h.post(toBo.post_id).threadId, kickoff.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 72,
+          "source": "assert.equal(h.post(toCy.post_id).inReplyTo, cyReply.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 74,
+          "source": "assert.equal(h.post(note.post_id).inReplyTo, cyReply.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 76,
+          "source": "assert.equal(h.post(pinned.post_id).inReplyTo, cyReply.id, 'a thread_id given is kept');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 79,
+          "source": "assert.equal(h.replyTo(cyReply.id, 'Ada')?.threadId, kickoff.id, 'Ada\\'s answer to Cy attaches to Cy\\'s reply');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "members mentioned together answer in parallel, each told who else is answering, and each reply lands on its own post"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 92,
+          "source": "assert.equal(bo.sent.length, 1, 'one turn at a time for Bo');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 93,
+          "source": "assert.deepEqual(h.post(follow.post_id).to.map(d => d.status), ['queued']);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 96,
+          "source": "assert.equal(h.replyTo(ask.post_id, 'Bo')?.text, 'Bo: the UI.', 'the first answer is on the first ask');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(bo.sent.length, 2);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 98,
+          "source": "assert.equal(bo.sent[1].task?.channelPostId, follow.post_id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 100,
+          "source": "assert.match(bo.sent[1].text, /Bo \\(reply\\): Bo: the UI\\. .*\\[posted after the message you are answering\\]/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 101,
+          "source": "assert.doesNotMatch(bo.sent[1].text, /Ada: Bo, your part\\?.*\\[posted after/, 'what came before is not marked');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 105,
+          "source": "assert.equal(second.text, 'Bo: docs too.');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 106,
+          "source": "assert.equal(second.threadId, kickoff.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 107,
+          "source": "assert.equal(h.posts().filter(p => p.fromName === 'Bo' && p.kind === 'reply').length, 2, 'one reply per post, none crossed');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "a follow-up to a busy member is answered on the follow-up, and its turn sees what landed meanwhile"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 117,
+          "source": "assert.match(bo.sent[0].text, /to you and Cy/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 118,
+          "source": "assert.doesNotMatch(bo.sent[0].text, /Also answering/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 120,
+          "source": "assert.equal(follow.threadId, first.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 124,
+          "source": "assert.equal(bo.sent[1].task?.channelPostId, follow.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 125,
+          "source": "assert.match(bo.sent[1].text, new RegExp(`Also answering in this thread right now: Cy \\\\(working, on the user's post ${first.id}\\\\)\\\\.`));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 130,
+          "source": "assert.equal(h.replyTo(first.id, 'Bo')?.text, 'Bo: half of the notes.');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 131,
+          "source": "assert.equal(h.replyTo(follow.id, 'Bo')?.text, 'Bo: migration note added.');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 132,
+          "source": "assert.equal(h.replyTo(first.id, 'Cy')?.text, 'Cy: the other half.');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 133,
+          "source": "for (const reply of h.posts().filter(p => p.kind === 'reply')) assert.equal(reply.threadId, first.id);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 134,
+          "source": "assert.deepEqual(h.post(first.id).to.map(d => d.status), ['replied', 'replied']);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 135,
+          "source": "assert.deepEqual(h.post(follow.id).to.map(d => d.status), ['replied']);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "user posts: a follow-up while one member is busy and another still answers; out-of-order finishes stay on their posts"
+          },
+          "reason": "Assertions unchanged but for awaits."
+        },
+        {
+          "line": 149,
+          "source": "assert.deepEqual(answeringInThread(list, 'root', me).map(a => [a.name, a.status, a.post.id]), [['Bo', 'working', 'r1'], ['Cy', 'queued', 'r2']]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/state/channels_tests.rs",
+            "test": "state::channels::tests::answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself"
+          },
+          "reason": "The same five posts and five calls."
+        },
+        {
+          "line": 150,
+          "source": "assert.deepEqual(answeringInThread(list, 'root', me, new Set(['r2'])).map(a => a.name), ['Bo']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/state/channels_tests.rs",
+            "test": "state::channels::tests::answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself"
+          },
+          "reason": "The same five posts and five calls."
+        },
+        {
+          "line": 151,
+          "source": "assert.deepEqual(answeringInThread(list, 'root', new Set(['s', 'b'])).map(a => a.name), ['Cy'], 'the asker is left out');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/state/channels_tests.rs",
+            "test": "state::channels::tests::answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself"
+          },
+          "reason": "The same five posts and five calls."
+        },
+        {
+          "line": 152,
+          "source": "assert.deepEqual(answeringInThread(list, 'other', me).map(a => a.name), ['Eli', 'Fay']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/state/channels_tests.rs",
+            "test": "state::channels::tests::answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself"
+          },
+          "reason": "The same five posts and five calls."
+        },
+        {
+          "line": 153,
+          "source": "assert.deepEqual(answeringInThread(list, 'missing', me), []);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/state/channels_tests.rs",
+            "test": "state::channels::tests::answering_in_thread_queued_or_working_deliveries_in_the_thread_once_each_working_first_never_yourself"
+          },
+          "reason": "The same five posts and five calls."
+        },
+        {
+          "line": 176,
+          "source": "assert.ok(section.some(l => l.includes(`(post id ${root.id})`)), 'the root');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a turn on a reply does not list that reply again in its thread section; its siblings are there"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 177,
+          "source": "assert.ok(section.some(l => l.includes(`(post id ${earlier.id})`)), 'an earlier reply');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a turn on a reply does not list that reply again in its thread section; its siblings are there"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 178,
+          "source": "assert.ok(!section.some(l => l.includes(`(post id ${ask.id})`)), 'not the post being answered: the prompt shows it as the message');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a turn on a reply does not list that reply again in its thread section; its siblings are there"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 179,
+          "source": "assert.match(prompt, /which part do you take\\?/, 'which is still in the prompt, once, as the message');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a turn on a reply does not list that reply again in its thread section; its siblings are there"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 190,
+          "source": "assert.ok(section[0].includes(`(post id ${root.id})`), 'the root first');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a long thread keeps its root and newest replies, and says how many earlier ones are not shown"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 191,
+          "source": "assert.equal(section[1], `(6 earlier replies not shown; read_channel with thread ${root.id} reads them.)`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a long thread keeps its root and newest replies, and says how many earlier ones are not shown"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 192,
+          "source": "assert.equal(section.length, 2 + 19, 'root, the note line, the newest 19 replies');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a long thread keeps its root and newest replies, and says how many earlier ones are not shown"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 193,
+          "source": "assert.match(section.at(-1)!, /Note 25/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a long thread keeps its root and newest replies, and says how many earlier ones are not shown"
+          },
+          "reason": "Assertions unchanged."
+        },
+        {
+          "line": 194,
+          "source": "assert.doesNotMatch(section.join('\\n'), /Note 6 /);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/threadAnswers.test.ts",
+            "test": "ACH-196: a long thread keeps its root and newest replies, and says how many earlier ones are not shown"
+          },
+          "reason": "Assertions unchanged."
+        }
+      ],
+      "note": "The file now runs against the Rust core alone (startRust): the user's posts go over HTTP, the agents' tools over POST /api/comms with their own tokens, and each agent's turns are the stub engine's. What was synchronous in the harness is awaited; runner.sent[i].task is read from the state while that turn runs."
+    },
+    {
+      "file": "tests/usage.test.ts",
+      "originalSha256": "96350f2a369384eba1556709c6b1e373725299525fc68ac21fd8bc925520fc72",
+      "originalGitBlob": "419e83524e3fb5a66f0f3ec446c8b2a7a66b779f",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 17,
+          "source": "assert.ok(credentialBlob('{\"claudeAiOauth\":{\"accessToken\":\"t\",\"expiresAt\":1}}'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out"
+          }
+        },
+        {
+          "line": 18,
+          "source": "assert.ok(credentialBlob('{\"accessToken\":\"t\"}'));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out"
+          }
+        },
+        {
+          "line": 19,
+          "source": "assert.equal(credentialBlob('{\"accessToken\":\" \"}'), undefined);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out"
+          }
+        },
+        {
+          "line": 20,
+          "source": "assert.equal(credentialBlob('not json'), undefined);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out"
+          }
+        },
+        {
+          "line": 21,
+          "source": "assert.equal(expiredError({ accessToken: 'a', refreshToken: 'r' }).unavailable, false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out"
+          }
+        },
+        {
+          "line": 22,
+          "source": "assert.equal(expiredError({ accessToken: '', refreshToken: '' }).unavailable, true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out"
+          }
+        },
+        {
+          "line": 51,
+          "source": "assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent]), [[300, 7], [10_080, 33]]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::codex_usage_comes_from_app_server_answering_its_requests_on_the_way"
+          },
+          "reason": "The stand-in speaks the same app-server lines: it asks for the time before it answers the rate limits."
+        },
+        {
+          "line": 56,
+          "source": "await assert.rejects(fetchCodexUsage(bin, LOAD_BUDGET_MS), (error: UsageError) => error.unavailable && /codex login/.test(error.message));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::a_signed_out_codex_reads_as_unavailable_a_missing_one_too"
+          }
+        },
+        {
+          "line": 57,
+          "source": "await assert.rejects(fetchCodexUsage(null), (error: UsageError) => error.unavailable);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::a_signed_out_codex_reads_as_unavailable_a_missing_one_too"
+          }
+        },
+        {
+          "line": 75,
+          "source": "assert.equal(reads, 0, 'nothing is read until asked');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 80,
+          "source": "assert.equal(reads, 1, 'a forced read joins the one in flight');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 81,
+          "source": "assert.deepEqual(a.windows, b.windows);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 83,
+          "source": "assert.equal(reads, 1, 'a fresh read is kept');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 86,
+          "source": "assert.equal((await forced).windows[0].usedPercent, 20);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 87,
+          "source": "assert.equal(reads, 2);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 88,
+          "source": "assert.equal(tracker.has('codex'), false, 'an engine that is not installed has no usage');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_tracker_reads_lazily_keeps_a_read_and_joins_one_in_flight"
+          },
+          "reason": "A reader the test answers by hand, as the original's release()."
+        },
+        {
+          "line": 94,
+          "source": "assert.equal((await tracker.usage('claude')).windows.length, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::a_failed_read_keeps_the_last_windows_signing_out_clears_them"
+          }
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(failed.windows.length, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::a_failed_read_keeps_the_last_windows_signing_out_clears_them"
+          }
+        },
+        {
+          "line": 98,
+          "source": "assert.match(failed.error ?? '', /Could not reach/);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::a_failed_read_keeps_the_last_windows_signing_out_clears_them"
+          }
+        },
+        {
+          "line": 101,
+          "source": "assert.deepEqual([out.windows, out.unavailable], [[], true]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::a_failed_read_keeps_the_last_windows_signing_out_clears_them"
+          }
+        },
+        {
+          "line": 103,
+          "source": "assert.equal((await tracker.usage('claude', true)).error, 'Could not read usage.', 'only our own messages reach the footer');",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::a_failed_read_keeps_the_last_windows_signing_out_clears_them"
+          },
+          "reason": "The original's reader threw a plain Error holding a token and the footer got 'Could not read usage.'. A Rust reader can only answer a UsageError (the Reader type), so no other text can reach the footer; the test checks the fallback words where Rust uses them (reading_here, an engine with no reader)."
+        },
+        {
+          "line": 115,
+          "source": "assert.equal(response.status, 200);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 117,
+          "source": "assert.deepEqual(Object.keys(body).sort(), ['updatedAt', 'windows']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 118,
+          "source": "assert.deepEqual(body.windows, [{ usedPercent: 12, minutes: 300, resetsAt: 1_800_000_000_000 }]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 120,
+          "source": "assert.equal(reads, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 121,
+          "source": "assert.equal((await fetch(url('/api/usage/claude/refresh'), { method: 'POST' })).status, 200);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 122,
+          "source": "assert.equal(reads, 2);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 124,
+          "source": "assert.equal(crossOrigin.status, 403, 'a page elsewhere cannot make the server read again');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 125,
+          "source": "assert.equal((await fetch(url('/api/usage/codex'))).status, 404);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 126,
+          "source": "assert.equal((await fetch(url('/api/usage/nope'))).status, 404);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_usage_route_returns_windows_only_refreshes_on_post_and_404s_an_engine_without_usage"
+          },
+          "reason": "The core's routes behind the front door with a counted reader; the same requests, the POSTs with no Origin as the original's. Added: the refused cross-origin POST did not read."
+        },
+        {
+          "line": 154,
+          "source": "assert.deepEqual(JSON.parse(fs.readFileSync(argvLog, 'utf8')), ['usage', '--json']);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed"
+          },
+          "reason": "The stand-in reads stdin to its end before it answers, so an open stdin would time the read out; it prints the recorded tests/fixtures/antigravity/usage.json."
+        },
+        {
+          "line": 155,
+          "source": "assert.equal(windows.length, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed"
+          },
+          "reason": "The stand-in reads stdin to its end before it answers, so an open stdin would time the read out; it prints the recorded tests/fixtures/antigravity/usage.json."
+        },
+        {
+          "line": 156,
+          "source": "assert.equal(windows[0].minutes, 10_080);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed"
+          },
+          "reason": "The stand-in reads stdin to its end before it answers, so an open stdin would time the read out; it prints the recorded tests/fixtures/antigravity/usage.json."
+        },
+        {
+          "line": 159,
+          "source": "await assert.rejects(fetchAntigravityUsage(signedOut, LOAD_BUDGET_MS), (error: UsageError) => error.unavailable && /agy/.test(error.message));",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed"
+          },
+          "reason": "The stand-in reads stdin to its end before it answers, so an open stdin would time the read out; it prints the recorded tests/fixtures/antigravity/usage.json."
+        },
+        {
+          "line": 162,
+          "source": "await assert.rejects(fetchAntigravityUsage(transient, LOAD_BUDGET_MS), (error: UsageError) => !error.unavailable);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed"
+          },
+          "reason": "The stand-in reads stdin to its end before it answers, so an open stdin would time the read out; it prints the recorded tests/fixtures/antigravity/usage.json."
+        },
+        {
+          "line": 164,
+          "source": "await assert.rejects(fetchAntigravityUsage(null), (error: UsageError) => error.unavailable);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed"
+          },
+          "reason": "The stand-in reads stdin to its end before it answers, so an open stdin would time the read out; it prints the recorded tests/fixtures/antigravity/usage.json."
+        },
+        {
+          "line": 168,
+          "source": "assert.equal(tracker.has('antigravity'), true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_route_serves_antigravity_usage_read_from_agy_usage_json"
+          },
+          "reason": "The tracker's reader is usage_read::read_antigravity on the stand-in, as the original's default reader ran the engine's path."
+        },
+        {
+          "line": 174,
+          "source": "assert.equal(res.status, 200);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_route_serves_antigravity_usage_read_from_agy_usage_json"
+          },
+          "reason": "The tracker's reader is usage_read::read_antigravity on the stand-in, as the original's default reader ran the engine's path."
+        },
+        {
+          "line": 176,
+          "source": "assert.equal(body.windows.length, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_route_serves_antigravity_usage_read_from_agy_usage_json"
+          },
+          "reason": "The tracker's reader is usage_read::read_antigravity on the stand-in, as the original's default reader ran the engine's path."
+        },
+        {
+          "line": 177,
+          "source": "assert.equal(Math.round(body.windows[0].usedPercent), 38);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_route_serves_antigravity_usage_read_from_agy_usage_json"
+          },
+          "reason": "The tracker's reader is usage_read::read_antigravity on the stand-in, as the original's default reader ran the engine's path."
+        },
+        {
+          "line": 178,
+          "source": "assert.ok(typeof body.updatedAt === 'number');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_route_serves_antigravity_usage_read_from_agy_usage_json"
+          },
+          "reason": "The tracker's reader is usage_read::read_antigravity on the stand-in, as the original's default reader ran the engine's path."
+        },
+        {
+          "line": 179,
+          "source": "assert.equal((await fetch(`http://127.0.0.1:${port}/api/usage/antigravity/refresh`, { method: 'POST' })).status, 200);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/usage_tracker_tests.rs",
+            "test": "core_runtime::usage_tracker::tests::the_route_serves_antigravity_usage_read_from_agy_usage_json"
+          },
+          "reason": "The tracker's reader is usage_read::read_antigravity on the stand-in, as the original's default reader ran the engine's path."
+        },
+        {
+          "line": 187,
+          "source": "assert.match(footer, /const ENGINES:\\s*EngineKind\\[\\]\\s*=\\s*\\['claude',\\s*'codex',\\s*'antigravity'\\]/);",
+          "disposition": "retained-ui",
+          "coverage": {
+            "file": "tests/usage.test.ts",
+            "test": "UsageFooter reads limits for claude, codex and antigravity"
+          },
+          "reason": "A source check of web/ui/UsageFooter.tsx; unchanged."
+        },
+        {
+          "line": 198,
+          "source": "assert.equal(more.length, 0);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 199,
+          "source": "assert.deepEqual(weekly, { usedPercent: 100, minutes: 10_080, resetsAt: Date.parse('2026-12-08T21:28:34Z') });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 201,
+          "source": "assert.deepEqual(parseAntigravityQuotaText(AGY_QUOTA_LINE, now), { usedPercent: 100, minutes: 10_080, resetsAt: now + QUOTA_MS });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 202,
+          "source": "assert.deepEqual(parseAntigravityQuotaText('Individual quota reached. Resets in 5d 1h', now), { usedPercent: 100, minutes: 10_080, resetsAt: now + (5 * 24 + 1) * 3_600_000 });",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 203,
+          "source": "assert.deepEqual(parseAntigravityQuotaText('Individual quota reached.', now), { usedPercent: 100, minutes: 10_080 }, 'no time given: no reset');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 204,
+          "source": "assert.equal(parseAntigravityQuotaText('The migration ran; 48,120 rows.', now), null);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 208,
+          "source": "assert.equal(read.usedPercent, 100);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 209,
+          "source": "assert.equal(read.minutes, 10_080);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 210,
+          "source": "assert.ok(read.resetsAt && Math.abs(read.resetsAt - (Date.now() + QUOTA_MS)) < 60_000);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/usage_read_tests.rs",
+            "test": "usage_read::tests::agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line"
+          },
+          "reason": "Date.parse('2026-12-08T21:28:34Z') = 1796765314000; Date.UTC(2026, 11, 3, 20, 0) = 1796328000000."
+        },
+        {
+          "line": 230,
+          "source": "assert.equal(slot(), undefined);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/user_work_tests.rs",
+            "test": "core_runtime::turns::user_work_tests::an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it"
+          },
+          "reason": "The turn ends through the core's own GlueHost (glue.turn_end) to the usage board, as manager.ts engineLimitNoted was wired; the slot is read with tracker.cached."
+        },
+        {
+          "line": 239,
+          "source": "assert.equal(noted?.usedPercent, 100, 'limit reached, at once');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/user_work_tests.rs",
+            "test": "core_runtime::turns::user_work_tests::an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it"
+          },
+          "reason": "The turn ends through the core's own GlueHost (glue.turn_end) to the usage board, as manager.ts engineLimitNoted was wired; the slot is read with tracker.cached."
+        },
+        {
+          "line": 240,
+          "source": "assert.ok(noted.resetsAt && noted.resetsAt >= before + QUOTA_MS && noted.resetsAt <= Date.now() + QUOTA_MS);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/user_work_tests.rs",
+            "test": "core_runtime::turns::user_work_tests::an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it"
+          },
+          "reason": "The turn ends through the core's own GlueHost (glue.turn_end) to the usage board, as manager.ts engineLimitNoted was wired; the slot is read with tracker.cached."
+        },
+        {
+          "line": 241,
+          "source": "assert.equal(reads, 0, 'from the turn, not a read');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/user_work_tests.rs",
+            "test": "core_runtime::turns::user_work_tests::an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it"
+          },
+          "reason": "The turn ends through the core's own GlueHost (glue.turn_end) to the usage board, as manager.ts engineLimitNoted was wired; the slot is read with tracker.cached."
+        },
+        {
+          "line": 244,
+          "source": "assert.equal(reads, 1);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/user_work_tests.rs",
+            "test": "core_runtime::turns::user_work_tests::an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it"
+          },
+          "reason": "The turn ends through the core's own GlueHost (glue.turn_end) to the usage board, as manager.ts engineLimitNoted was wired; the slot is read with tracker.cached."
+        },
+        {
+          "line": 245,
+          "source": "assert.deepEqual(usage.windows, [{ usedPercent: 38, minutes: 10_080 }]);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/user_work_tests.rs",
+            "test": "core_runtime::turns::user_work_tests::an_agy_turn_that_hits_the_quota_shows_the_limit_at_once_the_next_read_replaces_it"
+          },
+          "reason": "The turn ends through the core's own GlueHost (glue.turn_end) to the usage board, as manager.ts engineLimitNoted was wired; the slot is read with tracker.cached."
+        }
+      ],
+      "note": "ACH-532 (e5-ledger.json) ported the parsing cases; these are the tests it left as retained-backend. The stand-in engines are /bin/sh scripts where the originals were node scripts."
+    },
+    {
+      "file": "tests/terminals.test.ts",
+      "originalSha256": "73978ab61fa94dc593339ee2bc1be70d1cac0b679d19d1351a7b2f394c363c90",
+      "originalGitBlob": "5dcf2c45f4f56d400c372f251782314a68dcc0f7",
+      "action": "deleted-after-exact-port",
+      "assertions": [
+        {
+          "line": 90,
+          "source": "assert.equal(created.status, 201);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 92,
+          "source": "assert.equal(info.projectId, project.id);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 93,
+          "source": "assert.equal(info.cwd, folder);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 94,
+          "source": "assert.equal(info.shell, 'sh');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 95,
+          "source": "assert.deepEqual((await app.call('GET', '/api/terminals')).data, [info]);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 100,
+          "source": "assert.equal(cwd, fs.realpathSync(folder));",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 126,
+          "source": "assert.equal(await closed, 1000);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 127,
+          "source": "assert.deepEqual(term.controls, [{ type: 'exit', exitCode: 3 }]);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 128,
+          "source": "assert.deepEqual((await app.call('GET', '/api/terminals')).data, []);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 143,
+          "source": "assert.equal((await app.call('DELETE', `/api/terminals/${one.id}`)).status, 204);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 145,
+          "source": "assert.deepEqual(((await app.call('GET', '/api/terminals')).data as TerminalInfo[]).map(t => t.id), [two.id]);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 146,
+          "source": "assert.equal((await app.call('DELETE', `/api/terminals/${one.id}`)).status, 404);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 148,
+          "source": "assert.equal((await app.call('DELETE', `/api/projects/${project.id}`)).status, 204);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 149,
+          "source": "assert.deepEqual((await app.call('GET', '/api/terminals')).data, []);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 158,
+          "source": "assert.equal((await app.call('POST', '/api/terminals', { projectId: 'nope' })).status, 404);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 163,
+          "source": "assert.equal(missing.status, 409);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 164,
+          "source": "assert.match((missing.data as { error: string }).error, /folder is missing/);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 181,
+          "source": "assert.equal(code, 4404);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 207,
+          "source": "assert.deepEqual(await nextTerminals(1), []);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 209,
+          "source": "assert.deepEqual(await nextTerminals(2), [info]);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 211,
+          "source": "assert.deepEqual(await nextTerminals(3), []);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 231,
+          "source": "assert.equal(split.cwd, path.join(folder, 'sub dir'));",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 235,
+          "source": "assert.equal(cwd, fs.realpathSync(path.join(folder, 'sub dir')));",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 240,
+          "source": "assert.equal(((await app.call('POST', '/api/terminals', { projectId: project.id, from: source.id })).data as TerminalInfo).cwd, folder);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 241,
+          "source": "assert.equal(((await app.call('POST', '/api/terminals', { projectId: other.project.id, from: source.id })).data as TerminalInfo).cwd, other.folder);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 264,
+          "source": "assert.deepEqual(busy, { [working.id]: 'sleep' });",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/terminals.test.ts",
+            "test": "the test of the same title"
+          },
+          "reason": "tests/contract/terminals.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. Each of these 26 assertion lines is in it verbatim (compared with whitespace removed); only the rig differs (the run's server, the user's key on the sockets)."
+        },
+        {
+          "line": 282,
+          "source": "assert.equal(env.TERM, 'xterm-256color');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        },
+        {
+          "line": 283,
+          "source": "assert.equal(env.COLORTERM, 'truecolor');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        },
+        {
+          "line": 284,
+          "source": "assert.equal(env.TERM_PROGRAM, 'PodCode');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        },
+        {
+          "line": 285,
+          "source": "assert.equal(env.PWD, '/work/here');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        },
+        {
+          "line": 286,
+          "source": "assert.equal(env.LANG, 'en_US.UTF-8');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        },
+        {
+          "line": 287,
+          "source": "assert.equal(env.HOME_KEEP, 'kept');",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        },
+        {
+          "line": 289,
+          "source": "assert.equal(env[gone], undefined, gone);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/terminals.rs",
+            "test": "terminals::tests::a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from"
+          },
+          "reason": "The same starting environment, name for name; shell_env takes it as an argument where shellEnv read process.env."
+        }
+      ]
+    },
+    {
+      "file": "tests/usageContract.test.ts",
+      "originalSha256": "55d2b39deb12f7df7f43ab38c2d6e552a2abc808b32d236a729593884752d793",
+      "originalGitBlob": "3c6e083df2bf12b3ce05d2fc40fc0242f83a7909",
+      "action": "kept-unmodified",
+      "assertions": [
+        {
+          "line": 28,
+          "source": "await assert.rejects(fetchClaudeUsage({ contract: true }), (error: UsageError) => error.message === CONTRACT_NO_READ && error.unavailable);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 33,
+          "source": "await assert.rejects(fetchClaudeUsage({ contract: true, security: signedOut.bin }), (error: UsageError) => error.unavailable && /claude auth login/.test(error.message));",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 34,
+          "source": "assert.match(signedOut.calls()[0], /^find-generic-password -s Claude Code-credentials -w$/);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 37,
+          "source": "await assert.rejects(fetchClaudeUsage({ contract: true, security: expired.bin }), (error: UsageError) => !error.unavailable && /next Claude message/.test(error.message));",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 40,
+          "source": "await assert.rejects(fetchClaudeUsage({ contract: true, security: valid.bin }), (error: UsageError) => error.message === CONTRACT_NO_READ);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 41,
+          "source": "assert.equal(valid.calls().length, 1);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 56,
+          "source": "assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent]), [[300, 42], [10_080, 7]]);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 57,
+          "source": "assert.equal(seen.authorization, 'Bearer contract-test-token');",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 66,
+          "source": "assert.deepEqual(taken?.usage, { security: '/tmp/fake-security', claudeUsageUrl: 'http://127.0.0.1:9/usage' });",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 67,
+          "source": "assert.equal(env[CONTRACT_SECURITY_ENV], undefined, 'no child inherits the stand-ins');",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 68,
+          "source": "assert.equal(env[CONTRACT_CLAUDE_USAGE_URL_ENV], undefined);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 71,
+          "source": "assert.deepEqual(takeContract(remote, { desktop: false, source: SOURCE })?.usage, {}, 'a real host is never a stand-in');",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 74,
+          "source": "assert.equal(takeContract(off, { desktop: false, source: SOURCE }), null);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        },
+        {
+          "line": 75,
+          "source": "assert.equal(off[CONTRACT_SECURITY_ENV], undefined, 'taken out even when contract mode is off');",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+        }
+      ]
+    },
+    {
+      "file": "tests/usageRust.test.ts",
+      "originalSha256": "42d8d024b54e950f956bd434aa0857707f1e8f3eacb719ba67627861e62ae37b",
+      "originalGitBlob": "8c51d650e05b01e6f1a04dd0adbae32b1f2ec230",
+      "action": "kept-unmodified",
+      "assertions": [
+        {
+          "line": 39,
+          "source": "assert.deepEqual(windows, [{ usedPercent: 7, minutes: 300, resetsAt: 1800000000000 }, { usedPercent: 33, minutes: 10_080, model: 'gpt-x' }]);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 40,
+          "source": "assert.deepEqual(door.seen, [{ url: '/api/usage/codex/read', key: KEY }]);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 49,
+          "source": "await assert.rejects(readThroughRust({ base: door.base, key: () => KEY }, 'codex'), (error: UsageError) => error instanceof UsageError && error.unavailable && error.message === 'Sign in with codex login, then refresh usage.');",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 65,
+          "source": "assert.equal(await readThroughRust({ base: door.base, key: () => KEY }, 'claude'), null);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 72,
+          "source": "assert.equal(await readThroughRust({ base: door.base, key: () => undefined }, 'claude'), null, 'no key: nothing is asked');",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 73,
+          "source": "assert.equal(door.seen.length, 0);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 83,
+          "source": "assert.deepEqual(await tracker.usage('claude', true), { windows: [], error: CONTRACT_NO_READ, unavailable: true });",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 84,
+          "source": "assert.deepEqual(await tracker.usage('codex', true), { windows: [], error: 'Codex is not installed.', unavailable: true });",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 85,
+          "source": "assert.deepEqual(door.seen.map(s => s.url), ['/api/usage/claude/read', '/api/usage/codex/read']);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 97,
+          "source": "assert.deepEqual(first.windows, [{ usedPercent: 42, minutes: 300 }]);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        },
+        {
+          "line": 100,
+          "source": "assert.deepEqual([second.windows, second.error, second.unavailable], [[{ usedPercent: 42, minutes: 300 }], 'Claude usage updates after your next Claude message.', undefined]);",
+          "disposition": "kept-for-typescript-rollback",
+          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+        }
+      ]
+    },
+    {
+      "file": "tests/userAuth.test.ts",
+      "originalSha256": "3d7c41b29b0be5f14160f852b1807ff447e700eaedbfcdaae8903cc1670591de",
+      "originalGitBlob": "8d9297f4a8001f978e02caee03b3c56693855a1e",
+      "action": "trimmed-or-retargeted",
+      "assertions": [
+        {
+          "line": 41,
+          "source": "assert.deepEqual(layers.flatMap(l => paths(l.route!.path)).filter(p => typeof p !== 'string'), [], 'every route path is a string');",
+          "disposition": "retired-with-typescript-server",
+          "reason": "A guard on the walk of Express's router stack (every registered path is a string, so none escapes the walk). There is no router stack to walk on the Rust core: the routes swept are tests/contract/routes.json's, each a string by its schema."
+        },
+        {
+          "line": 44,
+          "source": "assert.ok(routes.length > 60, `found ${routes.length} routes`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "the route list is the app's; health says only what a script may know; an agent's tool call is judged by its own check"
+          },
+          "reason": "The same bound, on routes.json's list (the one the contract sweep uses)."
+        },
+        {
+          "line": 57,
+          "source": "if (isOpenRoute(method, route)) { open.push(`${method} ${route}`); assert.ok(!keyRefused, `${method} ${route} is open`); }",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "every /api route needs the key but the open few; with it, none is refused (a new route cannot skip the check)"
+          },
+          "reason": "The same sweep and assertions over routes.json; isOpenRoute and OPEN_ROUTES are routes.json's `open` list."
+        },
+        {
+          "line": 67,
+          "source": "assert.notEqual(withKey.headers.get('www-authenticate'), 'PodCode-User', `${method} ${route} with the key`);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "every /api route needs the key but the open few; with it, none is refused (a new route cannot skip the check)"
+          },
+          "reason": "The same sweep and assertions over routes.json; isOpenRoute and OPEN_ROUTES are routes.json's `open` list."
+        },
+        {
+          "line": 70,
+          "source": "assert.deepEqual(refused, [], 'every other route refuses without the key');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "every /api route needs the key but the open few; with it, none is refused (a new route cannot skip the check)"
+          },
+          "reason": "The same sweep and assertions over routes.json; isOpenRoute and OPEN_ROUTES are routes.json's `open` list."
+        },
+        {
+          "line": 71,
+          "source": "assert.deepEqual(open.sort(), OPEN_ROUTES.filter(r => r.includes(' /api/')).sort(), 'the open routes are exactly the listed ones');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "every /api route needs the key but the open few; with it, none is refused (a new route cannot skip the check)"
+          },
+          "reason": "The same sweep and assertions over routes.json; isOpenRoute and OPEN_ROUTES are routes.json's `open` list."
+        },
+        {
+          "line": 74,
+          "source": "assert.equal((await fetch(`${base}/api/state`, { headers })).status, 401);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "every /api route needs the key but the open few; with it, none is refused (a new route cannot skip the check)"
+          },
+          "reason": "The same sweep and assertions over routes.json; isOpenRoute and OPEN_ROUTES are routes.json's `open` list."
+        },
+        {
+          "line": 81,
+          "source": "assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { ok: true, busyAgents: 0, askingUser: 0, queued: 0, held: 0, window: true, rendererError: null });",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "the route list is the app's; health says only what a script may know; an agent's tool call is judged by its own check"
+          },
+          "reason": "Assertions unchanged, on the Rust core alone."
+        },
+        {
+          "line": 84,
+          "source": "assert.notEqual(comms.headers.get('www-authenticate'), 'PodCode-User', 'judged by its own Bearer check');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "the route list is the app's; health says only what a script may know; an agent's tool call is judged by its own check"
+          },
+          "reason": "Assertions unchanged, on the Rust core alone."
+        },
+        {
+          "line": 94,
+          "source": "assert.equal((await fetch(`${base}/login?code=nope`)).status, 403);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 97,
+          "source": "assert.equal(signIn.status, 200);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 98,
+          "source": "assert.match(signIn.headers.get('set-cookie')!, /Max-Age=0/);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 99,
+          "source": "assert.equal(signIn.headers.get('referrer-policy'), 'no-referrer');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 100,
+          "source": "assert.equal(signIn.headers.get('cache-control'), 'no-store');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 102,
+          "source": "assert.ok(!html.includes(key.token));",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 103,
+          "source": "assert.match(html, /serviceWorker.register/);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 104,
+          "source": "assert.match(html, /location.replace\\(\"\\/issues\"\\)/);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 107,
+          "source": "assert.equal((await fetch(`${base}/api/state`, { headers: { cookie: `${USER_COOKIE}=${stolen}` } })).status, 401);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 109,
+          "source": "assert.equal((await fetch(`${base}/api/state`, { headers: { [USER_HEADER]: token } })).status, 200);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 110,
+          "source": "assert.equal((await fetch(`${base}/login?code=${code}`)).status, 403);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 113,
+          "source": "assert.match(await again.text(), /location.replace\\(\"\\/\"\\)/);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 116,
+          "source": "assert.equal(worker.status, 200);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 117,
+          "source": "assert.match(worker.headers.get('content-type')!, /javascript/);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "browser sign-in never issues a usable cookie or the desktop key; legacy cookies cannot be replayed"
+          },
+          "reason": "Each assertion is there verbatim; the sign-in codes are read from the server's own output (t.loginCode) where the original called key.newLoginCode()."
+        },
+        {
+          "line": 129,
+          "source": "assert.equal(((await (await fetch(`${base}/api/health`)).json()) as { window: boolean }).window, false, 'no window yet');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 131,
+          "source": "assert.equal((await fetch(`${base}/login?code=${first}`, { redirect: 'manual' })).status, 200);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 132,
+          "source": "assert.equal(printed.length, 1);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 133,
+          "source": "assert.equal((await fetch(`${base}/login?code=${printed[0]}`, { redirect: 'manual' })).status, 200, 'the next code works for a second browser');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 134,
+          "source": "assert.equal((await fetch(`${base}/login?code=${first}`, { redirect: 'manual' })).status, 403, 'the first is still used up');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 135,
+          "source": "assert.equal(((await (await fetch(`${base}/api/health`)).json()) as { window: boolean }).window, false, 'the window flag waits for an authenticated request');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 137,
+          "source": "assert.equal(((await (await fetch(`${base}/api/health`)).json()) as { window: boolean }).window, true);",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "a used sign-in code prints the next one, for another browser (Rhea L3); health says no window until one signs in"
+          },
+          "reason": "The same steps. Line 132 (one next code was printed) is `await t.loginCode(first)`, which waits for a printed code other than the first and fails if none comes."
+        },
+        {
+          "line": 152,
+          "source": "assert.equal(await open(`ws://${host}/ws`), 'refused');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "the app socket and terminal sockets need the key too"
+          },
+          "reason": "Verbatim."
+        },
+        {
+          "line": 153,
+          "source": "assert.equal(await open(`ws://${host}/ws/terminal/t1`), 'refused');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "the app socket and terminal sockets need the key too"
+          },
+          "reason": "Verbatim."
+        },
+        {
+          "line": 154,
+          "source": "assert.equal(await open(`ws://${host}/ws`, { [USER_HEADER]: key.token }), 'open');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "the app socket and terminal sockets need the key too"
+          },
+          "reason": "Verbatim."
+        },
+        {
+          "line": 155,
+          "source": "assert.equal(await open(`ws://${host}/ws`, { cookie: `${USER_COOKIE}=${key.token}` }), 'refused');",
+          "disposition": "retained-contract",
+          "coverage": {
+            "file": "tests/contract/userAuth.test.ts",
+            "test": "the app socket and terminal sockets need the key too"
+          },
+          "reason": "Verbatim."
+        },
+        {
+          "line": 164,
+          "source": "assert.equal((await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/state`)).status, 401);",
+          "disposition": "ported-equivalent-guard",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/runtime_tests.rs",
+            "test": "core_runtime::runtime::tests::an_api_made_without_a_key_refuses_everything_rather_than_being_open"
+          },
+          "reason": "createApp(manager) with no auth object is the TypeScript way to have no key. The Rust equivalent is the front door's Context made with no user key: /api/state answers 401 with any key, none, or an empty one."
+        },
+        {
+          "line": 171,
+          "source": "assert.equal(key.allows({ [USER_HEADER]: session }), true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/user_sessions_tests.rs",
+            "test": "user_sessions::tests::browser_sessions_expire"
+          }
+        },
+        {
+          "line": 173,
+          "source": "assert.equal(key.redeemSocketTicket(ticket, '/ws/terminal/x', 'http://127.0.0.1:5174'), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/socket_auth_tests.rs",
+            "test": "core_runtime::socket_auth::tests::socket_tickets_are_short_lived_single_use_path_and_origin_bound"
+          },
+          "reason": "The original's own paths and Origins."
+        },
+        {
+          "line": 174,
+          "source": "assert.equal(key.redeemSocketTicket(ticket, '/ws', 'http://127.0.0.1:9999'), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/socket_auth_tests.rs",
+            "test": "core_runtime::socket_auth::tests::socket_tickets_are_short_lived_single_use_path_and_origin_bound"
+          },
+          "reason": "The original's own paths and Origins."
+        },
+        {
+          "line": 175,
+          "source": "assert.equal(key.redeemSocketTicket(ticket, '/ws', undefined), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/socket_auth_tests.rs",
+            "test": "core_runtime::socket_auth::tests::socket_tickets_are_short_lived_single_use_path_and_origin_bound"
+          },
+          "reason": "The original's own paths and Origins."
+        },
+        {
+          "line": 176,
+          "source": "assert.equal(key.redeemSocketTicket(ticket, '/ws', 'http://127.0.0.1:5174'), true);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/socket_auth_tests.rs",
+            "test": "core_runtime::socket_auth::tests::socket_tickets_are_short_lived_single_use_path_and_origin_bound"
+          },
+          "reason": "The original's own paths and Origins."
+        },
+        {
+          "line": 177,
+          "source": "assert.equal(key.redeemSocketTicket(ticket, '/ws', 'http://127.0.0.1:5174'), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/socket_auth_tests.rs",
+            "test": "core_runtime::socket_auth::tests::socket_tickets_are_short_lived_single_use_path_and_origin_bound"
+          },
+          "reason": "The original's own paths and Origins."
+        },
+        {
+          "line": 182,
+          "source": "assert.equal(key.allows({ [USER_HEADER]: session }), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/user_sessions_tests.rs",
+            "test": "user_sessions::tests::browser_sessions_expire"
+          },
+          "reason": "The clock moved by 12 * 60 * 60 * 1000 + 1 ms."
+        },
+        {
+          "line": 183,
+          "source": "assert.equal(key.redeemSocketTicket(expires, '/ws', 'http://localhost:5174'), false);",
+          "disposition": "ported-exact-vectors",
+          "coverage": {
+            "file": "rust/podcode-core/src/core/socket_auth_tests.rs",
+            "test": "core_runtime::socket_auth::tests::socket_tickets_are_short_lived_single_use_path_and_origin_bound"
+          },
+          "reason": "Redeemed 12 hours and a millisecond after it was issued."
+        },
+        {
+          "line": 184,
+          "source": "assert.equal(key.allows({ [USER_HEADER]: key.token }), true, 'Electron run key is unchanged');",
+          "disposition": "retired-with-typescript-server",
+          "reason": "UserKey.allows judged the Electron run key and browser sessions through one clock, so the original checked the key outlives a session. In Rust the run's key is a constant the front door's Context holds (family.rs) and sessions are a separate store (user_sessions.rs): no clock reaches the key. That the key works is every keyed request of tests/contract/userAuth.test.ts."
+        },
+        {
+          "line": 268,
+          "source": "assert.equal(await evaluate(\"fetch('/api/state').then(r => r.status)\"), 200);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 269,
+          "source": "assert.equal(await evaluate(\"new Promise(resolve => { const i = new Image(); i.onload = () => resolve(true); i.onerror = () => resolve(false); i.src = '/api/test-image'; })\"), true);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 271,
+          "source": "assert.equal(await evaluate(\"new Promise(resolve => { const f = document.createElement('iframe'); f.src = '/api/test-download'; f.onload = () => resolve(f.contentDocument.body.innerText); document.body.append(f); })\"), 'private download');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 274,
+          "source": "assert.equal(await evaluate(\"fetch('/api/state').then(r => r.status)\"), 200, 'worker session survives reload');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 282,
+          "source": "assert.ok(observed.slice(beforeReload).some(r => r.url === '/api/test-download'));",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 283,
+          "source": "assert.ok(observed.slice(beforeReload).every(r => r.auth === undefined), 'ambiguous API reload receives no auth');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 287,
+          "source": "assert.match(issued.ticket, /^[a-f0-9]{64}$/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 289,
+          "source": "assert.equal(await openTicket(issued.ticket), true, 'browser socket accepts minted protocol ticket');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 290,
+          "source": "assert.equal(await openTicket(issued.ticket), false, 'socket ticket cannot be replayed');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 293,
+          "source": "assert.equal(capturedCookie, '', 'untrusted same-host server receives no browser credential');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 294,
+          "source": "assert.equal(await evaluate(\"indexedDB.databases().then(d => d.some(x => x.name === 'podcode-browser-auth'))\"), false, 'storage is port isolated');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 295,
+          "source": "assert.equal(await evaluate(`fetch('${base}/api/state').then(r => r.status).catch(() => 'blocked')`), 'blocked', 'hostile origin cannot read API');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 296,
+          "source": "assert.equal((await fetch(`${base}/api/state`, { headers: { cookie: capturedCookie } })).status, 401, 'server cannot replay collected cookies');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 302,
+          "source": "assert.ok(requests.length, `${probe} reached API (not merely CORS-blocked)`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 303,
+          "source": "assert.ok(requests.every(r => r.auth === undefined), `${probe}: server must receive NO auth: ${JSON.stringify(requests)}`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 304,
+          "source": "if (hostileMetadata) assert.ok(requests.every(r => r.site !== 'same-origin'), `${probe}: original hostile metadata is not laundered`);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 324,
+          "source": "assert.equal(await evaluate(\"fetch('/api/state').then(r => r.status)\"), 200, 'returning to trusted origin still works');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 331,
+          "source": "assert.equal(popup.result.value, true, 'hostile popup was actually opened');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 343,
+          "source": "assert.equal(await evaluate(\"fetch('/api/state').then(r => r.status)\"), 200, 'Vite-style proxy login and fetch');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 344,
+          "source": "assert.equal(await evaluate(\"new Promise(resolve => { const i = new Image(); i.onload = () => resolve(true); i.onerror = () => resolve(false); i.src = '/api/test-image'; })\"), true, 'Vite-style native image');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 345,
+          "source": "assert.equal(await evaluate(`fetch('/api/auth/socket-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: '/ws' }) }).then(r => r.json()).then(({ ticket }) => new Promise(resolve => { const ws = new WebSocket('ws://${proxyHost}/ws', 'podcode-ticket.' + ticket); ws.onopen = () => { ws.close(); resolve(true); }; ws.onerror = () => resolve(false); }))`), true, 'Vite-style socket upgrade');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay"
+          },
+          "reason": "Every assertion unchanged, in a real headless Chromium against the Rust core. The page's origin is a local server that notes what each /api request carried and hands it to the core; the three test-only resources answer only when the core accepts the same request's credentials on /api/state (the original put them behind the Express API middleware), else the core's refusal goes back. Socket upgrades are tunnelled to the core as they came. Sign-in codes are read from the core's output."
+        },
+        {
+          "line": 365,
+          "source": "assert.equal(worker.status, 200, 'worker serves even when the checkout is in a dot-directory');",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "ACH-129: worker and app shell work in dot-directories, and shell cannot be framed off-origin"
+          },
+          "reason": "Assertions unchanged; the built app's folder is in a dot-directory and given to the core as its asset root."
+        },
+        {
+          "line": 366,
+          "source": "assert.match(await worker.text(), /self.addEventListener/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "ACH-129: worker and app shell work in dot-directories, and shell cannot be framed off-origin"
+          },
+          "reason": "Assertions unchanged; the built app's folder is in a dot-directory and given to the core as its asset root."
+        },
+        {
+          "line": 369,
+          "source": "assert.equal(shell.status, 200);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "ACH-129: worker and app shell work in dot-directories, and shell cannot be framed off-origin"
+          },
+          "reason": "Assertions unchanged; the built app's folder is in a dot-directory and given to the core as its asset root."
+        },
+        {
+          "line": 370,
+          "source": "assert.match(await shell.text(), /<title>PodCode/);",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "ACH-129: worker and app shell work in dot-directories, and shell cannot be framed off-origin"
+          },
+          "reason": "Assertions unchanged; the built app's folder is in a dot-directory and given to the core as its asset root."
+        },
+        {
+          "line": 371,
+          "source": "assert.equal(shell.headers.get('content-security-policy'), \"frame-ancestors 'self'\");",
+          "disposition": "retained-against-native",
+          "coverage": {
+            "file": "tests/userAuth.test.ts",
+            "test": "ACH-129: worker and app shell work in dot-directories, and shell cannot be framed off-origin"
+          },
+          "reason": "Assertions unchanged; the built app's folder is in a dot-directory and given to the core as its asset root."
+        }
+      ],
+      "note": "tests/contract/userAuth.test.ts is this file's port (ACH-256) and runs on every contract target, the Rust core alone included. What it did not carry now runs here against the Rust core (startRust), or in podcode-core's own tests."
+    }
+  ]
+}

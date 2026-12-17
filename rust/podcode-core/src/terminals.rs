@@ -837,6 +837,27 @@ mod tests {
         assert_eq!(osc7_folder(b"no escape"), None);
     }
 
+    /// tests/terminals.test.ts:271-295 (R14 final, ACH-556): the original's own environment, name for
+    /// name: started from Ghostty inside tmux under Electron and npm, with no locale set.
+    #[test]
+    fn a_new_shell_does_not_inherit_the_terminal_podcode_was_started_from() {
+        let from = [
+            ("TERM", "xterm-ghostty"), ("TERM_PROGRAM", "ghostty"), ("TERM_PROGRAM_VERSION", "1.2"), ("GHOSTTY_RESOURCES_DIR", "/x"),
+            ("TMUX", "/tmp/tmux"), ("ELECTRON_RUN_AS_NODE", "1"), ("npm_config_prefix", "/y"), ("ITERM_SESSION_ID", "z"), ("HOME_KEEP", "kept"),
+        ];
+        let env = shell_env("/work/here", from.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        let get = |k: &str| env.iter().find(|(name, _)| name == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("TERM"), Some("xterm-256color"));
+        assert_eq!(get("COLORTERM"), Some("truecolor"));
+        assert_eq!(get("TERM_PROGRAM"), Some("PodCode"));
+        assert_eq!(get("PWD"), Some("/work/here"));
+        assert_eq!(get("LANG"), Some("en_US.UTF-8"));
+        assert_eq!(get("HOME_KEEP"), Some("kept"));
+        for gone in ["TERM_PROGRAM_VERSION", "GHOSTTY_RESOURCES_DIR", "TMUX", "ELECTRON_RUN_AS_NODE", "npm_config_prefix", "ITERM_SESSION_ID"] {
+            assert_eq!(get(gone), None, "{gone}");
+        }
+    }
+
     #[test]
     fn a_shell_inherits_nothing_of_the_terminal_podcode_came_from() {
         let from = [("PATH", "/bin"), ("TERM", "screen"), ("TERM_PROGRAM", "iTerm.app"), ("TERM_PROGRAM_VERSION", "3"), ("TMUX", "x"), ("npm_config_x", "1"), ("VSCODE_PID", "1"), ("PODCODE_CONTRACT", "1"), ("PODCODE_CONTRACT_KEY", "k"), ("PODCODE_HOME", "/d"), ("LC_TERMINAL", "iTerm2")];

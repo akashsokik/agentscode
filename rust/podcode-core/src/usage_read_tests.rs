@@ -100,3 +100,123 @@ fn an_accepted_contract_run_takes_only_usable_stand_ins() {
     let off = ReadOptions::for_run(false, env("/tmp/security", "http://127.0.0.1:9/usage"));
     assert!(!off.contract && off.security.is_none() && off.claude_usage_url.is_none());
 }
+
+// ---- tests/usage.test.ts, its reader tests ported (R14 final, ACH-556) ------------------------------
+// The stand-in engines are /bin/sh scripts where the originals were node scripts: same lines out,
+// same exits, and no node needed to run cargo test.
+
+/// usage.test.ts:16-23.
+#[test]
+fn credentials_need_a_token_and_an_expired_one_with_a_refresh_token_is_not_a_sign_out() {
+    assert!(credential_blob(r#"{"claudeAiOauth":{"accessToken":"t","expiresAt":1}}"#).is_some());
+    assert!(credential_blob(r#"{"accessToken":"t"}"#).is_some());
+    assert_eq!(credential_blob(r#"{"accessToken":" "}"#), None);
+    assert_eq!(credential_blob("not json"), None);
+    assert!(!expired_error(&json!({ "accessToken": "a", "refreshToken": "r" })).unavailable);
+    assert!(expired_error(&json!({ "accessToken": "", "refreshToken": "" })).unavailable);
+}
+
+#[cfg(unix)]
+fn stand_in(dir: &Path, name: &str, script: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let file = dir.join(name);
+    std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    file
+}
+
+/// usage.test.ts:28-44 fakeCodex: just enough app-server. It answers initialize, notes initialized,
+/// asks for the time before answering the rate limits, and answers them once the clock came back.
+#[cfg(unix)]
+fn fake_codex(dir: &Path, result: &str) -> PathBuf {
+    stand_in(dir, "codex", &format!(r#"initialized=0
+while IFS= read -r line; do
+  case "$line" in
+    *'"id":1,"method":"initialize"'*) printf '%s\n' '{{"id":1,"result":{{}}}}' ;;
+    *'"method":"initialized"'*) initialized=1 ;;
+    *'"id":2,"method":"account/rateLimits/read"'*) printf '%s\n' '{{"id":"clock","method":"currentTime/read","params":{{}}}}' ;;
+    *'"id":"clock"'*'"result"'*) if [ "$initialized" = 1 ]; then printf '%s\n' '{result}'; fi ;;
+  esac
+done"#))
+}
+
+/// The load budget the originals gave their stand-ins (tests/helpers.ts LOAD_BUDGET_MS).
+#[cfg(unix)]
+const LOAD_BUDGET: Duration = Duration::from_secs(60);
+
+/// usage.test.ts:48-52.
+#[cfg(unix)]
+#[tokio::test]
+async fn codex_usage_comes_from_app_server_answering_its_requests_on_the_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = fake_codex(dir.path(), r#"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":7,"windowDurationMins":300,"resetsAt":1800000000},"secondary":{"usedPercent":33,"windowDurationMins":10080}}}}"#);
+    let windows = read_codex(Some(&bin), LOAD_BUDGET).await.unwrap();
+    assert_eq!(windows.iter().map(|w| (w.minutes, w.used_percent)).collect::<Vec<_>>(), [(300, 7.0), (10_080, 33.0)]);
+}
+
+/// usage.test.ts:54-58.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_signed_out_codex_reads_as_unavailable_a_missing_one_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = fake_codex(dir.path(), r#"{"id":2,"error":{"code":-32000,"message":"Not signed in"}}"#);
+    let error = read_codex(Some(&bin), LOAD_BUDGET).await.unwrap_err();
+    assert!(error.unavailable && error.message.contains("codex login"), "{error:?}");
+    assert!(read_codex(None, LOAD_BUDGET).await.unwrap_err().unavailable);
+}
+
+#[cfg(unix)]
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/antigravity").join(name)
+}
+
+/// usage.test.ts:143-164, the reader's part: `agy usage --json` and nothing else, with stdin closed
+/// (the stand-in reads stdin to its end before it answers, so an open stdin would time the read out).
+#[cfg(unix)]
+#[tokio::test]
+async fn antigravity_usage_runs_read_only_agy_usage_json_with_stdin_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let argv_log = dir.path().join("argv.txt");
+    let bin = stand_in(dir.path(), "agy", &format!("cat > /dev/null\nprintf '%s\\n' \"$@\" > '{}'\ncat '{}'", argv_log.display(), fixture("usage.json").display()));
+    let windows = read_antigravity(Some(&bin), LOAD_BUDGET).await.unwrap();
+    assert_eq!(std::fs::read_to_string(&argv_log).unwrap().lines().collect::<Vec<_>>(), ["usage", "--json"]);
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0].minutes, 10_080);
+
+    let signed_out = stand_in(dir.path(), "agy-signed-out", "printf '%s\\n' 'Authentication required: please sign in' >&2\nexit 1");
+    let error = read_antigravity(Some(&signed_out), LOAD_BUDGET).await.unwrap_err();
+    assert!(error.unavailable && error.message.contains("agy"), "{error:?}");
+
+    let transient = stand_in(dir.path(), "agy-transient", "printf '%s\\n' '503 service unavailable' >&2\nexit 1");
+    assert!(!read_antigravity(Some(&transient), LOAD_BUDGET).await.unwrap_err().unavailable);
+
+    assert!(read_antigravity(None, LOAD_BUDGET).await.unwrap_err().unavailable);
+}
+
+/// usage.test.ts:192-194.
+const AGY_QUOTA_LINE: &str = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h28m15s.";
+const QUOTA_MS: i64 = (121 * 3600 + 28 * 60 + 15) * 1000;
+
+/// usage.test.ts:196-211.
+#[cfg(unix)]
+#[tokio::test]
+async fn agy_at_its_quota_the_recorded_usage_reads_100_percent_of_the_weekly_limit_and_so_does_its_quota_line() {
+    use crate::usage::{parse_antigravity_quota_text, parse_antigravity_usage, UsageWindow};
+    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(fixture("usage-limit-reached.json")).unwrap()).unwrap();
+    let windows = parse_antigravity_usage(&recorded).unwrap();
+    assert_eq!(windows.len() - 1, 0);
+    let window = |resets_at: Option<i64>| UsageWindow { used_percent: 100.0, minutes: 10_080, resets_at, model: None };
+    assert_eq!(windows[0], window(Some(1_796_765_314_000)), "Date.parse('2026-12-08T21:28:34Z')");
+    let now = 1_796_328_000_000; // Date.UTC(2026, 11, 3, 20, 0)
+    assert_eq!(parse_antigravity_quota_text(AGY_QUOTA_LINE, now), Some(window(Some(now + QUOTA_MS))));
+    assert_eq!(parse_antigravity_quota_text("Individual quota reached. Resets in 5d 1h", now), Some(window(Some(now + (5 * 24 + 1) * 3_600_000))));
+    assert_eq!(parse_antigravity_quota_text("Individual quota reached.", now), Some(window(None)), "no time given: no reset");
+    assert_eq!(parse_antigravity_quota_text("The migration ran; 48,120 rows.", now), None);
+    // agy usage printing the quota line instead of JSON: that is the state, not an error.
+    let dir = tempfile::tempdir().unwrap();
+    let at_quota = stand_in(dir.path(), "agy", &format!("printf '%s\\n' '{AGY_QUOTA_LINE}'\nexit 1"));
+    let read = read_antigravity(Some(&at_quota), LOAD_BUDGET).await.unwrap();
+    assert_eq!(read[0].used_percent, 100.0);
+    assert_eq!(read[0].minutes, 10_080);
+    assert!(read[0].resets_at.is_some_and(|at| (at - (now_ms() + QUOTA_MS)).abs() < 60_000));
+}
