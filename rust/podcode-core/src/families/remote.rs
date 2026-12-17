@@ -296,10 +296,7 @@ impl Remote {
             if let Some(core) = core {
                 use super::remote_device::call;
                 for terminal in terminals {
-                    let closed = call(&core, &key, &id, hyper::Method::DELETE, &format!("/api/terminals/{terminal}"), None).await;
-                    if !closed.status().is_success() && closed.status() != StatusCode::NOT_FOUND {
-                        eprintln!("[remote] a revoked device's terminal did not close: {}", closed.status());
-                    }
+                    end_terminal(&core, &key, &id, &terminal, "a revoked device's terminal").await;
                 }
                 let body = Bytes::from(json!({ "deviceId": id }).to_string());
                 let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
@@ -312,6 +309,23 @@ impl Remote {
             }
             if let Err(why) = typescript(upstream, &key, hyper::Method::POST, &format!("{INTERNAL_PREFIX}/revoked/{id}")).await.and_then(|(status, _)| if status == StatusCode::NO_CONTENT { Ok(()) } else { Err(format!("answered {status}")) }) {
                 eprintln!("[remote] TypeScript did not take the revoke of a device: {why}");
+            }
+        });
+    }
+
+    /// The LAN listener closed: the terminals devices opened through it end with it, as their sockets
+    /// do (remoteServer.ts closeAll: connections.closeDevice(id, terminals) for every device; ACH-569).
+    /// Under core=ts TypeScript holds the terminals and ends them itself.
+    fn listener_closed(&self) {
+        let terminals = self.devices.listener_closed();
+        if terminals.is_empty() { return }
+        let Some(core) = self.front.upgrade().and_then(|front| front.context.core().cloned()) else { return };
+        let Some(key) = self.key() else { return };
+        // Lan::close runs under the control's lock, and at shutdown outside a runtime's task.
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        runtime.spawn(async move {
+            for (device, terminal) in terminals {
+                end_terminal(&core, &key, &device, &terminal, "a device's terminal, as remote access closed,").await;
             }
         });
     }
@@ -647,6 +661,15 @@ async fn typescript(upstream: u16, key: &str, method: hyper::Method, path: &str)
     Ok((status, body))
 }
 
+/// Ends one terminal a device opened, as the device itself would (DELETE /api/terminals/:id). One
+/// that is gone already is fine.
+async fn end_terminal(core: &Arc<crate::core_runtime::Runtime>, key: &str, device: &str, terminal: &str, what: &str) {
+    let closed = super::remote_device::call(core, key, device, hyper::Method::DELETE, &format!("/api/terminals/{terminal}"), None).await;
+    if !closed.status().is_success() && closed.status() != StatusCode::NOT_FOUND {
+        eprintln!("[remote] {what} did not close: {}", closed.status());
+    }
+}
+
 // ---- the listener --------------------------------------------------------------------------------
 
 /// One connection to the LAN listener: where it came in and from whom (the socket's address only).
@@ -690,6 +713,7 @@ impl Listener for Lan {
         task.abort();
         if let Some(remote) = self.remote.upgrade() {
             remote.conns.lock().unwrap().close_generation(generation);
+            remote.listener_closed();
         }
     }
 }
