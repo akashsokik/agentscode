@@ -28,7 +28,7 @@
     "typecheck": "node scripts/heavy.mjs suite -- npm run -s typecheck:now --",
     "typecheck:now": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.desktop.json && tsc --noEmit -p tsconfig.tests.json",
     "test": "node scripts/heavy.mjs suite -- npm run -s test:now --",
-    "test:now": "node --import ./tests/isolate.ts --test tests/*.test.ts",
+    "test:now": "node scripts/test-without-server.mjs",
     "test:contract": "node scripts/heavy.mjs suite -- npm run -s test:contract:now --",
     "test:rust": "node scripts/heavy.mjs suite -- node scripts/cargo-check.mjs test",
     "lint:rust": "node scripts/heavy.mjs suite -- node scripts/cargo-check.mjs clippy",
@@ -41,8 +41,7 @@
     "release:tag": "node scripts/release.mjs tag",
     "test:mcp-schema": "node --import ./tests/isolate.ts rust/podcode-mcp/scripts/schema-equality.mjs",
     "build:mcp": "node scripts/generate-rust-mcp-tools.mjs && cargo build --release --locked --manifest-path rust/Cargo.toml -p podcode-mcp",
-    "test:mcp-roundtrip": "node --import ./tests/isolate.ts rust/podcode-mcp/scripts/roundtrip-engines.mjs",
-    "typecheck:rollback": "tsc --noEmit -p tsconfig.server.json"
+    "test:mcp-roundtrip": "node --import ./tests/isolate.ts rust/podcode-mcp/scripts/roundtrip-engines.mjs"
   },
   "engines": {
     "node": ">=23.6"

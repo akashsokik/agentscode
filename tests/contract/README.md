@@ -17,7 +17,7 @@ PODCODE_CONTRACT_TARGET=url PODCODE_CONTRACT_URL=http://127.0.0.1:4320 PODCODE_C
 
 The existing goldens, dated homes and route manifest are frozen compatibility evidence. Ordinary runs compare with them. The historical home generator is archival; do not regenerate expected results from the Rust implementation under test. See `reference/README.md`.
 
-These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are typechecked with the server sources (`tsconfig.server.json` includes `tests/`).
+These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are typechecked with the other tests (`tsconfig.tests.json`); `tsconfig.server.json` went with `server/` in ACH-587.
 
 `test:contract:now` passes `--test-force-exit`; each child has a parent-liveness pipe and its own process group. `stop()` waits for exit before removing its own run folder.
 

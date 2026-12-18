@@ -1,2 +1,0 @@
-tests/usageContract.test.ts
-tests/usageRust.test.ts

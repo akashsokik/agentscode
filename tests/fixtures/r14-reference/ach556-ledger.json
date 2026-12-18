@@ -1490,167 +1490,169 @@
       "file": "tests/usageContract.test.ts",
       "originalSha256": "55d2b39deb12f7df7f43ab38c2d6e552a2abc808b32d236a729593884752d793",
       "originalGitBlob": "3c6e083df2bf12b3ce05d2fc40fc0242f83a7909",
-      "action": "kept-unmodified",
+      "action": "deleted",
       "assertions": [
         {
           "line": 28,
           "source": "await assert.rejects(fetchClaudeUsage({ contract: true }), (error: UsageError) => error.message === CONTRACT_NO_READ && error.unavailable);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 33,
           "source": "await assert.rejects(fetchClaudeUsage({ contract: true, security: signedOut.bin }), (error: UsageError) => error.unavailable && /claude auth login/.test(error.message));",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 34,
           "source": "assert.match(signedOut.calls()[0], /^find-generic-password -s Claude Code-credentials -w$/);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 37,
           "source": "await assert.rejects(fetchClaudeUsage({ contract: true, security: expired.bin }), (error: UsageError) => !error.unavailable && /next Claude message/.test(error.message));",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 40,
           "source": "await assert.rejects(fetchClaudeUsage({ contract: true, security: valid.bin }), (error: UsageError) => error.message === CONTRACT_NO_READ);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 41,
           "source": "assert.equal(valid.calls().length, 1);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 56,
           "source": "assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent]), [[300, 42], [10_080, 7]]);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 57,
           "source": "assert.equal(seen.authorization, 'Bearer contract-test-token');",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 66,
           "source": "assert.deepEqual(taken?.usage, { security: '/tmp/fake-security', claudeUsageUrl: 'http://127.0.0.1:9/usage' });",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 67,
           "source": "assert.equal(env[CONTRACT_SECURITY_ENV], undefined, 'no child inherits the stand-ins');",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 68,
           "source": "assert.equal(env[CONTRACT_CLAUDE_USAGE_URL_ENV], undefined);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 71,
           "source": "assert.deepEqual(takeContract(remote, { desktop: false, source: SOURCE })?.usage, {}, 'a real host is never a stand-in');",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 74,
           "source": "assert.equal(takeContract(off, { desktop: false, source: SOURCE }), null);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 75,
           "source": "assert.equal(off[CONTRACT_SECURITY_ENV], undefined, 'taken out even when contract mode is off');",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript rollback reader (server/usage.ts fetchClaudeUsage, server/contract.ts) must refuse real credentials and the network in contract mode. It tests code that exists only while server/ does and goes with it. The Rust reader's same rule is usage_read::tests::a_contract_run_without_a_security_stand_in_refuses_and_asks_nothing and tests/contract/usage.test.ts."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         }
-      ]
+      ],
+      "note": "Deleted with server/ in ACH-587. Every assertion was about the TypeScript rollback path (the TS contract adapter's usage isolation; the TS usage reader's switch to Rust and its fallback), which ACH-579 retired by design."
     },
     {
       "file": "tests/usageRust.test.ts",
       "originalSha256": "42d8d024b54e950f956bd434aa0857707f1e8f3eacb719ba67627861e62ae37b",
       "originalGitBlob": "8c51d650e05b01e6f1a04dd0adbae32b1f2ec230",
-      "action": "kept-unmodified",
+      "action": "deleted",
       "assertions": [
         {
           "line": 39,
           "source": "assert.deepEqual(windows, [{ usedPercent: 7, minutes: 300, resetsAt: 1800000000000 }, { usedPercent: 33, minutes: 10_080, model: 'gpt-x' }]);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 40,
           "source": "assert.deepEqual(door.seen, [{ url: '/api/usage/codex/read', key: KEY }]);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 49,
           "source": "await assert.rejects(readThroughRust({ base: door.base, key: () => KEY }, 'codex'), (error: UsageError) => error instanceof UsageError && error.unavailable && error.message === 'Sign in with codex login, then refresh usage.');",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 65,
           "source": "assert.equal(await readThroughRust({ base: door.base, key: () => KEY }, 'claude'), null);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 72,
           "source": "assert.equal(await readThroughRust({ base: door.base, key: () => undefined }, 'claude'), null, 'no key: nothing is asked');",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 73,
           "source": "assert.equal(door.seen.length, 0);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 83,
           "source": "assert.deepEqual(await tracker.usage('claude', true), { windows: [], error: CONTRACT_NO_READ, unavailable: true });",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 84,
           "source": "assert.deepEqual(await tracker.usage('codex', true), { windows: [], error: 'Codex is not installed.', unavailable: true });",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 85,
           "source": "assert.deepEqual(door.seen.map(s => s.url), ['/api/usage/claude/read', '/api/usage/codex/read']);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 97,
           "source": "assert.deepEqual(first.windows, [{ usedPercent: 42, minutes: 300 }]);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         },
         {
           "line": 100,
           "source": "assert.deepEqual([second.windows, second.error, second.unavailable], [[{ usedPercent: 42, minutes: 300 }], 'Claude usage updates after your next Claude message.', undefined]);",
-          "disposition": "kept-for-typescript-rollback",
-          "reason": "R14-J in the inventory: the TypeScript server's client of Rust's GET /api/usage/:engine/read (readThroughRust) and its in-process fallback, kept only for an explicit TypeScript rollback. There is no Rust code to port it to: it is the TypeScript side of the family switch, and goes with server/."
+          "disposition": "retired-by-design",
+          "reason": "R14 (ACH-587): rollback-only, and the rollback is gone. Native usage reads are covered by tests/contract/usage.test.ts and rust/podcode-core/src/usage_read_tests.rs."
         }
-      ]
+      ],
+      "note": "Deleted with server/ in ACH-587. Every assertion was about the TypeScript rollback path (the TS contract adapter's usage isolation; the TS usage reader's switch to Rust and its fallback), which ACH-579 retired by design."
     },
     {
       "file": "tests/userAuth.test.ts",

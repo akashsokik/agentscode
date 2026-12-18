@@ -18,11 +18,10 @@ test('neutral helpers and the default Rust target work without server/', { timeo
     assert.equal(fs.existsSync(path.join(root, 'server')), false);
     const check = spawnSync(process.execPath, ['--import', './tests/isolate.ts', '--input-type=module', '-e', `
       import assert from 'node:assert/strict';
-      import { tempDir, FakeRunner, FakeDreamEngine } from './tests/helpers.ts';
+      import { tempDir, waitFor } from './tests/helpers.ts';
       import { start, targetKind, coreKind, tsServerKind } from './tests/contract/target.ts';
       assert.equal(typeof tempDir, 'function');
-      assert.equal(typeof FakeRunner, 'function');
-      assert.equal(typeof FakeDreamEngine, 'function');
+      assert.equal(typeof waitFor, 'function');
       assert.deepEqual([targetKind(), coreKind(), tsServerKind()], ['rust', 'rust', 'none']);
       const target = await start();
       try {

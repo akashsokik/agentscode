@@ -218,7 +218,7 @@ test('CI requires Rust-only contracts on Linux and macOS (ACH-279)', () => {
   const job = ci.slice(ci.indexOf('\n  contract:\n'));
   assert.match(job, /os: \[ubuntu-latest, macos-latest\]/);
   assert.doesNotMatch(job, /continue-on-error|matrix\.core/);
-  assert.match(job, /sparse-checkout-cone-mode: false[\s\S]*!\/server\//);
+  assert.doesNotMatch(job, /sparse-checkout/, 'server/ is deleted (ACH-587): nothing to leave out of the checkout');
   assert.match(job, /test ! -e server/);
   assert.match(job, /cargo fetch --locked --manifest-path rust\/Cargo\.toml[\s\S]*npm run build:desktop[\s\S]*test ! -e out\/server/);
   const ledger = JSON.parse(fs.readFileSync(new URL('./fixtures/r14-reference/e4-ledger.json', import.meta.url), 'utf8'));
