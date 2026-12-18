@@ -315,7 +315,16 @@ test('M3, Pause: in a turn of its own, take_action, delegate_task, send_message,
   // the recorded watcher (superwatch::tests::the_watcher_matches_typescript, "held updates wait", steps 18-22).
   await t.t.api.send(t.sup.id, 'Restart PodCode now.');
   const userTurn = await t.t.engines.nextTurn({ text: 'Restart PodCode now.' });
-  const r = await comms(t.t, userTurn.token!, 'take_action', { kind: 'restart', summary: 'Restart', why: 'You asked.', agent: 'Ada', task: 'restart', undo: 'previous build', project: 'web' }) as { verdict: string; receipt?: { entry?: string } };
+  const asked = { kind: 'restart', summary: 'Restart', why: 'You asked.', agent: 'Ada', task: 'restart', undo: 'previous build', project: 'web' };
+  if (process.platform !== 'darwin') {
+    // ACH-591: the native restart slot runs only on macOS (restart_slot/worker.rs). Elsewhere the
+    // restart you asked for still passes the pause and reaches the slot, which refuses to start it.
+    await assert.rejects(comms(t.t, userTurn.token!, 'take_action', asked),
+      e => status(e) === 409 && /did not start: The native desktop restart slot currently supports macOS only/.test((e as Error).message),
+      'work you asked for still goes, as far as the slot');
+    return;
+  }
+  const r = await comms(t.t, userTurn.token!, 'take_action', asked) as { verdict: string; receipt?: { entry?: string } };
   assert.equal(r.verdict, 'act', 'work you asked for still goes');
   await t.t.api.settings({ superPaused: false });
   // The stand-in build fails at once; the slot's run ends before the core stops.
