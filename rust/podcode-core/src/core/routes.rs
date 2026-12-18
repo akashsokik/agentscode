@@ -270,15 +270,17 @@ pub(crate) async fn read_json_limited(req: Request<Incoming>, limit: usize) -> R
 }
 async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
     let method=request.req.method().to_string(); let path=request.req.uri().path().to_string();
+    // The router takes one trailing slash, as Express does; so do these two (ACH-596: else a 503).
+    let bare=path.strip_suffix('/').unwrap_or(&path).to_string();
     // What the transcripts family hands back (it proves only what it can from state.json): the
     // core holds the Store, so it says what TypeScript would (ACH-345).
-    if request.req.method()==Method::GET && path.ends_with("/entries") {
+    if request.req.method()==Method::GET && bare.ends_with("/entries") {
         let id=request.params.get("id").cloned().unwrap_or_default();
         let from=request.req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("from=")).map(percent_decode).filter(|v| !v.is_empty());
         return entries(&core,&id,from).await;
     }
     // PATCH /api/projects/:id/lead is not in the controllers' table: the user's pick (ACH-138).
-    if request.req.method()==Method::PATCH && path.ends_with("/lead") {
+    if request.req.method()==Method::PATCH && bare.ends_with("/lead") {
         let id=request.params.get("id").cloned().unwrap_or_default();
         let body=match read_json(request.req).await { Ok(body)=>body.unwrap_or_else(|| json!({})), Err(response)=>return response };
         return match super::lifecycle::set_project_lead(&core,&id,body.get("leadId")).await {

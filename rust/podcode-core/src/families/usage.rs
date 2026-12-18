@@ -44,7 +44,9 @@ impl Family for Usage {
         self.routes.owns(req)
     }
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
-        if hand_back(engine_of(req.uri().path()).unwrap_or_default(), find_binary) {
+        // Under core=rust nothing is behind the family to find the engine on another PATH: the read
+        // answers itself, as the core's own tracker reads it (ACH-596).
+        if ctx.core().is_none() && hand_back(engine_of(req.uri().path()).unwrap_or_default(), find_binary) {
             return Box::pin(async move { Err(req) });
         }
         self.routes.handle(req, ctx)

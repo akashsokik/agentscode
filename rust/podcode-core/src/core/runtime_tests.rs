@@ -557,10 +557,9 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "the core's, not TypeScript's");
     assert_eq!(send(door.port, "GET", "/api/machines/m1/archive", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()));
     assert_eq!(send(door.port, "GET", "/api/machines", &[]).await.0, 401, "the user's key first, as TypeScript's guards");
-    // R12's device route is the LAN listener's alone: on the front door nobody serves it.
-    let (status, marker, body) = send(door.port, "GET", "/api/remote/hello", &[key()]).await;
-    assert_eq!((status, marker), (503, None), "{body}");
-    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["route"], "GET /api/remote/hello");
+    // R12's device route is the LAN listener's alone: on the front door nobody serves it, and with no
+    // TypeScript server behind the core the front door answers it as app.ts's /api 404 (ACH-596).
+    assert_eq!(send(door.port, "GET", "/api/remote/hello", &[key()]).await, (404, None, r#"{"error":"Not found."}"#.into()));
     // The web app's pages are the core's statics (ACH-456) and /login the core's sign-in (ACH-454):
     // with no built app here, a page is Express's 404, from the core.
     let (status, _, body) = send(door.port, "GET", "/issues", &[]).await;

@@ -121,6 +121,15 @@ fn ask<B>(req: &Request<B>) -> Option<Ask> {
     })
 }
 
+/// [`ask`] for a query it could not parse, under core=rust (ACH-596).
+fn lenient_ask<B>(req: &Request<B>) -> Ask {
+    if route(req.uri().path()) == "/api/github/prs" {
+        Ask::List { refresh: false }
+    } else {
+        Ask::Invalid
+    }
+}
+
 /// github.ts isDetailRepo: owner/name as gh takes it, neither part `.` or `..`.
 pub(crate) fn is_detail_repo(repo: &str) -> bool {
     gh::valid_repo(repo)
@@ -405,10 +414,16 @@ impl Family for Prs {
     }
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
-            let Some(ask) = ask(&req) else {
+            // Under core=rust nothing stands behind the family (ACH-596): a query Express would have
+            // read leniently lists without a refresh, or is the detail's 400; a read that could not be
+            // made is apiError's 500, never a hand-back.
+            let Some(ask) = ask(&req).or_else(|| ctx.core().map(|_| lenient_ask(&req))) else {
                 return Err(req);
             };
             let Some((status, value)) = self.answer(ctx, ask).await else {
+                if ctx.core().is_some() {
+                    return Ok(crate::proxy::full(hyper::StatusCode::INTERNAL_SERVER_ERROR, "application/json; charset=utf-8", json!({"error": "The pull requests could not be read."}).to_string()));
+                }
                 return Err(req);
             };
             let bytes = value.to_string();
@@ -434,6 +449,16 @@ impl Family for Prs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ACH-596: a query `ask` cannot parse (none in practice: the parse is lossy) lists without a
+    /// refresh, or is the detail's 400; never a hand-back under core=rust.
+    #[test]
+    fn an_unparsed_query_lists_or_is_the_details_refusal() {
+        let req = |uri: &str| Request::builder().uri(uri).body(()).unwrap();
+        assert!(ask(&req("/api/github/prs?refresh=%ff")).is_some(), "a malformed escape still parses");
+        assert!(matches!(lenient_ask(&req("/api/github/prs?refresh=%ff")), Ask::List { refresh: false }));
+        assert!(matches!(lenient_ask(&req("/api/github/prs/detail?repo=%ff&number=1")), Ask::Invalid));
+    }
 
     #[test]
     fn a_skipped_reason_is_cut_as_javascript_slices() {

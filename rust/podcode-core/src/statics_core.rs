@@ -157,7 +157,9 @@ fn date_at_most(a: &str, b: &str) -> bool {
         _ => false,
     }
 }
-fn not_found(method: &Method, uri: &Uri) -> Response {
+/// finalhandler's 404 page for a path no route serves: `Cannot GET /nope` (ACH-596 uses it for the
+/// front door's last answer, now that no TypeScript server stands behind it).
+pub fn not_found(method: &Method, uri: &Uri) -> Response {
     html(
         StatusCode::NOT_FOUND,
         "Error",
