@@ -905,5 +905,6 @@ async fn an_api_made_without_a_key_refuses_everything_rather_than_being_open() {
     assert_eq!(send(port, "GET", "/api/state", &[key()]).await.0, 401, "no key was ever given, so none is right");
     assert_eq!(send(port, "GET", "/api/state", &[("x-podcode-user", String::new())]).await.0, 401, "an empty key is not the missing one");
     core.shutdown();
-    std::fs::remove_dir_all(&dir).unwrap();
+    // ACH-591: the Store can still be writing just after shutdown ("Directory not empty" on Linux).
+    let _ = std::fs::remove_dir_all(&dir);
 }
