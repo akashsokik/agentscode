@@ -202,20 +202,28 @@ test('lapse warnings go out two at a time; an agent whose turn just ended takes 
     await t.http('POST', '/__contract/tick');
     await settle(t);
     const warned = () => t.engines.turns.filter(turn => turn.prompt.includes('PodCode (ACH-150): your claim on'));
+    // A warning is a turn the engine has to start, which takes as long as the machine lets it: wait for
+    // the turns themselves, not for a length of time (ACH-585). Then settle, so a third would show.
+    const reached = async (count: number) => {
+      for (const deadline = Date.now() + 30_000; warned().length < count && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 25));
+      await settle(t);
+    };
+    await reached(2);
     assert.equal(warned().length, 2, `the first batch is two warnings: ${warned().map(turn => /your claim on (\S+)/.exec(turn.prompt)?.[1])}`);
-    // Later rounds tell the rest.
+    // Later rounds tell the rest: every turn that is open ends, then the next minute's tick.
     const drain = async () => {
       for (;;) {
-        let turn: Turn;
-        try { turn = await t.engines.nextTurn({ engine: 'agy' }, 400); } catch { return; }
-        await turn.complete('Noted.');
+        const open = t.engines.turns.filter(turn => !turn.ended);
+        if (!open.length) return;
+        for (const turn of open) await turn.complete('Noted.');
         await settle(t);
       }
     };
     for (let round = 0; round < 4 && warned().length < 4; round++) {
+      const before = warned().length;
       await drain();
       await t.http('POST', '/__contract/tick');
-      await settle(t);
+      await reached(Math.min(4, before + 2));
     }
     assert.equal(warned().length, 4, 'every holder is told once');
   } finally { await t.stop(); }
