@@ -117,6 +117,11 @@ fn is_detail_path(req: &Request<Incoming>) -> bool {
     req.uri().query().is_none() && req.uri().path().strip_prefix("/api/refs/").is_some_and(|rest| !rest.is_empty() && rest != "search" && !rest.contains('/'))
 }
 
+/// [`is_detail_path`] whatever the query: `/api/refs/<one segment>`, not the search.
+fn detail_shaped(path: &str) -> bool {
+    path.strip_prefix("/api/refs/").is_some_and(|rest| !rest.is_empty() && rest != "search" && !rest.contains('/'))
+}
+
 fn refused(status: StatusCode, error: &str) -> Response<Body> {
     proxy::full(status, "application/json; charset=utf-8", json!({ "error": error }).to_string())
 }
@@ -215,7 +220,8 @@ impl Family for Refs {
                 // leniently is read so here too (ACH-596).
                 let Some(read) = http_read(&req).or_else(|| ctx.core().and_then(|_| lenient_read(&req))) else {
                     // Under core=rust the refusals TypeScript rendered are the family's (ACH-364).
-                    if ctx.core().is_some() && is_detail_path(&req) {
+                    // A detail's query is ignored there too, so its path alone decides (ACH-596).
+                    if ctx.core().is_some() && (is_detail_path(&req) || detail_shaped(req.uri().path())) {
                         return Ok(refused(StatusCode::BAD_REQUEST, "Give an id such as ACH-D7."));
                     }
                     return Err(req);

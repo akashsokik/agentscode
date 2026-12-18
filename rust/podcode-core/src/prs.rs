@@ -450,6 +450,16 @@ impl Family for Prs {
 mod tests {
     use super::*;
 
+    /// ACH-596: a query `ask` cannot parse (none in practice: the parse is lossy) lists without a
+    /// refresh, or is the detail's 400; never a hand-back under core=rust.
+    #[test]
+    fn an_unparsed_query_lists_or_is_the_details_refusal() {
+        let req = |uri: &str| Request::builder().uri(uri).body(()).unwrap();
+        assert!(ask(&req("/api/github/prs?refresh=%ff")).is_some(), "a malformed escape still parses");
+        assert!(matches!(lenient_ask(&req("/api/github/prs?refresh=%ff")), Ask::List { refresh: false }));
+        assert!(matches!(lenient_ask(&req("/api/github/prs/detail?repo=%ff&number=1")), Ask::Invalid));
+    }
+
     #[test]
     fn a_skipped_reason_is_cut_as_javascript_slices() {
         assert_eq!(js_slice_300(&"a".repeat(400)), "a".repeat(300));
