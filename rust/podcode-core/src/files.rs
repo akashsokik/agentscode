@@ -86,15 +86,13 @@ pub fn tree(root: &Path, rel: &str) -> Result<Value, ApiError> {
         return Err(ApiError::new(400, "That path is not a folder."));
     }
     let mut entries = Vec::new();
-    for entry in fs::read_dir(&dir).map_err(|e| ApiError::new(400, e.to_string()))? {
-        let entry = entry.map_err(|e| ApiError::new(400, e.to_string()))?;
+    // An entry that cannot be read is left out, as Node's readdir leaves nothing to fail on (ACH-595).
+    for entry in fs::read_dir(&dir).map_err(|e| ApiError::new(400, e.to_string()))?.filter_map(Result::ok) {
         let name = entry.file_name().to_string_lossy().into_owned();
         if hidden(&name) {
             continue;
         }
-        let typ = entry
-            .file_type()
-            .map_err(|e| ApiError::new(400, e.to_string()))?;
+        let Ok(typ) = entry.file_type() else { continue };
         let dir = if typ.is_symlink() {
             fs::metadata(entry.path())
                 .map(|m| m.is_dir())
@@ -109,12 +107,13 @@ pub fn tree(root: &Path, rel: &str) -> Result<Value, ApiError> {
     }
     entries.sort_by(|(an, _), (bn, _)| an.cmp(bn));
     entries.truncate(MAX_ENTRIES);
+    // listTree's order: folders first, then localeCompare(..., { sensitivity: 'base' }) (ACH-595).
     entries.sort_by(|(an, av), (bn, bv)| {
         bv["dir"]
             .as_bool()
             .unwrap_or(false)
             .cmp(&av["dir"].as_bool().unwrap_or(false))
-            .then_with(|| an.to_lowercase().cmp(&bn.to_lowercase()))
+            .then_with(|| crate::collate::locale_compare_base(an, bn))
     });
     Ok(json!({
         "root": slash(root),
@@ -164,7 +163,9 @@ fn walk(root: &Path) -> Vec<String> {
             return;
         };
         let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+        // readdir's byte order, then fileList.ts's `entries.sort((a, b) => a.name.localeCompare(b.name))`.
         entries.sort_by_key(|e| e.file_name());
+        entries.sort_by(|a, b| crate::collate::locale_compare(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy()));
         for e in entries {
             let name = e.file_name().to_string_lossy().to_string();
             if WALK_SKIP.contains(&name.as_str()) {
@@ -219,7 +220,7 @@ fn git_list(root: &Path) -> Result<String, ApiError> {
     }
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
-fn listed(root: &Path) -> (Value, bool) {
+pub fn list_files(root: &Path) -> Value {
     if is_git_repo(root) {
         if let Ok(s) = git_list(root) {
             let mut seen = std::collections::HashSet::new();
@@ -228,43 +229,10 @@ fn listed(root: &Path) -> (Value, bool) {
                 .filter(|p| !p.is_empty() && seen.insert(*p))
                 .map(str::to_string)
                 .collect();
-            return (capped(files), true);
+            return capped(files);
         }
     }
-    let files = walk(root);
-    let proved = files.iter().all(|p| {
-        p.split('/')
-            .all(|n| simple_name(n) && !n.bytes().any(|b| b.is_ascii_uppercase()))
-    });
-    (capped(files), proved)
-}
-
-pub fn list_files(root: &Path) -> Value {
-    listed(root).0
-}
-pub fn list_files_proven(root: &Path) -> Option<Value> {
-    let (value, proved) = listed(root);
-    proved.then_some(value)
-}
-
-/// For other names the family forwards to TS's locale-aware collation. A byte sort must not
-/// silently replace Intl.Collator (whose locale/version belongs to the running Node server).
-pub fn simple_name(name: &str) -> bool {
-    let var = |k: &str| std::env::var(k).ok().filter(|s| !s.is_empty());
-    let locale = var("LC_ALL").or_else(|| var("LANG")).unwrap_or_default();
-    // With no locale set at all, Node's ICU collates as en-US on macOS and Linux (ACH-379), so an
-    // unset locale sorts as English; LC_COLLATE or LC_MESSAGES set alone could steer ICU, so not then.
-    let unset = locale.is_empty() && var("LC_COLLATE").is_none() && var("LC_MESSAGES").is_none();
-    let locale = locale.split('.').next().unwrap_or("");
-    (unset
-        || locale == "C"
-        || locale == "POSIX"
-        || locale == "en"
-        || locale.starts_with("en_")
-        || locale.starts_with("en-"))
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b' ')
+    capped(walk(root))
 }
 
 /// Node's message for an fs error it words the same everywhere (`${code}: ${description},
@@ -279,9 +247,6 @@ pub fn node_fs_message(e: &std::io::Error, syscall: &str, path: &Path) -> Option
     };
     Some(format!("{code}: {description}, {syscall} '{}'", path.display()))
 }
-
-/// The prefix of list_dirs' refusals that carry Node's own words (node_fs_message).
-pub const NODE_WORDED_FOLDER: [&str; 3] = ["Cannot open that folder: ENOENT: ", "Cannot open that folder: ENOTDIR: ", "Cannot open that folder: EACCES: "];
 
 pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, ApiError> {
     let input = input.trim();
@@ -310,15 +275,14 @@ pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, A
         ApiError::new(400, format!("Cannot open that folder: {words}"))
     })?;
     let mut dirs = Vec::new();
-    for item in entries {
-        let e = item.map_err(|e| ApiError::new(400, format!("Cannot open that folder: {e}")))?;
+    // Every folder is listed, whatever its name; an entry that cannot be read is left out rather than
+    // failing the listing (ACH-595). Paths are JSON strings even when a name is not UTF-8.
+    for e in entries.filter_map(Result::ok) {
         let name = e.file_name().to_string_lossy().into_owned();
         if !show_hidden && name.starts_with('.') {
             continue;
         }
-        let t = e
-            .file_type()
-            .map_err(|e| ApiError::new(400, format!("Cannot open that folder: {e}")))?;
+        let Ok(t) = e.file_type() else { continue };
         if !(t.is_dir() || t.is_symlink()) {
             continue;
         }
@@ -326,15 +290,23 @@ pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, A
         if fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false) {
             let marker = markers.iter().any(|m| p.join(m).exists());
             dirs.push((
-                name.clone(),
-                json!({"name":name,"path":p,"isProject":marker}),
+                e.file_name(),
+                json!({"name":name,"path":p.to_string_lossy(),"isProject":marker}),
             ));
         }
     }
+    // Node's readdir order (libuv's scandir sorts by bytes), then listDirs's stable
+    // localeCompare(..., { sensitivity: 'base' }), so ties keep the byte order (ACH-595).
     dirs.sort_by(|a, b| a.0.cmp(&b.0));
-    dirs.sort_by_key(|a| a.0.to_lowercase());
-    let parent = dir.parent().map(|p| json!(p)).unwrap_or(Value::Null);
-    Ok(json!({"path":dir,"parent":parent,"dirs":dirs.into_iter().map(|x|x.1).collect::<Vec<_>>()}))
+    dirs.sort_by(|a, b| crate::collate::locale_compare_base(a.1["name"].as_str().unwrap_or(""), b.1["name"].as_str().unwrap_or("")));
+    let parent = dir.parent().map(|p| json!(p.to_string_lossy())).unwrap_or(Value::Null);
+    Ok(json!({"path":dir.to_string_lossy(),"parent":parent,"dirs":dirs.into_iter().map(|x|x.1).collect::<Vec<_>>()}))
+}
+
+/// The user's home folder, as os.homedir() finds it: HOME, then the platform's own answer
+/// (USERPROFILE on Windows, the password database on Unix) (ACH-595).
+pub fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from).or_else(std::env::home_dir)
 }
 pub fn absolute(input: &Path) -> PathBuf {
     let full = if input.is_absolute() {
