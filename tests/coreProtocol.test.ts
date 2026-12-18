@@ -249,12 +249,13 @@ test('the old desktop relay route is gone, and the core keeps the renderer error
   const home = tempDir('core-protocol-relay');
   const core = start(publicPort, 0, home);
   const events: Payload[] = [];
+  let secrets = 0;
   let key = '';
   const channel = new CoreChannel(core.child.stdout!, core.child.stdin!, {
     request(payload, reply) {
       if (payload.type === 'podcode:user-token') { ({ token: key } = takeKeys(payload)); reply({ type: 'podcode:user-token', ok: true }); return; }
       // Main's sealing, as answerSecret answers: the id put back here, moved out again by the channel.
-      if (payload.type === 'podcode:secret') reply({ type: 'podcode:secret', id: payload.id, ok: true, data: `sealed:${String(payload.data)}` });
+      if (payload.type === 'podcode:secret') { secrets += 1; reply({ type: 'podcode:secret', id: payload.id, ok: true, data: `sealed:${String(payload.data)}` }); }
       // Main's LAN check, as lanRelays.handle answers a probe.
       if (payload.type === 'podcode:lan' && payload.op === 'probe') reply({ type: 'podcode:lan', id: payload.id, ok: true, status: { state: 'granted', checkedAt: 1 } });
     },
@@ -268,12 +269,14 @@ test('the old desktop relay route is gone, and the core keeps the renderer error
     }
     // POST /__core/desktop relayed a TypeScript server's sealing and LAN messages to main (ACH-397,
     // ACH-421). No such server exists; the route is not served, and main hears nothing of it (ACH-590).
-    for (const message of [{ type: 'podcode:secret', id: 'srv-1', op: 'seal', data: 'token-1' }, { type: 'podcode:lan', op: 'machines', machines: [] }]) {
+    for (const message of [{ type: 'podcode:secret', id: 'srv-1', op: 'seal', data: 'token-1' }, { type: 'podcode:lan', op: 'done', host: '100.64.0.7', port: 4330 }]) {
       const answer = await fetch(`http://127.0.0.1:${publicPort}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-podcode-user': key, 'x-podcode-relay': key }, body: JSON.stringify(message) });
       assert.ok(answer.status >= 400, `${message.type}: ${answer.status}`);
     }
     await new Promise(resolve => setTimeout(resolve, 200));
-    assert.deepEqual(events, [], 'nothing reached main');
+    // The core's own notices (its paired machines, at start) still reach main; the posted messages do not.
+    assert.equal(secrets, 0, 'no sealing request reached main');
+    assert.ok(!events.some(e => e.op === 'done'), 'nor the posted LAN event');
     // The renderer error: main to the core, which keeps it for /api/health (no server is told, ACH-581).
     const error = { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' };
     channel.notify({ type: 'podcode:renderer-error', error } as Payload);
