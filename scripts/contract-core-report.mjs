@@ -2,7 +2,7 @@
 // The core=rust coverage report (ACH-340, R11-2): the progress view for the switch-over (ACH-276).
 //
 //   PODCODE_RUST_BIN=rust/target/release/podcode-core node scripts/contract-core-report.mjs \
-//     [--core rust|ts] [--no-ts-server] [--timeout-ms 300000] [--json report.json] [--strict] [tests/contract/x.test.ts ...]
+//     [--core rust] [--no-ts-server] [--timeout-ms 300000] [--json report.json] [--strict] [tests/contract/x.test.ts ...]
 //
 // Runs each contract file on its own, as `npm run test:contract:now` does, with
 // PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=<core> (rust by default). Each file gets a time
@@ -11,10 +11,10 @@
 // and every 503 "core route not ported" the file met, by route template from tests/contract/routes.json.
 // It exits 0 unless --strict is given and a file did not pass.
 //
-// --no-ts-server (with core rust; ACH-446, the R13 gate) runs every file with no TypeScript server
-// behind podcode-core (PODCODE_CONTRACT_TS_SERVER=none): a stand-in answers 503 where it would listen,
-// and logs each request that reached it. The report then names, per file, every route or bridge that
-// still needs TypeScript, with its owner from tests/contract/typescript-owners.json.
+// Every file runs with no TypeScript server behind podcode-core (PODCODE_CONTRACT_TS_SERVER=none;
+// ACH-446, the R13 gate): there is none any more, and --core ts is refused (ACH-590). --no-ts-server
+// is still accepted and changes nothing. The harness notes each 503 for a route nobody serves, and the
+// report names those routes per file, with the owner from tests/contract/typescript-owners.json.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -236,7 +236,7 @@ export function renderMarkdown(report, owners = loadOwners(), typescriptOwners =
   return `${lines.join('\n')}\n`;
 }
 
-function runFile(file, { core, timeoutMs, env, tsServer = 'behind' }) {
+function runFile(file, { core, timeoutMs, env, tsServer = 'none' }) {
   const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-core-report-')), 'unported.jsonl');
   return new Promise(resolve => {
     const child = spawn(process.execPath, ['--import', './tests/isolate.ts', '--test', '--test-force-exit', '--test-reporter=tap', file], {
@@ -263,7 +263,7 @@ function runFile(file, { core, timeoutMs, env, tsServer = 'behind' }) {
   });
 }
 
-export async function buildReport(files, { core = 'rust', tsServer = 'behind', timeoutMs = 300_000, env = process.env, run = runFile, templates = loadTemplates() } = {}) {
+export async function buildReport(files, { core = 'rust', tsServer = 'none', timeoutMs = 300_000, env = process.env, run = runFile, templates = loadTemplates() } = {}) {
   const report = { core, tsServer, at: new Date().toISOString(), files: [] };
   for (const file of files) {
     const { output, timedOut, logText } = await run(file, { core, timeoutMs, env, tsServer });
@@ -285,7 +285,7 @@ export async function buildReport(files, { core = 'rust', tsServer = 'behind', t
 }
 
 function parseArgs(argv) {
-  const options = { core: 'rust', tsServer: 'behind', timeoutMs: 300_000, json: null, strict: false, files: [] };
+  const options = { core: 'rust', tsServer: 'none', timeoutMs: 300_000, json: null, strict: false, files: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--core') options.core = argv[++i];
@@ -296,8 +296,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--')) throw new Error(`Unknown option ${arg}.`);
     else options.files.push(arg);
   }
-  if (options.core !== 'rust' && options.core !== 'ts') throw new Error('--core is rust or ts.');
-  if (options.tsServer === 'none' && options.core !== 'rust') throw new Error('--no-ts-server needs --core rust.');
+  if (options.core !== 'rust') throw new Error('--core is rust: the TypeScript core retired at R14 (ACH-590).');
   if (!(options.timeoutMs > 0)) throw new Error('--timeout-ms is a positive number.');
   return options;
 }

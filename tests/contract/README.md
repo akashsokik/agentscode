@@ -144,9 +144,9 @@ The copied-tree regression imports helpers and starts a real child without any
 solely for remaining TS unit tests (slice E/J); importing neutral helpers never
 loads that bridge. Type-only legacy declarations retire with those callers.
 
-The explicit rollback control remains available with `PODCODE_CONTRACT_TARGET=ts`,
-or `PODCODE_CONTRACT_CORE=ts PODCODE_CONTRACT_TS_SERVER=behind` for the front door.
-No ordinary Rust contract run starts the TS server.
+There is no rollback control any more: `PODCODE_CONTRACT_CORE=ts` and
+`PODCODE_CONTRACT_TS_SERVER=behind` are refused with an error (ACH-590), since no
+TypeScript server exists to run behind podcode-core.
 
 ### The remote family (R12d, ACH-373)
 

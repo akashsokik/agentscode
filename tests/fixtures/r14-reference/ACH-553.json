@@ -2603,7 +2603,7 @@
           "desktop_channel::tests::eof_protocol_failure_and_owner_drop_fail_pending_requests",
           "desktop_channel::tests::publish_key_waits_for_ack_and_key_queries_are_delivered",
           "desktop_channel::tests::publish_keys_returns_main_s_bridge_token_from_its_acknowledgement",
-          "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one",
+          "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one",
           "desktop_channel::tests::publish_keys_waits_for_main_however_long_and_ends_with_the_channel",
           "desktop_channel::tests::raw_payload_keeps_ts_surrogates_without_poisoning_the_channel",
           "desktop_channel::tests::request_limit_and_inbox_overflow_are_bounded",
@@ -2623,7 +2623,7 @@
             "desktop_channel::tests::codec_rejects_bad_version_shape_utf8_truncation_and_oversize",
             "desktop_channel::tests::publish_key_waits_for_ack_and_key_queries_are_delivered",
             "desktop_channel::tests::publish_keys_returns_main_s_bridge_token_from_its_acknowledgement",
-            "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one",
+            "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one",
             "desktop_channel::tests::publish_keys_waits_for_main_however_long_and_ends_with_the_channel"
           ]
         },
@@ -2633,7 +2633,7 @@
           "cases": [
             "desktop_channel::tests::codec_rejects_bad_version_shape_utf8_truncation_and_oversize",
             "desktop_channel::tests::eof_protocol_failure_and_owner_drop_fail_pending_requests",
-            "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one"
+            "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one"
           ]
         },
         {
@@ -2650,7 +2650,7 @@
           "cases": [
             "desktop_channel::tests::publish_key_waits_for_ack_and_key_queries_are_delivered",
             "desktop_channel::tests::publish_keys_returns_main_s_bridge_token_from_its_acknowledgement",
-            "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one",
+            "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one",
             "desktop_channel::tests::publish_keys_waits_for_main_however_long_and_ends_with_the_channel"
           ]
         },

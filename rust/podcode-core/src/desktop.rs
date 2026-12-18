@@ -6,32 +6,18 @@
 //!   requests; nothing binds or answers before main acknowledged it (no unauthenticated fallback);
 //! - main asking for it again (a window reloaded): the same key;
 //! - the current page's renderer error, kept here for /api/health;
-//! - LAN relays and sealing: asked of main through [`client`] (the relays that use it are the
-//!   server's loopback routes, ACH-397 stage c).
+//! - LAN relays and sealing: asked of main through [`client`], by the core itself (the machines
+//!   family, ACH-453). The loopback relay a TypeScript server asked through went with it (ACH-590).
 //!
 //! Stdout is the protocol alone from then on: every diagnostic goes to stderr. Stdin's end (main
 //! gone) ends the channel, and [`Desktop::closed`] is the process's signal to stop, as stdin's end was.
 
-use podcode_core::desktop_channel::{Client, Connection, Error, Frame, Kind, LAN_MESSAGE, LAN_TIMEOUT, RENDERER_ERROR_MESSAGE, SEAL_TIMEOUT, SECRET_MESSAGE, USER_TOKEN_MESSAGE, USER_TOKEN_QUERY};
+use podcode_core::desktop_channel::{Client, Connection, Error, Frame, Kind, RENDERER_ERROR_MESSAGE, SEAL_TIMEOUT, USER_TOKEN_MESSAGE, USER_TOKEN_QUERY};
 use serde_json::{json, Value};
 use std::sync::{Mutex, OnceLock};
 
-/// The channel, once connected: what the relays ask main through.
+/// The channel, once connected: what the core asks main through.
 static CLIENT: OnceLock<Client> = OnceLock::new();
-/// The relay's own key (ACH-421), made with the user's key and given to main, which passes it to the
-/// server it starts over that server's stdin. Main adds the user's key to every request its windows
-/// make, so that key alone would let a page ask main to seal or open secrets; no window holds this one.
-static RELAY_KEY: OnceLock<String> = OnceLock::new();
-/// The header the server sends the relay key in (server/desktopChannel.ts RELAY_HEADER).
-pub const RELAY_HEADER: &str = "x-podcode-relay";
-
-/// Whether `given` is the relay key (POST /__core/desktop's second check, after the user's key).
-pub fn relay_allowed(given: Option<&[u8]>) -> bool {
-    match (RELAY_KEY.get(), given) {
-        (Some(key), Some(given)) => crate::family::same(given, key.as_bytes()),
-        _ => false,
-    }
-}
 /// The current page's renderer error as main last said it (null: none).
 static RENDERER_ERROR: Mutex<Option<Value>> = Mutex::new(None);
 
@@ -60,10 +46,9 @@ impl Desktop {
     /// Ok once main acknowledged it; an Err means no key reached main and nothing may be served.
     pub async fn connect(set_key: impl Fn(String) + Send + 'static, on_renderer_error: impl Fn(Value) + Send + Sync + 'static) -> Result<Desktop, Error> {
         let (client, mut incoming, connection) = Client::connect(tokio::io::BufReader::new(tokio::io::stdin()), tokio::io::stdout());
-        let (key, relay) = (new_key(), new_key());
-        let bridge_token = client.publish_keys(&key, &relay).await?;
+        let key = new_key();
+        let bridge_token = client.publish_key(&key).await?;
         set_key(key.clone());
-        let _ = RELAY_KEY.set(relay);
         let _ = CLIENT.set(client.clone());
         let answer = client.clone();
         tokio::spawn(async move {
@@ -96,36 +81,6 @@ async fn handle(client: &Client, key: &str, frame: Frame, on_renderer_error: &(i
             on_renderer_error(payload.get("error").cloned().unwrap_or(Value::Null));
         }
         _ => {}
-    }
-}
-
-/// POST /__core/desktop (the front door, the user's key and the relay key): the TypeScript server's LAN and sealing
-/// messages, as it sent them over parentPort (server/desktopChannel.ts coreRelayPort). A request
-/// (with its id) goes to main and its reply comes back with the id; an event goes on as one. Any
-/// other message, or no channel, is refused: the asker's own timeout answers, as before.
-pub async fn relay(message: Value) -> (u16, Value) {
-    let Some(client) = client() else { return (503, json!({ "error": "No desktop channel." })) };
-    let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
-    let deadline = match kind {
-        LAN_MESSAGE => LAN_TIMEOUT,
-        SECRET_MESSAGE => SEAL_TIMEOUT,
-        _ => return (400, json!({ "error": "Only LAN and sealing messages go to the desktop app." })),
-    };
-    let mut payload = message;
-    let id = payload.as_object_mut().and_then(|m| m.shift_remove("id"));
-    match id {
-        Some(Value::String(id)) => match client.request(payload, deadline).await {
-            Ok(mut reply) => {
-                if let Some(map) = reply.as_object_mut() { map.insert("id".into(), Value::String(id)); }
-                (200, reply)
-            }
-            Err(err) => (504, json!({ "error": err.to_string() })),
-        },
-        None => match client.notify(payload, SEAL_TIMEOUT).await {
-            Ok(()) => (204, Value::Null),
-            Err(err) => (503, json!({ "error": err.to_string() })),
-        },
-        Some(_) => (400, json!({ "error": "A message id is a string." })),
     }
 }
 

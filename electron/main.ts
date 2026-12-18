@@ -91,8 +91,7 @@ let channel: CoreChannel | null = null;
 /** What the core asks of main, and tells it: the key, LAN relays, sealing (as parentPort carried them). */
 const coreHandlers = {
   request(payload: Payload & { id: string }, reply: (answer: Payload & { id?: string }) => void): void {
-    // The core sends its relay key (ACH-421) too; it was only ever for a TypeScript server behind it.
-    if (payload.type === USER_TOKEN_MESSAGE && typeof payload.token === 'string' && /^[a-f0-9]{64}$/.test(payload.token) && typeof payload.relayKey === 'string' && /^[a-f0-9]{64}$/.test(payload.relayKey)) {
+    if (payload.type === USER_TOKEN_MESSAGE && typeof payload.token === 'string' && /^[a-f0-9]{64}$/.test(payload.token)) {
       useUserKey(payload.token);
       // The browser bridge's token goes to the core with the acknowledgement (ACH-476), over the
       // channel alone: never a file, argv or env.
