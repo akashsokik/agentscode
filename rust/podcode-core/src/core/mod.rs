@@ -97,3 +97,8 @@ mod r14_ach555_restart_wiring;
 #[cfg(test)]
 #[path = "../r14_ach555/autonomy.rs"]
 mod r14_ach555_autonomy;
+
+// ACH-596: no route hand-back ends in a 503 now that no TypeScript server stands behind the core.
+#[cfg(test)]
+#[path = "no_handback_tests.rs"]
+mod no_handback_tests;

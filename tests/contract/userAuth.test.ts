@@ -40,14 +40,17 @@ test('every /api route needs the key but the open few; with it, none is refused 
         if (error.error === UNPORTED_ERROR) unported.push(`${method} ${route}`);
       } else await withKey.body?.cancel();
     }
-    // These four endpoints lived on the TypeScript side of the old two-process bridge.
-    // They must stay unreachable on the Rust core. All app routes need a native handler.
-    if (coreKind() === 'rust') assert.deepEqual(unported.sort(), [
-      'GET /api/internal/browser/bridge-token',
-      'POST /api/internal/machines/:operation',
-      'POST /api/internal/refs/:operation',
-      'POST /api/internal/work/:operation',
-    ], 'only retired TypeScript bridge endpoints may report an unported route');
+    // All app routes need a native handler: none reports an unported route. The four endpoints that
+    // lived on the TypeScript side of the old two-process bridge stay unreachable on the Rust core, as
+    // routes the app does not have (ACH-596).
+    if (coreKind() === 'rust') {
+      assert.deepEqual(unported, [], 'no route reports an unported route');
+      for (const [method, route] of [['GET', '/api/internal/browser/bridge-token'], ['POST', '/api/internal/machines/x'], ['POST', '/api/internal/refs/x'], ['POST', '/api/internal/work/x']]) {
+        const res = await fetch(t.base + route, { method, headers: { 'content-type': 'application/json', Origin: t.base, [USER_HEADER]: t.key }, body: method === 'POST' ? '{}' : undefined });
+        assert.equal(res.status, 404, `${method} ${route}`);
+        assert.deepEqual(await res.json(), { error: 'Not found.' }, `${method} ${route}`);
+      }
+    }
     assert.deepEqual(refused, [], 'every other route refuses without the key');
     assert.deepEqual(open.sort(), [...oracle.open].sort(), 'the open routes are exactly the listed ones');
     // A wrong key, a key of the wrong length and the Bearer form all fail.

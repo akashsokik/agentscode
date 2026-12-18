@@ -223,6 +223,11 @@ impl CoreRouter {
     /// The registered routes, as `METHOD pattern`.
     pub fn routes(&self) -> Vec<String> { self.routes.iter().map(|(m, p, _, _)| format!("{m} {p}")).collect() }
 
+    /// Whether a handler is registered for `method path` (ACH-596: what a family's hand-back reaches).
+    pub(crate) fn serves(&self, method: &Method, path: &str) -> bool {
+        self.find(method, path).is_some()
+    }
+
     fn find(&self, method: &Method, path: &str) -> Option<(Handler, Params)> {
         self.routes.iter().find_map(|(m, _, pattern, handler)| (m == method).then(|| matches(pattern, path).map(|params| (handler.clone(), params))).flatten())
     }
@@ -246,7 +251,9 @@ impl CoreRouter {
             // A route TypeScript has but no slice ported yet; any other /api path is TypeScript's
             // own answer (server/app.ts: `app.use('/api', ...)` 404), as another casing of a real
             // route is: Express matches routes case-sensitively.
-            None if is_typescript_route(req.method(), &path) => not_ported(),
+            // ACH-596: the bridge routes the retired TypeScript server called (/api/internal/*) have
+            // no caller left; nothing ports them, so they answer as any route the app lacks.
+            None if is_typescript_route(req.method(), &path) && !retired_bridge(&path) => not_ported(),
             None => json_error(StatusCode::NOT_FOUND, "Not found."),
         }
     }
@@ -290,6 +297,13 @@ pub fn refuse(req: &Request<Incoming>, ctx: &crate::family::Context, user: bool)
         return Some(response);
     }
     None
+}
+
+/// The bridge routes TypeScript's server answered for podcode-core and the other way round
+/// (`/api/internal/...`, ACH-579 retired that server). A family still answers the one it owns
+/// (storage's source, a paired machine's operations); the rest are routes the app does not have.
+pub fn retired_bridge(path: &str) -> bool {
+    path.to_ascii_lowercase().starts_with("/api/internal/")
 }
 
 /// 503 `{"error":"core route not ported"}`: a core route no wiring slice has registered.
