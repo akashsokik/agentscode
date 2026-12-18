@@ -144,7 +144,7 @@ test('side answers on the native core: a fork of the SuperAgent\'s running sessi
   assert.ok(fork, 'a side answer can start beside a running turn');
   assert.equal(fork.sessionId, session, 'it resumes the session');
   assert.ok(fork.token && fork.token !== turn.token, 'with its own comms credential');
-  const argv = t.engines.invocations().filter(i => i.engine === 'claude').at(-1)!.argv;
+  const argv = fork.process!.argv; // the side answer's own process, not whichever started last (ACH-594)
   assert.ok(argv.includes('--fork-session') && argv.includes('--no-session-persistence'), argv.join(' '));
   const allowed = argv.filter(a => a.startsWith('--allowedTools=')).flatMap(a => a.slice('--allowedTools='.length).split(',')).filter(Boolean);
   assert.ok(allowed.length > 0 && allowed.every(tool => tool.startsWith('mcp__podcode__')), `only its MCP tools are pre-approved: ${allowed.join(',')}`);
