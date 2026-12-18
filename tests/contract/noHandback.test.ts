@@ -20,19 +20,26 @@ async function core(ctx: TestContext): Promise<Target> {
   return t;
 }
 
-/** A request fetch will not make as sent: a GET with a JSON body, or a body the server cuts short. */
-function raw(t: Target, method: string, route: string, body: string): Promise<{ status: number; text: string }> {
+/**
+ * A request fetch will not make: a GET with a JSON body, or a POST that declares a body larger than it
+ * sends (`declared`), which the server answers before reading it. Always settles: on the answer, or on
+ * an error or a 10 s timeout, never left waiting on a connection the server closed.
+ */
+function raw(t: Target, method: string, route: string, body: string, declared?: number): Promise<{ status: number; text: string }> {
   const url = new URL(t.base);
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: url.hostname, port: url.port, method, path: route, headers: { 'x-podcode-user': t.key, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, res => {
+    let settled = false;
+    const finish = (fn: () => void) => { if (!settled) { settled = true; clearTimeout(timer); fn(); } };
+    const req = http.request({ host: url.hostname, port: url.port, method, path: route, headers: { 'x-podcode-user': t.key, 'content-type': 'application/json', 'content-length': declared ?? Buffer.byteLength(body) } }, res => {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { text += chunk; });
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
+      res.on('end', () => { finish(() => resolve({ status: res.statusCode ?? 0, text })); req.destroy(); });
     });
-    // An answer before the whole body is sent (413) closes the connection under the write.
-    req.on('error', error => (error as NodeJS.ErrnoException).code === 'ECONNRESET' || (error as NodeJS.ErrnoException).code === 'EPIPE' ? undefined : reject(error));
-    req.end(body);
+    const timer = setTimeout(() => { finish(() => reject(new Error(`${method} ${route}: no answer in 10 s`))); req.destroy(); }, 10_000);
+    req.on('error', error => finish(() => reject(error)));
+    if (declared === undefined) req.end(body);
+    else req.flushHeaders();
   });
 }
 
@@ -131,7 +138,8 @@ test('storage reads and refreshes the family handed back are answered as app.ts 
   assert.deepEqual(encoded.json, { error: 'unsupported content encoding "br"' });
   const foreign = await ask(t, 'POST', '/api/storage/refresh', {}, EVIL);
   assert.equal(foreign.status, 403);
-  const big = await raw(t, 'POST', '/api/storage/refresh', JSON.stringify({ pad: 'x'.repeat(3 * 1024 * 1024) }));
+  // express.json's 2 MB limit, from the declared length: answered before the body is sent.
+  const big = await raw(t, 'POST', '/api/storage/refresh', '', 3 * 1024 * 1024);
   assert.equal(big.status, 413, big.text.slice(0, 200));
   assert.deepEqual(JSON.parse(big.text), { error: 'request entity too large' });
 });
