@@ -1000,8 +1000,9 @@ impl Loop {
     /// Runs `f` on the glue with the Store's agents and the host beside them.
     fn glue_call<T>(&mut self, store: &mut Store, f: impl FnOnce(&mut Glue, &mut dyn GlueHost, &mut dyn Agents) -> T) -> T {
         let super_id = store.agents().find(|a| str_of(a, "role") == "super").map(|a| str_of(a, "id").to_string());
+        let codes = crate::state::mailbox::issue_codes(store);
         let parts = store.turn_parts();
-        let mut host = GHost { core: &self.core, messages: parts.messages, conversations: parts.conversations, issues: self.issues.issues(), data_dir: parts.data_dir, dirty: parts.dirty, rt: &self.rt, st: &mut self.st, comms: self.comms.as_deref(), super_id };
+        let mut host = GHost { core: &self.core, messages: parts.messages, conversations: parts.conversations, issues: self.issues.issues(), data_dir: parts.data_dir, dirty: parts.dirty, rt: &self.rt, st: &mut self.st, comms: self.comms.as_deref(), super_id, codes };
         let mut agents = StoreAgents(parts.agents);
         f(&mut self.glue, &mut host, &mut agents)
     }
@@ -2103,6 +2104,8 @@ struct GHost<'a> {
     st: &'a mut Shared,
     comms: Option<&'a Comms>,
     super_id: Option<String>,
+    /// The project codes an issue key in mail may carry (Mailbox codes), for mid-turn mail's news.
+    codes: Vec<String>,
 }
 
 impl GHost<'_> {
@@ -2144,7 +2147,14 @@ impl GlueHost for GHost<'_> {
     fn mail_stopped(&mut self, id: &str) -> bool { self.comms.is_some_and(|c| c.mail_stopped(id)) }
     fn mail_user_task(&mut self, id: &str) { self.push(Work::Mail(Mail::UserTask(id.into()))); }
     fn mail_take_urgent(&mut self, _id: &str) -> Vec<Value> { self.st.urgent.take().unwrap_or_default() }
-    fn mail_news_for(&mut self, _message: &Value) -> Option<String> { None }
+    /// mailbox.newsFor (manager.ts compactMidTurnMail's news, ACH-175): one line for mail about
+    /// issues that moved after it was written.
+    fn mail_news_for(&mut self, message: &Value) -> Option<String> {
+        let keys = crate::state::texts::mail_issue_keys(message, &self.codes);
+        if keys.is_empty() { return None; }
+        let issues: Vec<Value> = self.issues.as_ref()?.store.issues().ok()?.into_iter().map(Value::Object).collect();
+        crate::state::texts::issue_news_line(&keys, message.get("ts").and_then(Value::as_f64).unwrap_or(0.0), &issues)
+    }
 
     fn channels_turn_started(&mut self, id: &str, task: Option<&Value>) { self.push(Work::Channels(Chan::TurnStarted(id.into(), task.cloned()))); }
     fn channels_turn_ended(&mut self, id: &str, task: Option<&Value>, result: &Value, meta: &Value) { self.push(Work::Channels(Chan::TurnEnded(id.into(), task.cloned(), result.clone(), meta.clone()))); }

@@ -1,131 +1,144 @@
+// ACH-213 (part (c) of ACH-174) on the native core (ACH-578): submit_issue records the branch and full
+// SHA handed in; review_sandbox runs only for the reviewer holding the review, at Full access, on a
+// recorded submission; take_action merge, named by its issue, has PodCode merge it itself (merge_issue)
+// behind the same gate; the gate refuses a branch that moved since the pass, and takes a pass on the same
+// change rebased onto a newer main (same patch-id). Real repositories, the agents' own comms tokens and
+// stub engines; merges run the fixture's own tiny checks. The runs' own vectors (the exact options, the
+// line and prompt of each result, one at a time, the update kept for the SuperAgent) are the native oracle
+// replays: rust/podcode-core/src/core/sandbox_tool_tests.rs and issue_merge_tests.rs.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { SuperIssue } from '../shared/types.ts';
-import { lastSubmission } from '../server/manager.ts';
-import type { MergeIssueOptions, MergeIssueResult } from '../server/mergeIssue.ts';
-import type { SandboxOptions, SandboxResult } from '../server/reviewSandbox.ts';
-import type { SuperStore } from '../server/superAgent.ts';
-import { harness, projectDir, settle } from './helpers.ts';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { handProcessToRust, MERGE_TIMING, SANDBOX_TIMING } from '../server/processCore.ts';
+import { startRust, type Target } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+await ensureRustTestBinaries();
 
-// ACH-213 (part (c) of ACH-174): submit_issue records the branch and full SHA handed in; review_sandbox
-// runs the review sandbox on exactly that, in the background; take_action merge, named by its issue,
-// merges in-process with mergeIssue behind the same gate; the gate refuses a branch that moved since
-// the pass, and takes a pass on the same change rebased onto a newer main (same patch-id).
-
-const ENV = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'init.defaultBranch=main', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: ENV, encoding: 'utf8' }).trim();
 const status = (e: unknown) => (e as { status?: number }).status;
-const commitFile = (dir: string, file: string, text: string, message: string) => { fs.writeFileSync(path.join(dir, file), text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', message); return git(dir, 'rev-parse', 'HEAD'); };
+type Turn = Awaited<ReturnType<Target['engines']['nextTurn']>>;
 
-async function team() {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const dir = projectDir(h.dir, 'web');
-  git(dir, 'init', '-q');
-  commitFile(dir, 'a.txt', 'a\n', 'init');
-  const web = h.manager.addProject({ path: dir });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const rhea = await h.manager.create({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
-  await h.manager.update(rhea.id, { autonomy: 'full' });
-  const sup = await h.manager.createSuper();
-  const store = (h.manager as unknown as { superStore: SuperStore }).superStore;
-  h.manager.addIssue({ text: 'Fix the x bug', projectId: web.id });
-  const issue = store.issues().find(i => i.text === 'Fix the x bug')!;
-  const branch = `feat/${issue.key}-x`;
-  git(dir, 'checkout', '-q', '-b', branch);
-  const sha = commitFile(dir, 'x.txt', 'x\n', `fix x (${issue.key})`);
-  git(dir, 'checkout', '-q', 'main');
-  const turn = async (id: string) => { h.manager.send(id, 'Go.'); await settle(); return h.runners.get(id)!.at(-1)!.ctx.commsToken!; };
-  const tokens = { ada: await turn(ada.id), rhea: await turn(rhea.id), sup: await turn(sup.id) };
-  const as = (who: keyof typeof tokens, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens[who], tool, args) as Promise<Record<string, unknown>>;
-  const now = () => store.issue(issue.id);
-  return { ...h, dir, web, ada, rhea, sup, store, issue, branch, sha, as, now, turn, tokens };
+/** A project whose checks pass (contract/reviewSandboxTool.test.ts's fixture): typecheck and test, merge_issue's. */
+function fixture(root: string) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|AUTHOR_.*|COMMITTER_.*)$/.test(key)));
+  const git = (...args: string[]) => {
+    const result = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, env, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  const write = (file: string, text: string, mode?: number) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text, mode ? { mode } : undefined);
+  };
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'Contract Fixture');
+  git('config', 'user.email', 'contract@example.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  write('.gitignore', 'node_modules/\nout/\n');
+  write('package.json', `${JSON.stringify({ name: 'merge-fixture', private: true, scripts: { 'typecheck:now': 'node -e ""', 'test:now': 'node --test tests/fixture.test.mjs', typecheck: 'node -e ""', test: 'node --test tests/fixture.test.mjs' } }, null, 2)}\n`);
+  write('package-lock.json', `${JSON.stringify({ name: 'merge-fixture', lockfileVersion: 3, requires: true, packages: {} }, null, 2)}\n`);
+  write('scripts/heavy.mjs', fs.readFileSync(fileURLToPath(new URL('../scripts/heavy.mjs', import.meta.url)), 'utf8'));
+  write('scripts/bundle-guard.mjs', 'process.exit(0);\n');
+  write('tests/fixture.test.mjs', "import test from 'node:test';\ntest('the fixture works', () => {});\n");
+  write('node_modules/.bin/vite', '#!/bin/sh\nwhile [ "$#" -gt 0 ]; do if [ "$1" = "--outDir" ]; then mkdir -p "$2"; fi; shift; done\n', 0o755);
+  write('a.txt', 'a\n');
+  git('add', '-A');
+  git('commit', '-qm', 'init');
+  const commitFile = (file: string, text: string, message: string) => { write(file, text); git('add', '-A'); git('commit', '-q', '-m', message); return git('rev-parse', 'HEAD'); };
+  return { git, commitFile };
 }
+
+async function team(ctx: TestContext) {
+  const t = await startRust();
+  ctx.after(() => t.stop());
+  await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00', superWake: false, superMorning: false, superAutonomy: 'full' });
+  const dir = t.dir('web');
+  const { git, commitFile } = fixture(dir);
+  const web = await t.api.addProject({ path: dir });
+  const ada = await t.api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id, worktree: false });
+  const rhea = await t.api.createAgent({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer', autonomy: 'full', worktree: false });
+  const sup = await t.api.createSuper();
+  const start = async (id: string): Promise<Turn> => { const text = `Go ${id}.`; await t.api.send(id, text); return t.engines.nextTurn({ text }); };
+  // Start all three before the issue exists: no idle-claim prompt races these turns.
+  const turns = { ada: await start(ada.id), rhea: await start(rhea.id), sup: await start(sup.id) };
+  const issue: SuperIssue = (await t.api.addIssue({ text: 'Fix the x bug', projectId: web.id })).issues.find((i: SuperIssue) => i.text === 'Fix the x bug');
+  const branch = `feat/${issue.key}-x`;
+  git('checkout', '-q', '-b', branch);
+  const sha = commitFile('x.txt', 'x\n', `fix x (${issue.key})`);
+  git('checkout', '-q', 'main');
+  const as = async (who: keyof typeof turns, tool: string, args: Record<string, unknown> = {}) => {
+    const r = await t.api.comms(turns[who].token!, tool, args);
+    if (r.status !== 200) throw Object.assign(new Error(r.json?.error ?? r.text), { status: r.status });
+    return (typeof r.json?.podcodeMidTurnMail === 'string' ? r.json.result : r.json) as Record<string, any>;
+  };
+  const find = async (id: string): Promise<SuperIssue> => (await t.api.superView()).issues.find((i: SuperIssue) => i.id === id);
+  const now = () => find(issue.id);
+  return { t, dir, git, commitFile, web, ada, rhea, sup, turns, issue, branch, sha, as, find, now };
+}
+type Team = Awaited<ReturnType<typeof team>>;
 
 const submittedEvent = (issue: SuperIssue) => [...issue.activity].reverse().find(e => e.kind === 'status' && e.to === 'in_review')!;
 
-test('3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused', async () => {
-  const t = await team();
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await assert.rejects(t.as('ada', 'submit_issue', { issue_id: t.issue.key, sha: 'abcdef1' }), e => status(e) === 409 && /is at .*not abcdef1/.test((e as Error).message));
-  await assert.rejects(t.as('ada', 'submit_issue', { issue_id: t.issue.key, branch: 'feat/nope' }), e => status(e) === 409 && /no branch feat\/nope/.test((e as Error).message));
-  assert.equal(t.now().status, 'in_progress', 'nothing submitted by a refused call');
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, sha: t.sha.slice(0, 8), note: 'Ready: the empty case is covered.' });
-  assert.equal(t.now().status, 'in_review');
-  assert.equal(submittedEvent(t.now()).text, `Submitted ${t.branch} at ${t.sha}. Ready: the empty case is covered.`);
-  assert.deepEqual(lastSubmission(t.now()), { branch: t.branch, sha: t.sha });
-  // A pass, then the branch moves and its developer resubmits: the wrapped text still reads back.
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'passed', findings: `${t.branch} at ${t.sha}: good.` });
-  git(t.dir, 'checkout', '-q', t.branch);
-  const moved = commitFile(t.dir, 'y.txt', 'y\n', 'more');
-  git(t.dir, 'checkout', '-q', 'main');
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'Added y.' });
-  assert.match(submittedEvent(t.now()).text ?? '', new RegExp(`^resubmitted after a passed review: Submitted ${t.branch} at ${moved}\\. Added y\\.$`));
-  assert.deepEqual(lastSubmission(t.now()), { branch: t.branch, sha: moved });
-});
-
-test('3. with no branch to find, submit_issue submits as before, with no record', async () => {
-  const t = await team();
-  git(t.dir, 'branch', '-m', t.branch, 'fix/unrelated');
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key, note: 'Done.' });
-  assert.equal(submittedEvent(t.now()).text, 'Done.');
-  assert.equal(lastSubmission(t.now()), null);
-});
-
-function sandboxResult(sha: string, over: Partial<SandboxResult> = {}): SandboxResult {
-  return { sha, base: 'main', baseSha: 'b'.repeat(40), merged: true, conflicts: [], tree: 'c'.repeat(40), ok: true, logs: '/tmp/review-sandbox-x/logs', mutations: [],
-    checks: [{ name: 'typecheck', command: [], exitCode: 0, timedOut: false, ms: 1, log: '/tmp/l/typecheck.log' }, { name: 'suite', command: [], exitCode: 0, timedOut: false, ms: 1, log: '/tmp/l/suite.log', counts: { tests: 12, pass: 12, fail: 0, skipped: 0 } }], ...over };
+async function until<T>(what: string, probe: () => Promise<T | undefined>, ms = 240_000): Promise<T> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await probe();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
 }
 
-test('1. review_sandbox runs on the submitted branch and SHA for the reviewer holding the review, in the background, once at a time; the result goes on the issue and to the reviewer', async () => {
-  const t = await team();
-  const calls: SandboxOptions[] = [];
-  let finish!: (r: SandboxResult) => void;
-  t.manager.sandboxRunner = options => { calls.push(options); return new Promise(resolve => { finish = resolve; }); };
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
+test('3. submit_issue records the branch named after the key and its full SHA, first in the note; a branch or SHA that does not match is refused', async ctx => {
+  const h = await team(ctx);
+  await h.as('ada', 'claim_issue', { issue_id: h.issue.key });
+  await assert.rejects(h.as('ada', 'submit_issue', { issue_id: h.issue.key, sha: 'abcdef1' }), e => status(e) === 409 && /is at .*not abcdef1/.test((e as Error).message));
+  await assert.rejects(h.as('ada', 'submit_issue', { issue_id: h.issue.key, branch: 'feat/nope' }), e => status(e) === 409 && /no branch feat\/nope/.test((e as Error).message));
+  assert.equal((await h.now()).status, 'in_progress', 'nothing submitted by a refused call');
+  await h.as('ada', 'submit_issue', { issue_id: h.issue.key, sha: h.sha.slice(0, 8), note: 'Ready: the empty case is covered.' });
+  assert.equal((await h.now()).status, 'in_review');
+  // The record lastSubmission reads (sandbox_tool.rs last_submission): the branch and the full SHA.
+  assert.equal(submittedEvent(await h.now()).text, `Submitted ${h.branch} at ${h.sha}. Ready: the empty case is covered.`);
+  // A pass, then the branch moves and its developer resubmits: the wrapped text still reads back.
+  await h.as('rhea', 'claim_issue', { issue_id: h.issue.key });
+  await h.as('rhea', 'review_issue', { issue_id: h.issue.key, verdict: 'passed', findings: `${h.branch} at ${h.sha}: good.` });
+  h.git('checkout', '-q', h.branch);
+  const moved = h.commitFile('y.txt', 'y\n', 'more');
+  h.git('checkout', '-q', 'main');
+  await h.as('ada', 'submit_issue', { issue_id: h.issue.key, note: 'Added y.' });
+  assert.match(submittedEvent(await h.now()).text ?? '', new RegExp(`^resubmitted after a passed review: Submitted ${h.branch} at ${moved}\\. Added y\\.$`));
+});
+
+test('3. with no branch to find, submit_issue submits as before, with no record; review_sandbox then refuses, and nothing runs', async ctx => {
+  const h = await team(ctx);
+  h.git('branch', '-m', h.branch, 'fix/unrelated');
+  await h.as('ada', 'claim_issue', { issue_id: h.issue.key });
+  await h.as('ada', 'submit_issue', { issue_id: h.issue.key, note: 'Done.' });
+  assert.equal(submittedEvent(await h.now()).text, 'Done.');
+  // 1. review_sandbox needs a recorded submission: refused before anything runs.
+  await h.as('rhea', 'claim_issue', { issue_id: h.issue.key });
+  await assert.rejects(h.as('rhea', 'review_sandbox', { issue_id: h.issue.key }), e => status(e) === 409 && /no submitted branch and commit on record/.test((e as Error).message));
+  await h.t.idle();
+  assert.ok(!(await h.now()).activity.some(e => (e.text ?? '').startsWith('review_sandbox for ')), 'not run');
+});
+
+test('1. review_sandbox is for the reviewer holding the review, at Full access; never the developer or the SuperAgent', async ctx => {
+  const h = await team(ctx);
+  await h.as('ada', 'claim_issue', { issue_id: h.issue.key });
+  await h.as('ada', 'submit_issue', { issue_id: h.issue.key });
   // Not holding the review yet.
-  await assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 409 && /do not hold the review/.test((e as Error).message));
+  await assert.rejects(h.as('rhea', 'review_sandbox', { issue_id: h.issue.key }), e => status(e) === 409 && /do not hold the review/.test((e as Error).message));
   // Only roles that check work have the tool at all; the SuperAgent never runs project code.
-  await assert.rejects(t.as('ada', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 403);
-  await assert.rejects(t.as('sup', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 403 && /does not run project code/.test((e as Error).message));
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
+  await assert.rejects(h.as('ada', 'review_sandbox', { issue_id: h.issue.key }), e => status(e) === 403);
+  await assert.rejects(h.as('sup', 'review_sandbox', { issue_id: h.issue.key }), e => status(e) === 403 && /does not run project code/.test((e as Error).message));
+  await h.as('rhea', 'claim_issue', { issue_id: h.issue.key });
   // Below Full access, refused: it runs the project's own scripts.
-  await t.manager.update(t.rhea.id, { autonomy: 'edits' });
-  await assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 403 && /Full access/.test((e as Error).message));
-  await t.manager.update(t.rhea.id, { autonomy: 'full' });
-  const started = await t.as('rhea', 'review_sandbox', { issue_id: t.issue.key });
-  assert.deepEqual([started.started, started.branch, started.sha], [true, t.branch, t.sha]);
-  assert.deepEqual(calls, [{ repo: t.dir, sha: t.sha }], 'exactly the recorded commit, in the project');
-  await assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 409 && /already running/.test((e as Error).message));
-  // As told, the reviewer does not wait: its turn ends, and the result starts a new one.
-  t.runners.get(t.rhea.id)!.at(-1)!.complete();
-  await settle();
-  const before = t.runners.get(t.rhea.id)!.flatMap(r => r.sent).length;
-  finish(sandboxResult(t.sha));
-  await settle();
-  const comment = t.now().activity.at(-1)!;
-  assert.equal(comment.kind, 'comment');
-  assert.equal(comment.by.kind, 'podcode');
-  assert.equal(comment.text, `review_sandbox for ${t.issue.key}, ${t.branch} at ${t.sha.slice(0, 10)}: merged onto main bbbbbbb (tree ccccccc); typecheck exit 0, suite exit 0 (12/12 passed). All checks passed. Logs: /tmp/review-sandbox-x/logs`);
-  const sent = t.runners.get(t.rhea.id)!.flatMap(r => r.sent);
-  assert.ok(sent.length > before);
-  assert.match(sent.at(-1)!.text, /the review_sandbox you started for .* finished\.\n.*All checks passed\.[\s\S]*"counts": \{\n\s+"tests": 12/);
-  assert.equal(sent.at(-1)!.task?.summary, 'review_sandbox result');
-  // Done: it may run again, from the turn the result started; a conflict is reported as such.
-  t.tokens.rhea = t.runners.get(t.rhea.id)!.at(-1)!.ctx.commsToken!;
-  t.manager.sandboxRunner = async () => sandboxResult(t.sha, { merged: false, ok: false, conflicts: ['a.txt'], tree: null, checks: [] });
-  await t.as('rhea', 'review_sandbox', { issue_id: t.issue.key });
-  await settle();
-  assert.match(t.now().activity.at(-1)!.text ?? '', /: conflicts with main in a\.txt\. Nothing was run\.$/);
+  await h.t.api.updateAgent(h.rhea.id, { autonomy: 'edits' });
+  await assert.rejects(h.as('rhea', 'review_sandbox', { issue_id: h.issue.key }), e => status(e) === 403 && /Full access/.test((e as Error).message));
+  await h.t.idle();
+  assert.ok(!(await h.now()).activity.some(e => (e.text ?? '').startsWith('review_sandbox for ')), 'nothing ran');
 });
 
 test('the SuperAgent is told about the issue field: its take_action text says how a merge runs in PodCode', () => {
@@ -134,183 +147,102 @@ test('the SuperAgent is told about the issue field: its take_action text says ho
   assert.ok(tools.some(t => t.name === 'review_sandbox'));
 });
 
-test('1. review_sandbox needs a recorded submission', async () => {
-  const t = await team();
-  git(t.dir, 'branch', '-m', t.branch, 'fix/unrelated');
-  t.manager.sandboxRunner = async () => assert.fail('not run');
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await assert.rejects(t.as('rhea', 'review_sandbox', { issue_id: t.issue.key }), e => status(e) === 409 && /no submitted branch and commit on record/.test((e as Error).message));
-});
+const merge = (h: Team, extra: Record<string, unknown> = {}) => ({ kind: 'merge', summary: `Merge ${h.branch}`, why: 'Passed.', agent: 'Ada', project: 'web', branch: h.branch, commit: h.sha, task: `git merge --no-ff ${h.branch}`, undo: 'git reset --hard backup/main', ...extra });
 
-const merge = (t: Awaited<ReturnType<typeof team>>, extra: Record<string, unknown> = {}) => ({ kind: 'merge', summary: `Merge ${t.branch}`, why: 'Passed.', agent: 'Ada', project: 'web', branch: t.branch, commit: t.sha, task: `git merge --no-ff ${t.branch}`, undo: 'git reset --hard backup/main', ...extra });
-
-async function passed(t: Awaited<ReturnType<typeof team>>) {
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'review_issue', { issue_id: t.issue.key, verdict: 'passed', findings: `${t.branch} at ${t.sha}: typecheck 0, tests pass.` });
+async function passed(h: Team) {
+  await h.as('ada', 'claim_issue', { issue_id: h.issue.key });
+  await h.as('ada', 'submit_issue', { issue_id: h.issue.key });
+  await h.as('rhea', 'claim_issue', { issue_id: h.issue.key });
+  await h.as('rhea', 'review_issue', { issue_id: h.issue.key, verdict: 'passed', findings: `${h.branch} at ${h.sha}: typecheck 0, tests pass.` });
 }
 
-test('4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main', async () => {
-  const t = await team();
-  t.manager.mergeRunner = async () => assert.fail('no in-process merge without the issue');
-  await passed(t);
-  assert.equal((await t.as('sup', 'take_action', merge(t))).verdict, 'act', 'at the passed commit');
+/** What merge_issue leaves on an issue: its result line, once it ends. */
+const mergeLine = (h: Team, id: string) => until('the merge line on the issue', async () => {
+  const text = (await h.find(id))?.activity.map(e => e.text ?? '').find(x => /^(Merged|merge_issue did not merge) /.test(x));
+  return text || undefined;
+});
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+test('4 and 5. the gate refuses a branch that moved since the pass, and takes the same change rebased onto a newer main', async ctx => {
+  const h = await team(ctx);
+  await passed(h);
+  const main = h.git('rev-parse', 'main');
+  assert.equal((await h.as('sup', 'take_action', merge(h))).verdict, 'act', 'at the passed commit');
+  // Without the issue, PodCode merges nothing itself: it is the agent's task.
+  await h.t.idle();
+  assert.equal(h.git('rev-parse', 'main'), main, 'no in-process merge without the issue');
+  assert.ok(!(await h.now()).activity.some(e => /^(Merged|merge_issue did not merge) /.test(e.text ?? '')));
   // Main moves on; the branch is rebased onto it with the same change: a new SHA, the same patch-id.
-  commitFile(t.dir, 'm.txt', 'main moved\n', 'main moves');
-  git(t.dir, 'checkout', '-q', t.branch);
-  git(t.dir, 'rebase', '-q', 'main');
-  const rebased = git(t.dir, 'rev-parse', 'HEAD');
-  git(t.dir, 'checkout', '-q', 'main');
-  assert.notEqual(rebased, t.sha);
-  assert.equal((await t.as('sup', 'take_action', merge(t))).verdict, 'act', 'the pass on the old SHA counts for the rebased one');
+  h.commitFile('m.txt', 'main moved\n', 'main moves');
+  h.git('checkout', '-q', h.branch);
+  h.git('rebase', '-q', 'main');
+  const rebased = h.git('rev-parse', 'HEAD');
+  h.git('checkout', '-q', 'main');
+  assert.notEqual(rebased, h.sha);
+  assert.equal((await h.as('sup', 'take_action', merge(h))).verdict, 'act', 'the pass on the old SHA counts for the rebased one');
   // A real change after the pass: refused, as before.
-  git(t.dir, 'checkout', '-q', t.branch);
-  commitFile(t.dir, 'y.txt', 'y\n', 'a new change');
-  git(t.dir, 'checkout', '-q', 'main');
-  await assert.rejects(t.as('sup', 'take_action', merge(t)), e => status(e) === 409 && /changed since the review, and not only by a rebase/.test((e as Error).message));
+  h.git('checkout', '-q', h.branch);
+  h.commitFile('y.txt', 'y\n', 'a new change');
+  h.git('checkout', '-q', 'main');
+  await assert.rejects(h.as('sup', 'take_action', merge(h)), e => status(e) === 409 && /changed since the review, and not only by a rebase/.test((e as Error).message));
   // A rebase that changes the change itself (it resolves differently): refused too.
-  git(t.dir, 'checkout', '-q', t.branch);
-  git(t.dir, 'reset', '-q', '--hard', rebased);
-  fs.writeFileSync(path.join(t.dir, 'x.txt'), 'x, but different\n');
-  git(t.dir, 'commit', '-q', '-a', '--amend', '--no-edit');
-  git(t.dir, 'checkout', '-q', 'main');
-  await assert.rejects(t.as('sup', 'take_action', merge(t)), e => status(e) === 409 && /changed since the review/.test((e as Error).message));
+  h.git('checkout', '-q', h.branch);
+  h.git('reset', '-q', '--hard', rebased);
+  fs.writeFileSync(path.join(h.dir, 'x.txt'), 'x, but different\n');
+  h.git('commit', '-q', '-a', '--amend', '--no-edit');
+  h.git('checkout', '-q', 'main');
+  await assert.rejects(h.as('sup', 'take_action', merge(h)), e => status(e) === 409 && /changed since the review/.test((e as Error).message));
   // A commit that is not in the project.
-  await assert.rejects(t.as('sup', 'take_action', merge(t, { commit: 'abcdef1234' })), e => status(e) === 409 && /no commit abcdef1234/.test((e as Error).message));
+  await assert.rejects(h.as('sup', 'take_action', merge(h, { commit: 'abcdef1234' })), e => status(e) === 409 && /no commit abcdef1234/.test((e as Error).message));
 });
 
-test('2. take_action merge named by its issue merges in-process with mergeIssue at the branch tip, once at a time; the result goes on the issue and to the SuperAgent', async () => {
-  const t = await team();
-  const calls: MergeIssueOptions[] = [];
-  let finish!: (r: MergeIssueResult) => void;
-  let fail!: (e: Error) => void;
-  t.manager.mergeRunner = options => { calls.push(options); return new Promise((resolve, reject) => { finish = resolve; fail = reject; }); };
+test('2. take_action merge named by its issue merges in-process at the passed commit; the result goes on the issue and to the SuperAgent once it is free', { timeout: 300_000 }, async ctx => {
+  const h = await team(ctx);
+  const main = h.git('rev-parse', 'main');
   // Without a pass: the gate refuses before anything runs.
-  await assert.rejects(t.as('sup', 'take_action', merge(t, { issue: t.issue.key })), e => status(e) === 409 && /No reviewer you made has passed/.test((e as Error).message));
-  assert.equal(calls.length, 0);
-  await passed(t);
-  const done = await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
-  assert.deepEqual((done.receipt as { merging: unknown }).merging, { issue: t.issue.key, branch: t.branch, sha: t.sha });
-  assert.deepEqual(calls, [{ repo: t.dir, branch: t.branch, sha: t.sha, issueKey: t.issue.key }]);
-  await assert.rejects(t.as('sup', 'take_action', merge(t, { issue: t.issue.key })), e => status(e) === 409 && /already being merged/.test((e as Error).message));
+  await assert.rejects(h.as('sup', 'take_action', merge(h, { issue: h.issue.key })), e => status(e) === 409 && /No reviewer you made has passed/.test((e as Error).message));
+  await h.t.idle();
+  assert.equal(h.git('rev-parse', 'main'), main, 'nothing merged');
+  await passed(h);
+  const done = await h.as('sup', 'take_action', merge(h, { issue: h.issue.key }));
+  assert.deepEqual(done.receipt.merging, { issue: h.issue.key, branch: h.branch, sha: h.sha });
   // It finishes while the SuperAgent is still in its turn: the update waits for it, not lost.
-  const watcher = (t.manager as unknown as { watcher: { pending: { key: string; text: string }[]; flush(): boolean } }).watcher;
-  finish({ mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: 'a' }, { name: 'test', exitCode: 0, log: 'b' }], logs: ['a', 'b'] });
-  await settle();
-  assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`);
-  assert.ok(watcher.pending.some(e => e.key === `merge:${t.issue.id}` && e.text.startsWith(`${t.issue.key}: Merged `)), 'kept for the SuperAgent');
-  const superBefore = t.runners.get(t.sup.id)!.flatMap(r => r.sent).length;
-  t.runners.get(t.sup.id)!.at(-1)!.complete(); await settle();
-  assert.equal(watcher.flush(), true);
-  await settle();
-  const superSent = t.runners.get(t.sup.id)!.flatMap(r => r.sent);
-  assert.ok(superSent.length > superBefore, 'the SuperAgent hears the result once it is free');
-  assert.match(superSent.at(-1)!.text, new RegExp(`${t.issue.key}: Merged ${t.branch} at ${t.sha.slice(0, 7)}`));
-  t.tokens.sup = t.runners.get(t.sup.id)!.at(-1)!.ctx.commsToken!;
-  // ACH-293: contract failures name the test on the issue and retain the check's log path.
-  await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
-  fail(new Error('test:contract failed in the pinned merge worktree; main was not changed. not ok 3 - comms rejects a forged token Log: /tmp/fixture-contract.log'));
-  await settle();
-  assert.match(t.now().activity.at(-1)!.text ?? '', /^merge_issue did not merge .*: test:contract failed in the pinned merge worktree; main was not changed\. not ok 3 - comms rejects a forged token Log: \/tmp\/fixture-contract\.log Main was not changed\.$/);
+  const line = await mergeLine(h, h.issue.id);
+  const merged = new RegExp(`^Merged ${escape(h.branch)} at ${h.sha} into local main as ([0-9a-f]{40}) \\(merge_issue, ACH-213\\): typecheck 0, test 0 in the pinned worktree\\. Not pushed\\.$`).exec(line);
+  assert.ok(merged, line);
+  assert.equal(h.git('rev-parse', 'main'), merged[1], 'main is the verified merge');
+  assert.equal(h.git('rev-list', '--parents', '-n', '1', 'main'), `${merged[1]} ${main} ${h.sha}`);
+  // Updates go once wake-ups are on (the watcher's blocked(): off holds them) and the SuperAgent is free.
+  await h.t.api.settings({ superWake: true });
+  await h.turns.sup.complete('Asked for the merge.');
+  await h.t.http('POST', '/__contract/tick');
+  const told = await h.t.engines.nextTurn({ text: `${h.issue.key}: Merged ${h.branch} at ${h.sha.slice(0, 7)}` }, 60_000);
+  assert.ok(told.prompt.includes(`${h.issue.key}: Merged ${h.branch} at ${h.sha}`), 'the SuperAgent hears the result once it is free');
 });
 
-// ACH-223: Rhea's follow-ups on ACH-213.
-
-test('ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn', async () => {
-  const t = await team();
-  const finishes: ((r: SandboxResult) => void)[] = [];
-  t.manager.sandboxRunner = () => new Promise(resolve => { finishes.push(resolve); });
-  const internals = t.manager as unknown as { settleClaims(): void; engineSwitching: Set<string>; finishSwitch(id: string): void };
-  const sent = () => t.runners.get(t.rhea.id)!.flatMap(r => r.sent).filter(s => s.task?.summary === 'review_sandbox result');
-  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
-  await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
-  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
-  /** The reviewer starts review_sandbox in a turn of its own, and that turn ends, as told. */
-  const run = async (fresh = true) => {
-    if (fresh) t.tokens.rhea = await t.turn(t.rhea.id);
-    await t.as('rhea', 'review_sandbox', { issue_id: t.issue.key });
-    await settle();
-  };
-  const endTurn = async () => { t.runners.get(t.rhea.id)!.at(-1)!.complete(); await settle(); };
-  // Busy: the reviewer is still in its turn when the result comes. It goes on the issue now, to the reviewer later.
-  await run(false);
-  finishes.shift()!(sandboxResult(t.sha));
-  await settle();
-  assert.match(t.now().activity.at(-1)!.text ?? '', /^review_sandbox for /, 'on the issue at once');
-  assert.equal(sent().length, 0, 'no turn started over its running one');
-  await endTurn();
-  internals.settleClaims();
-  await settle();
-  assert.equal(sent().length, 1, 'delivered once it is free');
-  await endTurn();
-  // During an engine switch: it waits for the switch to end, then goes.
-  await run();
-  await endTurn();
-  internals.engineSwitching.add(t.rhea.id);
-  finishes.shift()!(sandboxResult(t.sha));
-  await settle();
-  internals.settleClaims();
-  await settle();
-  assert.equal(sent().length, 1, 'not during the switch');
-  internals.finishSwitch(t.rhea.id);
-  await settle();
-  assert.equal(sent().length, 2, 'once the switch ends');
-  await endTurn();
-  // Paused by the user: held; it goes when they resume.
-  await run();
-  await endTurn();
-  t.manager.updateSettings({ superPaused: true });
-  finishes.shift()!(sandboxResult(t.sha));
-  await settle();
-  internals.settleClaims();
-  await settle();
-  assert.equal(sent().length, 2, 'not while paused');
-  t.manager.updateSettings({ superPaused: false });
-  internals.settleClaims();
-  await settle();
-  assert.equal(sent().length, 3, 'after the user resumes');
-});
-
-test('ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names', async () => {
-  const t = await team();
-  const calls: MergeIssueOptions[] = [];
-  t.manager.mergeRunner = async options => { calls.push(options); return { mergeSha: 'f'.repeat(40), treeSha: 'e'.repeat(40), checks: [], logs: [] }; };
-  t.manager.addIssue({ text: 'Cross-project chore' });
-  const all = t.store.issues().find(i => i.text === 'Cross-project chore')!;
+test('ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names', { timeout: 300_000 }, async ctx => {
+  const h = await team(ctx);
+  const all: SuperIssue = (await h.t.api.addIssue({ text: 'Cross-project chore' })).issues.find((i: SuperIssue) => i.text === 'Cross-project chore');
   assert.match(all.key, /^ALL-\d+$/);
   const branch = `feat/${all.key}-chore`;
-  git(t.dir, 'checkout', '-q', '-b', branch);
-  const sha = commitFile(t.dir, 'chore.txt', 'chore\n', `chore (${all.key})`);
-  git(t.dir, 'checkout', '-q', 'main');
+  h.git('checkout', '-q', '-b', branch);
+  const sha = h.commitFile('chore.txt', 'chore\n', `chore (${all.key})`);
+  h.git('checkout', '-q', 'main');
+  const main = h.git('rev-parse', 'main');
   // A pass from a reviewer the user made, by review handoff (an ALL- issue is no project reviewer's to claim).
-  const asked = await t.as('sup', 'delegate_task', { to_agent_id: t.rhea.id, kind: 'review', task: `Review ${branch} at ${sha.slice(0, 7)}`, acceptance_criteria: 'Tests pass.' }) as { id: string };
-  await settle();
-  await t.manager.commsTool(t.runners.get(t.rhea.id)!.at(-1)!.ctx.commsToken!, 'report_result', { message_id: asked.id, outcome: 'passed', summary: `APPROVE ${branch} at ${sha.slice(0, 7)}`, evidence: 'npm test 12/12' });
-  await t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: all.key, summary: `Merge ${branch}` }));
-  assert.deepEqual(calls, [{ repo: t.dir, branch, sha, issueKey: all.key }]);
+  const asked = await h.as('sup', 'delegate_task', { to_agent_id: h.rhea.id, kind: 'review', task: `Review ${branch} at ${sha.slice(0, 7)}`, acceptance_criteria: 'Tests pass.' });
+  await h.turns.rhea.complete('Done with that.');
+  const review = await h.t.engines.nextTurn({ text: `Review ${branch} at ${sha.slice(0, 7)}` });
+  const reported = await h.t.api.comms(review.token!, 'report_result', { message_id: asked.id, outcome: 'passed', summary: `APPROVE ${branch} at ${sha.slice(0, 7)}`, evidence: 'npm test 12/12' });
+  assert.equal(reported.status, 200, reported.text);
+  const done = await h.as('sup', 'take_action', merge(h, { branch, commit: sha, issue: all.key, summary: `Merge ${branch}` }));
+  assert.deepEqual(done.receipt.merging, { issue: all.key, branch, sha });
+  const line = await mergeLine(h, all.id);
+  const merged = new RegExp(`^Merged ${escape(branch)} at ${sha} into local main as ([0-9a-f]{40}) `).exec(line);
+  assert.ok(merged, line);
+  assert.equal(h.git('rev-list', '--parents', '-n', '1', 'main'), `${merged[1]} ${main} ${sha}`, 'merged in web, the project the merge names');
   // An issue of another project is still refused.
-  const other = t.manager.addProject({ path: projectDir(path.dirname(t.dir), 'api') });
-  t.manager.addIssue({ text: 'API thing', projectId: other.id });
-  const api = t.store.issues().find(i => i.text === 'API thing')!;
-  await assert.rejects(t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: api.key })), e => status(e) === 409 && /is not about web/.test((e as Error).message));
+  const other = await h.t.api.addProject({ path: h.t.dir('api') });
+  const api: SuperIssue = (await h.t.api.addIssue({ text: 'API thing', projectId: other.id })).issues.find((i: SuperIssue) => i.text === 'API thing');
+  await assert.rejects(h.as('sup', 'take_action', merge(h, { branch, commit: sha, issue: api.key })), e => status(e) === 409 && /is not about web/.test((e as Error).message));
 });
-
-/** A stand-in podcode-core for merges: records each request and answers as `answer` says. */
-async function mergeCore(answer: (path: string) => unknown) {
-  const seen: { path: string; body: unknown }[] = [];
-  const server = http.createServer((req, res) => {
-    let text = '';
-    req.on('data', chunk => { text += chunk; });
-    req.on('end', () => {
-      seen.push({ path: req.url ?? '', body: JSON.parse(text || '{}') });
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer(req.url ?? '')));
-    });
-  });
-  server.listen(0, '127.0.0.1');
-  await new Promise(resolve => server.once('listening', resolve));
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
-}
-

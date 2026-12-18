@@ -1424,7 +1424,7 @@ async fn git_out(args: &[&str], cwd: &std::path::Path) -> Option<String> {
 }
 
 /// pushGuard.ts mainLines: the branches that are a project's shared main line.
-async fn main_lines(cwd: &std::path::Path) -> std::collections::HashSet<String> {
+pub(crate) async fn main_lines(cwd: &std::path::Path) -> std::collections::HashSet<String> {
     let mut lines: std::collections::HashSet<String> = ["main", "master", "develop", "trunk"].iter().map(|s| s.to_string()).collect();
     if let Some(head) = git_out(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd).await.map(|h| h.trim().to_string()).filter(|h| !h.is_empty()) {
         lines.insert(head.split_once('/').map_or(head.clone(), |(_, rest)| rest.to_string()));
@@ -1437,7 +1437,7 @@ async fn main_lines(cwd: &std::path::Path) -> std::collections::HashSet<String> 
 
 /// pushGuard.ts pushRemotes: where a push from the project goes, each remote's push URLs as git
 /// resolves them (pushurl, insteadOf and pushInsteadOf applied), then the raw config values; once each.
-async fn push_remotes(cwd: &std::path::Path) -> Vec<String> {
+pub(crate) async fn push_remotes(cwd: &std::path::Path) -> Vec<String> {
     let Some(config) = git_out(&["config", "--get-regexp", r"^remote\..*\.(url|pushurl)$"], cwd).await else { return Vec::new() };
     let lines: Vec<&str> = config.split('\n').filter(|l| !l.is_empty()).collect();
     let raw: Vec<String> = lines.iter().map(|l| l.split(' ').skip(1).collect::<Vec<_>>().join(" ").trim().to_string()).filter(|s| !s.is_empty()).collect();

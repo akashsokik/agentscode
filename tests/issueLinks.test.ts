@@ -3,41 +3,14 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import { startRust } from './contract/target.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 await ensureRustTestBinaries();
-import type { Project } from '../shared/types.ts';
-import { SuperStore } from '../server/superAgent.ts';
-import { IssueLinks, type MergedIssuePr, type IssueLinkStore } from '../server/issueLinks.ts';
-import { MergeRecords, WorkService, readGit, type GitRunner, type MergeRecord } from '../server/work.ts';
-import { RefMentions } from '../server/refMentions.ts';
-import { Store } from '../server/store.ts';
-import { harness, tempDir } from './helpers.ts';
-import { createApp } from '../server/app.ts';
-import { AgentManager } from '../server/manager.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
-import { HttpError } from '../server/errors.ts';
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 function git(cwd: string, ...args: string[]) {
   return execFileSync('git', ['-c', 'init.defaultBranch=main', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-}
-function setup(createdAt = 1000) {
-  const dir = tempDir('issue-links');
-  const repo = path.join(dir, 'repo');
-  fs.mkdirSync(repo);
-  git(repo, 'init');
-  git(repo, 'commit', '--allow-empty', '-m', 'base');
-  const project = { id: 'p1', code: 'ACH', name: 'app', path: repo, exists: true, isGit: true } as Project;
-  const store = new SuperStore(path.join(dir, 'data'), () => 'ACH');
-  const issue = store.addIssue({ text: 'Ship the issue', projectId: 'p1', by: 'user' }, createdAt);
-  const links = new IssueLinks(store);
-  const records = new MergeRecords(path.join(dir, 'work'));
-  const work = new WorkService(records, { agents: () => [], messages: () => [], agentsDir: path.join(dir, 'agents'), dataDir: dir, knownRef: () => true, onMerges: (p, r) => { links.localMerges(p, r); } });
-  const issueRecords = new MergeRecords(path.join(dir, 'issue-links'), 'fast-forwards.json');
-  return { dir, repo, project, store, issue, links, work, records, issueRecords };
 }
 function branch(repo: string, name: string, message = 'work', base = 'main') {
   git(repo, 'checkout', '-b', name);
@@ -183,49 +156,9 @@ test('manager wires fresh PR reads to issue closure without extra GitHub polling
   assert.equal(reads(), 2, 'cache/local issue tick does not add GitHub reads');
 });
 
-test('idle local issue checks reuse Work evidence without Git reads; main changes refresh, including linked worktrees', async () => {
-  for (const kind of ['root', 'linked', 'nested', 'linked-nested', 'symlink-nested', 'custom-default']) {
-    const linked = kind.includes('linked');
-    const t = setup();
-    let project = t.project;
-    if (kind === 'custom-default') {
-      git(t.repo, 'branch', '-m', 'main', 'trunk');
-      git(t.repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
-      git(t.repo, 'checkout', '-b', 'agent');
-    }
-    if (linked) {
-      const folder = path.join(t.dir, 'linked');
-      git(t.repo, 'worktree', 'add', '-b', 'agent', folder, 'main');
-      project = { ...project, path: folder };
-    }
-    if (kind.includes('nested')) {
-      const folder = path.join(project.path, 'packages', 'app');
-      fs.mkdirSync(folder, { recursive: true });
-      project = { ...project, path: folder };
-    }
-    if (kind === 'symlink-nested') {
-      const alias = path.join(t.dir, 'alias');
-      fs.symlinkSync(project.path, alias);
-      project = { ...project, path: alias };
-    }
-    let calls = 0;
-    const work = new WorkService(t.records, { agents: () => [], messages: () => [], agentsDir: path.join(t.dir, 'agents'), dataDir: t.dir, knownRef: () => true, onMerges: (p, r) => { t.links.localMerges(p, r); } }, async (args, cwd) => { calls++; return readGit(args, cwd); });
-    work.ttlMs = 0; // Even after the normal view cache expires, an idle issue tick is read-free.
-    await work.refreshMerges([project]);
-    const baseline = calls;
-    assert.ok(baseline > 0);
-    await work.refreshMerges([project]);
-    await work.refreshMerges([project]);
-    assert.equal(calls, baseline, `no idle Git reads, kind=${kind}`);
-    branch(t.repo, 'feat/ACH-1-detect', 'work', kind === 'custom-default' ? 'trunk' : 'main');
-    await work.refreshMerges([project]);
-    assert.ok(calls > baseline);
-    assert.equal(t.store.issue(t.issue.id).status, 'done');
-    const afterMerge = calls;
-    await work.refreshMerges([project]);
-    assert.equal(calls, afterMerge, 'new evidence is reused');
-  }
-});
+// ACH-578: "idle local issue checks reuse Work evidence without Git reads; main changes refresh, including
+// linked worktrees" runs natively on the same six Git layouts: rust/podcode-core/src/core/work_idle_links_tests.rs
+// (idle_issue_checks_build_nothing_and_a_changed_main_closes_its_issues_on_six_git_layouts, ACH-567).
 
 test('a later fast-forward to a known merge commit preserves the existing Work merge row', async ctx => {
   const t = await nativeSetup(ctx);

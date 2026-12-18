@@ -666,6 +666,11 @@ impl Delivery for CoreHost<'_> {
     fn conversation_changed(&mut self, conversation: &Value) { self.emit(json!({ "type": "conversation", "conversation": conversation })); }
     fn in_channel(&mut self, store: &Store, channel: &str, agent: &str) -> bool { Channels::is_member(store, channel, agent) }
     fn channel_prompt(&mut self, store: &Store, message: &Value) -> Option<String> { Some(Channels::mention_prompt(store, message)) }
+    /// manager.ts issueNews (ACH-175): mail about issues that moved after it was written says so.
+    fn issue_news(&mut self, message: &Value, keys: &[String]) -> Option<String> {
+        let issues: Vec<Value> = self.issues.as_ref()?.store.issues().ok()?.into_iter().map(Value::Object).collect();
+        crate::state::texts::issue_news_line(keys, message.get("ts").and_then(Value::as_f64).unwrap_or(0.0), &issues)
+    }
     fn user_turn(&mut self, agent: &str) -> bool { self.turns.user_turn(agent) }
     fn answers_beside(&self) -> bool { self.turns.answers_beside() }
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }
