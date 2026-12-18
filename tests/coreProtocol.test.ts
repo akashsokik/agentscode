@@ -246,19 +246,10 @@ test('a frame outside the protocol closes main\'s side, and its pending calls fa
   assert.match((await channel.closed()).message, /outside the protocol/);
 });
 
-test('the server\'s LAN and sealing messages reach main through the core with the user\'s key, and the renderer error reaches the server', { skip, timeout: 30_000 }, async () => {
-  // A stand-in TypeScript server that records what the core tells it.
-  const told: { path: string; key: unknown; body: string }[] = [];
-  const server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', c => { body += c; });
-    req.on('end', () => { told.push({ path: req.url ?? '', key: req.headers['x-podcode-user'], body }); res.writeHead(204); res.end(); });
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+test('the server\'s LAN and sealing messages reach main through the core with the user\'s key, and the core keeps the renderer error', { skip, timeout: 30_000 }, async () => {
   const publicPort = await freePort();
   const home = tempDir('core-protocol-relay');
-  fs.writeFileSync(path.join(home, 'rust.json'), JSON.stringify({ server: 'behind' })); // ACH-506: the TS relay control.
-  const core = start(publicPort, (server.address() as net.AddressInfo).port, home);
+  const core = start(publicPort, 0, home);
   const events: Payload[] = [];
   let key = '';
   let relayKey = '';
@@ -303,18 +294,19 @@ test('the server\'s LAN and sealing messages reach main through the core with th
     const wrong = await fetch(`http://127.0.0.1:${publicPort}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-podcode-user': key, 'x-podcode-relay': key }, body: JSON.stringify({ type: 'podcode:secret', id: 'w4', op: 'open', data: 'z' }) });
     assert.equal(wrong.status, 403, 'the user\'s key in the relay key\'s place');
     assert.equal((await relay({ type: 'podcode:user-token', id: 'x' })).status, 400);
-    // The renderer error: main to the core, the core to the server with the key.
-    channel.notify({ type: 'podcode:renderer-error', error: { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' } } as Payload);
+    // The renderer error: main to the core, which keeps it for /api/health (no server is told, ACH-581).
+    const error = { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' };
+    channel.notify({ type: 'podcode:renderer-error', error } as Payload);
     const until3 = Date.now() + 5000;
-    while (!told.some(t => t.path === '/api/internal/renderer-error')) { assert.ok(Date.now() < until3, 'the server was told'); await new Promise(resolve => setTimeout(resolve, 20)); }
-    const errorTold = told.find(t => t.path === '/api/internal/renderer-error')!;
-    assert.equal(errorTold.key, key, 'with the user\'s key');
-    assert.deepEqual(JSON.parse(errorTold.body), { error: { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' } });
+    for (;;) {
+      const health = await (await fetch(`http://127.0.0.1:${publicPort}/api/health`)).json() as { rendererError: unknown };
+      if (health.rendererError) { assert.deepEqual(health.rendererError, error); break; }
+      assert.ok(Date.now() < until3, 'the core kept the renderer error');
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
     core.child.stdin!.end();
     assert.equal(await core.exited, 0);
   } finally {
     stop(core);
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });

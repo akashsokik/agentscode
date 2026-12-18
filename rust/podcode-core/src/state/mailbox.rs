@@ -99,7 +99,6 @@ pub struct SideAnswer {
 /// mailbox.ts Metadata: delegation, report, channelId, postId, side, stop, in the caller's order.
 pub type Metadata = Map<String, Value>;
 
-/// shared/remote.ts splitPeerId: `remote:<device>:<agent>`.
 /// The project codes an issue key in mail may carry: the no-project code, then each project's.
 pub fn issue_codes(store: &Store) -> Vec<String> {
     let mut codes = vec![texts::NO_PROJECT_CODE.to_string()];
@@ -107,6 +106,7 @@ pub fn issue_codes(store: &Store) -> Vec<String> {
     codes
 }
 
+/// shared/remote.ts splitPeerId: `remote:<device>:<agent>`.
 pub fn split_peer_id(id: &str) -> Option<(&str, &str)> {
     let rest = id.strip_prefix("remote:")?;
     let at = rest.find(':')?;

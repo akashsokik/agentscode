@@ -109,14 +109,14 @@ fn json_error(status: StatusCode, message: &str) -> Response<Body> {
 
 /// A browser may write or open a socket from a PodCode page. Only standalone
 /// mode also accepts the development page. Authentication is still required.
-pub(crate) fn local_origin(origin: Option<&str>, host: &str, upstream: u16, dev_web: bool) -> bool {
+pub(crate) fn local_origin(origin: Option<&str>, host: &str, dev_web: bool) -> bool {
     let Some(origin) = origin else { return true };
     let Some(rest) = origin.strip_prefix("http://") else { return false };
     let Ok(authority) = rest.parse::<hyper::http::uri::Authority>() else { return false };
     if !matches!(authority.host(), "localhost" | "127.0.0.1" | "[::1]") || rest.contains('@') { return false; }
     let port = authority.port_u16().unwrap_or(80);
     let own = host.parse::<hyper::http::uri::Authority>().ok().and_then(|h| h.port_u16()).unwrap_or(80);
-    port == own || (upstream != crate::proxy::NO_TYPESCRIPT && port == upstream) || (dev_web && port == crate::DEV_WEB_PORT)
+    port == own || (dev_web && port == crate::DEV_WEB_PORT)
 }
 
 /// The lane for a request, by its path alone.
@@ -155,8 +155,6 @@ pub struct CoreRequest {
     pub req: Request<Incoming>,
     pub params: Params,
     pub user: bool,
-    /// The TypeScript server's port, for a handler that must ask it something it still owns.
-    pub upstream: u16,
 }
 
 pub type HandlerFuture = Pin<Box<dyn Future<Output = Response<Body>> + Send>>;
@@ -244,7 +242,7 @@ impl CoreRouter {
         }
         let path = req.uri().path().to_string();
         match self.find(req.method(), &path) {
-            Some((handler, params)) => handler(CoreRequest { req, params, user, upstream: ctx.upstream }).await,
+            Some((handler, params)) => handler(CoreRequest { req, params, user }).await,
             // A route TypeScript has but no slice ported yet; any other /api path is TypeScript's
             // own answer (server/app.ts: `app.use('/api', ...)` 404), as another casing of a real
             // route is: Express matches routes case-sensitively.
@@ -283,7 +281,7 @@ pub fn refuse(req: &Request<Incoming>, ctx: &crate::family::Context, user: bool)
         return Some(json_error(StatusCode::FORBIDDEN, "PodCode only answers on localhost."));
     }
     let origin = req.headers().get(hyper::header::ORIGIN).and_then(|o| o.to_str().ok());
-    if req.method() != Method::GET && req.method() != Method::HEAD && !local_origin(origin, host, ctx.upstream, ctx.dev_web) {
+    if req.method() != Method::GET && req.method() != Method::HEAD && !local_origin(origin, host, ctx.dev_web) {
         return Some(json_error(StatusCode::FORBIDDEN, "Cross-origin request refused."));
     }
     if !user && !is_open_route(req.method(), req.uri().path()) {
@@ -363,20 +361,20 @@ mod tests {
         assert!(!is_open_route(&Method::GET, "/api/comms"));
         assert!(!is_open_route(&Method::GET, "/api/state"));
         for origin in ["http://localhost:5174", "http://127.0.0.1:5174", "http://[::1]:5174"] {
-            assert!(local_origin(Some(origin), "127.0.0.1:4320", 0, true));
-            assert!(!local_origin(Some(origin), "127.0.0.1:4320", 0, false));
+            assert!(local_origin(Some(origin), "127.0.0.1:4320", true));
+            assert!(!local_origin(Some(origin), "127.0.0.1:4320", false));
         }
         for origin in ["https://localhost:5174", "http://evil.example:5174", "http://localhost:5175", "http://localhost:0", "http://localhost:5174/path"] {
-            assert!(!local_origin(Some(origin), "127.0.0.1:4320", 0, true));
+            assert!(!local_origin(Some(origin), "127.0.0.1:4320", true));
         }
-        assert!(local_origin(None, "127.0.0.1:4320", 5000, false));
-        assert!(local_origin(Some("http://127.0.0.1:4320"), "127.0.0.1:4320", 5000, false));
-        assert!(local_origin(Some("http://localhost:5000"), "127.0.0.1:4320", 5000, false));
-        assert!(local_origin(Some("http://localhost:4320"), "127.0.0.1:4320", 5000, false));
-        assert!(!local_origin(Some("http://localhost:9999"), "127.0.0.1:4320", 5000, false));
-        assert!(!local_origin(Some("http://evil.example:4320"), "127.0.0.1:4320", 5000, false));
-        assert!(!local_origin(Some("https://127.0.0.1:4320"), "127.0.0.1:4320", 5000, false));
-        assert!(!local_origin(Some("null"), "127.0.0.1:4320", 5000, false));
+        assert!(local_origin(None, "127.0.0.1:4320", false));
+        assert!(local_origin(Some("http://127.0.0.1:4320"), "127.0.0.1:4320", false));
+        assert!(!local_origin(Some("http://localhost:5000"), "127.0.0.1:4320", false));
+        assert!(local_origin(Some("http://localhost:4320"), "127.0.0.1:4320", false));
+        assert!(!local_origin(Some("http://localhost:9999"), "127.0.0.1:4320", false));
+        assert!(!local_origin(Some("http://evil.example:4320"), "127.0.0.1:4320", false));
+        assert!(!local_origin(Some("https://127.0.0.1:4320"), "127.0.0.1:4320", false));
+        assert!(!local_origin(Some("null"), "127.0.0.1:4320", false));
     }
 
     #[test]

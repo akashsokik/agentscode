@@ -8,12 +8,8 @@
 //!   The core pings once the socket opens, as main may say hello before it listens.
 //! - **The token (ACH-397, ACH-476).** Main hands it to the core with its acknowledgement of the
 //!   core's keys, over the desktop channel, and the core takes no other ([`BrowserBridge::set_token`]).
-//!   A core main did not start with no TypeScript server behind it (the server mode with "server":
-//!   "none", a contract run's stand-in) writes its own to the data folder for main to read, as
-//!   TypeScript does ([`write_own_token`]). Otherwise, a core behind a TypeScript server main did not
-//!   start (`npm run dev`) asks TypeScript for the token it wrote, over the run-key lane
-//!   ([`TOKEN_ROUTE`], TypeScript's own port), and keeps it; a token that differs from the one kept is
-//!   checked against a fresh read, at most once per 3 s, as TypeScript writes a new one each start.
+//!   A core main did not start (the server mode, a contract run) writes its own to the data folder
+//!   for main to read, as TypeScript did ([`write_own_token`]). Without either, no token is accepted.
 //! - **What main says.** `browser:hello` makes the browser available; `browser:tabs` replaces the
 //!   tabs and `browser:event` opens, changes or closes one, and paired devices are sent their part
 //!   (remoteServer.ts onTabs); `browser:response` answers an ask. The newest connection wins: asks
@@ -27,21 +23,17 @@
 //!   (ACH-462). Control goes first.
 //! - **The tools.** browserTool's checks, in its order: the arguments as zod reads them (400), a
 //!   plan-only agent's writes (403), scripts while Settings has them off (403), an address the
-//!   browser may open (400: never PodCode itself, on the front door's port or TypeScript's), a
+//!   browser may open (400: never PodCode itself, on the front door's port), a
 //!   screenshot's file in the agent's home; then main's answer, a console one compacted
 //!   ([`compact_console`]), or its refusal as a 409 with main's text.
-//!
-//! Under "core": "ts" none of this runs: the front door forwards `/browser-bridge` to TypeScript.
 
 use super::comms::{CommsService, CommsTool};
 use super::runtime::{Runtime, Service};
-use crate::family::{is_local_host, same, Context};
-use crate::proxy::{self, full, Body};
+use crate::family::{is_local_host, same};
+use crate::proxy::{full, Body};
 use crate::state::js as record;
 use crate::state::mailbox::MailError;
-use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Full, Limited};
 use hyper::{body::Incoming, header, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use indexmap::{IndexMap, IndexSet};
@@ -49,7 +41,7 @@ use podcode_core::js;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{
     protocol::{Role, WebSocketConfig},
@@ -61,8 +53,6 @@ use tokio_tungstenite::WebSocketStream;
 pub const BRIDGE_PATH: &str = "/browser-bridge";
 /// The header main's token comes in (server/browserBridge.ts BRIDGE_HEADER).
 pub const BRIDGE_HEADER: &str = "x-podcode-bridge";
-/// TypeScript's answer with the token main uses (server/coreBrowser.ts), on its own port, the run key only.
-pub const TOKEN_ROUTE: &str = "/api/internal/browser/bridge-token";
 /// The token's file in the data folder, for a main that did not start the server (browserBridge.ts BRIDGE_TOKEN_FILE).
 pub const TOKEN_FILE: &str = "browser-bridge.token";
 pub const BROWSER_UNAVAILABLE: &str = "The browser needs the PodCode desktop app.";
@@ -75,8 +65,6 @@ pub const WRITE_OPS: [&str; 5] = ["click", "type", "press", "eval", "close"];
 const MAX_PAYLOAD: usize = 4 * 1024 * 1024;
 /// How long an ask waits for main (BrowserBridge's default timeoutMs).
 const ANSWER_TIME: Duration = Duration::from_secs(45);
-/// Bound refused-token lookups, including distinct guesses and an unavailable TS server (ACH-462).
-const TOKEN_REFRESH_TIME: Duration = Duration::from_secs(3);
 const PING: &str = r#"{"type":"browser:ping"}"#;
 /// About 12k characters of console per call (CONSOLE_BUDGET).
 pub const CONSOLE_BUDGET: usize = 12_000;
@@ -196,21 +184,8 @@ impl State {
 pub struct BrowserBridge {
     state: Mutex<State>,
     answer_time: Duration,
-    /// The token main uses: handed over or written here (fixed), or as TypeScript last said.
-    token: Mutex<TokenCache>,
-    /// One lookup at a time; other guesses are refused without waiting on its network request.
-    token_refresh: tokio::sync::Mutex<()>,
-    /// TypeScript's own port: a page there is PodCode too.
-    upstream: OnceLock<u16>,
-}
-
-#[derive(Default)]
-struct TokenCache {
-    kept: Option<String>,
-    next_read: Option<Instant>,
-    /// Main handed `kept` over the desktop channel, or this core wrote it (ACH-476): the only token
-    /// accepted from then on, and TypeScript is never asked.
-    fixed: bool,
+    /// The token main uses: handed over the desktop channel, or written here (ACH-476). None until then.
+    token: Mutex<Option<String>>,
 }
 
 impl Default for BrowserBridge {
@@ -226,16 +201,7 @@ fn is_tab(value: &Value) -> bool {
 
 impl BrowserBridge {
     pub fn new(answer_time: Duration) -> BrowserBridge {
-        BrowserBridge { state: Mutex::default(), answer_time, token: Mutex::default(), token_refresh: tokio::sync::Mutex::default(), upstream: OnceLock::new() }
-    }
-
-    /// TypeScript's port, once the front door knows it.
-    pub fn set_upstream(&self, port: u16) {
-        let _ = self.upstream.set(port);
-    }
-
-    pub fn upstream(&self) -> Option<u16> {
-        self.upstream.get().copied().filter(|port| *port != 0)
+        BrowserBridge { state: Mutex::default(), answer_time, token: Mutex::default() }
     }
 
     /// A new connection to main: the newest wins, and asks over an older one fail. Its id, for
@@ -388,51 +354,18 @@ impl BrowserBridge {
     }
 
     /// Main's token, handed over the desktop channel, or the one this core wrote for a main it did not
-    /// start (ACH-476): from then on the only one accepted, and TypeScript is never asked for one.
+    /// start (ACH-476): the only one accepted.
     pub fn set_token(&self, token: String) {
-        let mut cache = self.token.lock().unwrap();
-        cache.kept = Some(token);
-        cache.fixed = true;
+        *self.token.lock().unwrap() = Some(token);
     }
 
-    /// Whether `given` is main's token: the one kept, or else TypeScript's now (kept from then on).
-    pub async fn token_ok(&self, ctx: &Context, given: &[u8]) -> bool {
-        self.token_ok_at(ctx, given, Instant::now()).await
-    }
-
-    async fn token_ok_at(&self, ctx: &Context, given: &[u8], now: Instant) -> bool {
-        {
-            let cache = self.token.lock().unwrap();
-            if cache.kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) {
-                return true;
-            }
-            // Main's own, or this core's: nothing else counts, and nobody is asked (ACH-476).
-            if cache.fixed {
-                return false;
-            }
-        }
-        // No TypeScript server behind the core (R13c): nobody to ask.
-        if ctx.upstream == proxy::NO_TYPESCRIPT {
-            return false;
-        }
-        let Ok(_refresh) = self.token_refresh.try_lock() else { return false };
-        {
-            let mut cache = self.token.lock().unwrap();
-            if cache.kept.as_deref().is_some_and(|token| same(token.as_bytes(), given)) { return true; }
-            if cache.next_read.is_some_and(|next| now < next) { return false; }
-            // Set before I/O: failures and cancelled requests also consume their attempt. The
-            // refresh guard releases on cancellation, so a later retry cannot get stuck forever.
-            cache.next_read = Some(now + TOKEN_REFRESH_TIME);
-        }
-        let Some(fresh) = typescript_token(ctx).await else { return false };
-        let ok = same(fresh.as_bytes(), given);
-        self.token.lock().unwrap().kept = Some(fresh);
-        ok
+    /// Whether `given` is main's token. Before one is set, none is.
+    pub fn token_ok(&self, given: &[u8]) -> bool {
+        self.token.lock().unwrap().as_deref().is_some_and(|token| same(token.as_bytes(), given))
     }
 }
 
-/// server/browserBridge.ts writeBridgeToken, for a core main did not start with no TypeScript server
-/// behind it (ACH-476): a fresh token in the data folder, readable only by this user and rewritten on
+/// server/browserBridge.ts writeBridgeToken, for a core main did not start (ACH-476): a fresh token in the data folder, readable only by this user and rewritten on
 /// every start, for a main to read (electron/bridge.ts, `npm run dev`).
 pub fn write_own_token(data_dir: &std::path::Path) -> std::io::Result<String> {
     let token = crate::desktop::new_key();
@@ -451,29 +384,6 @@ pub fn write_own_token(data_dir: &std::path::Path) -> std::io::Result<String> {
     Ok(token)
 }
 
-/// TypeScript's bridge token, over its run-key lane on its own port; None when it cannot say.
-async fn typescript_token(ctx: &Context) -> Option<String> {
-    let key = ctx.bridge_key()?;
-    let request = Request::get(TOKEN_ROUTE)
-        .header(header::HOST, format!("127.0.0.1:{}", ctx.upstream))
-        .header("x-podcode-user", key)
-        .body(Full::new(Bytes::new()))
-        .ok()?;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        let mut sender = proxy::connect::<Full<Bytes>>(ctx.upstream).await.ok()?;
-        let response = sender.send_request(request).await.ok()?;
-        if response.status() != StatusCode::OK {
-            return None;
-        }
-        let bytes = Limited::new(response.into_body(), 4096).collect().await.ok()?.to_bytes();
-        let body: Value = serde_json::from_slice(&bytes).ok()?;
-        body.get("token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(String::from)
-    })
-    .await
-    .ok()
-    .flatten()
-}
-
 /// A socket main may not open: refused before any handshake.
 fn refused() -> Response<Body> {
     let mut response = full(StatusCode::FORBIDDEN, "text/plain; charset=utf-8", "");
@@ -482,12 +392,12 @@ fn refused() -> Response<Body> {
 }
 
 /// `GET /browser-bridge` as an upgrade, under core=rust: app.ts's checks, then the socket.
-pub async fn upgrade(core: &Arc<Runtime>, mut req: Request<Incoming>, ctx: &Context) -> Response<Body> {
+pub async fn upgrade(core: &Arc<Runtime>, mut req: Request<Incoming>) -> Response<Body> {
     let headers = req.headers();
     let local = headers.get(header::HOST).and_then(|h| h.to_str().ok()).is_some_and(is_local_host);
     let given = headers.get(BRIDGE_HEADER).map(|v| v.as_bytes().to_vec());
     let Some(given) = given.filter(|_| local && !headers.contains_key(header::ORIGIN)) else { return refused() };
-    if !core.browser.token_ok(ctx, &given).await {
+    if !core.browser.token_ok(&given) {
         return refused();
     }
     let answer = match crate::families::remote_device::handshake(req.headers()) {
@@ -770,9 +680,9 @@ pub async fn browser_tool(core: &Runtime, agent: &Value, tool: &str, args: &Valu
         let Some(address) = input.get("url").and_then(Value::as_str).and_then(normalize_address) else {
             return fail(400, "That is not a web address the browser can open. Use http or https, for example localhost:3000 or https://example.com.");
         };
-        // PodCode itself: the front door's port, which clients use, and TypeScript's behind it.
+        // PodCode itself: the front door's port, which clients use.
         let public = core.public_port();
-        let blocked = public.and_then(|port| blocked_reason(&address, port)).or_else(|| core.browser.upstream().filter(|port| Some(*port) != public).and_then(|port| blocked_reason(&address, port)));
+        let blocked = public.and_then(|port| blocked_reason(&address, port));
         if let Some(blocked) = blocked {
             return fail(400, blocked);
         }

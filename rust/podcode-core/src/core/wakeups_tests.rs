@@ -100,11 +100,11 @@ async fn door(data: &Path) -> (u16, Arc<Runtime>, Arc<IssuesService>) {
     let comms = Arc::new(CommsService::new(issues.clone()));
     let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
     let core = Runtime::boot(data, vec![issues.clone(), comms, wakeups]).unwrap();
-    let context = crate::family::Context::new(data.to_path_buf(), 1, Some(KEY.into()));
+    let context = crate::family::Context::new(data.to_path_buf(), Some(KEY.into()));
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { upstream: 1, hooks: Arc::new(crate::events::NoHooks), families: Vec::new(), context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { families: Vec::new(), context }))));
     (port, core, issues)
 }
 
@@ -115,11 +115,11 @@ async fn door_with_turns(data: &Path) -> (u16, Arc<Runtime>) {
     let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
     let turns = Arc::new(super::super::turns::TurnsService::with_wakeups(comms.clone(), issues.clone(), wakeups.clone()));
     let core = Runtime::boot(data, vec![issues, comms, wakeups, turns]).unwrap();
-    let context = crate::family::Context::new(data.to_path_buf(), 1, Some(KEY.into()));
+    let context = crate::family::Context::new(data.to_path_buf(), Some(KEY.into()));
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { upstream: 1, hooks: Arc::new(crate::events::NoHooks), families: Vec::new(), context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { families: Vec::new(), context }))));
     (port, core)
 }
 

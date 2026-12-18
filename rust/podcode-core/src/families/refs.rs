@@ -1,12 +1,11 @@
-//! R6 (ACH-265): Markdown reads in Rust; credentials, citations, mail and all writes stay in TS.
+//! R6 (ACH-265): the Markdown reads of GET /api/refs. The agents' ref tools (POST /api/comms) are the
+//! core's own (core/ref_reads.rs).
 use crate::{
     family::{Context, Family, Reply},
     proxy::{self, Body},
     refs::{self, Reader},
 };
-use bytes::Bytes;
-use http_body_util::BodyExt;
-use hyper::{body::Incoming, header, Method, Request, Response, StatusCode};
+use hyper::{body::Incoming, Method, Request, Response, StatusCode};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -14,20 +13,17 @@ pub struct Refs;
 #[cfg(test)]
 #[path = "refs_tests.rs"]
 mod tests;
-const BODY_LIMIT: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
 enum Read {
     Index,
     Detail(String),
     Search(String, Option<String>),
-    ToolGet(String),
-    ToolSearch(String, Option<String>),
 }
 impl Read {
     fn id(&self) -> Option<&str> {
         match self {
-            Self::Detail(id) | Self::ToolGet(id) => Some(id),
+            Self::Detail(id) => Some(id),
             _ => None,
         }
     }
@@ -91,66 +87,9 @@ fn refused(status: StatusCode, error: &str) -> Response<Body> {
     proxy::full(status, "application/json; charset=utf-8", json!({ "error": error }).to_string())
 }
 
-fn string_arg(args: &Value, key: &str, min: usize, max: usize) -> Option<String> {
-    let s = refs::trim(args.get(key)?.as_str()?);
-    (min..=max)
-        .contains(&s.encode_utf16().count())
-        .then(|| s.to_owned())
-}
-fn tool_read(body: &Value) -> Option<(String, Read)> {
-    let tool = body.get("tool")?.as_str()?;
-    let args = body.get("args")?.as_object()?;
-    let args = json!(args);
-    let read = match tool {
-        "ref_get" => {
-            let id = string_arg(&args, "id", 3, 20)?;
-            refs::id(&id)?;
-            Read::ToolGet(id)
-        }
-        "ref_search" => Read::ToolSearch(
-            string_arg(&args, "query", 1, 200)?,
-            if args.get("project").is_some() {
-                Some(string_arg(&args, "project", 1, 200)?)
-            } else {
-                None
-            },
-        ),
-        _ => return None,
-    };
-    Some((tool.into(), read))
-}
-
-/// Metadata calls do not consume mail. The result call is made once and its response is returned
-/// directly, never retried: retrying after a dropped response could take mail twice.
-async fn bridge(
-    ctx: &Context,
-    headers: &hyper::HeaderMap,
-    operation: &str,
-    body: Value,
-    origin: bool,
-) -> Option<Response<Body>> {
-    let key = ctx.bridge_key()?;
-    let mut request = Request::builder()
-        .method(Method::POST)
-        .uri(format!("/api/internal/refs/{operation}"))
-        .header(header::HOST, headers.get(header::HOST)?)
-        .header("x-podcode-user", key)
-        .header(header::CONTENT_TYPE, "application/json");
-    if origin {
-        if let Some(value) = headers.get(header::ORIGIN) {
-            request = request.header(header::ORIGIN, value);
-        }
-    }
-    let bytes = serde_json::to_vec(&body).ok()?;
-    if bytes.len() > BODY_LIMIT {
-        return None;
-    }
-    let request = request.body(()).ok()?;
-    Some(proxy::forward_buffered(ctx.upstream, request.into_parts().0, Bytes::from(bytes)).await)
-}
-/// coreRefs.ts coreRefsContext from the core itself (ACH-364): the projects, and unless a tool reads
-/// (which needs only projects), how many places cite each id and the places that cite the one read.
-async fn core_context(core: &crate::core_runtime::Runtime, read: &Read, citations: bool) -> Value {
+/// coreRefs.ts coreRefsContext from the core itself (ACH-364): the projects, how many places cite
+/// each id and the places that cite the one read.
+async fn core_context(core: &crate::core_runtime::Runtime, read: &Read) -> Value {
     use podcode_core::ref_mentions::{citations as cites, counts, Sources};
     let (projects, messages, posts, names) = {
         let store = core.store.lock().await;
@@ -171,9 +110,6 @@ async fn core_context(core: &crate::core_runtime::Runtime, read: &Read, citation
         let names: HashMap<String, String> = store.agents().filter_map(|a| Some((a["id"].as_str()?.to_owned(), a["name"].as_str()?.to_owned()))).collect();
         (projects, store.messages().to_vec(), posts, names)
     };
-    if !citations {
-        return json!({ "projects": projects, "counts": {}, "citations": [] });
-    }
     let transcripts = core.data_dir.join("transcripts");
     let id = read.id().and_then(refs::id).map(|(id, _, _)| id);
     tokio::task::spawn_blocking(move || {
@@ -193,58 +129,8 @@ async fn core_context(core: &crate::core_runtime::Runtime, read: &Read, citation
     .unwrap_or_else(|_| json!({ "projects": [], "counts": {}, "citations": [] }))
 }
 
-async fn metadata(
-    ctx: &Context,
-    headers: &hyper::HeaderMap,
-    read: &Read,
-    caller: Option<(&str, &str)>,
-) -> Option<Value> {
-    if let Some(core) = ctx.core() {
-        return Some(core_context(core, read, caller.is_none()).await);
-    }
-    let mut body = json!({"id":read.id()});
-    if let Some((token, tool)) = caller {
-        body["token"] = json!(token);
-        body["tool"] = json!(tool);
-    }
-    let response = bridge(ctx, headers, "context", body, caller.is_some()).await?;
-    if response.status() != StatusCode::OK {
-        return None;
-    }
-    let mut body = response.into_body();
-    let mut bytes = Vec::new();
-    while let Some(frame) = body.frame().await {
-        let frame = frame.ok()?;
-        if let Some(data) = frame.data_ref() {
-            if bytes.len() + data.len() > BODY_LIMIT {
-                return None;
-            }
-            bytes.extend_from_slice(data);
-        }
-    }
-    serde_json::from_slice(&bytes).ok()
-}
-fn resolve_project(reader: &Reader, live: &[Value], raw: &str) -> Option<String> {
-    let key = refs::trim(raw);
-    let upper = key.to_uppercase();
-    if upper == "ALL" {
-        return Some(upper);
-    }
-    let p = live
-        .iter()
-        .find(|p| p["code"].as_str() == Some(&upper))
-        .or_else(|| live.iter().find(|p| p["id"].as_str() == Some(key)))
-        .or_else(|| {
-            live.iter().find(|p| {
-                p["name"]
-                    .as_str()
-                    .is_some_and(|n| n.to_lowercase() == key.to_lowercase())
-            })
-        });
-    if let Some(code) = p.and_then(|p| p["code"].as_str()).filter(|c| !c.is_empty()) {
-        return Some(code.into());
-    }
-    (refs::is_code(&upper) && reader.folder_codes.contains(&upper)).then_some(upper)
+async fn metadata(ctx: &Context, read: &Read) -> Option<Value> {
+    Some(core_context(ctx.core()?, read).await)
 }
 /// The refs under `root` for these live projects; with `id`, also the folder of the code it names
 /// when that is a hand-created or symlinked folder not in codes(). The core's own ref tools read
@@ -271,14 +157,6 @@ async fn calculate(ctx: &Context, read: Read, meta: Value) -> Option<Value> {
             Read::Index => reader.index(&meta["counts"]),
             Read::Detail(id) => reader.detail(&id, &meta["counts"], &meta["citations"]),
             Read::Search(query, code) => reader.search(&query, code.as_deref(), &meta["counts"]),
-            Read::ToolGet(id) => Some(reader.get(&id)?.tool_view()),
-            Read::ToolSearch(query, project) => {
-                let code = match project {
-                    Some(p) => Some(resolve_project(&reader, live, &p)?),
-                    None => None,
-                };
-                reader.tool_search(&query, code.as_deref())
-            }
         }
     })
     .await
@@ -306,7 +184,7 @@ impl Family for Refs {
                     }
                     return Err(req);
                 };
-                let Some(meta) = metadata(ctx, req.headers(), &read, None).await else {
+                let Some(meta) = metadata(ctx, &read).await else {
                     return Err(req);
                 };
                 let asked = read.clone();
@@ -330,65 +208,8 @@ impl Family for Refs {
                     result.to_string(),
                 ));
             }
-            // Chunked, compressed, non-JSON, oversized and upgrade requests are left wholly untouched.
-            let json = req
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|s| {
-                    s.split(';')
-                        .next()
-                        .unwrap_or("")
-                        .trim()
-                        .eq_ignore_ascii_case("application/json")
-                });
-            if !json
-                || req.headers().contains_key(header::CONTENT_ENCODING)
-                || req.headers().contains_key(header::TRANSFER_ENCODING)
-                || proxy::is_upgrade(&req)
-            {
-                return Err(req);
-            }
-            let token = req
-                .headers()
-                .get(header::AUTHORIZATION)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.strip_prefix("Bearer "))
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned);
-            let Some(token) = token else { return Err(req) };
-            let (parts, bytes) =
-                match proxy::read_small_body(req, BODY_LIMIT, std::time::Duration::from_secs(30))
-                    .await
-                {
-                    proxy::SmallBody::Read(parts, bytes) => (parts, bytes),
-                    proxy::SmallBody::Untouched(req) => return Err(req),
-                    proxy::SmallBody::Failed(response) => return Ok(response),
-                };
-            if let Some((tool, read)) = serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .as_ref()
-                .and_then(tool_read)
-            {
-                if let Some(meta) =
-                    metadata(ctx, &parts.headers, &read, Some((&token, &tool))).await
-                {
-                    if let Some(result) = calculate(ctx, read, meta).await {
-                        if let Some(response) = bridge(
-                            ctx,
-                            &parts.headers,
-                            "result",
-                            json!({"token":token,"tool":tool,"result":result}),
-                            true,
-                        )
-                        .await
-                        {
-                            return Ok(response);
-                        }
-                    }
-                }
-            }
-            Ok(proxy::forward_buffered(ctx.upstream, parts, bytes).await)
+            // POST /api/comms is the core's (its router answers before any family).
+            Err(req)
         })
     }
 }

@@ -622,7 +622,6 @@ fn uuid(v: &Value) -> Option<&str> {
         None
     }
 }
-/// None means another family owns the route. No implicit 404 and no mutation on validation errors.
 /// Routes the TypeScript server still mounted for old clients, dropped at R14 (ACH-579, PLAN sections
 /// 6.2 and 7): the super/goals names for the issue routes and the notes alias of the decision's
 /// issues. The frozen route manifest (tests/contract/routes.json) and the TypeScript recordings keep
@@ -645,6 +644,7 @@ pub fn dropped_at_r14(method: &str, path: &str) -> bool {
     })
 }
 
+/// None means another family owns the route. No implicit 404 and no mutation on validation errors.
 pub fn route(r: &Request) -> Result<Option<Plan>, ApiError> {
     let method = if r.method.eq_ignore_ascii_case("HEAD") {
         "GET"

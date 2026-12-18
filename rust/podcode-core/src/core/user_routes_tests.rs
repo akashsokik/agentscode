@@ -76,7 +76,7 @@ fn key_only_paths_are_read_in_every_spelling() {
 fn a_session_stands_for_the_key_only_on_user_routes() {
     let dir = tempfile::tempdir().unwrap();
     let key = "k".repeat(64);
-    let ctx = crate::family::Context::new(dir.path().to_path_buf(), 1, Some(key.clone()));
+    let ctx = crate::family::Context::new(dir.path().to_path_buf(), Some(key.clone()));
     let request = |path: &str, host: &str, user: &str| hyper::Request::builder().uri(path).header(header::HOST, host).header("x-podcode-user", user).body(()).unwrap();
     let swapped = |ctx: &crate::family::Context, path: &str, host: &str, user: &str| {
         let mut req = request(path, host, user);
