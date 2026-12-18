@@ -566,7 +566,33 @@ fn the_worker_gets_none_of_the_apps_settings() {
     let env = worker::worker_env(&base, "/scratch/data");
     let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     assert_eq!((get("PODCODE_HOME"), get("PODCODE_NODE"), get("AGENTSCODE_PREV"), get("GIT_DIR"), get("ELECTRON_RUN_AS_NODE"), get("NODE_OPTIONS")), (Some("/scratch/data"), None, None, None, None, None));
-    assert_eq!((get("HOME"), get("LC_ALL"), get("PATH")), (Some("/h"), Some("C"), Some("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")));
+    assert_eq!((get("HOME"), get("LC_ALL"), get("PATH")), (Some("/h"), Some("C"), Some("/h/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")));
+}
+
+/// ACH-588: the build compiles podcode-core, so cargo's folder leads the worker's fixed PATH: CARGO_HOME's
+/// bin when set, else ~/.cargo/bin (rustup's), else only the fixed folders.
+#[test]
+fn the_workers_path_finds_cargo() {
+    let env = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+    let fixed = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+    assert_eq!(worker::worker_path(&env(&[("HOME", "/Users/a"), ("PATH", "/elsewhere")])), format!("/Users/a/.cargo/bin:{fixed}"));
+    assert_eq!(worker::worker_path(&env(&[("HOME", "/Users/a"), ("CARGO_HOME", "/opt/cargo")])), format!("/opt/cargo/bin:{fixed}"));
+    assert_eq!(worker::worker_path(&env(&[("HOME", "/Users/a"), ("CARGO_HOME", "")])), format!("/Users/a/.cargo/bin:{fixed}"), "an empty CARGO_HOME is none");
+    assert_eq!(worker::worker_path(&env(&[])), fixed);
+    let worker = worker::worker_env(&env(&[("HOME", "/Users/a"), ("CARGO_HOME", "/opt/cargo")]), "/d");
+    assert_eq!(worker.iter().find(|(k, _)| k == "CARGO_HOME").map(|(_, v)| v.as_str()), Some("/opt/cargo"), "kept for cargo itself");
+}
+
+/// ACH-588: a cargo the build's shell cannot find is said plainly, with npm's words after; any other
+/// failure is left as it is.
+#[test]
+fn a_build_without_cargo_says_so() {
+    let said = "npm failed (127): sh: cargo: command not found";
+    let plain = native::no_cargo(said).expect("cargo missing");
+    assert!(plain.starts_with("cargo is not installed where the restart slot looks ($CARGO_HOME/bin, ~/.cargo/bin, /opt/homebrew/bin,"), "{plain}");
+    assert!(plain.contains("Install Rust with rustup") && plain.ends_with(said), "{plain}");
+    assert!(native::no_cargo("npm failed (1): sh: 1: cargo: not found").is_some());
+    assert_eq!(native::no_cargo("npm failed (1): vite build failed"), None);
 }
 
 /// A scripted executor that also does what the tools would to the scratch tree: git makes the build's
