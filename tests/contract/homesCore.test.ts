@@ -3,7 +3,7 @@
  * scripted round and survives a rollback to core=ts, under the core PODCODE_CONTRACT_CORE names,
  * exactly as it does under core=ts.
  *
- * One golden per era, golden/homesCore/<era>.json, recorded from core=ts (`npm run contract:record`,
+ * One golden per era, golden/homesCore/<era>.json, recorded from core=ts (the recorder retired at R14, ACH-579;
  * PODCODE_CONTRACT_TARGET=ts). A run is compared with it at three points:
  *   boot      the home as it starts;
  *   round     after the user sends Dee a message, Dee claims API-1 and schedules a check-back from
@@ -421,10 +421,10 @@ const AT_NOON = atLocalNoon();
 
 for (const era of ERAS) {
   test(`home ${era}: boot, a round and a rollback to core=ts under core=${CORE} write what core=ts writes`, { skip }, async (tc: TestContext) => {
-    if (RECORD && targetKind() !== 'ts') throw new Error('Goldens are recorded from the TS server: set PODCODE_CONTRACT_TARGET=ts with PODCODE_CONTRACT_RECORD=1.');
+    if (RECORD) throw new Error('Goldens are frozen TypeScript recordings: the TypeScript target retired at R14 (ACH-579), so recording is archival. Review a change and record a new independent fixture explicitly.');
     if (RECORD && CORE !== 'ts') throw new Error('The homesCore goldens are core=ts: record them without PODCODE_CONTRACT_CORE=rust.');
     const golden: Golden | null = RECORD ? null : JSON.parse(fs.readFileSync(goldenFile(era), 'utf8')) as Golden;
-    if (!RECORD) assert.ok(golden, `No golden for ${era}: record it with npm run contract:record.`);
+    if (!RECORD) assert.ok(golden, `No golden for ${era}: the goldens are frozen core=ts recordings (R14).`);
     const recorded = { era, core: 'ts', stages: {} } as Golden;
     // One normaliser each for reads and files, across every server of the era, so a label means the same id throughout.
     const readIds = new Normaliser({ keep: ['avatar'] });

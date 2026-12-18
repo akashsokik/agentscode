@@ -507,11 +507,12 @@ async function runClaude() {
         if (!driver.ended) toolResult(toolUseId, allowed ? output : decision?.message ?? 'Denied.', !allowed);
         return { allowed, option: decision?.behavior ?? 'none', message: decision?.message };
       },
-      complete: ({ reply }) => {
+      // costUsd: the turn's cost when the test gives one (ACH-576: the SuperAgent's daily budget).
+      complete: ({ reply, costUsd }) => {
         if (reply) driver.say({ text: reply });
-        end({ subtype: 'success', is_error: false, result: reply ?? lastText });
+        end({ subtype: 'success', is_error: false, result: reply ?? lastText, ...(typeof costUsd === 'number' ? { total_cost_usd: costUsd } : {}) });
       },
-      fail: ({ message = 'The stub engine failed this turn.' }) => { end({ subtype: 'error_during_execution', is_error: true, errors: [message] }); },
+      fail: ({ message = 'The stub engine failed this turn.', costUsd }) => { end({ subtype: 'error_during_execution', is_error: true, errors: [message], ...(typeof costUsd === 'number' ? { total_cost_usd: costUsd } : {}) }); },
       crash: ({ code = 1 }) => { setImmediate(() => process.exit(code)); },
     };
     drivers.set(turn, driver);

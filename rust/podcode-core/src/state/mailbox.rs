@@ -100,6 +100,13 @@ pub struct SideAnswer {
 pub type Metadata = Map<String, Value>;
 
 /// shared/remote.ts splitPeerId: `remote:<device>:<agent>`.
+/// The project codes an issue key in mail may carry: the no-project code, then each project's.
+pub fn issue_codes(store: &Store) -> Vec<String> {
+    let mut codes = vec![texts::NO_PROJECT_CODE.to_string()];
+    codes.extend(store.projects().filter(|p| has(p, "code")).map(|p| string(get(p, "code"))));
+    codes
+}
+
 pub fn split_peer_id(id: &str) -> Option<(&str, &str)> {
     let rest = id.strip_prefix("remote:")?;
     let at = rest.find(':')?;
@@ -501,11 +508,7 @@ impl Mailbox {
     }
 
     /// The project codes issue keys use here, and ALL for issues of no project.
-    fn codes(cx: &Ctx) -> Vec<String> {
-        let mut codes = vec![texts::NO_PROJECT_CODE.to_string()];
-        codes.extend(cx.store.projects().filter(|p| has(p, "code")).map(|p| string(get(p, "code"))));
-        codes
-    }
+    fn codes(cx: &Ctx) -> Vec<String> { issue_codes(cx.store) }
 
     /// The issues a message is about: keys in its text, and its handoff's issue.
     pub fn issue_keys(&self, cx: &Ctx, message: &Value) -> Vec<String> { texts::mail_issue_keys(message, &Self::codes(cx)) }

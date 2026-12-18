@@ -1,6 +1,6 @@
 // Golden traces of the API (ACH-260): what the TS server answers, step by step, normalised, for the
 // families a client uses every day. No scenario starts an agent's turn, so each is deterministic.
-// Record with `npm run contract:record`; any other run compares with tests/contract/golden/api/.
+// Recorded from the TypeScript server (its recorder retired at R14); every run compares with tests/contract/golden/api/.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { traced } from './golden.ts';

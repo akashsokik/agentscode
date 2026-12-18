@@ -1,7 +1,10 @@
 //! Exercise the same control messages and registered callbacks that the engine host uses.
 //! The fixture supplies paths and agent settings only. No Claude process is started.
+// Unix only, as the one test that uses it (symlinks): unused on Windows (ACH-576, clippy -D warnings).
+#[cfg(unix)]
+use podcode_core::turns::claude_policy::super_read_allowed;
 use podcode_core::turns::claude_policy::{
-    super_read_allowed, ClaudePolicy, Decision, PolicyHost, Step, SUPER_DISALLOWED_TOOLS,
+    ClaudePolicy, Decision, PolicyHost, Step, SUPER_DISALLOWED_TOOLS,
 };
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};

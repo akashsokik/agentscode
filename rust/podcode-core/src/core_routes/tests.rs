@@ -152,6 +152,11 @@ async fn route_controllers_match_typescript_calls_arguments_and_responses() {
     for case in cases["routes"]["cases"].as_array().unwrap() {
         host.calls.clear();
         let request: Request = serde_json::from_value(case["request"].clone()).unwrap();
+        // Recorded from TypeScript, which still mounted the aliases dropped at R14 (ACH-579): not routes here.
+        if dropped_at_r14(&request.method, &request.path) {
+            assert!(route(&request).unwrap().is_none(), "dropped at R14: {}", case["request"]);
+            continue;
+        }
         let actual = match route(&request) {
             Err(error) => serde_json::to_value(error).unwrap(),
             Ok(Some(plan)) => {
@@ -467,7 +472,9 @@ fn route_matching_follows_the_configured_express_router() {
             Ok(Some(plan)) => json!({"calls":plan.calls}),
             Err(error) => serde_json::to_value(error).unwrap(),
         };
-        assert_eq!(actual, case["expected"], "request {}", case["request"]);
+        // The aliases dropped at R14 (ACH-579) match no route here, whatever TypeScript recorded.
+        let expected = if routes::dropped_at_r14(&request.method, &request.path) { Value::Null } else { case["expected"].clone() };
+        assert_eq!(actual, expected, "request {}", case["request"]);
     }
 }
 

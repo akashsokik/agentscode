@@ -161,16 +161,11 @@ pub const LOCAL_ONLY_ROUTES: &[(&str, &str)] = &[
     ("POST /api/super/issues/:issueId/retry", "issues (the Board's row actions, ACH-133)"),
     ("POST /api/super/issues/:issueId/release", "issues (the Board's row actions, ACH-133)"),
     ("POST /api/super/issues/:issueId/cancel", "issues (the Board's row actions, ACH-133)"),
-    ("POST /api/super/goals", "issues (old name)"),
-    ("PATCH /api/super/goals/:issueId", "issues (old name)"),
-    ("DELETE /api/super/goals/:issueId", "issues (old name)"),
-    ("POST /api/super/goals/:issueId/move", "issues (old name)"),
     ("POST /api/super/routines", "scheduled routines"),
     ("PATCH /api/super/routines/:routineId", "scheduled routines"),
     ("DELETE /api/super/routines/:routineId", "scheduled routines"),
     ("POST /api/super/log/:actionId/undo", "undoes SuperAgent actions"),
     ("GET /api/refs/:id/issues", "issue keys and titles (the SuperAgent's issues)"),
-    ("GET /api/notes/:id/issues", "issue keys and titles (the SuperAgent's issues)"),
     ("GET /api/issues/:issueId/decisions", "the SuperAgent's issues"),
 ];
 

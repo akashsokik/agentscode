@@ -6,8 +6,8 @@
 //! Routes (server/app.ts), each answering the view with its version (`removeIssue`: without, as
 //! TypeScript does):
 //! - GET /api/super;
-//! - POST /api/super/issues, PATCH and DELETE /api/super/issues/:issueId, POST …/:issueId/move, and
-//!   the same under /api/super/goals (the old name);
+//! - POST /api/super/issues, PATCH and DELETE /api/super/issues/:issueId, POST …/:issueId/move (the
+//!   old /api/super/goals names went at R14, ACH-579);
 //! - POST /api/super/issues/:issueId/{retry,release,cancel} (the Board's row actions, by the user);
 //! - POST /api/super/routines, PATCH and DELETE /api/super/routines/:routineId;
 //! - POST /api/super/asks/:askId.
@@ -77,6 +77,9 @@ pub struct Issues {
     run: String,
     hooks: RwLock<Arc<dyn IssueHooks>>,
     listeners: RwLock<Vec<ChangeListener>>,
+    /// Mail to the SuperAgent its wake-up limits held, by message, with why (manager.ts's mailbox hold,
+    /// watcher.noteHeld): told once in its next update (ACH-576). In memory, as TypeScript's heldMail.
+    held: Mutex<Vec<(String, String)>>,
 }
 
 const ISSUE_ACTIONS: [&str; 3] = ["retry", "release", "cancel"];
@@ -84,6 +87,21 @@ const ISSUE_ACTIONS: [&str; 3] = ["retry", "release", "cancel"];
 fn now_ms() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0) }
 
 impl Issues {
+    /// Mail to the SuperAgent held, with why (watcher.noteHeld): a later hold of the same message keeps its newest reason.
+    pub fn note_held(&self, message_id: &str, reason: &str) {
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        match held.iter_mut().find(|(id, _)| id == message_id) {
+            Some(entry) => entry.1 = reason.to_string(),
+            None => held.push((message_id.to_string(), reason.to_string())),
+        }
+    }
+
+    /// The held mail noted since the SuperAgent's last update, oldest first.
+    pub fn held(&self) -> Vec<(String, String)> { self.held.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+
+    /// Its update went: what was held is told (the watcher's heldMail.clear()).
+    pub fn clear_held(&self) { self.held.lock().unwrap_or_else(|e| e.into_inner()).clear(); }
+
     pub fn new(core: &Runtime) -> Issues {
         Self::with_env(core, Arc::new(SystemEnv))
     }
@@ -100,6 +118,7 @@ impl Issues {
             run: bytes.iter().map(|b| format!("{b:02x}")).collect(),
             hooks: RwLock::new(Arc::new(NoHooks)),
             listeners: RwLock::new(Vec::new()),
+            held: Mutex::new(Vec::new()),
         }
     }
 
@@ -423,12 +442,10 @@ impl Service for IssuesService {
         Ok(())
             .and_then(|_| self.route(router, Method::GET, "/api/super", |i, c, _, _| Box::pin(async move { i.flush(&c).await })))
             .and_then(|_| {
-                for base in ["/api/super/issues", "/api/super/goals"] {
-                    self.route(router, Method::POST, base, |i, c, _, b| Box::pin(async move { i.add_issue(&c, &b).await }))?;
-                    self.route(router, Method::PATCH, &format!("{base}/:issueId"), |i, c, r, b| Box::pin(async move { i.update_issue(&c, &r["issueId"], &b).await }))?;
-                    self.route(router, Method::DELETE, &format!("{base}/:issueId"), |i, c, r, _| Box::pin(async move { i.remove_issue(&c, &r["issueId"]).await }))?;
-                    self.route(router, Method::POST, &format!("{base}/:issueId/move"), |i, c, r, b| Box::pin(async move { i.move_issue(&c, &r["issueId"], &b).await }))?;
-                }
+                self.route(router, Method::POST, "/api/super/issues", |i, c, _, b| Box::pin(async move { i.add_issue(&c, &b).await }))?;
+                self.route(router, Method::PATCH, "/api/super/issues/:issueId", |i, c, r, b| Box::pin(async move { i.update_issue(&c, &r["issueId"], &b).await }))?;
+                self.route(router, Method::DELETE, "/api/super/issues/:issueId", |i, c, r, _| Box::pin(async move { i.remove_issue(&c, &r["issueId"]).await }))?;
+                self.route(router, Method::POST, "/api/super/issues/:issueId/move", |i, c, r, b| Box::pin(async move { i.move_issue(&c, &r["issueId"], &b).await }))?;
                 Ok(())
             })
             .and_then(|_| self.route(router, Method::POST, "/api/super/issues/:issueId/retry", |i, c, r, _| Box::pin(async move { i.issue_action(&c, &r["issueId"], "retry").await })))

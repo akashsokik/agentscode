@@ -2,16 +2,9 @@
 // Per-assertion provenance: fixtures/r14-reference/ACH-555-ledger.json.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { envVar } from '../electron/dataDir.ts';
 import { commsTool, commsToolPattern, currentCommsName, isCommsServer } from '../shared/commsTools.ts';
 import { MEMORY_TOOLS, SENDING_TOOLS } from '../web/activity.ts';
 import { migrateStorage } from '../web/storageMigration.ts';
-
-test('env settings: the PodCode name first, the AgentsCode name as a fallback', () => {
-  assert.equal(envVar('TOKEN', { PODCODE_TOKEN: 'new', AGENTSCODE_TOKEN: 'old' }), 'new');
-  assert.equal(envVar('TOKEN', { AGENTSCODE_TOKEN: 'old' }), 'old');
-  assert.equal(envVar('TOKEN', {}), undefined);
-});
 
 test('the team tools are served as podcode; calls under either name and either form are recognised', () => {
   for (const name of ['mcp__podcode__send_message', 'mcp__agentscode__send_message', 'podcode.send_message', 'agentscode.send_message']) {

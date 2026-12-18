@@ -24,31 +24,22 @@ test('desktop wire names and payloads stay compatible with the Rust channel (ACH
   assert.equal(JSON.stringify(lan), '{"type":"podcode:lan","op":"relay","id":"relay-1","machineId":null,"host":"192.168.1.2","port":4330}');
 });
 
-test('desktop data resolution keeps overrides and legacy fallback without migrating anything (ACH-511)', t => {
+test('desktop data resolution: PODCODE_HOME, else ~/.podcode; nothing created, the old AgentsCode names ignored (ACH-511, ACH-579)', t => {
   const home = scratch(t);
   const fresh = path.join(home, '.podcode');
-  const old = path.join(home, '.agentscode');
   assert.equal(resolveDataDir(home, {}), fresh);
   assert.deepEqual(fs.readdirSync(home), [], 'resolution creates nothing');
-  fs.mkdirSync(old);
-  assert.equal(resolveDataDir(home, {}), old);
-  assert.equal(resolveDataDir(home, { AGENTSCODE_HOME: '/legacy-override' }), '/legacy-override');
-  assert.equal(resolveDataDir(home, { PODCODE_HOME: '/override', AGENTSCODE_HOME: '/legacy-override' }), '/override');
-  assert.equal(resolveDataDir(home, { PODCODE_HOME: '', AGENTSCODE_HOME: '/legacy-override' }), '/legacy-override');
-  fs.mkdirSync(fresh);
+  // The ~/.agentscode migration retired with the TypeScript server (R14): a folder or setting of the
+  // old name is no longer read.
+  fs.mkdirSync(path.join(home, '.agentscode'));
   assert.equal(resolveDataDir(home, {}), fresh);
-  assert.deepEqual(fs.readdirSync(home).sort(), ['.agentscode', '.podcode']);
-});
-
-test('desktop data resolution preserves legacy links, including a dangling fresh link (ACH-511)', t => {
-  const home = scratch(t);
-  const old = path.join(home, '.agentscode');
-  const fresh = path.join(home, '.podcode');
-  fs.symlinkSync(path.join(home, 'missing-old'), old, 'dir');
-  assert.equal(resolveDataDir(home, {}), old);
+  assert.equal(resolveDataDir(home, { AGENTSCODE_HOME: '/legacy-override' }), fresh);
+  assert.equal(resolveDataDir(home, { PODCODE_HOME: '/override', AGENTSCODE_HOME: '/legacy-override' }), '/override');
+  assert.equal(resolveDataDir(home, { PODCODE_HOME: '' }), fresh, 'an empty setting is unset');
+  // A link at ~/.podcode is used as it is, even dangling, and left alone.
   fs.symlinkSync(path.join(home, 'missing-new'), fresh, 'dir');
   assert.equal(resolveDataDir(home, {}), fresh);
-  assert.equal(fs.readlinkSync(old), path.join(home, 'missing-old'));
+  assert.equal(fs.readlinkSync(fresh), path.join(home, 'missing-new'));
 });
 
 test('desktop settings keep Rust-only defaults and explicit source checkout rollback (ACH-511)', t => {

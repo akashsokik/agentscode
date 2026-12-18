@@ -1,18 +1,16 @@
 /**
- * The PodCode desktop app: a window on the PodCode server. It starts podcode-core, the front door,
- * and the bundled server (compiled to out/server) behind it, and opens a window once it listens.
- * With rust.json's "server": "none" under "core": "rust" (R13c, ACH-447) it starts podcode-core
- * alone: no TypeScript server, no stdin line to one, and quitting stops the core itself.
+ * The PodCode desktop app: a window on PodCode. It starts podcode-core, which is PodCode (R13c,
+ * ACH-447; the TypeScript server behind it retired at R14, ACH-579), and opens a window once it
+ * listens; quitting stops the core, which stops the agents first.
  * When a PodCode server already answers on the port (say `npm run dev`), the window opens
  * on that one instead, so two servers never share ~/.podcode. Ported from Agent Office.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { isLocalUrl } from '../shared/browser.ts';
-import { withoutScriptOverrides } from '../shared/envHygiene.ts';
-import { DESKTOP_STDIN_ENV, LAN_MESSAGE, SECRET_MESSAGE, USER_HEADER, USER_TOKEN_MESSAGE, type SecretReply, type SecretRequest } from '../shared/desktopMessages.ts';
+import { LAN_MESSAGE, SECRET_MESSAGE, USER_HEADER, USER_TOKEN_MESSAGE, type SecretReply, type SecretRequest } from '../shared/desktopMessages.ts';
 import { CoreChannel, type Payload } from './core-protocol.ts';
 import { LOCAL_NETWORK_SETTINGS_URL } from '../shared/machines.ts';
 import { LocalNetworkCheck } from './localNetwork.ts';
@@ -27,10 +25,10 @@ import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
-import { coreAssetRoots, coreBinaryPath, freePort, NO_TYPESCRIPT, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
+import { coreAssetRoots, coreBinaryPath, NO_TYPESCRIPT, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
 import { resolveDataDir } from './dataDir.ts';
-import { readRustSwitches, typescriptServer } from './coreSettings.ts';
-import { packagedCoreOnly } from './coreStartup.ts';
+import { readRustSwitches } from './coreSettings.ts';
+import { ignoreRollbackSwitches } from './coreStartup.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
@@ -41,64 +39,46 @@ app.setPath('userData', path.join(app.getPath('appData'), 'AgentsCode'));
 
 const PORT = Number(process.env.PORT ?? 4320);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
-/** How long the server gets to stop its agents before the app quits anyway. */
+/** How long the core gets to stop its agents before the app quits anyway. */
 const SHUTDOWN_GRACE_MS = 8000;
-/** How long a fresh server gets to start listening before the app gives up. */
+/** How long a fresh core gets to start listening before the app gives up. */
 const START_TIMEOUT_MS = 60_000;
-/** The line server/index.ts logs once it listens. */
-const READY_LINE = 'PodCode is open at';
 
-let server: ChildProcess | null = null;
-/** The Rust front door (ACH-258): podcode-core on PORT, always (ACH-397), stopped with the app. */
+/** podcode-core on PORT (ACH-258, ACH-397): PodCode itself since R14, stopped with the app. */
 let core: CoreSidecar | null = null;
-/** The TypeScript server's own port behind the front door. */
-let upstreamPort: number | null = null;
-/**
- * Whether a TypeScript server runs behind the core: false with rust.json's "server": "none" under
- * "core": "rust" (R13c, ACH-447), read as the core starts. Startup, quit and the updater all go by it.
- */
-let withServer = true;
-/** The user's key, once podcode-core published it: the server gets it too, again after a restart (ACH-397). */
+/** The user's key, once podcode-core published it: the app's windows send it (ACH-397). */
 let userKey: string | null = null;
-/** The core's relay key (ACH-421): for the server only, over its stdin; never in a window's requests. */
-let relayKey: string | null = null;
 
-/** The browser bridge's token for this run (ACH-397): to the server over its stdin, never a file. */
+/** The browser bridge's token for this run (ACH-397, ACH-476): to the core over its channel, never a file. */
 const bridgeToken = randomBytes(32).toString('hex');
 
 /**
- * Before the server starts (ACH-397, PLAN section 4.7): podcode-core is the front door on PORT, always,
- * and the server runs behind it on a free loopback port. Main talks to the core over the desktop
- * channel on its stdin and stdout (electron/core-protocol.ts): the core makes the user's key and
- * publishes it here before it binds; it passes on the server's LAN and sealing requests, which main
- * answers as it answered over parentPort; and it gets the renderer error. Resolves once it listens;
- * rejects when it cannot start (there is no fallback: the server holds no key of its own here).
+ * podcode-core on PORT (ACH-397, PLAN section 4.7), alone (--core-only, ACH-579). Main talks to the
+ * core over the desktop channel on its stdin and stdout (electron/core-protocol.ts): the core makes
+ * the user's key and publishes it here before it binds; it passes on LAN and sealing requests, which
+ * main answers; and it gets the renderer error. Resolves once it listens; rejects when it cannot start.
  */
 async function startCore(): Promise<void> {
   const dataDir = resolveDataDir();
-  // Main always starts podcode-core in front (ACH-397): the core is Rust's unless rust.json says "ts" (ACH-350).
   const switches = readRustSwitches(dataDir, { frontDoor: true });
-  const coreOnly = packagedCoreOnly({ packaged: app.isPackaged, appRoot: app.getAppPath(), dataDir, switches, log: warning => console.error(`[podcode-core] ${warning}`) });
-  if (switches.warning && !coreOnly) console.error(`[podcode-core] ${switches.warning}`);
+  // A rust.json from before R14 may still ask for the TypeScript core or server: say once that it is ignored.
+  const ignored = ignoreRollbackSwitches({ dataDir, switches, log: warning => console.error(`[podcode-core] ${warning}`) });
+  if (switches.warning && !ignored) console.error(`[podcode-core] ${switches.warning}`);
   const binary = coreBinaryPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: app.getAppPath() });
   if (!binary) throw new Error('podcode-core is not built here (npm run build:core).');
-  withServer = typescriptServer(switches) && !coreOnly;
-  // No TypeScript server (R13c): no port for one either; the core passes nothing on (NO_TYPESCRIPT).
-  const upstream = withServer ? await freePort() : NO_TYPESCRIPT;
   const start = async () => {
     const started = await startFrontDoor({
-      binary, publicPort: PORT, upstreamPort: upstream, dataDir, coreOnly, desktopRuntime: process.execPath, assets: coreAssetRoots(app.getAppPath()),
+      binary, publicPort: PORT, upstreamPort: NO_TYPESCRIPT, dataDir, coreOnly: true, desktopRuntime: process.execPath, assets: coreAssetRoots(app.getAppPath()),
       log: line => console.error(`[podcode-core] ${line}`), channel: (from, to) => attachChannel(new CoreChannel(from, to, coreHandlers)),
     });
-    console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, ${withServer ? `to the server on ${upstream}` : 'with no TypeScript server behind it'} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
+    console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, with no TypeScript server behind it (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
     return started;
   };
   core = await start();
-  upstreamPort = upstream;
-  // It should never stop while the app runs: it is started again on the same ports, with a new key
-  // the server is given too; when that keeps failing the app cannot go on (ACH-258 L2, ACH-397).
+  // It should never stop while the app runs: it is started again on the same port, with a new key;
+  // when that keeps failing the app cannot go on (ACH-258 L2, ACH-397).
   watchFrontDoor(core, {
-    start, publicPort: PORT, upstreamPort: upstream, quitting: () => quitting,
+    start, publicPort: PORT, upstreamPort: NO_TYPESCRIPT, quitting: () => quitting,
     onCore: next => { core = next; },
     onGiveUp: () => fatal('PodCode stopped', 'podcode-core, the front door, stopped and could not be started again.'),
     log: line => console.error(`[podcode-core] ${line}`),
@@ -111,11 +91,11 @@ let channel: CoreChannel | null = null;
 /** What the core asks of main, and tells it: the key, LAN relays, sealing (as parentPort carried them). */
 const coreHandlers = {
   request(payload: Payload & { id: string }, reply: (answer: Payload & { id?: string }) => void): void {
+    // The core sends its relay key (ACH-421) too; it was only ever for a TypeScript server behind it.
     if (payload.type === USER_TOKEN_MESSAGE && typeof payload.token === 'string' && /^[a-f0-9]{64}$/.test(payload.token) && typeof payload.relayKey === 'string' && /^[a-f0-9]{64}$/.test(payload.relayKey)) {
-      relayKey = payload.relayKey;
       useUserKey(payload.token);
       // The browser bridge's token goes to the core with the acknowledgement (ACH-476), over the
-      // channel alone, as the server gets it over its stdin: never a file, argv or env.
+      // channel alone: never a file, argv or env.
       reply({ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken });
       return;
     }
@@ -179,9 +159,6 @@ let ready = false;
 let quitting = false;
 /** Web contents with a diagram or image viewer open (viewer:zoom-keys). */
 const zoomKeys = new ZoomKeyCapture();
-const recentOutput: string[] = [];
-/** Resolves whoever waits in stopServer() once the bundled server has exited. */
-const serverStopped: Array<() => void> = [];
 /** The integrated browser's tabs, and the line the server's agent tools reach them by. */
 const browser = new BrowserHost({ appPort: PORT, window: () => window });
 const bridge = new BrowserBridge(browser, PORT);
@@ -233,61 +210,11 @@ function markReady(): void {
  */
 function useUserKey(token: string): void {
   userKey = token;
-  // A core started again made a new key: the server takes it too (ACH-397).
-  tellServer();
   const hosts = ['127.0.0.1', 'localhost'];
   const urls = hosts.flatMap(host => [`http://${host}:${PORT}/*`, `ws://${host}:${PORT}/*`]);
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {
     callback({ requestHeaders: { ...details.requestHeaders, [USER_HEADER]: token } });
   });
-}
-
-/** The server's stdin line (ACH-397): the user's key the core made, the browser bridge's token, and the core's relay key (ACH-421). */
-function tellServer(): void {
-  if (!server || !userKey || !relayKey) return;
-  try { server.stdin?.write(`${JSON.stringify({ userKey, bridgeToken, relayKey })}\n`); } catch { /* the server has exited */ }
-}
-
-function startServer(): void {
-  // A plain child, not a utility process (ACH-397): the key goes over its stdin, which a utility
-  // process cannot have. Only an inherited pipe can carry it: the agents run as the same user, so
-  // they could read it from the environment, from a file, or race a loopback registration for it.
-  server = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'server', 'index.js')], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true,
-    // The server runs agents' comms tools with this binary, as plain Node (server/config.ts).
-    // Without the restart and install scripts' path overrides (server/envHygiene.ts), whatever started the app.
-    env: {
-      ...withoutScriptOverrides(process.env), PODCODE_NODE: process.execPath, ELECTRON_RUN_AS_NODE: '1', [DESKTOP_STDIN_ENV]: '1',
-      // Behind the Rust front door (ACH-258): its own port, while every URL it hands out uses PORT.
-      ...(upstreamPort ? { PORT: String(upstreamPort), PODCODE_PUBLIC_PORT: String(PORT) } : {}),
-    },
-  });
-  for (const [stream, sink] of [[server.stdout, process.stdout], [server.stderr, process.stderr]] as const) {
-    stream?.on('data', (chunk: Buffer) => {
-      sink.write(chunk);
-      const text = chunk.toString();
-      recentOutput.push(text);
-      if (recentOutput.length > 40) recentOutput.shift();
-      if (text.includes(READY_LINE)) markReady();
-    });
-  }
-  server.stdin?.on('error', () => {});
-  server.on('exit', code => onServerExit(code ?? 1));
-  tellServer();
-  bridge.useSocket(bridgeToken);
-  // In case the ready line is missed, ask the server itself.
-  const started = Date.now();
-  const poll = setInterval(() => {
-    if (ready || !server) return clearInterval(poll);
-    if (Date.now() - started > START_TIMEOUT_MS) {
-      clearInterval(poll);
-      dialog.showErrorBox('PodCode could not start', `The server did not answer on port ${PORT} within a minute.`);
-      app.exit(1);
-      return;
-    }
-    void serverAnswers().then(up => { if (up) markReady(); });
-  }, 500);
 }
 
 /**
@@ -312,17 +239,15 @@ function startCoreAlone(): void {
   bridge.useSocket(bridgeToken);
 }
 
-/** podcode-core, then the server behind it (ACH-397); the app cannot start without the core. */
+/** podcode-core (ACH-397); the app cannot start without it. */
 async function startPodCode(): Promise<void> {
   try {
     await startCore();
   } catch (err) {
-    const tail = recentOutput.join('').trim().split('\n').slice(-8).join('\n');
-    fatal('PodCode could not start', `podcode-core, the front door, did not start: ${(err as Error).message}${tail ? `\n\n${tail}` : ''}`);
+    fatal('PodCode could not start', `podcode-core, the front door, did not start: ${(err as Error).message}`);
     return;
   }
-  if (withServer) startServer();
-  else startCoreAlone();
+  startCoreAlone();
 }
 
 /**
@@ -333,10 +258,10 @@ async function startPodCode(): Promise<void> {
 function watchAttachedServer(): void {
   let misses = 0;
   const timer = setInterval(() => {
-    if (server || quitting) return clearInterval(timer);
+    if (core || quitting) return clearInterval(timer);
     void serverAnswers().then(up => {
       misses = up ? 0 : misses + 1;
-      if (misses >= 3 && !server && !quitting) {
+      if (misses >= 3 && !core && !quitting) {
         clearInterval(timer);
         void startPodCode();
       }
@@ -345,61 +270,17 @@ function watchAttachedServer(): void {
 }
 
 /**
- * Stops the bundled server, which stops every agent first (SIGTERM runs manager.shutdown() in
- * server/index.ts). Resolves once it has exited, or after the grace period. With no TypeScript server
- * (R13c) it stops podcode-core instead, which runs the agents then.
+ * Stops podcode-core, which runs the agents (R13c, ACH-447; alone since R14, ACH-579). Its channel's
+ * end stops them and saves state.json, and the core exits and frees rust-core.lock, so a restart's
+ * relaunch finds the data dir free. TERM after half the grace period, KILL after all of it. Nothing
+ * starts it again meanwhile (quitting); the core stays set until it has gone, so a second quit waits for it.
  */
-function stopServer(): Promise<void> {
-  if (!server) return withServer ? Promise.resolve() : stopCoreAlone();
-  quitting = true;
-  return new Promise(resolve => {
-    const timer = setTimeout(() => {
-      server = null;
-      resolve();
-    }, SHUTDOWN_GRACE_MS);
-    serverStopped.push(() => {
-      clearTimeout(timer);
-      resolve();
-    });
-    server?.kill();
-  });
-}
-
-/**
- * R13c (ACH-447): with no TypeScript server, podcode-core runs the agents. Its channel's end stops
- * them and saves state.json, and the core exits and frees rust-core.lock, so a restart's relaunch
- * finds the data dir free. TERM after half the grace period, KILL after all of it. Nothing starts it
- * again meanwhile (quitting); the core stays set until it has gone, so a second quit waits for it.
- */
-async function stopCoreAlone(): Promise<void> {
+async function stopServer(): Promise<void> {
   const running = core;
   if (!running) return;
   quitting = true;
   await running.stop(SHUTDOWN_GRACE_MS / 2);
   if (core === running) core = null;
-}
-
-function onServerExit(code: number): void {
-  server = null;
-  lanRelays.setMachines([]);
-  lanRelays.closeAll();
-  if (quitting) {
-    for (const done of serverStopped.splice(0)) done();
-    return;
-  }
-  void serverAnswers().then(up => {
-    // Another PodCode server took the port first (it came back while ours started).
-    if (up) {
-      void useRunningServer();
-      return;
-    }
-    const tail = recentOutput.join('').trim().split('\n').slice(-8).join('\n');
-    dialog.showErrorBox(
-      ready ? 'PodCode stopped' : 'PodCode could not start',
-      `The PodCode server exited with code ${code}.${tail ? `\n\n${tail}` : ''}`,
-    );
-    app.exit(1);
-  });
 }
 
 /**
@@ -705,8 +586,8 @@ if (!app.requestSingleInstanceLock()) {
   // The sidecar also exits by itself when this process ends (its stdin pipe closes).
   app.on('will-quit', () => { quitting = true; const running = core; core = null; void running?.stop(); });
   app.on('before-quit', (event) => {
-    // Nothing of ours runs the agents: no server, and no core alone (R13c) either.
-    if (!server && (withServer || !core)) {
+    // Nothing of ours runs the agents: no core.
+    if (!core) {
       // The quit goes through, and Electron closes the windows next. Close the browser tabs
       // first, or the window's close parks them in a new holder window and the quit never ends.
       browser.shutdown();
@@ -714,8 +595,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     event.preventDefault();
     if (quitting) return;
-    // Stop the agents, then quit again. The second quit goes through normally (no server left, or
-    // no core alone), so the quit events fire and a downloaded update installs on the way out.
+    // Stop the agents, then quit again. The second quit goes through normally (no core left), so
+    // the quit events fire and a downloaded update installs on the way out.
     void stopServer().then(() => app.quit());
   });
   // Installing an update closes the windows before before-quit fires. The holder is macOS only.

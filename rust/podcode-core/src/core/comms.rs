@@ -656,9 +656,12 @@ pub(super) fn autonomous_pending(store: &Store, id: &str) -> usize {
 }
 
 impl Delivery for CoreHost<'_> {
-    fn hold(&mut self, store: &Store, agent: &str, _: &Value, conversation: &Value) -> Option<String> {
+    fn hold(&mut self, store: &Store, agent: &str, message: &Value, conversation: &Value) -> Option<String> {
         if conversation["userStarted"] == true || store.agent(agent)?["role"] != "super" { return None; }
-        super::wakeups::mail_hold(store, self.issues.as_deref()).map(String::from)
+        let reason = super::wakeups::mail_hold(store, self.issues.as_deref()).map(String::from);
+        // manager.ts's hold: the watcher hears of it (noteHeld), to tell it in the next update (ACH-576).
+        if let (Some(why), Some(issues)) = (&reason, &self.issues) { issues.note_held(&js::string(message.get("id")), why); }
+        reason
     }
     fn ready(&mut self, agent: &str) -> bool { self.turns.ready(agent) }
     fn send(&mut self, agent: &str, text: &str, task: Value) -> Result<(), String> { self.turns.send(agent, text, task) }
@@ -666,6 +669,11 @@ impl Delivery for CoreHost<'_> {
     fn conversation_changed(&mut self, conversation: &Value) { self.emit(json!({ "type": "conversation", "conversation": conversation })); }
     fn in_channel(&mut self, store: &Store, channel: &str, agent: &str) -> bool { Channels::is_member(store, channel, agent) }
     fn channel_prompt(&mut self, store: &Store, message: &Value) -> Option<String> { Some(Channels::mention_prompt(store, message)) }
+    /// manager.ts issueNews (ACH-175): mail about issues that moved after it was written says so.
+    fn issue_news(&mut self, message: &Value, keys: &[String]) -> Option<String> {
+        let issues: Vec<Value> = self.issues.as_ref()?.store.issues().ok()?.into_iter().map(Value::Object).collect();
+        crate::state::texts::issue_news_line(keys, message.get("ts").and_then(Value::as_f64).unwrap_or(0.0), &issues)
+    }
     fn user_turn(&mut self, agent: &str) -> bool { self.turns.user_turn(agent) }
     fn answers_beside(&self) -> bool { self.turns.answers_beside() }
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }

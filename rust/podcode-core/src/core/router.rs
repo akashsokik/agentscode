@@ -262,6 +262,8 @@ static TYPESCRIPT_ROUTES: std::sync::LazyLock<Vec<(Method, Vec<Segment>)>> = std
         .as_array()
         .into_iter()
         .flatten()
+        // The aliases dropped at R14 are not TypeScript's any more: an unknown route here (404).
+        .filter(|r| !podcode_core::core_routes::routes::dropped_at_r14(r["method"].as_str().unwrap_or(""), r["path"].as_str().unwrap_or("")))
         .filter_map(|r| Some((r["method"].as_str()?.parse().ok()?, segments(r["path"].as_str()?))))
         .collect()
 });

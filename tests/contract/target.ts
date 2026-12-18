@@ -6,9 +6,10 @@
  * files in its data folder. Which server is chosen by one variable:
  *
  *   PODCODE_CONTRACT_TARGET = rust     (default) the compiled Rust server, no TS backend
- *                           = ts       `node server/index.ts` as a child process: the TS server, black-box
  *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
  *                                       and PODCODE_CONTRACT_HOME for its data folder; no restart or stop
+ *   The TypeScript target (ts) retired at R14 (ACH-579). Until every merge gate runs a podcode-core
+ *   built after it, `ts` is read as `rust`, with one warning line.
  *
  * Every started server gets a run folder of its own (mkdtemp under the system temp folder; nothing
  * lists that folder, ALL-N39) holding:
@@ -43,9 +44,10 @@ import { runPlaceholders } from './normalise.ts';
 import { receiveSuperPatch } from '../../shared/superPatch.ts';
 import type { SuperState } from '../../shared/types.ts';
 
-export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
+export type TargetKind = 'inproc' | 'rust' | 'url';
 
-const KINDS: readonly TargetKind[] = ['inproc', 'ts', 'rust', 'url'];
+const KINDS: readonly TargetKind[] = ['inproc', 'rust', 'url'];
+let tsTargetNoted = false;
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
 export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
@@ -56,9 +58,16 @@ const START_BUDGET_MS = 60_000;
 const START_ATTEMPTS = 5;
 
 export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
-  const kind = (env.PODCODE_CONTRACT_TARGET || 'rust') as TargetKind;
-  if (!KINDS.includes(kind)) throw new Error(`PODCODE_CONTRACT_TARGET must be one of ${KINDS.join(', ')}; got ${kind}.`);
-  return kind;
+  let kind = env.PODCODE_CONTRACT_TARGET || 'rust';
+  // ACH-579: a merge gate in a podcode-core from before R14 still asks for the TypeScript target
+  // (merge_issue/check.rs). It runs on Rust; remove this once every gate is rebuilt.
+  if (kind === 'ts') {
+    if (!tsTargetNoted) console.warn('PODCODE_CONTRACT_TARGET=ts: the TypeScript target retired at R14 (ACH-579); running against the Rust core.');
+    tsTargetNoted = true;
+    kind = 'rust';
+  }
+  if (!(KINDS as readonly string[]).includes(kind)) throw new Error(`PODCODE_CONTRACT_TARGET must be one of ${KINDS.join(', ')}; got ${kind}.`);
+  return kind as TargetKind;
 }
 
 /**
@@ -583,8 +592,7 @@ export function childEnv(run: Run, port: number, key: string, assets?: StartOpti
 /** Shared binary selection for the harness and its engine-host compatibility wrapper. */
 export const rustBinary = () => process.env.PODCODE_RUST_BIN || path.join(ROOT, 'rust', 'target', 'release', 'podcode-core');
 
-function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
-  if (kind === 'ts') return { file: process.execPath, args: [path.join(ROOT, 'server', 'index.ts')] };
+function command(): { file: string; args: string[] } {
   const bin = rustBinary();
   // A missing or stale path fails the run with what to do, never a skip or a spawn error mid-suite (ACH-300).
   try {
@@ -648,8 +656,8 @@ interface RustOptions extends StartOptions {
   desktopRuntime?: string;
 }
 
-async function startChild(kind: 'ts' | 'rust', options: RustOptions, forced?: { core: CoreKind; server: TsServerKind }): Promise<Target> {
-  command(kind); // fail before allocating a run if its binary is missing
+async function startChild(kind: 'rust', options: RustOptions, forced?: { core: CoreKind; server: TsServerKind }): Promise<Target> {
+  command(); // fail before allocating a run if its binary is missing
   const run = await makeRun();
   await seeded(run, options.seed);
   const core = forced?.core ?? coreKind();
@@ -669,7 +677,7 @@ async function startChild(kind: 'ts' | 'rust', options: RustOptions, forced?: { 
       const port = await freePort();
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
-      const { file, args } = command(kind);
+      const { file, args } = command();
       // Alone: the server mode as always, told the stand-in's port instead of starting TypeScript (a contract run only).
       const env = childEnv(run, port, key, options.assets, { ...options.env, ...(standIn ? { PODCODE_CONTRACT_UPSTREAM: String(standIn.port) } : {}) });
       // podcode-core also gets a pipe whose end tells it this process is gone, however it went: a
@@ -798,7 +806,7 @@ export async function start(options: StartOptions = {}): Promise<Target> {
     if (options.seed) throw new Error('A url target cannot be seeded by the harness: seed it before it starts.');
     return attach();
   }
-  if (kind === 'inproc') throw new Error('The inproc TS target is retired (ACH-517). Use target=rust; target=ts remains only for the explicit rollback check until R14-J.');
+  if (kind === 'inproc') throw new Error('The inproc TS target is retired (ACH-517). Use target=rust.');
   return startChild(kind, options);
 }
 

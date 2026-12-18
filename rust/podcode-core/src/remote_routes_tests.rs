@@ -26,7 +26,9 @@ fn the_lists_are_typescripts() {
     let lists = fixture("lists");
     assert_eq!(strings(&lists["remote"]), REMOTE_ROUTES);
     assert_eq!(strings(&lists["remoteOwn"]), REMOTE_OWN_ROUTES);
-    let local: Vec<(String, String)> = lists["localOnly"].as_array().unwrap().iter().map(|p| (p[0].as_str().unwrap().into(), p[1].as_str().unwrap().into())).collect();
+    // TypeScript still listed the aliases dropped at R14 (ACH-579); podcode-core has no such routes.
+    let local: Vec<(String, String)> = lists["localOnly"].as_array().unwrap().iter().map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_str().unwrap().to_string()))
+        .filter(|(key, _)| key.split_once(' ').is_none_or(|(m, p)| !crate::core_routes::routes::dropped_at_r14(m, p))).collect();
     assert_eq!(local, LOCAL_ONLY_ROUTES.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>());
     assert_eq!(strings(&lists["remoteSockets"]), REMOTE_SOCKETS);
     assert_eq!(strings(&lists["localOnlySockets"]), LOCAL_ONLY_SOCKETS);
@@ -45,7 +47,9 @@ fn every_route_of_the_app_is_classified_as_typescript_does() {
     assert!(cases.as_array().unwrap().len() >= 100, "tests/contract/routes.json's routes");
     for case in cases.as_array().unwrap() {
         let (method, path) = (case["method"].as_str().unwrap(), case["path"].as_str().unwrap());
-        assert_eq!(classify(method, path).as_str(), case["class"], "{method} {path}");
+        // A route dropped at R14 (ACH-579) is no route of the app's now: neither list holds it.
+        let expected = if crate::core_routes::routes::dropped_at_r14(method, path) { Class::Neither.as_str().into() } else { case["class"].clone() };
+        assert_eq!(classify(method, path).as_str(), expected, "{method} {path}");
     }
     assert_eq!(classify("get", "/api/state"), Class::Remote, "the method in any case, as routeKey upper-cases it");
     assert_eq!(classify("GET", "/API/state"), Class::Neither, "the path exactly");
@@ -59,6 +63,16 @@ fn concrete_requests_reach_what_express_routes_them_to() {
     assert!(cases.as_array().unwrap().len() > 1000);
     for case in cases.as_array().unwrap() {
         let (method, url) = (case["method"].as_str().unwrap(), case["url"].as_str().unwrap());
+        // TypeScript routed these to an alias dropped at R14 (ACH-579): never to that alias here.
+        if case["result"]["key"].as_str().and_then(|k| k.split_once(' ')).is_some_and(|(m, p)| crate::core_routes::routes::dropped_at_r14(m, p)) {
+            assert!(!matches!(match_request(method, url), RouteMatch::Route(m) if m.key == case["result"]["key"]), "{method} {url}");
+            continue;
+        }
+        // Even a bad parameter in such a path is no route's error any more: the path is unknown.
+        if crate::core_routes::routes::dropped_at_r14(method, url) {
+            assert_eq!(match_request(method, url), RouteMatch::NoRoute, "{method} {url}");
+            continue;
+        }
         let got = match match_request(method, url) {
             RouteMatch::Route(m) => json!({ "key": m.key, "class": m.class.as_str(), "params": m.params.into_iter().map(|(k, v)| (k, Value::String(v))).collect::<Map<_, _>>() }),
             RouteMatch::BadParam(_) => json!({ "error": 400 }),

@@ -227,6 +227,10 @@ async fn sandbox_rig() -> (tempfile::TempDir, Arc<Runtime>, Loop) {
 #[path = "queue_recovery_tests.rs"]
 mod queue_recovery;
 
+// ACH-578: the busy and paused holds of a review_sandbox result.
+#[path = "turns_ach578_tests.rs"]
+mod ach578;
+
 fn turn_rig(path: &std::path::Path) -> (Arc<Runtime>, Loop) {
     let issues = Arc::new(super::super::issues::IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
@@ -1701,4 +1705,30 @@ async fn a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_
 #[test]
 fn an_idle_provider_is_kept_warm_for_two_minutes() {
     assert_eq!(IDLE_PROCESS_MS, 120_000);
+}
+
+/// ACH-576, sideAnswers.test.ts "a side answer that takes too long is stopped": manager.ts
+/// SIDE_ANSWER_MS is three minutes, and only a contract run may shorten it
+/// (PODCODE_CONTRACT_SIDE_ANSWER_MS), so the native contract test sees the stop without waiting.
+#[test]
+fn a_side_answer_may_take_three_minutes_as_typescripts_and_only_a_contract_run_shortens_it() {
+    let three = std::time::Duration::from_secs(180);
+    assert_eq!(SIDE_ANSWER_MS, three);
+    assert_eq!(side_answer_wait_of(false, None), three);
+    assert_eq!(side_answer_wait_of(false, Some("1500")), three, "outside a contract run the env is ignored");
+    assert_eq!(side_answer_wait_of(true, None), three);
+    assert_eq!(side_answer_wait_of(true, Some("1500")), std::time::Duration::from_millis(1500));
+    for bad in ["0", "-5", "soon", ""] { assert_eq!(side_answer_wait_of(true, Some(bad)), three, "{bad}"); }
+}
+
+/// ACH-576, sideAnswers.test.ts "side answers can be switched off": PODCODE_SIDE_ANSWERS=0 turns them
+/// off; a contract run may say so as PODCODE_CONTRACT_SIDE_ANSWERS, and only a contract run.
+#[test]
+fn side_answers_are_on_unless_switched_off() {
+    assert!(side_answers_on_of(None, false, None));
+    assert!(!side_answers_on_of(Some("0"), false, None));
+    assert!(side_answers_on_of(Some("1"), false, None));
+    assert!(side_answers_on_of(None, false, Some("0")), "outside a contract run the contract switch is ignored");
+    assert!(!side_answers_on_of(None, true, Some("0")));
+    assert!(side_answers_on_of(Some("1"), true, Some("0")), "PODCODE_SIDE_ANSWERS itself wins");
 }

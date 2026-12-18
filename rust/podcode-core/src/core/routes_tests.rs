@@ -84,7 +84,12 @@ fn every_route_is_the_cores_typescripts_or_has_a_named_owner() {
     let all: std::collections::HashSet<String> = routes["routes"].as_array().unwrap().iter().map(|r| format!("{} {}", r["method"].as_str().unwrap(), r["path"].as_str().unwrap())).collect();
     let mut unowned = Vec::new();
     for route in &all {
-        let path = route.split_once(' ').unwrap().1;
+        let (method, path) = route.split_once(' ').unwrap();
+        // The frozen manifest keeps the aliases dropped at R14 (ACH-579): nothing answers them, by design.
+        if podcode_core::core_routes::routes::dropped_at_r14(method, path) {
+            assert!(!registered.contains(route), "{route} was dropped at R14");
+            continue;
+        }
         let typescript = super::super::router::lane_for(path, false) == super::super::router::Lane::Typescript;
         if !registered.contains(route) && !typescript && !owners.contains_key(route) { unowned.push(route.clone()); }
     }
