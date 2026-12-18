@@ -12,14 +12,17 @@ import { tempDir } from './helpers.ts';
 // the switch-over (ACH-276). merge_issue runs only tests/*.test.ts (ALL-N45), so the harness's own
 // pieces are pinned here; the contract files themselves run in CI's contract job.
 
-test('core kind: rust by default; explicit ts rollback; anything else refused', () => {
+test('core kind: rust by default; the retired ts rollback and anything else refused', () => {
   assert.equal(coreKind({}), 'rust');
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust' }), 'rust');
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'inproc', PODCODE_CONTRACT_CORE: 'rust' }), /needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
   // ACH-579: the TypeScript target retired at R14; until every merge gate is rebuilt, ts reads as rust.
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
-  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'go' }), /ts or rust; got go/);
+  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'go' }), /must be rust; got go/);
+  // ACH-590: the rollback mode has no TypeScript core behind it; asking for it fails rather than running on Rust.
+  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts' }), /PODCODE_CONTRACT_CORE=ts retired at R14/);
+  assert.throws(() => coreKind({ PODCODE_CONTRACT_CORE: 'ts' }), /retired at R14/);
 });
 
 test('core=rust seeding: front and core on Rust, merged into what a test seeded, its families kept', () => {
@@ -31,9 +34,6 @@ test('core=rust seeding: front and core on Rust, merged into what a test seeded,
   fs.writeFileSync(path.join(seeded, 'rust.json'), JSON.stringify({ front: 'ts', families: { prs: 'rust' }, engines: { codex: 'rust' } }));
   seedRustCore(seeded);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')), { server: 'none', front: 'rust', families: { prs: 'rust' }, engines: { codex: 'rust' }, core: 'rust' });
-  fs.rmSync(path.join(seeded, 'rust.json'));
-  seedRustCore(seeded, 'behind');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')).server, 'behind', 'the explicit rollback control starts TS');
   fs.writeFileSync(path.join(seeded, 'rust.json'), JSON.stringify({ server: 'none' }));
   seedRustCore(seeded);
   assert.equal(JSON.parse(fs.readFileSync(path.join(seeded, 'rust.json'), 'utf8')).server, 'none', 'an explicit no-TS startup case stays alone');
@@ -260,9 +260,11 @@ test('start() refuses core=rust with any target but rust, before it starts anyth
 test('no TypeScript server: only with the rust target and core; anything else refused', () => {
   assert.equal(tsServerKind({}), 'none');
   assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none');
-  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust/);
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /PODCODE_CONTRACT_CORE=ts retired at R14/);
+  // ACH-590: a TypeScript server behind the core cannot be asked for any more.
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'behind' }), /PODCODE_CONTRACT_TS_SERVER=behind retired at R14/);
   assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none', 'the retired ts target reads as rust (ACH-579)');
-  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be behind or none/);
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be none; got off/);
 });
 
 test('no TypeScript server: what reached the stand-in is kept apart from unported core routes, and named with its owner', () => {
