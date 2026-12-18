@@ -259,7 +259,7 @@ test('no TypeScript server: only with the rust target and core; anything else re
   assert.equal(tsServerKind({}), 'none');
   assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none');
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust/);
-  assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none', 'the retired ts target reads as rust (ACH-579)');
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /must be one of inproc, rust, url; got ts\./, 'the retired ts target is refused (ACH-579, ACH-589)');
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be behind or none/);
 });
 
