@@ -146,7 +146,7 @@ export async function profile(options: ProfileOptions = {}): Promise<ProfileResu
     instance = await startInstance({ agents }, { distDir });
     // The driver: each working agent cycles a tool call, its result, a reply and a new activity line.
     const steps = options.steps?.length ? options.steps : ['tool', 'result', 'reply', 'activity'] as const;
-    const files = ['server/manager.ts', 'web/App.tsx', 'shared/types.ts', 'web/panes/Transcript.tsx'];
+    const files = ['rust/podcode-core/src/core/turns.rs', 'web/App.tsx', 'shared/types.ts', 'web/panes/Transcript.tsx'];
     let n = 0;
     const live = instance;
     const tick = () => {

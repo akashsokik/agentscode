@@ -1,5 +1,6 @@
-// ACH-279 / ACH-D206. Additional CI coverage in the sparse checkout. The normal
-// npm test job still runs every file, including every remaining rollback case.
+// ACH-279 / ACH-D206. The test run: every tests/*.test.ts, in a tree that has no server/ (npm test
+// runs this since ACH-587, when the TypeScript backend was deleted). server-dependent.txt listed the
+// files still waiting on it; it is empty now, and a name in it is refused.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ for (const dir of ['server', 'out/server']) {
   assert.ok(!fs.existsSync(path.join(root, dir)), 'Expected a checkout without ' + dir);
 }
 
-console.log(`Running ${native.length}/${files.length} files without server/. The full suite also runs the ${pending.size} pending files.`);
+console.log(`Running ${native.length}/${files.length} files without server/.`);
 const result = spawnSync(process.execPath, ['--import', './tests/isolate.ts', '--test', ...native], { cwd: root, stdio: 'inherit' });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;
