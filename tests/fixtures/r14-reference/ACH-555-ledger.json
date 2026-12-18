@@ -21027,9 +21027,9 @@
           "column": 3,
           "test": "'mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update'",
           "source": "assert.doesNotMatch(t.runner.sent.at(-1)!.text, /waited/, 'delivered since, so no longer waiting')",
-          "disposition": "native-contract",
-          "target": "tests/superIssues.test.ts::mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update",
-          "reason": "ACH-576: on the native core (startRust, engine stand-ins): that update's prompt does not say waited. The harness re-noted the delivered report with noteHeld, which no native path does; natively the held list is cleared when its update told it, and the watcher counts only mail still queued (mail_queued), so the delivered report is no news."
+          "disposition": "existing-rust",
+          "target": "rust/podcode-core/src/superwatch/tests.rs::the_watcher_matches_typescript",
+          "reason": "ACH-576: the harness re-noted the delivered report with noteHeld, then checked the next update does not say waited: the watcher's still-queued filter (mail_queued). That is the recorded watcher's \"held mail is told once in the next update, only while still queued\" case, steps 0-7, replayed against the native SuperWatcher. The native test also checks that the next update after the report went has no waited line (the held list is cleared once told)."
         },
         {
           "line": 338,
