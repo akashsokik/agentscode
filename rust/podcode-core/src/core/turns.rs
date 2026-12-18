@@ -1858,8 +1858,9 @@ impl Loop {
                     js::set(a, "costUsd", json!(total));
                     store.save();
                     if let Some(a) = store.agent(&owner) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
-                    // manager.ts sideAnswer: stopped or failed, what it spent on work the team started itself
-                    // counts against the daily budget (addAutonomousCost, ACH-576).
+                    // manager.ts sideAnswer: the cost counts for every result, an answer or a stopped or
+                    // failed one. What it spent on work the team started itself counts against the daily
+                    // budget (addAutonomousCost, ACH-576).
                     if !user_work(store.messages(), store.conversations(), Some(&message_id)) {
                         if let Some(issues) = self.issues.issues() {
                             let now = chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone());

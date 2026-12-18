@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE, strictFailure } from '../scripts/contract-core-report.mjs';
-import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
+import { CORE_MARKER, NO_TS_ERROR, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-340 (R11-2): the contract harness's core=rust mode and its coverage report, the progress view for
@@ -48,6 +48,9 @@ test('an unported core route goes on the log: only the exact 503, the route with
   noteUnported('GET', '/api/state', 503, undefined, env);
   noteUnported('GET', '/api/other', 503, { error: UNPORTED_ERROR }, {});
   assert.equal(fs.readFileSync(log, 'utf8'), '{"method":"POST","route":"/api/super/routines"}\n');
+  // ACH-581: a route nobody serves is the core's own 503 now, noted as the stand-in noted it.
+  noteUnported('GET', '/api/browser/tabs?x=1', 503, { error: NO_TS_ERROR, route: 'GET /api/browser/tabs' }, env);
+  assert.equal(fs.readFileSync(log, 'utf8').split('\n')[1], '{"method":"GET","route":"/api/browser/tabs","needs":"typescript"}');
 });
 
 test('report pieces: tap counts, file status, routes by template, the markdown', () => {

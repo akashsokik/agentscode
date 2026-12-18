@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { before } from 'node:test';
 import { mentionsBranch, namesInMergeSubject, parseDecorations, codePointCompare } from '../shared/work.ts';
 import { edgePath, layoutGraph } from '../shared/graph.ts';
 import { startRust } from './contract/target.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+// A fresh merge worktree has no built core yet (ACH-518): build it before the first startRust.
+before(async () => { await ensureRustTestBinaries(); });
 
 // The Work view's service cases (git reads, merges, cleanup, inspection) run against the Rust core in
 // rust/podcode-core/src/core/work_ts_tests.rs (R14 final, ACH-561); tests/fixtures/r14-reference/ach561-ledger.json

@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { before, test, type TestContext } from 'node:test';
 import type { Agent, Entry, PeerMessage } from '../shared/types.ts';
 import { waitFor } from './helpers.ts';
 import { ContractHttpError, replaceStandIn, startRust, type Target } from './contract/target.ts';
 import type { StubTurn } from './contract/engine/hub.ts';
+import { ensureRustTestBinaries } from './rustTestBinaries.ts';
+
+// A fresh merge worktree has no built core yet (ACH-518): build it before the first startRust.
+before(async () => { await ensureRustTestBinaries(); });
 
 function status(error: unknown): number {
   assert.ok(error instanceof ContractHttpError, `expected ContractHttpError, got ${String(error)}`);
