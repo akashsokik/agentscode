@@ -137,6 +137,8 @@ test('members mentioned together answer in parallel, each told who else is answe
   await cy.complete('Cy: I take the API.');
   await bo.complete('Bo: I take the UI.');
   for (const name of ['Cy', 'Bo']) {
+    // idle() can return before the host's turn end reaches the core under load (ACH-N399, ACH-597).
+    await until(async () => Boolean(await h.replyTo(ask.post_id, name)), `${name}'s reply on the ask`);
     const reply = (await h.replyTo(ask.post_id, name))!;
     assert.ok(reply, `${name} replied`);
     assert.equal(reply.threadId, kickoff.id);
@@ -165,6 +167,8 @@ test('members mentioned together answer in parallel, each told who else is answe
   const pinned = await h.tool(h.ada, 'post_to_channel', { channel: h.channel.id, text: 'Bo, on Cy\'s point:', mention_agent_ids: [h.bo.id], thread_id: cyReply.id }) as { post_id: string };
   assert.equal((await h.post(pinned.post_id)).inReplyTo, cyReply.id, 'a thread_id given is kept');
   await ada.complete('Cy has the API.');
+  // The same race as above: wait for the reply itself, then check where it attached (ACH-597).
+  await until(async () => Boolean(await h.replyTo(cyReply.id, 'Ada')), "Ada's reply on Cy's");
   assert.equal((await h.replyTo(cyReply.id, 'Ada'))?.threadId, kickoff.id, 'Ada\'s answer to Cy attaches to Cy\'s reply');
   } finally { await h.target.stop(); }
 });
