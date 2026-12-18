@@ -29,6 +29,7 @@ for (const dir of ['server', 'out/server']) {
 }
 
 console.log(`Running ${native.length}/${files.length} files without server/.`);
-const result = spawnSync(process.execPath, ['--import', './tests/isolate.ts', '--test', ...native], { cwd: root, stdio: 'inherit' });
+// Flags given to npm test (`npm test -- --test-name-pattern=...`) go to the runner, before the files.
+const result = spawnSync(process.execPath, ['--import', './tests/isolate.ts', '--test', ...process.argv.slice(2), ...native], { cwd: root, stdio: 'inherit' });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;
