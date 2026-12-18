@@ -205,8 +205,7 @@ impl Family for Files {
             // The server's guards in its order (a localhost Host, a local Origin for a write), answered
             // here too for a request that reached this family without passing the router's.
             if let Some(refused) = crate::core_runtime::router::refuse(&req, ctx, true) {
-                use http_body_util::BodyExt;
-                return Ok(refused.map(|body| body.map_err(|e| -> crate::proxy::BoxError { e.into() }).boxed_unsync()));
+                return Ok(refused);
             }
             if static_path(req.uri().path()) {
                 // The core's own lane serves the statics before any family (runtime.rs); this branch
