@@ -3,6 +3,7 @@
 
 use super::*;
 use std::sync::atomic::{AtomicI64, Ordering};
+#[cfg(unix)] // the real-process cases' fake CLI only
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Clone)]
@@ -392,7 +393,13 @@ async fn the_process_table_is_read_whatever_the_locale() {
     let me = rows.iter().find(|r| r.pid == std::process::id()).expect("this test process is in the table");
     #[cfg(unix)]
     assert_eq!(me.ppid, std::os::unix::process::parent_id());
-    assert!(Regex::new(r"^\w{3} \w{3} \d{1,2} \d{2}:\d{2}:\d{2} \d{4}:").unwrap().is_match(me.identity.as_deref().unwrap_or("")), "{:?}", me.identity);
+    // Its identity starts with when it started: ps's lstart in the C locale; on Windows the
+    // CreationDate Windows PowerShell's ConvertTo-Json writes, /Date(ms)/ (ACH-594).
+    #[cfg(unix)]
+    let started = r"^\w{3} \w{3} \d{1,2} \d{2}:\d{2}:\d{2} \d{4}:";
+    #[cfg(not(unix))]
+    let started = r"^/Date\(\d+\)/:";
+    assert!(Regex::new(started).unwrap().is_match(me.identity.as_deref().unwrap_or("")), "{:?}", me.identity);
     // And an en_GB table, as a parser input, is an error rather than an empty machine.
     assert!(parse_ps("  1     0 Fri  4 Dec 22:29:03 2026 /sbin/launchd\n").is_err());
     assert_eq!(parse_ps("  1     0 Fri Dec  4 22:29:03 2026 /sbin/launchd\n").unwrap()[0].identity.as_deref(), Some("Fri Dec 4 22:29:03 2026:/sbin/launchd"));
@@ -408,17 +415,14 @@ fn shells_and_protected_processes() {
 }
 
 // ---- real processes -------------------------------------------------------------------------------
+// Unix only, cases and helpers alike: they run `sh`, `perl` and `ps` (ACH-450, ACH-594).
 
 /// Running: there and not a zombie. In a container whose PID 1 never reaps (cargo run as PID 1 in
 /// Docker), a stopped orphan stays a zombie; it is dead all the same (Kai, ACH-284 B1).
+#[cfg(unix)]
 fn alive(pid: u32) -> bool {
-    #[cfg(unix)]
-    {
-        let there = unsafe { libc::kill(pid as i32, 0) == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) };
-        there && !zombie(pid)
-    }
-    #[cfg(not(unix))]
-    { let _ = pid; false }
+    let there = unsafe { libc::kill(pid as i32, 0) == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) };
+    there && !zombie(pid)
 }
 
 /// Unix only, as its one caller above (ACH-573: unused on Windows).
@@ -432,6 +436,7 @@ fn zombie(pid: u32) -> bool {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim_start().starts_with('Z')).unwrap_or(false)
 }
 
+#[cfg(unix)]
 async fn wait_for(check: impl Fn() -> bool, what: &str, ms: u64) {
     let until = std::time::Instant::now() + Duration::from_millis(ms);
     while !check() {
@@ -442,11 +447,13 @@ async fn wait_for(check: impl Fn() -> bool, what: &str, ms: u64) {
 
 /// A fake engine CLI (`sh`), in a process group of its own (spawn_grouped) so the test ends its whole
 /// tree; its stdout lines (`label:pid`) are gathered.
+#[cfg(unix)]
 struct Cli {
     child: Box<dyn process_wrap::tokio::ChildWrapper>,
     lines: Arc<Mutex<Vec<String>>>,
 }
 
+#[cfg(unix)]
 impl Cli {
     fn start(script: &str) -> Cli {
         let mut command = tokio::process::Command::new("sh");
@@ -476,6 +483,7 @@ impl Cli {
     }
 }
 
+#[cfg(unix)]
 fn child_of(parent: u32) -> u32 {
     let out = std::process::Command::new("ps").args(["-axo", "pid=,ppid="]).output().unwrap();
     String::from_utf8_lossy(&out.stdout).lines().find_map(|l| {
@@ -485,6 +493,9 @@ fn child_of(parent: u32) -> u32 {
     }).unwrap_or(0)
 }
 
+// The real-process cases run `sh`, `perl` and `ps`, and read liveness with kill(0): Unix's, as the
+// background task's case below (ACH-450). Windows ran them only once ACH-592 let the tests link (ACH-594).
+#[cfg(unix)]
 #[tokio::test]
 async fn real_processes_a_turns_leftover_is_stopped_kill_past_term_the_cli_its_direct_child_and_its_pre_turn_service_survive() {
     // At start-up it runs a service behind `sh -c` (depth 2); on "start" a tool command whose process stays behind.
@@ -512,6 +523,7 @@ wait"#);
     cli.end().await;
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_is_stopped_with_the_default_window() {
     let tracker = Tracker::new(Options { grace_ms: 150, sample_ms: 50, log: Arc::new(|_| {}), ..Options::default() });

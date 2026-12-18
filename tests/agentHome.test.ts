@@ -64,7 +64,9 @@ async function team() {
   const turn = async (agent: Row, text: string, reply = 'Done.', during?: (taken: Row) => Promise<void>) => {
     await t.api.send(agent.id, text);
     const taken = await t.engines.nextTurn({ engine: agent.engine === 'codex' ? 'codex' : 'claude' });
-    const argv = t.engines.invocations().filter(i => i.engine === taken.engine).at(-1)!.argv;
+    // The process that ran this turn, not the last one started: a model probe (`codex debug models`)
+    // can start after it (ACH-594).
+    const argv = taken.process!.argv;
     await during?.(taken);
     await taken.complete(reply);
     await settled(agent.id);
