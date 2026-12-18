@@ -216,12 +216,13 @@ impl Family for Storage {
             }
             let head = req.method() == Method::HEAD;
             if req.method() != Method::POST {
-                // Express parses JSON bodies even on a GET. Leave any such unusual request intact.
-                if req.headers().contains_key(header::TRANSFER_ENCODING)
+                // Express parses JSON bodies even on a GET. Leave any such unusual request intact, but
+                // under core=rust only the family is left to answer it, and the route ignores bodies.
+                if ctx.core().is_none() && (req.headers().contains_key(header::TRANSFER_ENCODING)
                     || req
                         .headers()
                         .get(header::CONTENT_LENGTH)
-                        .is_some_and(|h| h != "0")
+                        .is_some_and(|h| h != "0"))
                 {
                     return Err(req);
                 }
@@ -230,6 +231,9 @@ impl Family for Storage {
                     return Ok(response);
                 }
                 self.cache.clear().await;
+                if ctx.core().is_some() {
+                    return Ok(not_read());
+                }
                 return Err(req);
             }
             // The refresh route ignores its body, but Express's origin/JSON guards must still apply.
@@ -241,12 +245,31 @@ impl Family for Storage {
             });
             if !local_origin || req.headers().contains_key(header::CONTENT_ENCODING) {
                 self.cache.clear().await;
-                return Err(req);
+                if ctx.core().is_some() {
+                    // app.ts's localOnly, then express.json's own refusal of an encoding it does not inflate.
+                    if !local_origin {
+                        return Ok(json_reply(StatusCode::FORBIDDEN, &serde_json::json!({ "error": "Cross-origin request refused." })));
+                    }
+                    let encoding = req.headers().get(header::CONTENT_ENCODING).and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+                    if encoding != "identity" {
+                        return Ok(json_reply(StatusCode::UNSUPPORTED_MEDIA_TYPE, &serde_json::json!({ "error": format!("unsupported content encoding \"{encoding}\"") })));
+                    }
+                } else {
+                    return Err(req);
+                }
             }
             match proxy::read_small_body(req, 2 * 1024 * 1024, BUDGET).await {
                 proxy::SmallBody::Untouched(req) => {
                     self.cache.clear().await;
-                    Err(req)
+                    if ctx.core().is_none() {
+                        return Err(req);
+                    }
+                    // express.json's 2 MB limit; under it the refresh ignores what was sent (ACH-596).
+                    let declared = req.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok());
+                    if declared.is_some_and(|n| n > 2 * 1024 * 1024) {
+                        return Ok(json_reply(StatusCode::PAYLOAD_TOO_LARGE, &serde_json::json!({ "error": "request entity too large" })));
+                    }
+                    Ok(self.answer(ctx, true, false).await.unwrap_or_else(not_read))
                 }
                 proxy::SmallBody::Failed(response) => {
                     self.cache.clear().await;
@@ -284,13 +307,19 @@ impl Family for Storage {
                                 return Ok(response);
                             }
                         }
-                        return Ok(crate::core_runtime::router::not_ported());
+                        return Ok(not_read());
                     }
                     Ok(proxy::not_served_route(&parts.method, parts.uri.path()))
                 }
             }
         })
     }
+}
+
+/// apiError's 500 for a storage read that could not be made under core=rust, where no TypeScript
+/// server is left to hand the request to (ACH-596).
+fn not_read() -> Response<Body> {
+    json_reply(StatusCode::INTERNAL_SERVER_ERROR, &serde_json::json!({ "error": "The storage figures could not be read." }))
 }
 
 /// Whether express.json reads this body: an application/json content type, whatever its parameters.

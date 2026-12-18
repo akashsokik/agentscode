@@ -43,6 +43,40 @@ fn decode(s: &str, plus: bool) -> Option<String> {
     }
     String::from_utf8(bytes).ok()
 }
+/// What a notes read that failed says under core=rust (ACH-596).
+const NOT_READ: &str = "The notes and decisions could not be read.";
+
+/// app.ts's reads as Express parsed them, for what [`http_read`] leaves (ACH-596): GET /api/refs
+/// ignores its query; /api/refs/search reads `q` and `code` as query() does (a repeated key is no
+/// value, an unknown one is ignored, a malformed escape stays as written); /api/refs/:id ignores its
+/// query. An id that is not one stays None (the 400 above).
+fn lenient_read(req: &Request<Incoming>) -> Option<Read> {
+    if req.method() != Method::GET {
+        return None;
+    }
+    let path = req.uri().path();
+    if path == "/api/refs" {
+        return Some(Read::Index);
+    }
+    if path == "/api/refs/search" {
+        let mut seen: HashMap<String, Option<String>> = HashMap::new();
+        for pair in req.uri().query().unwrap_or("").split('&').filter(|s| !s.is_empty()) {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            let k = decode(k, true).unwrap_or_else(|| k.to_string());
+            if !matches!(k.as_str(), "q" | "code") {
+                continue;
+            }
+            let v = decode(v, true).unwrap_or_else(|| v.to_string());
+            seen.entry(k).and_modify(|e| *e = None).or_insert(Some(v));
+        }
+        let mut get = |k: &str| seen.remove(k).flatten();
+        return Some(Read::Search(get("q").unwrap_or_default(), get("code").filter(|s| !s.is_empty())));
+    }
+    let id = decode(path.strip_prefix("/api/refs/")?, false)?;
+    refs::id(&id)?;
+    Some(Read::Detail(id))
+}
+
 fn http_read(req: &Request<Incoming>) -> Option<Read> {
     if req.method() != Method::GET {
         return None;
@@ -177,7 +211,9 @@ impl Family for Refs {
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
             if req.method() == Method::GET {
-                let Some(read) = http_read(&req) else {
+                // Under core=rust nothing stands behind the family: a query Express would have read
+                // leniently is read so here too (ACH-596).
+                let Some(read) = http_read(&req).or_else(|| ctx.core().and_then(|_| lenient_read(&req))) else {
                     // Under core=rust the refusals TypeScript rendered are the family's (ACH-364).
                     if ctx.core().is_some() && is_detail_path(&req) {
                         return Ok(refused(StatusCode::BAD_REQUEST, "Give an id such as ACH-D7."));
@@ -185,6 +221,9 @@ impl Family for Refs {
                     return Err(req);
                 };
                 let Some(meta) = metadata(ctx, &read).await else {
+                    if ctx.core().is_some() {
+                        return Ok(refused(StatusCode::INTERNAL_SERVER_ERROR, NOT_READ));
+                    }
                     return Err(req);
                 };
                 let asked = read.clone();
@@ -199,6 +238,8 @@ impl Family for Refs {
                             }
                             _ => {}
                         }
+                        // apiError's 500, never a hand-back to a server that is not there (ACH-596).
+                        return Ok(refused(StatusCode::INTERNAL_SERVER_ERROR, NOT_READ));
                     }
                     return Err(req);
                 };

@@ -97,7 +97,26 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
             }
         }
     }
+    if front.context.core().is_some() {
+        return Ok(no_route(&req, &front.context));
+    }
     Ok(not_served(&req))
+}
+
+/// The last answer under core=rust (ACH-596): no TypeScript server stands behind the core any more, so
+/// what no family answered (an unknown /api/remote or /api/auth path, a write a family handed back, a
+/// page socket path asked for without the upgrade) is answered as server/app.ts answered it: its
+/// guards first (localOnly's 403, the user's 401), then `app.use('/api')`'s 404 for an /api path, and
+/// finalhandler's `Cannot GET /path` page for anything else.
+fn no_route(req: &Request<Incoming>, ctx: &crate::family::Context) -> Response<Body> {
+    if let Some(refusal) = crate::core_runtime::router::refuse(req, ctx, ctx.authorized(req)) {
+        return refusal;
+    }
+    let lower = req.uri().path().to_ascii_lowercase();
+    if lower == "/api" || lower.starts_with("/api/") {
+        return full(StatusCode::NOT_FOUND, "application/json; charset=utf-8", r#"{"error":"Not found."}"#);
+    }
+    podcode_core::statics_core::not_found(req.method(), req.uri()).map(|body| body.map_err(|e| -> BoxError { e.into() }).boxed_unsync())
 }
 
 /// A body a family read, or why it could not (`read_small_body`).
