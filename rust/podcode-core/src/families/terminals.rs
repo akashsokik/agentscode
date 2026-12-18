@@ -174,8 +174,10 @@ impl TerminalsFamily {
             Value::Null
         };
         let id = project_id(&body);
+        // A paired machine's project the machines family did not take (no such machine is paired):
+        // under core=rust nothing else would, so it is a project this Mac does not have (ACH-596).
         if is_remote(&id) {
-            return crate::core_runtime::router::not_ported();
+            return json_response(StatusCode::NOT_FOUND, &json!({ "error": "No project with that id." }));
         }
         let project = core.store.lock().await.project(&id).and_then(|p| {
             Some(Project { id: p.get("id")?.as_str()?.to_string(), name: p.get("name")?.as_str()?.to_string(), path: p.get("path")?.as_str()?.to_string() })

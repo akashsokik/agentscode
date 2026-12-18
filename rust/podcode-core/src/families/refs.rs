@@ -54,7 +54,9 @@ fn lenient_read(req: &Request<Incoming>) -> Option<Read> {
     if req.method() != Method::GET {
         return None;
     }
-    let path = req.uri().path();
+    // Express's routing takes one trailing slash.
+    let full = req.uri().path();
+    let path = full.strip_suffix('/').unwrap_or(full);
     if path == "/api/refs" {
         return Some(Read::Index);
     }
@@ -117,8 +119,9 @@ fn is_detail_path(req: &Request<Incoming>) -> bool {
     req.uri().query().is_none() && req.uri().path().strip_prefix("/api/refs/").is_some_and(|rest| !rest.is_empty() && rest != "search" && !rest.contains('/'))
 }
 
-/// [`is_detail_path`] whatever the query: `/api/refs/<one segment>`, not the search.
+/// [`is_detail_path`] whatever the query and one trailing slash: `/api/refs/<one segment>`, not the search.
 fn detail_shaped(path: &str) -> bool {
+    let path = path.strip_suffix('/').unwrap_or(path);
     path.strip_prefix("/api/refs/").is_some_and(|rest| !rest.is_empty() && rest != "search" && !rest.contains('/'))
 }
 

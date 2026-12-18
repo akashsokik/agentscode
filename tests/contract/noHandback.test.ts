@@ -53,10 +53,16 @@ async function ask(t: Target, method: string, route: string, body?: unknown, hea
 test('every route TypeScript had is answered in Rust, none with a hand-back 503', async ctx => {
   const t = await core(ctx);
   // The usage reads ask the engines' accounts; their stand-ins answer, but the sweep needs no reads.
+  const handedOn: string[] = [];
   for (const r of ROUTES.filter(r => !r.path.startsWith('/api/usage/'))) {
     const route = r.path.replace(/:([A-Za-z]+)\*?/g, (_, name: string) => `x${name}`);
-    await ask(t, r.method, route, r.method === 'GET' || r.method === 'DELETE' ? undefined : {});
+    // And with the one trailing slash Express's routing takes (ACH-596: core routes 503'd on it).
+    for (const variant of [route, `${route}/`]) {
+      const res = await t.http(r.method, variant, r.method === 'GET' || r.method === 'DELETE' ? undefined : {});
+      if (res.status === 503 || HANDED_ON.test(res.text)) handedOn.push(`${r.method} ${variant}: ${res.status} ${res.text.slice(0, 120)}`);
+    }
   }
+  assert.deepEqual(handedOn, [], 'no route ends in a hand-back 503');
 });
 
 test('paths and methods no route has, under the lanes TypeScript used to answer, are app.ts\'s 404', async ctx => {
@@ -151,6 +157,13 @@ test('the families whose hand-backs reach a core route still end there: entries,
   for (const query of ['from=a%20b', 'x[y]=1']) assert.equal((await ask(t, 'GET', `/api/agents/${ada.id}/entries?${query}`)).status, 200, query);
   assert.equal((await ask(t, 'GET', '/api/agents/nobody/entries?from=a%20b')).status, 404);
   assert.equal((await ask(t, 'GET', '/api/work')).status, 200);
+  // A paired machine's project no paired machine takes: a project this Mac does not have.
+  const remote = await ask(t, 'POST', '/api/terminals', { projectId: 'mach_0123456789ab--p1' });
+  assert.equal(remote.status, 404);
+  assert.deepEqual(remote.json, { error: 'No project with that id.' });
+  // The entries and a lead's pick with a trailing slash reach their routes.
+  assert.equal((await ask(t, 'GET', `/api/agents/${ada.id}/entries/`)).status, 200);
+  assert.equal((await ask(t, 'PATCH', `/api/projects/${web.id}/lead/`, {})).status, 400);
   const empty = await t.api.addProject({ path: t.dir('empty') });
   assert.equal((await ask(t, 'DELETE', `/api/projects/${empty.id}`)).status, 204, 'the terminals family hands a project removal to the core');
   // A usage read whatever the engine's executable: the family never hands it on under core=rust.

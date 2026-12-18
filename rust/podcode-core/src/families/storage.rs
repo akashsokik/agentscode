@@ -238,11 +238,16 @@ impl Family for Storage {
             }
             // The refresh route ignores its body, but Express's origin/JSON guards must still apply.
             // A request whose guards we cannot prove stays TS's; consume only a known small body.
-            let local_origin = req.headers().get(header::ORIGIN).is_none_or(|v| {
+            // Under core=rust, app.ts's localOnly as the router reads it (another loopback name for this
+            // port is local too); TypeScript's own check is what a request handed to it would meet.
+            let local_origin = if ctx.core().is_some() {
+                let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+                crate::core_runtime::router::local_origin(req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()), host, ctx.dev_web)
+            } else { req.headers().get(header::ORIGIN).is_none_or(|v| {
                 req.headers().get(header::HOST).is_some_and(|host| {
                     v.as_bytes() == format!("http://{}", host.to_str().unwrap_or("")).as_bytes()
                 })
-            });
+            }) };
             if !local_origin || req.headers().contains_key(header::CONTENT_ENCODING) {
                 self.cache.clear().await;
                 if ctx.core().is_some() {
