@@ -26,8 +26,6 @@ use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 pub struct Context {
     /// The data dir (its rust.json, the files the family owns while switched to Rust).
     pub data_dir: PathBuf,
-    /// The TypeScript server's port, for a family that must still ask it something.
-    pub upstream: u16,
     /// Only the standalone launch serves the Vite development page.
     pub dev_web: bool,
     /// Absolute asset paths supplied by the process that started this core.
@@ -45,8 +43,8 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, dev_web: false, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new(), desktop_runtime: std::sync::OnceLock::new() }
+    pub fn new(data_dir: PathBuf, user_key: Option<String>) -> Self {
+        Context { data_dir, dev_web: false, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new(), desktop_runtime: std::sync::OnceLock::new() }
     }
     /// Makes this front door the core's (ACH-339, `"core": "rust"` only); once.
     pub fn set_core(&self, core: Arc<crate::core_runtime::Runtime>) {
@@ -212,11 +210,6 @@ pub trait Family: Send + Sync {
     fn checks_caller(&self, _req: &Request<Incoming>) -> bool {
         false
     }
-    /// Its part in /ws (events.rs): the frames it patches and the events it adds. main.rs combines the
-    /// enabled families' hooks. R7's terminals rewrite the `terminals` frames (ACH-266).
-    fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
-        None
-    }
     /// Called once the front door listens, before it serves anything (main.rs), for a family with
     /// work of its own to start: R12d's LAN listener (ACH-373); under core=rust, the process family
     /// describes the push guard itself (ACH-381). The context has the front door's port by then.
@@ -270,8 +263,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::storage::Storage::default()),
         // R5c (ACH-304): GET /api/usage/:engine/read, the engine usage reads TypeScript's tracker asks for.
         Arc::new(crate::families::usage::family()),
-        // R5a (ACH-264): GET /api/work, for the projects src/work proves; the rest goes to TypeScript.
-        Arc::new(crate::families::work::WorkFamily::default()),
+        // R5a (ACH-264): GET /api/work, which the core's own route answers (ACH-457).
+        Arc::new(crate::families::work::WorkFamily),
         // R9a (ACH-268): the force-push guard's files and tokens.
         Arc::new(crate::families::process::ProcessFamily::default()),
         // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
@@ -279,16 +272,6 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         // R11-16 (ACH-378): screenshots and the browser tabs under core=rust (TypeScript's otherwise).
         Arc::new(crate::families::browser::Browser),
     ]
-}
-
-/// The enabled families' event hooks as one: NoHooks when none has any.
-pub fn hooks(families: &[Arc<dyn Family>]) -> Arc<dyn crate::events::EventHooks> {
-    let hooks: Vec<_> = families.iter().filter_map(|f| f.event_hooks()).collect();
-    match hooks.len() {
-        0 => Arc::new(crate::events::NoHooks),
-        1 => hooks.into_iter().next().unwrap(),
-        _ => Arc::new(crate::events::Combined(hooks)),
-    }
 }
 
 /// The families rust.json switches to Rust, in `all()` order. Under `"core": "rust"` every family:

@@ -1,7 +1,4 @@
 use super::*;
-use std::convert::Infallible;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use tokio::net::TcpListener;
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -211,68 +208,6 @@ async fn main_hears_an_agent_is_gone_only_while_it_is_there() {
     assert_eq!(next_text(&mut rx).await, r#"{"type":"browser:agent-removed","agentId":"a1"}"#);
 }
 
-const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-/// TypeScript on its own port, answering only TOKEN_ROUTE with its token in memory, for the user's key.
-async fn fake_typescript(token: Arc<Mutex<String>>, reads: Arc<AtomicUsize>) -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        while let Ok((socket, _)) = listener.accept().await {
-            let (token, reads) = (token.clone(), reads.clone());
-            tokio::spawn(async move {
-                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let (token, reads) = (token.clone(), reads.clone());
-                    async move {
-                        let keyed = req.headers().get("x-podcode-user").is_some_and(|k| k.as_bytes() == KEY.as_bytes());
-                        let (status, body) = if req.uri().path() == TOKEN_ROUTE && keyed {
-                            reads.fetch_add(1, Ordering::SeqCst);
-                            (200, json!({ "token": *token.lock().unwrap() }).to_string())
-                        } else {
-                            (403, json!({ "error": "The core bridge requires the run key." }).to_string())
-                        };
-                        Ok::<_, Infallible>(Response::builder().status(status).body(Full::new(Bytes::from(body))).unwrap())
-                    }
-                });
-                let _ = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(socket), service).await;
-            });
-        }
-    });
-    port
-}
-
-#[tokio::test]
-async fn main_s_token_is_cached_and_rotation_is_rechecked_after_the_lookup_bound() {
-    let token = Arc::new(Mutex::new("a".repeat(64)));
-    let reads = Arc::new(AtomicUsize::new(0));
-    let port = fake_typescript(token.clone(), reads.clone()).await;
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
-    let bridge = BrowserBridge::default();
-
-    let now = Instant::now();
-    assert!(!bridge.token_ok_at(&ctx, b"wrong", now).await);
-    assert!(bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await);
-    assert_eq!(reads.load(Ordering::SeqCst), 1, "the token read once is kept");
-    assert!(!bridge.token_ok(&ctx, "a".repeat(63).as_bytes()).await, "a prefix is not the token");
-    for n in 0..100 {
-        assert!(!bridge.token_ok_at(&ctx, format!("guess-{n}").as_bytes(), now).await);
-    }
-    assert_eq!(reads.load(Ordering::SeqCst), 1, "distinct refused tokens share one lookup bound");
-
-    *token.lock().unwrap() = "b".repeat(64);
-    assert!(!bridge.token_ok_at(&ctx, "b".repeat(64).as_bytes(), now + TOKEN_REFRESH_TIME - Duration::from_nanos(1)).await);
-    assert!(bridge.token_ok_at(&ctx, "b".repeat(64).as_bytes(), now + TOKEN_REFRESH_TIME).await, "TypeScript started again with a new token");
-    assert_eq!(reads.load(Ordering::SeqCst), 2);
-    assert!(!bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await, "the old one is no longer main's");
-    assert!(!dir.path().join("browser-bridge.token").exists(), "never a file: TypeScript holds main's token in memory");
-
-    let keyless = Context::new(dir.path().to_owned(), port, None);
-    assert!(!BrowserBridge::default().token_ok(&keyless, "b".repeat(64).as_bytes()).await, "without the user's key the core cannot ask, so it refuses");
-    let gone = Context::new(dir.path().to_owned(), 1, Some(KEY.into()));
-    assert!(!BrowserBridge::default().token_ok(&gone, "b".repeat(64).as_bytes()).await, "without TypeScript it refuses");
-}
-
 /// unpackFrame: a 4-byte length, a JSON header naming the tab (1024 bytes at most), then the JPEG.
 #[test]
 fn a_frame_unpacks_as_unpack_frame_does() {
@@ -288,63 +223,6 @@ fn a_frame_unpacks_as_unpack_frame_does() {
     let mut no_tab = 2u32.to_be_bytes().to_vec();
     no_tab.extend_from_slice(b"{}");
     assert_eq!(unpack_frame(&no_tab), None);
-}
-
-
-#[tokio::test]
-async fn simultaneous_refused_tokens_do_not_fan_out_upstream_reads() {
-    let reads = Arc::new(AtomicUsize::new(0));
-    let port = fake_typescript(Arc::new(Mutex::new("a".repeat(64))), reads.clone()).await;
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Arc::new(Context::new(dir.path().to_owned(), port, Some(KEY.into())));
-    let bridge = Arc::new(BrowserBridge::default());
-    let now = Instant::now();
-    let mut asks = Vec::new();
-    for n in 0..32 {
-        let (bridge, ctx) = (bridge.clone(), ctx.clone());
-        asks.push(tokio::spawn(async move { bridge.token_ok_at(&ctx, format!("wrong-{n}").as_bytes(), now).await }));
-    }
-    for ask in asks { assert!(!ask.await.unwrap()); }
-    assert_eq!(reads.load(Ordering::SeqCst), 1);
-    assert!(bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await, "the known token is never rate limited");
-}
-
-#[tokio::test]
-async fn an_unavailable_token_is_rate_limited_and_can_be_read_on_the_next_attempt() {
-    let token = Arc::new(Mutex::new(String::new()));
-    let reads = Arc::new(AtomicUsize::new(0));
-    let port = fake_typescript(token.clone(), reads.clone()).await;
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
-    let bridge = BrowserBridge::default();
-    let now = Instant::now();
-    assert!(!bridge.token_ok_at(&ctx, b"wrong", now).await);
-    *token.lock().unwrap() = "a".repeat(64);
-    assert!(!bridge.token_ok_at(&ctx, "a".repeat(64).as_bytes(), now).await);
-    assert_eq!(reads.load(Ordering::SeqCst), 1, "failed lookups consume their attempt too");
-    assert!(bridge.token_ok_at(&ctx, "a".repeat(64).as_bytes(), now + TOKEN_REFRESH_TIME).await);
-    assert_eq!(reads.load(Ordering::SeqCst), 2);
-}
-
-#[tokio::test]
-async fn a_stalled_token_read_refuses_new_guesses_and_cancellation_allows_a_retry() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Arc::new(Context::new(dir.path().to_owned(), listener.local_addr().unwrap().port(), Some(KEY.into())));
-    let bridge = Arc::new(BrowserBridge::default());
-    let now = Instant::now();
-    let (asking, context) = (bridge.clone(), ctx.clone());
-    let pending = tokio::spawn(async move { asking.token_ok_at(&context, b"first", now).await });
-    let (_stalled, _) = tokio::time::timeout(WAIT, listener.accept()).await.unwrap().unwrap();
-    let later = now + TOKEN_REFRESH_TIME;
-    assert!(!tokio::time::timeout(Duration::from_millis(100), bridge.token_ok_at(&ctx, b"another", later)).await.expect("a guess does not wait behind a stalled lookup"));
-    pending.abort();
-    assert!(pending.await.unwrap_err().is_cancelled());
-    let reads = Arc::new(AtomicUsize::new(0));
-    let port = fake_typescript(Arc::new(Mutex::new("a".repeat(64))), reads.clone()).await;
-    let recovered = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
-    assert!(bridge.token_ok_at(&recovered, "a".repeat(64).as_bytes(), later).await, "cancelling the request releases its lookup slot");
-    assert_eq!(reads.load(Ordering::SeqCst), 1);
 }
 
 
@@ -390,36 +268,21 @@ async fn a_stalled_main_still_gets_every_tool_request_and_agent_removed() {
     for stream in streams { stream.abort(); }
 }
 
-/// ACH-476: main's token, handed over the desktop channel (or the core's own): the only one accepted,
-/// and TypeScript is never asked, even for the token TypeScript would say.
-#[tokio::test]
-async fn a_handed_over_token_is_the_only_one_and_typescript_is_never_asked() {
-    let token = Arc::new(Mutex::new("a".repeat(64)));
-    let reads = Arc::new(AtomicUsize::new(0));
-    let port = fake_typescript(token.clone(), reads.clone()).await;
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Context::new(dir.path().to_owned(), port, Some(KEY.into()));
+/// ACH-476: main's token, handed over the desktop channel (or the core's own), is the only one
+/// accepted; the newest one handed over counts. Before one is set, none is.
+#[test]
+fn only_the_token_handed_over_is_accepted() {
     let bridge = BrowserBridge::default();
+    assert!(!bridge.token_ok("a".repeat(64).as_bytes()), "no token yet: nothing is accepted");
+    assert!(!bridge.token_ok(b""), "not even an empty one");
     bridge.set_token("c".repeat(64));
-    assert!(bridge.token_ok(&ctx, "c".repeat(64).as_bytes()).await, "main's own");
-    assert!(!bridge.token_ok(&ctx, "a".repeat(64).as_bytes()).await, "not TypeScript's");
-    let later = Instant::now() + TOKEN_REFRESH_TIME * 3;
-    assert!(!bridge.token_ok_at(&ctx, "a".repeat(64).as_bytes(), later).await, "not after the lookup bound either");
-    assert!(!bridge.token_ok(&ctx, "c".repeat(63).as_bytes()).await, "a prefix is not the token");
-    assert_eq!(reads.load(Ordering::SeqCst), 0, "TypeScript was never asked");
-    // A core restarted by main gets main's token again; the newest one handed over counts.
+    assert!(bridge.token_ok("c".repeat(64).as_bytes()), "main's own");
+    assert!(!bridge.token_ok("a".repeat(64).as_bytes()));
+    assert!(!bridge.token_ok("c".repeat(63).as_bytes()), "a prefix is not the token");
+    // A core restarted by main gets main's token again.
     bridge.set_token("d".repeat(64));
-    assert!(bridge.token_ok(&ctx, "d".repeat(64).as_bytes()).await);
-    assert!(!bridge.token_ok(&ctx, "c".repeat(64).as_bytes()).await);
-    assert_eq!(reads.load(Ordering::SeqCst), 0);
-}
-
-/// R13c: with no TypeScript server behind the core and no token handed over, nobody is asked.
-#[tokio::test]
-async fn with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup() {
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = Context::new(dir.path().to_owned(), crate::proxy::NO_TYPESCRIPT, Some(KEY.into()));
-    assert!(!BrowserBridge::default().token_ok(&ctx, "a".repeat(64).as_bytes()).await);
+    assert!(bridge.token_ok("d".repeat(64).as_bytes()));
+    assert!(!bridge.token_ok("c".repeat(64).as_bytes()));
 }
 
 /// ACH-476: browserBridge.ts writeBridgeToken for a core main did not start: 64 hex digits, readable

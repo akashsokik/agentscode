@@ -440,7 +440,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("podcode-process-family-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        Context::new(dir, 1, Some("k".repeat(64)))
+        Context::new(dir, Some("k".repeat(64)))
     }
 
     #[test]
@@ -495,7 +495,7 @@ mod tests {
         assert!(family.checks_caller(&page), "the page's own origin");
         let foreign = request("/api/push-guard/check", &[("Host", "127.0.0.1:4320"), ("Origin", "https://foreign.example")]).await;
         assert!(!family.checks_caller(&foreign));
-        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(std::env::temp_dir(), Some("k".repeat(64)));
         assert!(family.handle(foreign, &ctx).await.is_err(), "handed back, even if it had the key: TypeScript refuses it");
         // The keyed /__core/ routes are claimed too, and refused here without the key: tokens only to a keyed caller.
         let internal = request("/__core/push-guard/override", &[("Host", "127.0.0.1:4320")]).await;
@@ -567,7 +567,7 @@ mod tests {
         if let Some(port) = port {
             ctx.set_public_port(port);
         }
-        std::sync::Arc::new(crate::proxy::Front { upstream: 1, hooks: std::sync::Arc::new(crate::events::NoHooks), families: Vec::new(), context: ctx })
+        std::sync::Arc::new(crate::proxy::Front { families: Vec::new(), context: ctx })
     }
 
     #[cfg(unix)]
@@ -626,9 +626,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("podcode-process-family-core-ts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let ctx = Context::new(dir.clone(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(dir.clone(), Some("k".repeat(64)));
         ctx.set_public_port(4321);
-        let front = std::sync::Arc::new(crate::proxy::Front { upstream: 1, hooks: std::sync::Arc::new(crate::events::NoHooks), families: Vec::new(), context: ctx });
+        let front = std::sync::Arc::new(crate::proxy::Front { families: Vec::new(), context: ctx });
         let family = ProcessFamily::default();
         family.boot(&front);
         assert!(!dir.join("git-hooks").exists(), "TypeScript describes it under core=ts, as before");
@@ -653,7 +653,7 @@ mod tests {
     #[tokio::test]
     async fn run_check_is_keyed_and_answers_runchecks_result_or_refusal() {
         let family = ProcessFamily::default();
-        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(std::env::temp_dir(), Some("k".repeat(64)));
         let keyless = request("/__core/process/run-check", &[("Host", "127.0.0.1:4320")]).await;
         assert!(family.checks_caller(&keyless));
         let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
@@ -675,7 +675,7 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn the_restart_slot_start_is_keyed_and_needs_an_origin() {
         let family = ProcessFamily::default();
-        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(std::env::temp_dir(), Some("k".repeat(64)));
         let keyless = request("/__core/process/restart-slot/start", &[("Host", "127.0.0.1:4320")]).await;
         let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
         assert_eq!(refused.status(), StatusCode::FORBIDDEN, "only with the user's key");
@@ -690,7 +690,7 @@ mod tests {
     async fn merge_start_and_status_are_keyed_and_run_merge_issue_once() {
         let family = ProcessFamily::default();
         let data = tempfile::tempdir().unwrap();
-        let ctx = Context::new(data.path().to_path_buf(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(data.path().to_path_buf(), Some("k".repeat(64)));
         for path in ["/__core/process/merge/start", "/__core/process/merge/status"] {
             let keyless = request(path, &[("Host", "127.0.0.1:4320")]).await;
             let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
@@ -743,7 +743,7 @@ mod tests {
         let refusal = |repo: &std::path::Path| json!({ "error": format!("merge_issue merges only a PodCode project's repository, and {} is not one.", repo.display()) });
 
         // core=ts: TypeScript's projects, as state.json has them now.
-        let ctx = Context::new(data.clone(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(data.clone(), Some("k".repeat(64)));
         assert_eq!(body(merge_start(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)));
         assert_eq!(body(merge_status(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)), "no state.json: no project at all");
         state(&[&project]);
@@ -757,7 +757,7 @@ mod tests {
 
         // core=rust: the core's projects, whatever state.json says since.
         state(&[&project]);
-        let ctx = Context::new(data.clone(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(data.clone(), Some("k".repeat(64)));
         ctx.set_core(crate::core_runtime::Runtime::boot(&data, Vec::new()).unwrap());
         state(&[&other]);
         assert_eq!(body(merge_status(&ctx, &named(&project)).await).await, (StatusCode::OK, json!({ "state": "unknown" })));
@@ -780,7 +780,7 @@ mod tests {
         // Both folders are projects, so the swapped link still passes the gate: only the folder the
         // gate resolved at the start tells the runs apart.
         std::fs::write(data.join("state.json"), json!({ "projects": [{ "id": "p1", "name": "x", "path": project }, { "id": "p2", "name": "y", "path": other }] }).to_string()).unwrap();
-        let ctx = Context::new(data.clone(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(data.clone(), Some("k".repeat(64)));
         // No issue key: the merge is known by its folder.
         let named = |repo: &std::path::Path| json!({ "repo": repo, "branch": "feature", "sha": "c".repeat(40) });
         let ran_in = |outcome: &Value, folder: &std::path::Path| outcome.to_string().contains(&folder.display().to_string());
@@ -830,7 +830,7 @@ mod tests {
     async fn sandbox_start_and_status_are_keyed_and_run_review_sandbox_once_per_run_id() {
         let family = ProcessFamily::default();
         let data = tempfile::tempdir().unwrap();
-        let ctx = Context::new(data.path().to_path_buf(), 1, Some("k".repeat(64)));
+        let ctx = Context::new(data.path().to_path_buf(), Some("k".repeat(64)));
         for path in ["/__core/process/sandbox/start", "/__core/process/sandbox/status"] {
             let keyless = request(path, &[("Host", "127.0.0.1:4320")]).await;
             let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };

@@ -391,7 +391,7 @@ impl Runtime {
         }
         let mut response = match super::router::lane(&req) {
             Lane::Hub => self.socket(req, ctx, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
-            Lane::Bridge => super::browser_bridge::upgrade(self, req, ctx).await,
+            Lane::Bridge => super::browser_bridge::upgrade(self, req).await,
             Lane::PageSocket => self.page_socket(req, ctx, families).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
@@ -488,7 +488,7 @@ impl Runtime {
             Some(Ok(origin)) => Some(origin),
             Some(Err(_)) => return false,
         };
-        if !crate::family::is_local_host(host) || !super::router::local_origin(origin, host, ctx.upstream, ctx.dev_web) {
+        if !crate::family::is_local_host(host) || !super::router::local_origin(origin, host, ctx.dev_web) {
             return false;
         }
         if self.user(req, ctx).await {

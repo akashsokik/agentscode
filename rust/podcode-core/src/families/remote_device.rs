@@ -492,13 +492,13 @@ pub async fn call(core: &Runtime, key: &str, device: &str, method: Method, targe
     if set.is_err() {
         return error(StatusCode::SERVICE_UNAVAILABLE, "PodCode is starting.");
     }
-    proxy::forward_buffered(port, parts, bytes).await
+    proxy::ask_door(Some(port), parts, bytes).await
 }
 
 /// Only [`KEPT`] of the device's headers, and the core's caller. Err: a key or id a header cannot
 /// carry, and then nothing goes on.
 fn set_caller(headers: &mut HeaderMap, caller: &Caller<'_>) -> Result<(), header::InvalidHeaderValue> {
-    let port = caller.core.public_port().unwrap_or(caller.front.upstream);
+    let port = caller.core.public_port().unwrap_or(0);
     *headers = caller_headers(headers, port, caller.key, &caller.device.id)?;
     Ok(())
 }

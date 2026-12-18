@@ -129,21 +129,6 @@ pub async fn relay(message: Value) -> (u16, Value) {
     }
 }
 
-/// POSTs `body` to the TypeScript server behind the front door with the user's key; best effort.
-pub async fn tell_typescript(front: &crate::proxy::Front, path: &str, body: Value) {
-    use bytes::Bytes;
-    use http_body_util::Full;
-    let Some(key) = front.context.bridge_key() else { return };
-    let Ok(request) = hyper::Request::post(path)
-        .header(hyper::header::HOST, format!("127.0.0.1:{}", front.upstream))
-        .header(hyper::header::CONTENT_TYPE, "application/json")
-        .header("x-podcode-user", key)
-        .body(Full::new(Bytes::from(body.to_string())))
-    else { return };
-    let Ok(mut sender) = crate::proxy::connect::<Full<Bytes>>(front.upstream).await else { return };
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), sender.send_request(request)).await;
-}
-
 #[cfg(test)]
 mod tests {
     #[test]

@@ -1,39 +1,16 @@
-//! The transcripts family behind a real front door, against a stand-in TypeScript server: it answers
-//! only what it can prove, and every other request reaches TypeScript unchanged (ACH-263). The host
-//! and key cases are the front door's (family.rs), checked here end to end.
+//! The transcripts family behind a real front door: it answers only what it can prove (ACH-263),
+//! and what it cannot is not served here (the core answers those routes before any family; with no
+//! core, as in these tests, nobody does). The host and key cases are the front door's (family.rs),
+//! checked here end to end.
 
 use super::*;
-use crate::events::NoHooks;
 use crate::proxy::{serve, Front};
-use hyper::server::conn::http1;
-use hyper::service::service_fn;
-use std::convert::Infallible;
 use std::path::PathBuf;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use hyper_util::rt::TokioIo;
 use tokio::net::{TcpListener, TcpStream};
 
 const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const AGENT: &str = "4d248470-b3e6-4188-9af1-1377964b1a1d";
-
-/// The stand-in TypeScript server: answers everything with its own marker and the target it got.
-async fn start_upstream() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            tokio::spawn(async move {
-                let service = service_fn(|req: Request<Incoming>| async move {
-                    let body = format!("ts answered {}", req.uri());
-                    Ok::<_, Infallible>(Response::builder().header("x-upstream", "ts").body(Full::new(Bytes::from(body))).unwrap())
-                });
-                let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service).await;
-            });
-        }
-    });
-    port
-}
 
 struct Home(PathBuf);
 
@@ -63,16 +40,16 @@ impl Drop for Home {
 }
 
 async fn start_front(home: &Home, key: Option<&str>) -> u16 {
-    let upstream = start_upstream().await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let families: Vec<Arc<dyn Family>> = vec![Arc::new(Transcripts::default())];
-    let context = Context::new(home.0.clone(), upstream, key.map(str::to_string));
-    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context }))));
+    let context = Context::new(home.0.clone(), key.map(str::to_string));
+    tokio::spawn(serve(listener, Some(Arc::new(Front { families, context }))));
     port
 }
 
-/// One request as written; returns (status, whether TypeScript answered, body).
+/// One request as written; returns (status, whether the family left it unanswered, body): a guard's
+/// refusal (401 or 403), or the front door's 503 for a route nobody serves.
 async fn get(port: u16, target: &str, headers: &str) -> (u16, bool, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     stream.write_all(format!("GET {target} HTTP/1.1\r\n{headers}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
@@ -81,7 +58,8 @@ async fn get(port: u16, target: &str, headers: &str) -> (u16, bool, String) {
     let text = String::from_utf8_lossy(&out).into_owned();
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
     let status = head.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-    (status, head.to_ascii_lowercase().contains("x-upstream: ts"), body.to_string())
+    let unanswered = matches!(status, 401 | 403) || (status == 503 && body.contains("no TypeScript server behind podcode-core"));
+    (status, unanswered, body.to_string())
 }
 
 fn signed(host: &str) -> String {
@@ -112,7 +90,7 @@ async fn it_answers_when_it_can_prove_everything_typescript_checks() {
 }
 
 #[tokio::test]
-async fn anything_it_cannot_prove_goes_to_typescript_unchanged() {
+async fn anything_it_cannot_prove_is_left_unanswered() {
     let home = Home::new(&[AGENT, "no-transcript"]);
     home.transcript(AGENT, LINES);
     home.transcript("not-an-agent", LINES);
@@ -137,8 +115,7 @@ async fn anything_it_cannot_prove_goes_to_typescript_unchanged() {
     ];
     for (target, headers, why) in cases {
         let (_, ts, body) = get(port, &target, &headers).await;
-        assert!(ts, "{why}: TypeScript should have answered, got {body}");
-        assert_eq!(body, format!("ts answered {target}"), "{why}: the request reached TypeScript unchanged");
+        assert!(ts, "{why}: the family should not have answered {target}, got {body}");
     }
 }
 
@@ -159,7 +136,7 @@ async fn an_agent_created_after_the_last_read_of_state_json_is_found() {
     let port = start_front(&home, Some(KEY)).await;
     let (_, ts, _) = get(port, &format!("/api/agents/{AGENT}/entries"), &signed("localhost")).await;
     assert!(!ts);
-    // Not saved to state.json yet (the 150 ms debounce): TypeScript answers.
+    // Not saved to state.json yet (the 150 ms debounce): not the family's to answer.
     let (_, ts, _) = get(port, "/api/agents/newer/entries", &signed("localhost")).await;
     assert!(ts);
     // A different size makes the version differ even within the file system's time resolution.

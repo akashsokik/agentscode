@@ -27,7 +27,7 @@
 
 use crate::events::EventHooks;
 use crate::family::{Context, Family, Reply};
-use crate::proxy::{self, full, Body, BoxError, Front};
+use crate::proxy::{self, full, Body, Front};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{body::Incoming, header, Method, Request, Response, StatusCode};
@@ -177,10 +177,6 @@ fn json_body(req: &Request<Incoming>) -> bool {
     media.as_deref() == Some("application/json") && (sized || req.headers().contains_key(header::TRANSFER_ENCODING))
 }
 
-fn empty() -> Body {
-    Full::new(Bytes::new()).map_err(|never| match never {}).boxed_unsync()
-}
-
 fn json_response(status: StatusCode, value: &Value) -> Response<Body> {
     full(status, "application/json; charset=utf-8", podcode_core::js::stringify(value))
 }
@@ -196,10 +192,10 @@ fn reply(r: MachineReply) -> Response<Body> {
     builder.body(Full::new(Bytes::from(r.body)).map_err(|never| match never {}).boxed_unsync()).unwrap_or_else(|_| full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", "Bad answer from the machine."))
 }
 
-/// The request again, through the front door (or TypeScript before the door listens), marked.
+/// The request again, through the front door, marked.
 async fn redispatch(ctx: &Context, mut parts: hyper::http::request::Parts, body: Bytes) -> Response<Body> {
     parts.headers.insert(MARKER, header::HeaderValue::from_static("1"));
-    proxy::forward_buffered(ctx.public_port().unwrap_or(ctx.upstream), parts, body).await
+    proxy::ask_door(ctx.public_port(), parts, body).await
 }
 
 /// A body, frame by frame, up to `limit` bytes; None past it or on an error.
@@ -258,8 +254,8 @@ impl Family for MachinesFamily {
                 return Ok(internal(&machines, operation.to_string(), req).await);
             }
             if proxy::is_upgrade(&req) {
-                let Some((kind, id)) = remote_socket(&path) else { return Err(req) };
-                return Ok(socket(machines, ctx.upstream, req, kind, id).await);
+                // A page's socket is the core's to answer (serve_page_socket).
+                return Err(req);
             }
             if let Some(view) = view_route(req.method(), &path) {
                 return Ok(merged_view(&machines, ctx, req, view).await);
@@ -306,16 +302,12 @@ impl Family for MachinesFamily {
         })
     }
 
-    fn event_hooks(&self) -> Option<Arc<dyn EventHooks>> {
-        Some(self.shared.clone())
-    }
-
     fn boot(&self, front: &Arc<Front>) {
         let door = Arc::downgrade(front);
         let key: Key = Arc::new(move || door.upgrade()?.context.bridge_key());
         let _ = self.shared.key.set(key.clone());
         let at = Arc::downgrade(front);
-        let bridge = Bridge { key, door: Arc::new(move || at.upgrade()?.context.public_port()), upstream: front.upstream, in_core: front.context.core().is_some() };
+        let bridge = Bridge { key, door: Arc::new(move || at.upgrade()?.context.public_port()), in_core: front.context.core().is_some() };
         let mut store = MachineStore::new(&front.context.data_dir, Box::new(BridgeSealer(bridge.clone())), system_clock());
         store.load();
         let (lan_tx, lan_rx) = mpsc::unbounded_channel();
@@ -389,9 +381,6 @@ impl Family for MachinesFamily {
 // ---- /ws ----------------------------------------------------------------------------------------
 
 impl EventHooks for Shared {
-    fn active(&self) -> bool {
-        self.machines.get().is_some()
-    }
     fn patch_snapshot(&self, frame: &mut Value) -> bool {
         let Some(machines) = self.machines.get() else { return false };
         let Some(data) = frame.get_mut("data") else { return false };
@@ -459,39 +448,6 @@ async fn merged_view(machines: &Machines, ctx: &Context, req: Request<Incoming>,
     response
 }
 
-/// A page's socket to a machine's terminal or tab: TypeScript sees the handshake first and decides (its
-/// key, a socket ticket, the origin); on its 101 the page's socket is relayed here.
-async fn socket(machines: Arc<Machines>, upstream: u16, mut req: Request<Incoming>, kind: Socket, id: String) -> Response<Body> {
-    let page_side = hyper::upgrade::on(&mut req);
-    let mut sender = match proxy::connect::<Incoming>(upstream).await {
-        Ok(sender) => sender,
-        Err(response) => return response,
-    };
-    let mut response = match sender.send_request(req).await {
-        Ok(response) => response,
-        Err(err) => return full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", format!("front door: {err}")),
-    };
-    if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-        return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
-    }
-    let typescript_side = hyper::upgrade::on(&mut response);
-    tokio::spawn(async move {
-        let (page, typescript) = tokio::join!(page_side, typescript_side);
-        drop(typescript);
-        if let Ok(page) = page {
-            let ws = WebSocketStream::from_raw_socket(TokioIo::new(page), Role::Server, None).await;
-            match kind {
-                Socket::Terminal => attach_terminal(machines, id, ws).await,
-                Socket::Browser => attach_browser(machines, id, ws).await,
-            }
-        }
-    });
-    // TypeScript's 101, without an extension: frames are written here uncompressed.
-    let (mut parts, _) = response.into_parts();
-    parts.headers.remove(header::SEC_WEBSOCKET_EXTENSIONS);
-    Response::from_parts(parts, empty())
-}
-
 /// What TypeScript's manager asks (server/rustMachines.ts): a message, a transcript, a machine's usage.
 async fn internal(machines: &Machines, operation: String, req: Request<Incoming>) -> Response<Body> {
     if req.method() != Method::POST {
@@ -522,7 +478,6 @@ struct Bridge {
     key: Key,
     /// The front door's own port, once it listens.
     door: Arc<dyn Fn() -> Option<u16> + Send + Sync>,
-    upstream: u16,
     /// Under "core": "rust" (ACH-453): the desktop app's services are asked over the core's own
     /// channel to it, never through TypeScript (rustMachines.ts mountRustMachines, answered here).
     in_core: bool,
@@ -533,40 +488,22 @@ impl Bridge {
         (self.key)()
     }
 
-    /// POST /api/internal/machines/<operation> on TypeScript: its status and JSON (Null for none). Under
-    /// "core": "rust" the core answers it itself, as TypeScript did (ACH-453).
+    /// What rustMachines.ts answered on /api/internal/machines/<operation>, answered by the core
+    /// itself (ACH-453): its status and JSON (Null for none). None without a core, or for an
+    /// operation the core does not take here (mail goes to it in process).
     async fn call(&self, operation: &str, body: Value) -> Option<(StatusCode, Value)> {
-        if self.in_core {
-            if let Some(answer) = in_core(crate::desktop::client(), operation, &body).await {
-                return Some(answer);
-            }
+        if !self.in_core {
+            return None;
         }
-        tokio::time::timeout(BRIDGE_TIME, async {
-            let request = Request::builder()
-                .method(Method::POST)
-                .uri(format!("/api/internal/machines/{operation}"))
-                .header(header::HOST, format!("127.0.0.1:{}", self.upstream))
-                .header("x-podcode-user", self.key()?)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(())
-                .ok()?;
-            let response = proxy::forward_buffered(self.upstream, request.into_parts().0, Bytes::from(serde_json::to_vec(&body).ok()?)).await;
-            let status = response.status();
-            let bytes = read_all(response.into_body()).await?;
-            let value = if bytes.is_empty() { Value::Null } else { serde_json::from_slice(&bytes).ok()? };
-            Some((status, value))
-        })
-        .await
-        .ok()
-        .flatten()
+        in_core(crate::desktop::client(), operation, &body).await
     }
 
     /// A GET through the front door, marked: this machine's own answer, as a window would have it.
     async fn local(&self, path: &str) -> Option<Value> {
         tokio::time::timeout(BRIDGE_TIME, async {
-            let port = (self.door)().unwrap_or(self.upstream);
+            let port = (self.door)()?;
             let request = Request::builder().method(Method::GET).uri(path).header(header::HOST, format!("127.0.0.1:{port}")).header("x-podcode-user", self.key()?).header(MARKER, "1").body(()).ok()?;
-            let response = proxy::forward_buffered(port, request.into_parts().0, Bytes::new()).await;
+            let response = proxy::ask_door(Some(port), request.into_parts().0, Bytes::new()).await;
             if response.status() != StatusCode::OK {
                 return None;
             }

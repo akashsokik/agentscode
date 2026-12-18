@@ -70,11 +70,11 @@ impl Live {
         fs::create_dir_all(&data).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let ctx = Context::new(data.clone(), crate::proxy::NO_TYPESCRIPT, None);
+        let ctx = Context::new(data.clone(), None);
         let core = Runtime::boot(&data, Vec::new()).unwrap();
         ctx.set_core(core.clone());
         ctx.set_public_port(port);
-        let front = Arc::new(crate::proxy::Front { upstream: crate::proxy::NO_TYPESCRIPT, hooks: Arc::new(crate::events::NoHooks), families: Vec::new(), context: ctx });
+        let front = Arc::new(crate::proxy::Front { families: Vec::new(), context: ctx });
         let family = Arc::new(ProcessFamily::default());
         family.boot(&front);
         let hooks = data.join("git-hooks");

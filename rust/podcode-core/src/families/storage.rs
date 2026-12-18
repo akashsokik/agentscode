@@ -92,33 +92,7 @@ pub async fn core_source(core: &crate::core_runtime::Runtime, cleanups: u64) -> 
 }
 
 async fn source(ctx: &Context, cleanups: u64) -> Option<Envelope> {
-    if let Some(core) = ctx.core() {
-        return serde_json::from_value(core_source(core, cleanups).await).ok();
-    }
-    tokio::time::timeout(BUDGET, async {
-        let request = Request::builder()
-            .method(Method::GET)
-            .uri("/api/internal/storage/source")
-            .header(header::HOST, format!("127.0.0.1:{}", ctx.upstream))
-            .header("x-podcode-user", ctx.bridge_key()?)
-            .body(Full::new(Bytes::new()))
-            .ok()?;
-        let mut sender = proxy::connect::<Full<Bytes>>(ctx.upstream).await.ok()?;
-        let response = sender.send_request(request).await.ok()?;
-        if response.status() != StatusCode::OK {
-            return None;
-        }
-        let bytes = Limited::new(response.into_body(), 8 * 1024 * 1024)
-            .collect()
-            .await
-            .ok()?
-            .to_bytes();
-        let result: Envelope = serde_json::from_slice(&bytes).ok()?;
-        (!result.generation.is_empty()).then_some(result)
-    })
-    .await
-    .ok()
-    .flatten()
+    serde_json::from_value(core_source(ctx.core()?, cleanups).await).ok()
 }
 impl Storage {
     fn generation(&self) -> u64 {
@@ -312,7 +286,7 @@ impl Family for Storage {
                         }
                         return Ok(crate::core_runtime::router::not_ported());
                     }
-                    Ok(proxy::forward_buffered(ctx.upstream, parts, bytes).await)
+                    Ok(proxy::not_served_route(&parts.method, parts.uri.path()))
                 }
             }
         })
@@ -480,119 +454,15 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod bridge_tests {
-    use super::*;
-    use crate::events::NoHooks;
-    use crate::proxy::Front;
-    use hyper::{server::conn::http1, service::service_fn};
-    use hyper_util::rt::TokioIo;
-    use std::{
-        convert::Infallible,
-        sync::{
-            atomic::{AtomicUsize, Ordering},
-            Arc,
-        },
-    };
-    use tokio::net::TcpListener;
-    #[tokio::test]
-    async fn a_cached_scan_still_requires_a_readable_generation_on_every_request() {
-        let home = std::env::temp_dir().join(format!(
-            "podcode-storage-bridge-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&home).unwrap();
-        let mode = Arc::new(AtomicUsize::new(0));
-        let data = serde_json::json!({"generation":"one", "dataDir":home, "worktreesRoot":home.join("worktrees"), "agents":[]});
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let upstream = listener.local_addr().unwrap().port();
-        let mode_server = mode.clone();
-        tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let mode = mode_server.clone();
-                let data = data.clone();
-                tokio::spawn(async move {
-                    let service = service_fn(move |req: Request<Incoming>| {
-                        let mode = mode.load(Ordering::SeqCst);
-                        let data = data.clone();
-                        async move {
-                            let (status, body) =
-                                if req.uri().path() != "/api/internal/storage/source" {
-                                    (StatusCode::OK, "{\"owner\":\"ts\"}".into())
-                                } else {
-                                    assert_eq!(
-                                        req.headers().get("x-podcode-user").unwrap(),
-                                        "desktop-key"
-                                    );
-                                    match mode {
-                                        0 => (StatusCode::OK, data.to_string()),
-                                        1 => (StatusCode::OK, "{\"agents\":[]}".into()),
-                                        2 => (StatusCode::SERVICE_UNAVAILABLE, "{}".into()),
-                                        _ => (StatusCode::OK, "not JSON".into()),
-                                    }
-                                };
-                            Ok::<_, Infallible>(
-                                Response::builder()
-                                    .status(status)
-                                    .body(Full::new(Bytes::from(body)))
-                                    .unwrap(),
-                            )
-                        }
-                    });
-                    let _ = http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service)
-                        .await;
-                });
-            }
-        });
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let front = Front {
-            upstream,
-            hooks: Arc::new(NoHooks),
-            families: vec![Arc::new(Storage::default())],
-            context: Context::new(home.clone(), upstream, Some("desktop-key".into())),
-        };
-        tokio::spawn(proxy::serve(listener, Some(Arc::new(front))));
-        for bad in 0..4 {
-            mode.store(bad, Ordering::SeqCst);
-            let mut sender = proxy::connect::<Full<Bytes>>(port).await.unwrap();
-            let request = Request::builder()
-                .uri("/api/storage")
-                .header(header::HOST, "localhost")
-                .header("x-podcode-user", "desktop-key")
-                .body(Full::new(Bytes::new()))
-                .unwrap();
-            let response = sender.send_request(request).await.unwrap();
-            let body = response.into_body().collect().await.unwrap().to_bytes();
-            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            if bad == 0 && cfg!(unix) {
-                assert_eq!(json["status"], "complete");
-            } else {
-                assert_eq!(json["owner"], "ts");
-            }
-        }
-        std::fs::remove_dir_all(home).unwrap();
-    }
-}
-
-/// ACH-385: the cleanup's routes through the front door. Under core=ts they are TypeScript's, handed
-/// over unread; under core=rust the core answers them, and the generation moves on exactly when
+/// ACH-385: the cleanup's routes through the front door. The core answers them, and the generation
+/// moves on exactly when
 /// storageCleanupRoutes.ts invalidates: after a cleanup that began (refused inside or not) and after
 /// an emptying, never on a read, a missing `ids` or an unconfirmed emptying.
 #[cfg(test)]
 mod cleanup_route_tests {
     use super::*;
-    use crate::events::NoHooks;
     use crate::proxy::Front;
-    use hyper::{server::conn::http1, service::service_fn};
-    use hyper_util::rt::TokioIo;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
     use tokio::net::TcpListener;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -623,7 +493,7 @@ mod cleanup_route_tests {
 
     #[tokio::test]
     async fn both_posts_invalidate_after_partial_failure() {
-        let (port, _, dir) = door(true).await;
+        let (port, dir) = door(true).await;
         service::HOME.set(dir.path().to_owned()).unwrap();
         let output = dir.path().join("output");
         let backup = dir.path().join("backup");
@@ -642,44 +512,17 @@ mod cleanup_route_tests {
         assert_eq!(generation(port).await, format!("{prefix}:2"));
     }
 
-    /// A stand-in TypeScript server that records each request's method, path and body.
-    async fn typescript(seen: Arc<Mutex<Vec<(String, String, String)>>>) -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            loop {
-                let Ok((stream, _)) = listener.accept().await else { continue };
-                let seen = seen.clone();
-                tokio::spawn(async move {
-                    let service = service_fn(move |req: Request<Incoming>| {
-                        let seen = seen.clone();
-                        async move {
-                            let (method, path) = (req.method().to_string(), req.uri().path().to_string());
-                            let body = req.into_body().collect().await.unwrap().to_bytes();
-                            seen.lock().unwrap().push((method, path, String::from_utf8_lossy(&body).into_owned()));
-                            Ok::<_, std::convert::Infallible>(Response::new(Full::new(Bytes::from_static(b"{\"owner\":\"ts\"}"))))
-                        }
-                    });
-                    let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service).await;
-                });
-            }
-        });
-        port
-    }
-
-    async fn door(core: bool) -> (u16, Arc<Mutex<Vec<(String, String, String)>>>, tempfile::TempDir) {
+    async fn door(core: bool) -> (u16, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let upstream = typescript(seen.clone()).await;
-        let context = Context::new(dir.path().to_path_buf(), upstream, Some(KEY.into()));
+        let context = Context::new(dir.path().to_path_buf(), Some(KEY.into()));
         if core {
             context.set_core(crate::core_runtime::Runtime::boot(dir.path(), Vec::new()).unwrap());
         }
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let front = Front { upstream, hooks: Arc::new(NoHooks), families: vec![Arc::new(Storage::default())], context };
+        let front = Front { families: vec![Arc::new(Storage::default())], context };
         tokio::spawn(proxy::serve(listener, Some(Arc::new(front))));
-        (port, seen, dir)
+        (port, dir)
     }
 
     async fn send(port: u16, method: Method, path: &str, body: Option<serde_json::Value>) -> (u16, serde_json::Value) {
@@ -700,20 +543,17 @@ mod cleanup_route_tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn under_core_ts_the_cleanup_is_typescripts_untouched() {
-        let (port, seen, _dir) = door(false).await;
-        let body = serde_json::json!({ "ids": [] });
-        assert_eq!(send(port, Method::POST, "/api/storage/cleanup", Some(body.clone())).await, (200, serde_json::json!({ "owner": "ts" })));
-        assert_eq!(send(port, Method::GET, "/api/storage/cleanup/candidates", None).await.1, serde_json::json!({ "owner": "ts" }));
-        assert_eq!(send(port, Method::POST, "/api/storage/backups/empty", Some(serde_json::json!({ "confirm": true }))).await.1, serde_json::json!({ "owner": "ts" }));
-        let seen = seen.lock().unwrap().clone();
-        assert_eq!(seen[0], ("POST".into(), "/api/storage/cleanup".into(), body.to_string()), "the body reaches TypeScript as it came");
-        assert_eq!(seen.len(), 3);
+    async fn without_a_core_the_cleanup_is_not_served() {
+        let (port, _dir) = door(false).await;
+        let not_served = |route: &str| (503, serde_json::json!({ "error": "no TypeScript server behind podcode-core", "route": route }));
+        assert_eq!(send(port, Method::POST, "/api/storage/cleanup", Some(serde_json::json!({ "ids": [] }))).await, not_served("POST /api/storage/cleanup"));
+        assert_eq!(send(port, Method::GET, "/api/storage/cleanup/candidates", None).await, not_served("GET /api/storage/cleanup/candidates"));
+        assert_eq!(send(port, Method::POST, "/api/storage/backups/empty", Some(serde_json::json!({ "confirm": true }))).await, not_served("POST /api/storage/backups/empty"));
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn under_core_rust_the_core_answers_and_moves_the_generation_as_typescript_invalidates() {
-        let (port, seen, _dir) = door(true).await;
+    async fn the_core_answers_and_moves_the_generation_as_typescript_invalidated() {
+        let (port, _dir) = door(true).await;
         let start = generation(port).await;
         assert!(start.ends_with(":0"), "{start}");
         let step = |expected: u64| {
@@ -732,7 +572,6 @@ mod cleanup_route_tests {
         step(2)(generation(port).await);
         assert_eq!(send(port, Method::POST, "/api/storage/backups/empty", Some(serde_json::json!({ "confirm": true }))).await, (200, serde_json::json!({ "freedBytes": 0 })));
         step(3)(generation(port).await);
-        assert!(seen.lock().unwrap().iter().all(|(_, path, _)| !path.contains("/cleanup") && !path.contains("/backups")), "never TypeScript's under core=rust");
     }
     /// ACH-385 M1: in a dev run Electron runs from `<checkout>/node_modules/electron` and podcode-core from
     /// `<checkout>/rust/target/release`. TypeScript protects the checkout through Electron's path
@@ -756,16 +595,14 @@ mod cleanup_route_tests {
             let (core, data) = (core.clone(), data.clone());
             let runtime = runtime.map(std::path::Path::to_path_buf);
             async move {
-                let seen = Arc::new(Mutex::new(Vec::new()));
-                let upstream = typescript(seen).await;
-                let context = Context::new(data, upstream, Some(KEY.into()));
+                let context = Context::new(data, Some(KEY.into()));
                 context.set_core(core);
                 if let Some(runtime) = runtime {
                     context.set_desktop_runtime(runtime);
                 }
                 let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
                 let port = listener.local_addr().unwrap().port();
-                let front = Front { upstream, hooks: Arc::new(NoHooks), families: vec![Arc::new(Storage::default())], context };
+                let front = Front { families: vec![Arc::new(Storage::default())], context };
                 tokio::spawn(proxy::serve(listener, Some(Arc::new(front))));
                 let (status, json) = send(port, Method::GET, "/api/storage/cleanup/candidates", None).await;
                 assert_eq!(status, 200, "{json}");

@@ -16,17 +16,15 @@ mod normalize;
 use crate::family::{Context, Family, Reply};
 use bytes::Bytes;
 use futures_util::{stream::FuturesUnordered, StreamExt};
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::{body::Incoming, header, Method, Request, Response};
-use hyper_util::rt::TokioIo;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
     path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
-use tokio::net::TcpStream;
 
 #[derive(Default)]
 pub struct Prs {
@@ -150,54 +148,17 @@ fn now() -> u64 {
         .as_millis() as u64
 }
 
-/// Read the existing public snapshot from the TS writer; state.json is debounced and cannot prove
-/// the complete current project inventory. This uses the caller's already-verified local key and
-/// only loopback ctx.upstream. No new TS endpoint or notification bridge is introduced.
-async fn snapshot(ctx: &Context, req: &Request<Incoming>) -> Option<Value> {
-    // Under core=rust the core holds the projects and the agents; TypeScript's state is not theirs.
-    // `exists` is refreshProjects' reading, taken now.
-    if let Some(core) = ctx.core() {
-        let store = core.store.lock().await;
-        let projects: Vec<Value> = store.projects().map(|p| {
-            let mut p = p.clone();
-            let exists = p["path"].as_str().is_some_and(|path| Path::new(path).is_dir());
-            p["exists"] = json!(exists);
-            p
-        }).collect();
-        return Some(json!({ "projects": projects, "agents": store.agents().cloned().collect::<Vec<_>>() }));
-    }
-    let key = req.headers().get("x-podcode-user")?.clone();
-    tokio::time::timeout(Duration::from_secs(5), async {
-        let stream = TcpStream::connect(("127.0.0.1", ctx.upstream)).await.ok()?;
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-            .await
-            .ok()?;
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
-        let request = Request::builder()
-            .uri("/api/state")
-            .header(header::HOST, format!("127.0.0.1:{}", ctx.upstream))
-            .header("x-podcode-user", key)
-            .body(Full::new(Bytes::new()))
-            .ok()?;
-        let response = sender.send_request(request).await.ok()?;
-        if response.status() != 200 {
-            return None;
-        }
-        let bytes = Limited::new(response.into_body(), 64 * 1024 * 1024)
-            .collect()
-            .await
-            .ok()?
-            .to_bytes();
-        let state: Value = serde_json::from_slice(&bytes).ok()?;
-        state["projects"].as_array()?;
-        state["agents"].as_array()?;
-        Some(state)
-    })
-    .await
-    .ok()
-    .flatten()
+/// The projects and the agents, from the core that holds them. `exists` is refreshProjects'
+/// reading, taken now. None without a core.
+async fn snapshot(ctx: &Context) -> Option<Value> {
+    let store = ctx.core()?.store.lock().await;
+    let projects: Vec<Value> = store.projects().map(|p| {
+        let mut p = p.clone();
+        let exists = p["path"].as_str().is_some_and(|path| Path::new(path).is_dir());
+        p["exists"] = json!(exists);
+        p
+    }).collect();
+    Some(json!({ "projects": projects, "agents": store.agents().cloned().collect::<Vec<_>>() }))
 }
 
 impl Prs {
@@ -206,9 +167,9 @@ impl Prs {
     /// differ (open's is taken, as its read starts first), a long non-ASCII reason (cut at 300 UTF-16
     /// units), and the skipped list sorted by localeCompare (ICU, collate.rs). A PR gh gives in a
     /// shape TypeScript alone would map (a non-integer number) is left out and logged.
-    async fn read_list(&self, ctx: &Context, req: &Request<Incoming>) -> Option<Value> {
+    async fn read_list(&self, ctx: &Context) -> Option<Value> {
         let native = ctx.core().is_some();
-        let state = snapshot(ctx, req).await?;
+        let state = snapshot(ctx).await?;
         // Paired-machine routing remains TS's responsibility. Never interpret a remote path as a
         // local folder, or expose its agents as the author of a local PR.
         let projects: Vec<_> = state["projects"]
@@ -335,7 +296,6 @@ impl Prs {
     async fn answer(
         &self,
         ctx: &Context,
-        req: &Request<Incoming>,
         ask: Ask,
     ) -> Option<(u16, Value)> {
         match ask {
@@ -352,7 +312,7 @@ impl Prs {
             Ask::List { refresh } => self
                 .list
                 .read("list", refresh, now(), 1, || async {
-                    let value = self.read_list(ctx, req).await.ok_or(cache::Error::Forward)?;
+                    let value = self.read_list(ctx).await.ok_or(cache::Error::Forward)?;
                     // manager.ts onRead: a list read without an error feeds githubMerges (ACH-386).
                     if let Some(core) = ctx.core().filter(|_| value.get("error").is_none()) {
                         core.github_merges(&value, |error| {
@@ -448,7 +408,7 @@ impl Family for Prs {
             let Some(ask) = ask(&req) else {
                 return Err(req);
             };
-            let Some((status, value)) = self.answer(ctx, &req, ask).await else {
+            let Some((status, value)) = self.answer(ctx, ask).await else {
                 return Err(req);
             };
             let bytes = value.to_string();
