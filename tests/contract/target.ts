@@ -647,8 +647,9 @@ async function startChild(kind: 'rust', options: RustOptions, forced = false): P
         kill(started);
         throw new Error(`The ${kind} server did not answer /api/health within ${START_BUDGET_MS / 1000} s. Its output:\n${said.slice(-3000)}`);
       }
-      // Taken between freePort() and the server's listen: try another.
-      if (/is busy|EADDRINUSE/.test(said.split(`--- start ${attempt} on port ${port}`)[1] ?? '')) continue;
+      // Taken between freePort() and the server's listen: try another. The front-door core says so in
+      // the OS's words, "cannot listen on ...: Address already in use" (main.rs; ACH-592).
+      if (/is busy|EADDRINUSE|Address already in use/.test(said.split(`--- start ${attempt} on port ${port}`)[1] ?? '')) continue;
       throw new Error(`The ${kind} server exited with ${exited} before it answered. Its output:\n${said.slice(-3000)}`);
     }
     throw new Error(`The ${kind} server found no free port in ${START_ATTEMPTS} tries.`);

@@ -168,6 +168,7 @@ async fn interrupt_stops_the_engine_and_reports_stopped() {
     host.send(turn("hang.ndjson", &record, &dir, None)).await;
     let started = host.next().await.unwrap();
     assert_eq!(started["t"], "processStarted");
+    #[cfg(unix)]
     let pid = started["pid"].as_u64().unwrap() as i32;
     loop {
         let m = host.next().await.unwrap();
@@ -176,6 +177,7 @@ async fn interrupt_stops_the_engine_and_reports_stopped() {
     host.send(json!({ "t": "interrupt", "runner": "a1" })).await;
     let end = host.until_turn_end().await.last().unwrap()["result"].clone();
     assert_eq!(end, json!({ "ok": false, "stopped": true, "summary": "" }));
+    #[cfg(unix)]
     assert!(!alive(pid), "the engine is gone");
 }
 
@@ -185,11 +187,15 @@ async fn close_retires_the_engine_with_sigterm_and_ends_the_turn_stopped() {
     let record = dir.join("record.json");
     let mut host = Host::start().await;
     host.send(turn("hang.ndjson", &record, &dir, None)).await;
-    let pid = host.next().await.unwrap()["pid"].as_u64().unwrap() as i32;
+    let started = host.next().await.unwrap();
+    assert_eq!(started["t"], "processStarted");
+    #[cfg(unix)]
+    let pid = started["pid"].as_u64().unwrap() as i32;
     loop { if host.next().await.unwrap()["t"] == "session" { break; } }
     host.send(json!({ "t": "close", "runner": "a1" })).await;
     let end = host.until_turn_end().await.last().unwrap()["result"].clone();
     assert_eq!(end, json!({ "ok": false, "stopped": true, "summary": "" }));
+    #[cfg(unix)]
     assert!(!alive(pid));
 }
 
@@ -199,14 +205,23 @@ async fn the_host_exits_with_its_stdin_and_takes_its_engines_with_it() {
     let record = dir.join("record.json");
     let mut host = Host::start().await;
     host.send(turn("hang.ndjson", &record, &dir, None)).await;
-    let pid = host.next().await.unwrap()["pid"].as_u64().unwrap() as i32;
+    let started = host.next().await.unwrap();
+    assert_eq!(started["t"], "processStarted");
+    #[cfg(unix)]
+    let pid = started["pid"].as_u64().unwrap() as i32;
     drop(host.stdin);
     let status = timeout(Duration::from_secs(10), host.child.wait()).await.expect("the host exits").unwrap();
     assert!(status.success());
-    for _ in 0..50 { if !alive(pid) { break; } tokio::time::sleep(Duration::from_millis(20)).await; }
-    assert!(!alive(pid), "no orphaned engine");
+    #[cfg(unix)]
+    {
+        for _ in 0..50 { if !alive(pid) { break; } tokio::time::sleep(Duration::from_millis(20)).await; }
+        assert!(!alive(pid), "no orphaned engine");
+    }
 }
 
+/// Whether process `pid` still runs (signal 0). Unix only (ACH-592): Windows has no libc `kill`, so
+/// the test binary did not link there; on Windows these tests check the turn's stopped result only.
+#[cfg(unix)]
 fn alive(pid: i32) -> bool {
     extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
     unsafe { kill(pid, 0) == 0 }
