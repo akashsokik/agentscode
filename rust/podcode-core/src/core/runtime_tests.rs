@@ -4,7 +4,6 @@
 
 use super::*;
 use crate::core_runtime::router::{not_ported, CoreRequest, Handler};
-use crate::events::NoHooks;
 use crate::proxy::Front;
 #[cfg(unix)]
 use crate::switches::Lock;
@@ -135,50 +134,11 @@ fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
 
 // ---- the front door under core=rust ---------------------------------------------------------------
 
-/// A stand-in TypeScript server: answers a /ws handshake with 101 (its accept value computed from
-/// the key, as ws does), and anything else with 200 "ts <path>"; counts what reached it.
-async fn fake_typescript(hits: Arc<AtomicUsize>) -> u16 {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        loop {
-            let Ok((mut socket, _)) = listener.accept().await else { break };
-            let hits = hits.clone();
-            tokio::spawn(async move {
-                let mut buf = vec![0u8; 8192];
-                let mut read = 0;
-                while !buf[..read].windows(4).any(|w| w == b"\r\n\r\n") {
-                    let Ok(n) = socket.read(&mut buf[read..]).await else { return };
-                    if n == 0 { return; }
-                    read += n;
-                }
-                hits.fetch_add(1, Ordering::SeqCst);
-                let head = String::from_utf8_lossy(&buf[..read]).to_string();
-                let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
-                let key = head.lines().find_map(|l| l.strip_prefix("sec-websocket-key: ").or_else(|| l.strip_prefix("Sec-WebSocket-Key: "))).map(str::trim);
-                if let Some(key) = key {
-                    use sha1::Digest;
-                    let accept = data_encoding::BASE64.encode(&sha1::Sha1::digest(format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()));
-                    let _ = socket.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n").as_bytes()).await;
-                    // TypeScript's side of the socket: its own (stale) snapshot, which must never reach the page.
-                    let _ = socket.write_all(&[0x81, 0x05, b's', b't', b'a', b'l', b'e']).await;
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                } else {
-                    let body = format!("ts {path}");
-                    let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
-                }
-            });
-        }
-    });
-    port
-}
-
 const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 struct Door {
     port: u16,
     core: Arc<Runtime>,
-    typescript: Arc<AtomicUsize>,
     dir: PathBuf,
 }
 
@@ -191,18 +151,16 @@ async fn door_with(services: Vec<Arc<dyn Service>>, families: Vec<Arc<dyn crate:
 
 /// The same, on a home already written in `dir` (state.json seeded before the core boots).
 async fn door_at(dir: PathBuf, services: Vec<Arc<dyn Service>>, families: Vec<Arc<dyn crate::family::Family>>) -> Door {
-    let typescript = Arc::new(AtomicUsize::new(0));
-    let upstream = fake_typescript(typescript.clone()).await;
     let core = Runtime::boot(&dir, services).unwrap();
-    let mut context = crate::family::Context::new(dir.clone(), upstream, Some(KEY.into()));
+    let mut context = crate::family::Context::new(dir.clone(), Some(KEY.into()));
     // No built web app, whatever the environment says: a shell started by the installed app carries
     // its PODCODE_ASSET_ROOTS, and these tests expect the core's answers without one (ACH-563).
     context.assets = None;
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context }))));
-    Door { port, core, typescript, dir }
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { families, context }))));
+    Door { port, core, dir }
 }
 
 /// One request; (status, the core marker if any, body).
@@ -270,7 +228,6 @@ async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
     let connect = tokio_tungstenite::connect_async(request);
     let (mut client, response) = tokio::time::timeout(std::time::Duration::from_secs(10), connect).await.expect("the handshake in time").unwrap();
     assert_eq!(response.headers().get("x-podcode-core").map(|v| v.to_str().unwrap()), Some("rust"), "the core serves /ws");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "the core checks the handshake itself (ACH-452)");
     waiting_for("the client to join the hub", || door.core.hub.clients() == 1).await;
     // The greeting first, as server/app.ts sends it on connect (ACH-345).
     for kind in ["snapshot", "terminals", "build"] {
@@ -374,7 +331,6 @@ async fn the_core_issues_a_ws_ticket_and_a_page_opens_the_socket_with_it_once() 
     // Used up: the same ticket again gets nothing, the connection closed.
     let again = ws_upgrade(&format!("127.0.0.1:{}", door.port), &[("Origin", &origin), ("Sec-WebSocket-Protocol", &format!("podcode-ticket.{ticket}"))]);
     assert_eq!(answer_head(door.port, again).await, "", "a ticket opens one socket");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -401,14 +357,12 @@ async fn a_refused_ws_handshake_is_closed_with_nothing_sent() {
         assert_eq!(answer_head(door.port, request).await, "", "{what}");
     }
     assert!(!door.core.window.load(std::sync::atomic::Ordering::Relaxed), "no window signed in");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
     // Another token is a browser session's or nobody's: the core holds the sessions (ACH-454), so a
     // made-up one is refused and a live one opens, and TypeScript is asked about neither.
     assert_eq!(answer_head(door.port, ws_upgrade(&host, &[("x-podcode-user", &"f".repeat(64))])).await, "", "not a session");
     let token = door.core.sessions.new_browser_session();
     let session = answer_head(door.port, ws_upgrade(&host, &[("x-podcode-user", &token)])).await;
     assert!(session.starts_with("HTTP/1.1 101"), "{session}");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "the core checked the session itself");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -453,7 +407,6 @@ async fn a_ticket_request_is_checked_here_and_every_sockets_is_the_cores() {
     assert_eq!(post_json(door.port, "/api/auth/socket-ticket", "application/json", r#"{"path":"/ws"}"#, &with(&[("Origin", "https://evil.example".into())])).await.0, 403);
     assert_eq!(post_json(door.port, "/API/auth/socket-ticket", "application/json", r#"{"path":"/ws"}"#, std::slice::from_ref(&o)).await.0, 401, "another casing: the core's guard");
     assert_eq!(post_json(door.port, "/API/auth/socket-ticket", "application/json", r#"{"path":"/ws"}"#, &with(std::slice::from_ref(&o))).await.0, 404, "and no route");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "none of these reached TypeScript");
     // A terminal's and a paired machine's tab's: the core checks those sockets too (ACH-455).
     for path in ["/ws/terminal/t1", "/ws/browser/mach_0123abcd--tab_1"] {
         let (status, head, body) = post_json(door.port, "/api/auth/socket-ticket", "application/json", &format!(r#"{{"path":"{path}"}}"#), &with(std::slice::from_ref(&o))).await;
@@ -461,7 +414,6 @@ async fn a_ticket_request_is_checked_here_and_every_sockets_is_the_cores() {
         assert!(head.to_ascii_lowercase().contains("x-podcode-core: rust"), "{head}");
         assert!(serde_json::from_str::<Value>(&body).unwrap()["ticket"].as_str().is_some_and(|t| t.len() == 64), "{body}");
     }
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "still none reached TypeScript");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -522,7 +474,6 @@ async fn a_pages_terminal_socket_is_checked_here_and_served_by_the_terminals_fam
     let kept = format!("podcode-ticket.{}", door.core.tickets.issue(&long, &origin));
     assert_eq!(answer_head(door.port, refused(&long, &[("Origin", &origin), ("Sec-WebSocket-Protocol", &kept)])).await, "");
     assert!(door.core.tickets.redeem(kept.trim_start_matches("podcode-ticket."), &long, Some(&origin)), "still there");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -561,7 +512,6 @@ async fn a_browser_page_types_into_its_shell_through_the_core() {
         }
     }
     let _ = client.close(None).await;
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript saw none of it");
     let _ = send(door.port, "DELETE", &format!("/api/terminals/{id}"), &[key(), ("Origin", origin)]).await;
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
@@ -570,7 +520,6 @@ async fn a_browser_page_types_into_its_shell_through_the_core() {
 async fn a_terminal_socket_no_family_serves_opens_and_closes_with_4404() {
     let door = door(vec![]).await;
     assert_eq!(page_close(door.port, "/ws/terminal/term_x", &[key()], None).await, (None, 4404, "No such terminal.".into()));
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0);
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -603,19 +552,20 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     assert_eq!((status, marker), (200, core.clone()), "/api/health is open and the core's from the start");
     let health: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": true, "rendererError": null }), "the key was used: a window is signed in (UserKey.windowSignedIn)");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
     // The paired machines are the core's (ACH-483): with no machines family here, TypeScript's /api
     // 404, from the core; TypeScript never mounts them under core=rust.
     assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "the core's, not TypeScript's");
     assert_eq!(send(door.port, "GET", "/api/machines/m1/archive", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()));
     assert_eq!(send(door.port, "GET", "/api/machines", &[]).await.0, 401, "the user's key first, as TypeScript's guards");
-    assert_eq!(send(door.port, "GET", "/api/remote/hello", &[key()]).await, (200, None, "ts /api/remote/hello".into()), "R12's remote listener stays TypeScript's, unmarked");
+    // R12's device route is the LAN listener's alone: on the front door nobody serves it.
+    let (status, marker, body) = send(door.port, "GET", "/api/remote/hello", &[key()]).await;
+    assert_eq!((status, marker), (503, None), "{body}");
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["route"], "GET /api/remote/hello");
     // The web app's pages are the core's statics (ACH-456) and /login the core's sign-in (ACH-454):
     // with no built app here, a page is Express's 404, from the core.
     let (status, _, body) = send(door.port, "GET", "/issues", &[]).await;
     assert_eq!(status, 404);
     assert!(body.contains("Cannot GET /issues"), "{body}");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "only R12's route reached TypeScript");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -643,7 +593,6 @@ async fn a_browser_session_the_core_issued_is_the_users() {
     assert_eq!((status, body.as_str()), (200, r#"{"user":true}"#), "the core's own session");
     assert_eq!(health(send(door.port, "GET", "/api/health", &[]).await.2), json!(true), "a window is signed in");
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[]).await.0, 401, "no header: the key's refusal");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "TypeScript was never asked");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -666,11 +615,9 @@ async fn comms_and_family_routes_never_leave_the_core() {
         let (status, marker, _) = send(door.port, method, path, &headers).await;
         assert_eq!((status, marker), (503, core.clone()), "{method} {path} with every family off");
     }
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "none of them reached TypeScript");
     std::fs::remove_dir_all(&door.dir).unwrap();
 
-    // The refs family switched on, which owns POST /api/comms under core=ts and passes the tools it
-    // does not answer to TypeScript itself: under core=rust the core keeps the tool calls.
+    // The refs family switched on, which owns POST /api/comms: the core keeps the tool calls.
     let door = door_with(vec![], vec![Arc::new(crate::families::refs::Refs)]).await;
     let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", door.port)).await.unwrap();
     socket.write_all(format!("POST /api/comms HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nAuthorization: Bearer agent-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{comms}", door.port, comms.len()).as_bytes()).await.unwrap();
@@ -678,8 +625,6 @@ async fn comms_and_family_routes_never_leave_the_core() {
     tokio::time::timeout(std::time::Duration::from_secs(10), socket.read_to_string(&mut text)).await.expect("an answer in time").unwrap();
     assert!(text.starts_with("HTTP/1.1 503"), "{text}");
     assert!(text.to_ascii_lowercase().contains("x-podcode-core: rust"), "{text}");
-    assert!(!text.contains("ts /api/comms"), "TypeScript's answer never reaches the agent: {text}");
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "the tool call never reached TypeScript");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -726,7 +671,6 @@ async fn the_families_answer_from_the_core_without_asking_typescript() {
     assert_eq!(send(door.port, "POST", "/api/terminals", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "TypeScript's guards come before a family's answer");
     // A header that is not the key is no question to TypeScript (the core holds sessions, ACH-454);
     // nothing on these paths asks it.
-    assert_eq!(door.typescript.load(Ordering::SeqCst), 0);
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -923,13 +867,13 @@ async fn the_undefined_marker_never_leaves_the_core_in_state_or_on_the_socket() 
 async fn a_familys_route_without_the_users_key_is_refused_here_when_there_is_no_typescript_server() {
     let dir = temp("remote-401");
     let core = Runtime::boot(&dir, vec![]).unwrap();
-    let mut context = crate::family::Context::new(dir.clone(), crate::proxy::NO_TYPESCRIPT, Some(KEY.into()));
+    let mut context = crate::family::Context::new(dir.clone(), Some(KEY.into()));
     context.assets = None;
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(crate::families::remote::RemoteFamily::new())];
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream: crate::proxy::NO_TYPESCRIPT, hooks: Arc::new(NoHooks), families, context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { families, context }))));
     let routes = [("GET", "/api/remote"), ("PATCH", "/api/remote"), ("POST", "/api/remote/pairing"), ("DELETE", "/api/remote/pairing"), ("GET", "/api/remote/devices"), ("DELETE", "/api/remote/devices/x"), ("GET", "/api/remote/local-network")];
     let signed_out = r#"{"error":"This window is not signed in to PodCode's server. Quit PodCode and open it again."}"#;
     for (method, path) in routes {
@@ -952,11 +896,11 @@ async fn a_familys_route_without_the_users_key_is_refused_here_when_there_is_no_
 async fn an_api_made_without_a_key_refuses_everything_rather_than_being_open() {
     let dir = temp("no-key");
     let core = Runtime::boot(&dir, super::services()).unwrap();
-    let context = crate::family::Context::new(dir.clone(), 1, None);
+    let context = crate::family::Context::new(dir.clone(), None);
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream: 1, hooks: Arc::new(NoHooks), families: Vec::new(), context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { families: Vec::new(), context }))));
     assert_eq!(send(port, "GET", "/api/state", &[]).await.0, 401);
     assert_eq!(send(port, "GET", "/api/state", &[key()]).await.0, 401, "no key was ever given, so none is right");
     assert_eq!(send(port, "GET", "/api/state", &[("x-podcode-user", String::new())]).await.0, 401, "an empty key is not the missing one");

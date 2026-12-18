@@ -94,7 +94,7 @@ test('the native source launcher forwards child failures without a server tree (
   assert.equal(fs.existsSync(path.join(root, 'server')), false);
 });
 
-test('default package commands use the native core; TS checking is an explicit rollback command (ACH-520)', () => {
+test('default package commands use the native core; no command checks a TypeScript backend (ACH-520, ACH-587)', () => {
   const scripts = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
   for (const name of ['dev:server', 'start']) {
     assert.match(scripts[name], /build:core/);
@@ -103,6 +103,8 @@ test('default package commands use the native core; TS checking is an explicit r
   }
   assert.doesNotMatch(scripts['typecheck:now'], /tsconfig\.server/);
   assert.match(scripts['typecheck:now'], /tsconfig\.tests/);
-  assert.match(scripts['typecheck:rollback'], /tsconfig\.server/);
+  assert.equal(scripts['typecheck:rollback'], undefined, 'the rollback check went with server/ (ACH-587)');
+  assert.equal(fs.existsSync(new URL('../tsconfig.server.json', import.meta.url)), false);
+  assert.equal(fs.existsSync(new URL('../server', import.meta.url)), false);
   assert.doesNotMatch(scripts['build:mcp'], /--import|server\//);
 });

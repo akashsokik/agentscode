@@ -19,11 +19,9 @@
  *              first on PATH, so a real engine CLI can never run. They answer the start-up probes
  *              (the 15 s ones in sh, engine/probe.sh), run the turns a test drives through t.engines,
  *              and refuse gh
- * target=rust with core=rust takes PODCODE_CONTRACT_TS_SERVER=none (ACH-446, the R13 gate): podcode-core
- * is started alone, as the front door with no TypeScript server behind it. A stand-in answers where the
- * TypeScript server would listen: every request that reaches it (a route or a bridge still forwarded to
- * TypeScript, an upgrade, the core's own calls) gets a 503 "no TypeScript server behind podcode-core"
- * and a line in the run's typescript-needed.jsonl and in PODCODE_CONTRACT_CORE_LOG, which
+ * podcode-core is started alone: it is the front door and the core, and passes nothing on to another
+ * server (ACH-581). A route nobody serves there gets its 503 "no TypeScript server behind
+ * podcode-core"; each one a test meets goes on a line of PODCODE_CONTRACT_CORE_LOG, which
  * scripts/contract-core-report.mjs lists.
  *
  * A child server gets a free port the harness picked (with a retry when it was taken meanwhile), the
@@ -31,7 +29,6 @@
  * folder is removed on stop(), unless PODCODE_CONTRACT_KEEP=1.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -62,10 +59,10 @@ export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
 }
 
 /**
- * target=rust only: who serves the core (ACH-340, R11-2). `ts` is the explicit rollback mode:
- * podcode-core is the front door with the TypeScript server behind it. `rust` (the default) switches the core to
- * Rust in the run's rust.json (ACH-276); a server that does not take it up fails the start, never a
- * pass measured against TypeScript.
+ * Who serves the core (ACH-340, R11-2). For target=rust it is `rust`: the run's rust.json says so
+ * (ACH-276), and a server that does not take it up fails the start. The `ts` rollback mode, with a
+ * TypeScript server behind podcode-core, went with that server: asking for it is refused, never run
+ * silently on Rust (ACH-590). `ts` remains only as what a url target is taken to be.
  */
 export type CoreKind = 'ts' | 'rust';
 
@@ -75,18 +72,18 @@ export const CORE_MARKER = 'x-podcode-core';
 export const UNPORTED_ERROR = 'core route not ported';
 
 export function coreKind(env: NodeJS.ProcessEnv = process.env): CoreKind {
+  if (env.PODCODE_CONTRACT_CORE === 'ts') throw new Error('PODCODE_CONTRACT_CORE=ts retired at R14 (ACH-590): there is no TypeScript core to roll back to. Unset it, or set rust.');
   const core = (env.PODCODE_CONTRACT_CORE || (targetKind(env) === 'rust' ? 'rust' : 'ts')) as CoreKind;
-  if (core !== 'ts' && core !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE must be ts or rust; got ${core}.`);
+  if (core !== 'rust' && env.PODCODE_CONTRACT_CORE) throw new Error(`PODCODE_CONTRACT_CORE must be rust; got ${core}.`);
   if (core === 'rust' && targetKind(env) !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE=rust needs PODCODE_CONTRACT_TARGET=rust; got ${targetKind(env)}.`);
   return core;
 }
 
 /**
- * Core=rust: the run's rust.json gets front and core on Rust, merged into what the test seeded, so its
- * families (and anything else in it) stay as the test wrote them. The harness explicitly keeps its
- * TS-behind control after ACH-506 changed the app default; no-TS mode supplies the stand-in instead.
+ * The run's rust.json gets front and core on Rust and no TypeScript server, merged into what the test
+ * seeded, so its families (and anything else in it) stay as the test wrote them.
  */
-export function seedRustCore(data: string, server: TsServerKind = 'none'): void {
+export function seedRustCore(data: string): void {
   const file = path.join(data, 'rust.json');
   let seeded: Record<string, unknown> = {};
   if (fs.existsSync(file)) {
@@ -94,74 +91,37 @@ export function seedRustCore(data: string, server: TsServerKind = 'none'): void 
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
   }
   fs.mkdirSync(data, { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ server, ...seeded, front: 'rust', core: 'rust' })}\n`);
+  fs.writeFileSync(file, `${JSON.stringify({ server: 'none', ...seeded, front: 'rust', core: 'rust' })}\n`);
 }
 
 /**
- * Core=ts: the run's rust.json says "core": "ts", merged into what the test seeded, unless it names a
- * core itself. Behind podcode-core the core is Rust's by default since R11-11 (ACH-350), so a TypeScript
- * core is now asked for, as a rollback asks for it.
+ * PODCODE_CONTRACT_TS_SERVER: `none`, podcode-core alone (ACH-446). `behind`, a TypeScript server
+ * behind the core, is refused when asked for (ACH-590); it remains only as what a url target is taken to be.
  */
-export function seedTsCore(data: string): void {
-  const file = path.join(data, 'rust.json');
-  let seeded: Record<string, unknown> = {};
-  if (fs.existsSync(file)) {
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
-  }
-  if ('core' in seeded) return;
-  fs.mkdirSync(data, { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify({ ...seeded, core: 'ts' })}\n`);
-}
-
-/** PODCODE_CONTRACT_TS_SERVER: `none` (the Rust default) or explicit `behind`, podcode-core alone (ACH-446). */
 export type TsServerKind = 'behind' | 'none';
 
-/** The stand-in's answer where the TypeScript server would be (ACH-446). */
+/** podcode-core's answer for a route nobody serves (proxy.rs not_served; ACH-446, ACH-581). */
 export const NO_TS_ERROR = 'no TypeScript server behind podcode-core';
 
 export function tsServerKind(env: NodeJS.ProcessEnv = process.env): TsServerKind {
+  if (env.PODCODE_CONTRACT_TS_SERVER === 'behind') throw new Error('PODCODE_CONTRACT_TS_SERVER=behind retired at R14 (ACH-590): podcode-core starts no TypeScript server. Unset it, or set none.');
   const kind = (env.PODCODE_CONTRACT_TS_SERVER || (coreKind(env) === 'rust' ? 'none' : 'behind')) as TsServerKind;
-  if (kind !== 'behind' && kind !== 'none') throw new Error(`PODCODE_CONTRACT_TS_SERVER must be behind or none; got ${kind}.`);
+  if (kind !== 'none' && env.PODCODE_CONTRACT_TS_SERVER) throw new Error(`PODCODE_CONTRACT_TS_SERVER must be none; got ${kind}.`);
   if (kind === 'none' && coreKind(env) !== 'rust') throw new Error('PODCODE_CONTRACT_TS_SERVER=none needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust.');
   return kind;
 }
 
 /**
- * Where the TypeScript server would listen, under PODCODE_CONTRACT_TS_SERVER=none: every request and
- * upgrade gets a 503 naming its route, and a line `{method, route, needs: "typescript"}` in each log.
- */
-async function noTypescript(logs: string[]): Promise<{ port: number; close(): Promise<void> }> {
-  const note = (method: string, url: string | undefined) => {
-    const route = (url ?? '').split('?')[0];
-    const line = `${JSON.stringify({ method, route, needs: 'typescript' })}\n`;
-    for (const log of logs) fs.appendFileSync(log, line);
-    return JSON.stringify({ error: NO_TS_ERROR, route: `${method} ${route}` });
-  };
-  const server = http.createServer((req, res) => {
-    const body = note(req.method ?? 'GET', req.url);
-    req.resume();
-    res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' }).end(body);
-  });
-  server.on('upgrade', (req, socket) => {
-    const body = note('WS', req.url);
-    socket.end(`HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`);
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  return {
-    port: (server.address() as net.AddressInfo).port,
-    close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),
-  };
-}
-
-/**
- * A 503 "core route not ported" goes on a line of PODCODE_CONTRACT_CORE_LOG, when it is set: the
- * coverage report (scripts/contract-core-report.mjs) lists what each contract file met.
+ * A 503 "core route not ported", or one for a route nobody serves, goes on a line of
+ * PODCODE_CONTRACT_CORE_LOG, when it is set: the coverage report (scripts/contract-core-report.mjs)
+ * lists what each contract file met. A route nobody serves is marked `needs: "typescript"`, as the
+ * stand-in TypeScript server marked it before ACH-581.
  */
 export function noteUnported(method: string, route: string, status: number, json: unknown, env: NodeJS.ProcessEnv = process.env): void {
   const log = env.PODCODE_CONTRACT_CORE_LOG;
-  if (!log || status !== 503 || (json as { error?: unknown } | undefined)?.error !== UNPORTED_ERROR) return;
-  fs.appendFileSync(log, `${JSON.stringify({ method, route: route.split('?')[0] })}\n`);
+  const error = (json as { error?: unknown } | undefined)?.error;
+  if (!log || status !== 503 || (error !== UNPORTED_ERROR && error !== NO_TS_ERROR)) return;
+  fs.appendFileSync(log, `${JSON.stringify({ method, route: route.split('?')[0], ...(error === NO_TS_ERROR ? { needs: 'typescript' } : {}) })}\n`);
 }
 
 export interface HttpResult {
@@ -605,21 +565,6 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
   }
 }
 
-/**
- * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
- * be listening yet, nor have written what it writes at start (the browser bridge's token for a main it
- * did not start, browserBridge.ts writeBridgeToken). Whatever stays in its lane waits for it. A route
- * probe kept drifting as the lanes moved into the core: /api/machines answered TypeScript's 401 until
- * ACH-483 made it the core's, and then this returned before TypeScript had started (ACH-501). So it
- * reads TypeScript's own start line instead, which it prints once it listens (server/index.ts "PodCode
- * is open at ..., served on internal port N"), in this start's part of the log.
- */
-function typescriptListening(log: string, marker: string): boolean {
-  const said = fs.readFileSync(log, 'utf8').split(marker)[1] ?? '';
-  // Or the core says none runs behind it (rust.json "server": "none", ACH-447): nothing to wait for.
-  return /PodCode is open at http:\/\/localhost:\d+ .*, served on internal port \d+/.test(said) || /podcode-core: no TypeScript server behind the front door/.test(said);
-}
-
 async function healthy(base: string): Promise<boolean> {
   try {
     const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
@@ -647,21 +592,16 @@ interface RustOptions extends StartOptions {
   desktopRuntime?: string;
 }
 
-async function startChild(kind: 'rust', options: RustOptions, forced?: { core: CoreKind; server: TsServerKind }): Promise<Target> {
+async function startChild(kind: 'rust', options: RustOptions, forced = false): Promise<Target> {
   command(); // fail before allocating a run if its binary is missing
   const run = await makeRun();
   await seeded(run, options.seed);
-  const core = forced?.core ?? coreKind();
-  if (kind === 'rust') seedRustFamilies(run.data);
-  if (core === 'rust') seedRustCore(run.data, forced?.server ?? tsServerKind());
-  else seedTsCore(run.data);
+  seedRustFamilies(run.data);
+  seedRustCore(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
   let base = '';
-  // ACH-446: podcode-core alone, a stand-in where the TypeScript server would listen.
-  const alone = kind === 'rust' && (forced?.server ?? tsServerKind()) === 'none';
-  const standIn = alone ? await noTypescript([path.join(run.root, 'typescript-needed.jsonl'), ...(process.env.PODCODE_CONTRACT_CORE_LOG ? [process.env.PODCODE_CONTRACT_CORE_LOG] : [])]) : null;
 
   const launch = async () => {
     for (let attempt = 1; attempt <= START_ATTEMPTS; attempt++) {
@@ -669,8 +609,7 @@ async function startChild(kind: 'rust', options: RustOptions, forced?: { core: C
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command();
-      // Alone: the server mode as always, told the stand-in's port instead of starting TypeScript (a contract run only).
-      const env = childEnv(run, port, key, options.assets, { ...options.env, ...(standIn ? { PODCODE_CONTRACT_UPSTREAM: String(standIn.port) } : {}) });
+      const env = childEnv(run, port, key, options.assets, options.env);
       // podcode-core also gets a pipe whose end tells it this process is gone, however it went: a
       // report's timeout SIGKILLs it, a test may never reach stop() (ACH-495).
       if (kind === 'rust') env.PODCODE_CONTRACT_PARENT_FD = '3';
@@ -695,14 +634,9 @@ async function startChild(kind: 'rust', options: RustOptions, forced?: { core: C
       const until = Date.now() + START_BUDGET_MS;
       while (exited === null && Date.now() < until && !(await healthy(url))) await new Promise(resolve => setTimeout(resolve, 100));
       if (exited === null && Date.now() < until) {
-        if (core === 'rust' && !(await rustCoreAnswers(url))) {
+        if (!(await rustCoreAnswers(url))) {
           kill(started);
           throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
-        }
-        while (core === 'rust' && !standIn && exited === null && Date.now() < until && !typescriptListening(log, `--- start ${attempt} on port ${port}`)) await new Promise(resolve => setTimeout(resolve, 100));
-        if (core === 'rust' && !standIn && (exited !== null || Date.now() >= until)) {
-          kill(started);
-          throw new Error(`The TypeScript server behind the Rust core did not answer within ${START_BUDGET_MS / 1000} s. Its output:\n${fs.readFileSync(log, 'utf8').slice(-3000)}`);
         }
         child = started;
         base = url;
@@ -726,14 +660,14 @@ async function startChild(kind: 'rust', options: RustOptions, forced?: { core: C
     if (running) await stopProcess(running);
   };
 
-  try { await launch(); } catch (error) { await halt(); await standIn?.close(); await removeRun(run); throw error; }
+  try { await launch(); } catch (error) { await halt(); await removeRun(run); throw error; }
   return {
     kind, get base() { return base; }, get pid() { return child?.pid; }, home: run.data, run: run.root, key,
     ...common(kind, run, key, () => base),
     placeholders: () => runPlaceholders(run, ROOT),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
     restart: async () => { await halt(); await launch(); },
-    stop: async () => { await halt(); await standIn?.close(); await removeRun(run); },
+    stop: async () => { await halt(); await removeRun(run); },
   };
 }
 
@@ -805,4 +739,4 @@ export async function start(options: StartOptions = {}): Promise<Target> {
 export const inProcess = () => targetKind() === 'inproc';
 
 /** A Rust-only peer, independent of the target selected for the compatibility leg. */
-export const startRust = (options: RustOptions = {}): Promise<Target> => startChild('rust', options, { core: 'rust', server: 'none' });
+export const startRust = (options: RustOptions = {}): Promise<Target> => startChild('rust', options, true);

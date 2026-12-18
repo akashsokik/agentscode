@@ -21,15 +21,10 @@
         "an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
         "the_tabs_are_mains_last_word",
         "main_hears_an_agent_is_gone_only_while_it_is_there",
-        "main_s_token_is_cached_and_rotation_is_rechecked_after_the_lookup_bound",
         "a_frame_unpacks_as_unpack_frame_does",
-        "simultaneous_refused_tokens_do_not_fan_out_upstream_reads",
-        "an_unavailable_token_is_rate_limited_and_can_be_read_on_the_next_attempt",
-        "a_stalled_token_read_refuses_new_guesses_and_cancellation_allows_a_retry",
         "a_stalled_main_keeps_only_the_newest_bulk_messages",
         "a_stalled_main_still_gets_every_tool_request_and_agent_removed",
-        "a_handed_over_token_is_the_only_one_and_typescript_is_never_asked",
-        "with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup",
+        "only_the_token_handed_over_is_accepted",
         "the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start"
       ]
     },

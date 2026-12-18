@@ -198,7 +198,7 @@ mod tests {
 // and the cache's clock can be advanced without a minute-long sleep.
 #[cfg(all(test, unix))]
 mod service_tests {
-    use crate::{events::NoHooks, family::Context, proxy, prs::Prs};
+    use crate::{family::Context, proxy, prs::Prs};
     use bytes::Bytes;
     use http_body_util::{BodyExt, Full};
     use hyper::Request;
@@ -258,10 +258,10 @@ mod service_tests {
             log.lock().unwrap().push(list.clone());
             Ok(())
         }));
-        let context = Context::new(root.to_owned(), 0, Some(KEY.into()));
+        let context = Context::new(root.to_owned(), Some(KEY.into()));
         context.set_core(core);
         let prs = Arc::new(Prs::default());
-        let front = proxy::Front { upstream: 0, hooks: Arc::new(NoHooks), families: vec![prs.clone()], context };
+        let front = proxy::Front { families: vec![prs.clone()], context };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(proxy::serve(listener, Some(Arc::new(front))));

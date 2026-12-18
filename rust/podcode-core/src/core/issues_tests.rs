@@ -3,7 +3,6 @@
 //! actions, and the view's events), and two claims racing for one issue.
 
 use super::*;
-use crate::events::NoHooks as NoEventHooks;
 use crate::proxy::Front;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -60,11 +59,11 @@ async fn door() -> Door {
     ask.insert("question".into(), json!("Ship it?"));
     ask.insert("options".into(), json!(["Yes", "No"]));
     issues.store.ask(&ask, 1.0).unwrap();
-    let context = crate::family::Context::new(dir.clone(), 1, Some(KEY.into()));
+    let context = crate::family::Context::new(dir.clone(), Some(KEY.into()));
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream: 1, hooks: Arc::new(NoEventHooks), families: Vec::new(), context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { families: Vec::new(), context }))));
     Door { port, core, issues, dir }
 }
 

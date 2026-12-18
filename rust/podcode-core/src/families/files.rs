@@ -325,11 +325,11 @@ impl Family for Files {
                 if !json || !size.is_some_and(|s| s <= 2 * 1024 * 1024) {
                     return Err(req);
                 }
-                let (upstream, core_rust) = (ctx.upstream, ctx.core().is_some());
+                let core_rust = ctx.core().is_some();
                 let family = AxumFamily {
                     name: "files",
                     owns: |_| true,
-                    router: Router::new().fallback(move |req: Request<Body>| mkdir(req, upstream, core_rust)),
+                    router: Router::new().fallback(move |req: Request<Body>| mkdir(req, core_rust)),
                 };
                 return family.handle(req, ctx).await;
             }
@@ -430,17 +430,16 @@ impl Family for Files {
     }
 }
 
-/// After buffering, Incoming cannot be rebuilt. Invalid bodies and filesystem errors still get the
-/// TS response by forwarding the original request parts and bytes, rather than approximating errors.
-async fn mkdir(req: Request<Body>, upstream: u16, core_rust: bool) -> axum::response::Response {
+/// POST /api/files/mkdir. A body that does not parse and a filesystem error had TypeScript's own
+/// words (ACH-403); with no TypeScript server they are the front door's "not served" answer.
+async fn mkdir(req: Request<Body>, core_rust: bool) -> axum::response::Response {
     let (parts, body) = req.into_parts();
     let bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
         Ok(bytes) => bytes,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
     // `if (!req.body?.path)`: a JSON object or array with no truthy path is TS's 400, which under
-    // core=rust is this family's to give (TypeScript no longer answers the route). A body that does
-    // not parse, or an OS error, keeps TS's own words, so those still go to it (ACH-403).
+    // core=rust is this family's to give.
     if core_rust {
         let falsy = |v: Option<&Value>| match v {
             None | Some(Value::Null) | Some(Value::Bool(false)) => true,
@@ -469,22 +468,7 @@ async fn mkdir(req: Request<Body>, upstream: u16, core_rust: bool) -> axum::resp
             return json_response(StatusCode::CREATED, &made, false);
         }
     }
-    let req = Request::from_parts(parts, Body::from(bytes));
-    async fn forward(
-        req: Request<Body>,
-        upstream: u16,
-    ) -> Result<axum::response::Response, crate::proxy::BoxError> {
-        let stream = tokio::net::TcpStream::connect(("127.0.0.1", upstream)).await?;
-        let (mut sender, conn) =
-            hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(stream)).await?;
-        tokio::spawn(async move {
-            let _ = conn.await;
-        });
-        Ok(sender.send_request(req).await?.map(Body::new))
-    }
-    forward(req, upstream)
-        .await
-        .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+    crate::proxy::not_served_route(&parts.method, parts.uri.path()).map(Body::new)
 }
 
 #[cfg(test)]
@@ -517,12 +501,11 @@ mod tests {
         .is_none());
     }
     #[tokio::test]
-    async fn mounted_family_serves_files_mkdir_and_statics_and_preserves_fallbacks() {
+    async fn mounted_family_serves_files_mkdir_and_statics_and_leaves_the_rest_unserved() {
         use bytes::Bytes;
         use http_body_util::{BodyExt, Full};
-        use hyper::{server::conn::http1, service::service_fn, Response};
         use hyper_util::rt::TokioIo;
-        use std::{convert::Infallible, sync::Arc};
+        use std::sync::Arc;
         use tokio::net::{TcpListener, TcpStream};
         const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let dir = tempfile::tempdir().unwrap();
@@ -545,35 +528,11 @@ mod tests {
         std::fs::write(assets.dist.join("index.html"), "<main>shell</main>").unwrap();
         std::fs::write(assets.public.join("browser-auth-sw.js"), "// worker").unwrap();
         std::fs::write(assets.demos.join("index.html"), "demo").unwrap();
-        let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let upstream_port = upstream.local_addr().unwrap().port();
-        let upstream_task = tokio::spawn(async move {
-            while let Ok((socket, _)) = upstream.accept().await {
-                tokio::spawn(async move {
-                    let service = service_fn(|req: Request<Incoming>| async move {
-                        let (parts, body) = req.into_parts();
-                        let bytes = body.collect().await.unwrap().to_bytes();
-                        let value = serde_json::json!({"method":parts.method.as_str(),"uri":parts.uri.to_string(),"body":String::from_utf8_lossy(&bytes),"origin":parts.headers.get("origin").and_then(|h|h.to_str().ok())});
-                        Ok::<_, Infallible>(
-                            Response::builder()
-                                .status(418)
-                                .body(Full::new(Bytes::from(value.to_string())))
-                                .unwrap(),
-                        )
-                    });
-                    let _ = http1::Builder::new()
-                        .serve_connection(TokioIo::new(socket), service)
-                        .await;
-                });
-            }
-        });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let mut context = Context::new(dir.path().to_owned(), upstream_port, Some(KEY.into()));
+        let mut context = Context::new(dir.path().to_owned(), Some(KEY.into()));
         context.assets = Some(assets);
         let front = Arc::new(crate::proxy::Front {
-            upstream: upstream_port,
-            hooks: Arc::new(crate::events::NoHooks),
             families: vec![Arc::new(Files)],
             context,
         });
@@ -648,8 +607,8 @@ mod tests {
         ] {
             assert_eq!(
                 call(port, "GET", uri, "", &[]).await.0,
-                418,
-                "{uri} must reach TS"
+                503,
+                "{uri} is not this family's to answer"
             );
         }
         let denied = root.join("denied");
@@ -662,18 +621,12 @@ mod tests {
             &[("origin", "https://foreign.example")],
         )
         .await;
-        assert_eq!(status, 418);
-        assert_eq!(
-            serde_json::from_slice::<Value>(&reply).unwrap()["body"],
-            body
-        );
+        assert_eq!(status, 503);
+        assert_eq!(serde_json::from_slice::<Value>(&reply).unwrap()["route"], "POST /api/fs/mkdir");
         assert!(!denied.exists());
         let (status, _, reply) = call(port, "POST", "/api/fs/mkdir", "{bad", &[]).await;
-        assert_eq!(status, 418);
-        assert_eq!(
-            serde_json::from_slice::<Value>(&reply).unwrap()["body"],
-            "{bad"
-        );
+        assert_eq!(status, 503);
+        assert_eq!(serde_json::from_slice::<Value>(&reply).unwrap()["route"], "POST /api/fs/mkdir");
         let (status, headers, body) = call(port, "GET", "/client-route", "", &[]).await;
         assert_eq!(status, 200);
         assert_eq!(body, "<main>shell</main>");
@@ -682,7 +635,7 @@ mod tests {
             call(port, "GET", "/client-route", "", &[("if-none-match", "x")])
                 .await
                 .0,
-            418
+            503
         );
         let (status, headers, body) = call(port, "GET", "/browser-auth-sw.js", "", &[]).await;
         assert_eq!(status, 200);
@@ -697,7 +650,6 @@ mod tests {
         );
         assert_eq!(headers["cache-control"], "no-store");
         front_task.abort();
-        upstream_task.abort();
     }
 
     /// ACH-379: the refusals Rust answers under core=rust, each with TS's exact status and words, and

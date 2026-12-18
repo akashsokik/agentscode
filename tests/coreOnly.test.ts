@@ -267,7 +267,7 @@ for (const switches of [undefined, { core: 'rust' }, { core: 'rust', server: 'no
     }
     assert.match(out, /no TypeScript server behind the front door \(rust\.json: "server": "none"\)/);
     if (stale) {
-      assert.match(out, /ignoring TypeScript rollback because server\/index\.ts is absent/);
+      assert.match(out, /ignoring the TypeScript server in rust\.json: there is none any more/);
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, RUST_SWITCHES_FILE), 'utf8')), switches);
     }
     // No main started it and no TypeScript server writes the bridge token: the core does, as TypeScript would (ACH-476).

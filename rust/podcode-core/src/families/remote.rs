@@ -29,7 +29,6 @@
 //! one and the listener binds 127.0.0.1 in its place, so the suite can pair against it without
 //! touching a real network (ALL-D20). Anywhere else the variable is ignored and loopback is never bound.
 
-use crate::events::NoHooks;
 use crate::family::{Context, Family, Reply};
 use crate::proxy::{self, full, Body, BoxError, Front};
 use bytes::Bytes;
@@ -39,7 +38,7 @@ use hyper::{server::conn::http1, service::service_fn};
 use hyper_util::rt::TokioIo;
 use podcode_core::remote_control::{self, AdminAnswer, AdminRoute, Env, ListenFailure, Listener, RemoteControl, RETRY_MS};
 use podcode_core::remote_edge::{self, Binding, EdgeRequest, Identity, UpgradeRequest, UpgradeVerdict, Verdict, PAIR_BODY_LIMIT, PAIR_PATH, PROVE_PATH};
-use podcode_core::remote_forward::{internal_target, rewrite_headers, INTERNAL_PREFIX, USER_HEADER};
+use podcode_core::remote_forward::INTERNAL_PREFIX;
 use podcode_core::remote_local_network::{self, LocalNetworkCheck};
 use podcode_core::remote_routes::{check_bind_address, AddressKind, Socket};
 use podcode_core::remote_store::{os_entropy, system_clock, RemoteAccess};
@@ -154,7 +153,6 @@ fn empty(status: StatusCode) -> Response<Body> {
 pub struct Remote {
     me: Weak<Remote>,
     front: Weak<Front>,
-    upstream: u16,
     inner: Mutex<Inner>,
     check: Arc<LocalNetworkCheck>,
     loopback: Option<String>,
@@ -179,7 +177,6 @@ impl Remote {
         Arc::new_cyclic(|me| Remote {
             me: me.clone(),
             front: Arc::downgrade(front),
-            upstream: front.upstream,
             inner: Mutex::new(Inner { access, control: RemoteControl::new(), lan: Lan { remote: me.clone(), running: None, generation: 0 } }),
             check: Arc::new(check),
             loopback,
@@ -268,7 +265,7 @@ impl Remote {
         let fresh = remote_control::fresh_query(req.uri().query());
         let head = method == "HEAD";
         // express.json reads any JSON body before routing: what it would refuse, TypeScript refuses.
-        let body = match json_body(req, ctx.upstream).await {
+        let body = match json_body(req).await {
             Ok(body) => body,
             Err(answer) => return Ok(answer),
         };
@@ -285,38 +282,30 @@ impl Remote {
         Ok(admin_response(&answer, head))
     }
 
-    /// A device was revoked (remote.json written): end its connections and sockets here. Under core=rust
-    /// the core ends its terminals, tabs and waiting mail, and that is all (ACH-484). Under core=ts
-    /// TypeScript is told, and it ends its terminals and what else it holds for the device. A failure to
-    /// tell it is logged; the revoke stands (TypeScript's gate reads remote.json on every request).
+    /// A device was revoked (remote.json written): end its connections and sockets here; the core ends
+    /// its terminals, tabs and waiting mail, and that is all (ACH-484).
     fn revoked(&self, id: &str) {
         self.conns.lock().unwrap().close_device(id);
         let terminals = self.devices.revoked(id);
         let core = self.front.upgrade().and_then(|front| front.context.core().cloned());
         // Its tabs are handed back at once and its views close (BrowserStreams.deviceRevoked).
         if let Some(core) = &core { core.streams.device_revoked(core, id); }
-        let (upstream, key, id) = (self.upstream, self.key(), id.to_string());
+        let (key, id) = (self.key(), id.to_string());
         tokio::spawn(async move {
-            let Some(key) = key else { return };
-            // Under core=rust the core holds what the device had here (ACH-420): its terminals end, and
-            // what still waits for its agents is cancelled.
-            if let Some(core) = core {
-                use super::remote_device::call;
-                for terminal in terminals {
-                    end_terminal(&core, &key, &id, &terminal, "a revoked device's terminal").await;
-                }
-                let body = Bytes::from(json!({ "deviceId": id }).to_string());
-                let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
-                if cancelled.status() != StatusCode::NO_CONTENT {
-                    eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
-                }
-                // remoteServer.ts revokeDevice's other steps are the core's here: the device's sockets and
-                // HTTP connections closed above, its tabs (streams) and its conversation cap (devices).
-                return;
+            let (Some(key), Some(core)) = (key, core) else { return };
+            // The core holds what the device had here (ACH-420): its terminals end, and what still
+            // waits for its agents is cancelled.
+            use super::remote_device::call;
+            for terminal in terminals {
+                end_terminal(&core, &key, &id, &terminal, "a revoked device's terminal").await;
             }
-            if let Err(why) = typescript(upstream, &key, hyper::Method::POST, &format!("{INTERNAL_PREFIX}/revoked/{id}")).await.and_then(|(status, _)| if status == StatusCode::NO_CONTENT { Ok(()) } else { Err(format!("answered {status}")) }) {
-                eprintln!("[remote] TypeScript did not take the revoke of a device: {why}");
+            let body = Bytes::from(json!({ "deviceId": id }).to_string());
+            let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
+            if cancelled.status() != StatusCode::NO_CONTENT {
+                eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
             }
+            // remoteServer.ts revokeDevice's other steps are the core's here: the device's sockets and
+            // HTTP connections closed above, its tabs (streams) and its conversation cap (devices).
         });
     }
 
@@ -351,20 +340,13 @@ impl Remote {
 
     // ---- the LAN listener's requests --------------------------------------------------------------
 
-    /// Who answers a device. Under core=rust the core's own (core_identity); else TypeScript's
-    /// /identity, asked for each pairing or hello (remote_edge::needs_identity, ACH-481) and never
-    /// kept: TypeScript reads build.json on each hello (remoteServer.ts serverBuild), so a rebuild
-    /// while the server runs shows at once (ACH-471).
-    async fn identity(&self, key: &str) -> Result<Identity, String> {
-        if let Some(front) = self.front.upgrade().filter(|f| f.context.core().is_some()) {
-            return Ok(core_identity(front.context.assets.as_ref()));
+    /// Who answers a device: the core's own identity (core_identity), read on each pairing or hello
+    /// (remote_edge::needs_identity, ACH-481) and never kept, so a rebuild shows at once (ACH-471).
+    async fn identity(&self) -> Result<Identity, String> {
+        match self.front.upgrade().filter(|f| f.context.core().is_some()) {
+            Some(front) => Ok(core_identity(front.context.assets.as_ref())),
+            None => Err("identity: no core".into()),
         }
-        let (status, body) = typescript(self.upstream, key, hyper::Method::GET, &format!("{INTERNAL_PREFIX}/identity")).await?;
-        if status != StatusCode::OK {
-            return Err(format!("identity: {status}"));
-        }
-        let value: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-        Ok(Identity { machine: value["machine"].as_str().unwrap_or_default().to_string(), platform: value["platform"].as_str().unwrap_or_default().to_string(), server: value["server"].clone() })
     }
 
     async fn lan_request(self: Arc<Self>, lan: LanConn, req: Request<Incoming>) -> Result<Response<Body>, BoxError> {
@@ -376,7 +358,7 @@ impl Remote {
         let target = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".into());
         // Who answers, only for the answers that name it (pairing and hello; ACH-481).
         let identity = if remote_edge::needs_identity(&method, &target) {
-            match self.identity(&key).await {
+            match self.identity().await {
                 Ok(identity) => Some(identity),
                 Err(_) => return Ok(starting()),
             }
@@ -409,28 +391,18 @@ impl Remote {
             Ok(Verdict::Answer(answer)) => return Ok(edge_answer(answer)),
             Ok(Verdict::Forward(device)) => device,
         };
-        // The edge forwards nothing whose body it read (pairing and the proof are answered there).
-        let Some(mut req) = req else { return Ok(json_response(StatusCode::INTERNAL_SERVER_ERROR, true, &json!({ "error": "Server error." }), false)) };
+        // The edge passes on nothing whose body it read (pairing and the proof are answered there).
+        let Some(req) = req else { return Ok(json_response(StatusCode::INTERNAL_SERVER_ERROR, true, &json!({ "error": "Server error." }), false)) };
         self.conns.lock().unwrap().attach(lan.id, &device.id);
-        // Under core=rust the core serves the device itself; TypeScript holds only a boot copy (ACH-420).
-        if let Some(front) = self.front.upgrade() {
-            if let Some(core) = front.context.core().cloned() {
-                let caller = super::remote_device::Caller { core: &core, front: &front, key: &key, device: &device };
-                return Ok(self.devices.serve(caller, req).await);
-            }
-        }
-        if rewrite_headers(req.headers_mut(), &key, &device.id, self.upstream).is_err() {
-            return Ok(starting());
-        }
-        *req.uri_mut() = match internal_target(&target).parse() {
-            Ok(uri) => uri,
-            Err(_) => return Ok(json_response(StatusCode::NOT_FOUND, true, &json!({ "error": "Not found." }), false)),
-        };
-        Ok(proxy::forward(self.upstream, Arc::new(NoHooks), req).await)
+        // The core serves the device itself (ACH-420).
+        let Some(front) = self.front.upgrade() else { return Ok(starting()) };
+        let Some(core) = front.context.core().cloned() else { return Ok(proxy::not_served(&req)) };
+        let caller = super::remote_device::Caller { core: &core, front: &front, key: &key, device: &device };
+        Ok(self.devices.serve(caller, req).await)
     }
 
-    async fn lan_upgrade(&self, lan: LanConn, mut req: Request<Incoming>) -> Response<Body> {
-        let Some(key) = self.key() else { return refusal(StatusCode::SERVICE_UNAVAILABLE) };
+    async fn lan_upgrade(&self, lan: LanConn, req: Request<Incoming>) -> Response<Body> {
+        if self.key().is_none() { return refusal(StatusCode::SERVICE_UNAVAILABLE) }
         let target = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| "/".into());
         let text = |name: header::HeaderName| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
         let (host, origin, authorization, protocols) = (text(header::HOST), text(header::ORIGIN), text(header::AUTHORIZATION), text(header::SEC_WEBSOCKET_PROTOCOL));
@@ -444,54 +416,17 @@ impl Remote {
             Ok(UpgradeVerdict::Refuse(raw)) => return refusal(raw_status(&raw)),
             Ok(UpgradeVerdict::Forward { device, socket }) => (device, socket),
         };
-        // Under core=rust the feed and a terminal are the core's (ACH-427), and so is an agent's
-        // browser tab (ACH-451): only an agent's tab, within the device's limits, checked before the
-        // socket opens, as remoteServer.ts asks BrowserStreams.admit.
-        if let Some(front) = self.front.upgrade() {
-            if let Some(core) = front.context.core().cloned() {
-                if let Socket::Browser(tab) = &socket {
-                    if let Some(refused) = core.streams.admit(&core, tab, &device.id).await {
-                        return json_refusal(refused.status, &json!({ "error": refused.error, "code": refused.code }));
-                    }
-                }
-                return self.device_socket(&lan, req, front, core, device, socket).await;
+        // The feed and a terminal are the core's (ACH-427), and so is an agent's browser tab
+        // (ACH-451): only an agent's tab, within the device's limits, checked before the socket
+        // opens, as remoteServer.ts asks BrowserStreams.admit.
+        let Some(front) = self.front.upgrade() else { return refusal(StatusCode::SERVICE_UNAVAILABLE) };
+        let Some(core) = front.context.core().cloned() else { return refusal(StatusCode::SERVICE_UNAVAILABLE) };
+        if let Socket::Browser(tab) = &socket {
+            if let Some(refused) = core.streams.admit(&core, tab, &device.id).await {
+                return json_refusal(refused.status, &json!({ "error": refused.error, "code": refused.code }));
             }
         }
-        if rewrite_headers(req.headers_mut(), &key, &device.id, self.upstream).is_err() {
-            return refusal(StatusCode::SERVICE_UNAVAILABLE);
-        }
-        match internal_target(&target).parse() {
-            Ok(uri) => *req.uri_mut() = uri,
-            Err(_) => return refusal(StatusCode::NOT_FOUND),
-        }
-        let mut sender = match proxy::connect(self.upstream).await {
-            Ok(sender) => sender,
-            Err(response) => return response,
-        };
-        let client_side = hyper::upgrade::on(&mut req);
-        let mut response = match sender.send_request(req).await {
-            Ok(response) => response,
-            Err(_) => return refusal(StatusCode::BAD_GATEWAY),
-        };
-        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            return response.map(|body| body.map_err(BoxError::from).boxed_unsync());
-        }
-        // The joined sockets end when the device is revoked or the listener closes.
-        let cancel = self.conns.lock().unwrap().join(lan.generation, &device.id);
-        let upstream_side = hyper::upgrade::on(&mut response);
-        let me = self.me.clone();
-        tokio::spawn(async move {
-            let (Ok(client), Ok(upstream)) = tokio::join!(client_side, upstream_side) else { return };
-            let (mut client, mut upstream) = (TokioIo::new(client), TokioIo::new(upstream));
-            tokio::select! {
-                _ = tokio::io::copy_bidirectional(&mut client, &mut upstream) => {}
-                _ = cancel.1.notified() => {}
-            }
-            if let Some(remote) = me.upgrade() {
-                remote.conns.lock().unwrap().forget(cancel.0);
-            }
-        });
-        response.map(|body| body.map_err(BoxError::from).boxed_unsync())
+        self.device_socket(&lan, req, front, core, device, socket).await
     }
 
     /// A device's feed or terminal under core=rust (ACH-427): the handshake answered here, then the
@@ -639,13 +574,13 @@ fn local_origin(req: &Request<Incoming>, ctx: &Context) -> bool {
     let Some(origin) = req.headers().get(header::ORIGIN) else { return true };
     let Ok(origin) = origin.to_str() else { return false };
     let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    crate::core_runtime::router::local_origin(Some(origin), host, ctx.upstream, ctx.dev_web)
+    crate::core_runtime::router::local_origin(Some(origin), host, ctx.dev_web)
 }
 
 /// The JSON body as express.json reads it (any method, before routing): Ok(None) when there is none
 /// to read; Err: TypeScript's own answer, for a body it refuses (bad JSON, too large, an encoding or
 /// charset it does not take), which it gives before any route.
-async fn json_body(req: Request<Incoming>, upstream: u16) -> Result<Option<Value>, Response<Body>> {
+async fn json_body(req: Request<Incoming>) -> Result<Option<Value>, Response<Body>> {
     let media = req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(|t| t.to_string());
     let is_json = media.as_deref().is_some_and(|t| t.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));
     let has_body = req.headers().contains_key(header::TRANSFER_ENCODING) || req.headers().get(header::CONTENT_LENGTH).is_some_and(|v| v != "0");
@@ -667,17 +602,7 @@ async fn json_body(req: Request<Incoming>, upstream: u16) -> Result<Option<Value
             return Ok(Some(value));
         }
     }
-    Err(proxy::forward_buffered(upstream, parts, bytes).await)
-}
-
-/// A call to TypeScript's internal app with the user's key: its status and body.
-async fn typescript(upstream: u16, key: &str, method: hyper::Method, path: &str) -> Result<(StatusCode, Bytes), String> {
-    let mut sender = proxy::connect::<Full<Bytes>>(upstream).await.map_err(|_| "not answering".to_string())?;
-    let req = Request::builder().method(method).uri(path).header(header::HOST, format!("127.0.0.1:{upstream}")).header(USER_HEADER, key).body(Full::new(Bytes::new())).map_err(|e| e.to_string())?;
-    let response = tokio::time::timeout(Duration::from_secs(10), sender.send_request(req)).await.map_err(|_| "timed out".to_string())?.map_err(|e| e.to_string())?;
-    let status = response.status();
-    let body = response.into_body().collect().await.map_err(|e| e.to_string())?.to_bytes();
-    Ok((status, body))
+    Err(proxy::not_served_route(&parts.method, parts.uri.path()))
 }
 
 /// Ends one terminal a device opened, as the device itself would (DELETE /api/terminals/:id). One

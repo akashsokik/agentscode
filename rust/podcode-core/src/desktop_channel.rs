@@ -394,27 +394,26 @@ impl Client {
         }
         self.publish(json!({"type": USER_TOKEN_MESSAGE, "token": token})).await
     }
-    /// The user's key with the relay's own key (ACH-421): main passes the relay key to the server it
-    /// starts, over that server's stdin, and never adds it to its windows' requests, so only that
-    /// server can ask main, through the core's relay, to seal or open secrets.
+    /// The user's key, published to main. The relay key that went with it (ACH-421) was for a
+    /// TypeScript server behind the core, and went with that server (ACH-590).
     ///
     /// Main's acknowledgement carries its browser bridge token (ACH-476), which is returned: only a
-    /// key's shape, and neither of these two keys (every window sends the user's). A main from before
+    /// key's shape, and never the user's key (every window sends that). A main from before
     /// sends none, and a malformed one counts as none.
     ///
     /// It waits for main's answer as long as the channel is open (ACH-490), as the TypeScript server
     /// waits for main's first stdin line (server/desktopChannel.ts readDesktopLines): no key and no
     /// token, no core, and nothing binds meanwhile; main's end ([`Error::Closed`]) ends the wait.
     /// Main bounds the start itself (electron/coreSidecar.ts startCoreSidecar's timeout).
-    pub async fn publish_keys(&self, token: &str, relay_key: &str) -> Result<Option<String>, Error> {
-        if !hex64(token) || !hex64(relay_key) || token == relay_key {
+    pub async fn publish_key(&self, token: &str) -> Result<Option<String>, Error> {
+        if !hex64(token) {
             return Err(Error::InvalidFrame);
         }
-        let reply = self.ask(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key}), None).await?;
+        let reply = self.ask(json!({"type": USER_TOKEN_MESSAGE, "token": token}), None).await?;
         if reply.get("ok") != Some(&Value::Bool(true)) {
             return Err(Error::Refused);
         }
-        Ok(reply.get("bridgeToken").and_then(Value::as_str).filter(|b| hex64(b) && *b != token && *b != relay_key).map(String::from))
+        Ok(reply.get("bridgeToken").and_then(Value::as_str).filter(|b| hex64(b) && *b != token).map(String::from))
     }
     async fn publish(&self, payload: Value) -> Result<(), Error> {
         let reply = self.request(payload, SEAL_TIMEOUT).await?;
@@ -798,18 +797,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one() {
+    async fn publish_key_sends_the_user_key_alone_and_refuses_a_bad_one() {
         let (client, _incoming, _connection, mut peer) = pair(4096);
-        let (key, relay) = ("a".repeat(64), "b".repeat(64));
-        for (token, relay_key) in [(key.as_str(), "short"), (key.as_str(), key.as_str()), ("short", relay.as_str()), (key.as_str(), &"B".repeat(64)[..])] {
-            assert_eq!(client.publish_keys(token, relay_key).await.unwrap_err(), Error::InvalidFrame, "{token} {relay_key}");
+        let key = "a".repeat(64);
+        for token in ["short", &"B".repeat(64)[..]] {
+            assert_eq!(client.publish_key(token).await.unwrap_err(), Error::InvalidFrame, "{token}");
         }
         let c = client.clone();
-        let (k, r) = (key.clone(), relay.clone());
-        let task = tokio::spawn(async move { c.publish_keys(&k, &r).await });
+        let k = key.clone();
+        let task = tokio::spawn(async move { c.publish_key(&k).await });
         let sent = receive(&mut peer).await;
-        assert_eq!(sent.payload_value().unwrap(), json!({"type": USER_TOKEN_MESSAGE, "token": key, "relayKey": relay}));
-        assert!(!task.is_finished(), "not ready until main took them");
+        assert_eq!(sent.payload_value().unwrap(), json!({"type": USER_TOKEN_MESSAGE, "token": key}), "no relay key any more (ACH-590)");
+        assert!(!task.is_finished(), "not ready until main took it");
         answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true})).await;
         assert_eq!(task.await.unwrap().unwrap(), None, "a main from before ACH-476 hands no bridge token");
     }
@@ -818,14 +817,14 @@ mod tests {
     /// main's first stdin line; a main that goes away ends the wait with Closed, and nothing was taken.
     #[tokio::test]
     async fn publish_keys_waits_for_main_however_long_and_ends_with_the_channel() {
-        let (key, relay, bridge) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        let (key, bridge) = ("a".repeat(64), "c".repeat(64));
         // A slow main, and one that goes away without answering, side by side past the seal deadline.
         let (slow, _incoming, _connection, mut slow_main) = pair(4096);
-        let (k, r) = (key.clone(), relay.clone());
-        let waiting = tokio::spawn(async move { slow.publish_keys(&k, &r).await });
+        let k = key.clone();
+        let waiting = tokio::spawn(async move { slow.publish_key(&k).await });
         let (gone, _incoming2, _connection2, gone_main) = pair(4096);
-        let (k, r) = (key.clone(), relay.clone());
-        let leaving = tokio::spawn(async move { gone.publish_keys(&k, &r).await });
+        let k = key.clone();
+        let leaving = tokio::spawn(async move { gone.publish_key(&k).await });
         let sent = receive(&mut slow_main).await;
         tokio::time::sleep(SEAL_TIMEOUT + Duration::from_millis(500)).await;
         assert!(!waiting.is_finished(), "still waiting for main, past the seal deadline");
@@ -837,14 +836,14 @@ mod tests {
     }
 
     /// ACH-476: main's acknowledgement carries its browser bridge token; only a key's shape that is
-    /// neither the user's key nor the relay key counts.
+    /// is not the user's key counts.
     #[tokio::test]
     async fn publish_keys_returns_main_s_bridge_token_from_its_acknowledgement() {
-        let (key, relay, bridge) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
-        for (given, kept) in [(json!(bridge), Some(bridge.clone())), (json!(key), None), (json!(relay), None), (json!("C".repeat(64)), None), (json!("c".repeat(63)), None), (json!(7), None), (Value::Null, None)] {
+        let (key, bridge) = ("a".repeat(64), "c".repeat(64));
+        for (given, kept) in [(json!(bridge), Some(bridge.clone())), (json!(key), None), (json!("C".repeat(64)), None), (json!("c".repeat(63)), None), (json!(7), None), (Value::Null, None)] {
             let (client, _incoming, _connection, mut peer) = pair(4096);
-            let (k, r) = (key.clone(), relay.clone());
-            let task = tokio::spawn(async move { client.publish_keys(&k, &r).await });
+            let k = key.clone();
+            let task = tokio::spawn(async move { client.publish_key(&k).await });
             let sent = receive(&mut peer).await;
             answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true, "bridgeToken": given})).await;
             assert_eq!(task.await.unwrap().unwrap(), kept, "{given}");

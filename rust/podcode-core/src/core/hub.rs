@@ -222,7 +222,6 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
         struct Counting(AtomicUsize);
         impl crate::events::EventHooks for Counting {
-            fn active(&self) -> bool { true }
             fn patch_snapshot(&self, _frame: &mut serde_json::Value) -> bool { false }
             fn subscribe(&self) -> Option<tokio::sync::broadcast::Receiver<String>> { None }
             fn patches_event(&self, kind: &str) -> bool { kind == "terminals" }
@@ -244,7 +243,6 @@ mod tests {
     /// A family's part of this Mac's windows (ACH-389): what the machines family gives the core hub.
     struct Machines(tokio::sync::broadcast::Sender<String>);
     impl crate::events::EventHooks for Machines {
-        fn active(&self) -> bool { true }
         fn patch_snapshot(&self, frame: &mut serde_json::Value) -> bool {
             frame["data"]["agents"].as_array_mut().unwrap().push(json!({ "id": "mach_0a1b2c3d--r1" }));
             true

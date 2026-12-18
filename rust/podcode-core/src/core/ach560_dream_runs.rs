@@ -63,11 +63,11 @@ async fn rig(agents: Value) -> Rig {
         actor.boot(&mut store);
         drain(&mut actor, &mut store);
     }
-    let context = crate::family::Context::new(dir.path().to_path_buf(), 1, Some(KEY.into()));
+    let context = crate::family::Context::new(dir.path().to_path_buf(), Some(KEY.into()));
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { upstream: 1, hooks: Arc::new(crate::events::NoHooks), families: Vec::new(), context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { families: Vec::new(), context }))));
     Rig { actor, core, model, port, _dir: dir }
 }
 

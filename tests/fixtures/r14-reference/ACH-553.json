@@ -723,7 +723,7 @@
           "core_runtime::browser_bridge::tests::the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start",
           "core_runtime::browser_bridge::tests::the_newest_connection_wins_and_one_that_closes_fails_its_asks",
           "core_runtime::browser_bridge::tests::the_tabs_are_mains_last_word",
-          "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup",
+          "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted",
           "families::browser::tests::tabs_are_filtered_as_typescript_filters_them"
         ]
       },
@@ -736,7 +736,7 @@
             "core_runtime::browser_bridge::tests::an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer",
             "core_runtime::browser_bridge::tests::an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
             "core_runtime::browser_bridge::tests::the_newest_connection_wins_and_one_that_closes_fails_its_asks",
-            "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+            "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
           ]
         },
         {
@@ -747,7 +747,7 @@
             "core_runtime::browser_bridge::tests::an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer",
             "core_runtime::browser_bridge::tests::an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
             "core_runtime::browser_bridge::tests::the_newest_connection_wins_and_one_that_closes_fails_its_asks",
-            "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+            "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
           ]
         },
         {
@@ -758,7 +758,7 @@
             "core_runtime::browser_bridge::tests::an_ask_goes_to_main_with_its_id_and_comes_back_with_its_answer",
             "core_runtime::browser_bridge::tests::an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
             "core_runtime::browser_bridge::tests::the_newest_connection_wins_and_one_that_closes_fails_its_asks",
-            "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+            "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
           ]
         },
         {
@@ -773,7 +773,7 @@
           "fixture": "test('the socket token is private to the user, fresh each start, and checked in constant time', () => {",
           "cases": [
             "core_runtime::browser_bridge::tests::the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start",
-            "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+            "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
           ]
         },
         {
@@ -796,7 +796,7 @@
             "core_runtime::browser_bridge::tests::an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
             "core_runtime::browser_bridge::tests::the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start",
             "core_runtime::browser_bridge::tests::the_newest_connection_wins_and_one_that_closes_fails_its_asks",
-            "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+            "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
           ]
         },
         {
@@ -808,7 +808,7 @@
             "core_runtime::browser_bridge::tests::an_ask_main_leaves_unanswered_times_out_and_its_late_answer_is_not_the_cores",
             "core_runtime::browser_bridge::tests::the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start",
             "core_runtime::browser_bridge::tests::the_newest_connection_wins_and_one_that_closes_fails_its_asks",
-            "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+            "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
           ]
         },
         {
@@ -1634,7 +1634,6 @@
       "nativeCases": {
         "bin-podcode-core": [
           "tests::the_contract_key_counts_only_in_the_server_mode",
-          "tests::the_contract_upstream_counts_only_in_a_contract_run",
           "tests::the_parent_pipe_counts_only_in_a_contract_run"
         ],
         "test-contract_startup": [
@@ -1785,9 +1784,8 @@
       "retained": [],
       "nativeCases": {
         "bin-podcode-core": [
-          "core_runtime::browser_bridge::tests::a_handed_over_token_is_the_only_one_and_typescript_is_never_asked",
           "core_runtime::browser_bridge::tests::the_core_s_own_token_is_written_for_this_user_only_and_anew_each_start",
-          "core_runtime::browser_bridge::tests::with_no_typescript_server_and_no_token_the_bridge_refuses_without_a_lookup"
+          "core_runtime::browser_bridge::tests::only_the_token_handed_over_is_accepted"
         ]
       },
       "retired": [
@@ -2605,7 +2603,7 @@
           "desktop_channel::tests::eof_protocol_failure_and_owner_drop_fail_pending_requests",
           "desktop_channel::tests::publish_key_waits_for_ack_and_key_queries_are_delivered",
           "desktop_channel::tests::publish_keys_returns_main_s_bridge_token_from_its_acknowledgement",
-          "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one",
+          "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one",
           "desktop_channel::tests::publish_keys_waits_for_main_however_long_and_ends_with_the_channel",
           "desktop_channel::tests::raw_payload_keeps_ts_surrogates_without_poisoning_the_channel",
           "desktop_channel::tests::request_limit_and_inbox_overflow_are_bounded",
@@ -2625,7 +2623,7 @@
             "desktop_channel::tests::codec_rejects_bad_version_shape_utf8_truncation_and_oversize",
             "desktop_channel::tests::publish_key_waits_for_ack_and_key_queries_are_delivered",
             "desktop_channel::tests::publish_keys_returns_main_s_bridge_token_from_its_acknowledgement",
-            "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one",
+            "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one",
             "desktop_channel::tests::publish_keys_waits_for_main_however_long_and_ends_with_the_channel"
           ]
         },
@@ -2635,7 +2633,7 @@
           "cases": [
             "desktop_channel::tests::codec_rejects_bad_version_shape_utf8_truncation_and_oversize",
             "desktop_channel::tests::eof_protocol_failure_and_owner_drop_fail_pending_requests",
-            "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one"
+            "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one"
           ]
         },
         {
@@ -2652,7 +2650,7 @@
           "cases": [
             "desktop_channel::tests::publish_key_waits_for_ack_and_key_queries_are_delivered",
             "desktop_channel::tests::publish_keys_returns_main_s_bridge_token_from_its_acknowledgement",
-            "desktop_channel::tests::publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one",
+            "desktop_channel::tests::publish_key_sends_the_user_key_alone_and_refuses_a_bad_one",
             "desktop_channel::tests::publish_keys_waits_for_main_however_long_and_ends_with_the_channel"
           ]
         },

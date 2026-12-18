@@ -115,7 +115,10 @@ test('the command line: usage errors, and the npm scripts go through it', () => 
   assert.equal(scripts.test, 'node scripts/heavy.mjs suite -- npm run -s test:now --');
   assert.equal(scripts.typecheck, 'node scripts/heavy.mjs suite -- npm run -s typecheck:now --');
   assert.equal(scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now --');
-  assert.match(scripts['test:now'], /--test tests\/\*\.test\.ts/);
+  // npm test is the run without server/ (ACH-587): the script runs node --test over tests/*.test.ts, with the flags it is given.
+  assert.equal(scripts['test:now'], 'node scripts/test-without-server.mjs');
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'scripts', 'test-without-server.mjs'), 'utf8');
+  assert.match(runner, /'--test', \.\.\.process\.argv\.slice\(2\), \.\.\.native/);
 });
 
 test('flags given to npm test reach the real command: the wrapped scripts end with --', () => {
