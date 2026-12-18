@@ -8,8 +8,7 @@
  *   PODCODE_CONTRACT_TARGET = rust     (default) the compiled Rust server, no TS backend
  *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
  *                                       and PODCODE_CONTRACT_HOME for its data folder; no restart or stop
- *   The TypeScript target (ts) retired at R14 (ACH-579). Until every merge gate runs a podcode-core
- *   built after it, `ts` is read as `rust`, with one warning line.
+ *   The TypeScript target (ts) retired at R14 (ACH-579); naming it is an error (ACH-589).
  *
  * Every started server gets a run folder of its own (mkdtemp under the system temp folder; nothing
  * lists that folder, ALL-N39) holding:
@@ -47,7 +46,6 @@ import type { SuperState } from '../../shared/types.ts';
 export type TargetKind = 'inproc' | 'rust' | 'url';
 
 const KINDS: readonly TargetKind[] = ['inproc', 'rust', 'url'];
-let tsTargetNoted = false;
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
 export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
@@ -58,14 +56,7 @@ const START_BUDGET_MS = 60_000;
 const START_ATTEMPTS = 5;
 
 export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
-  let kind = env.PODCODE_CONTRACT_TARGET || 'rust';
-  // ACH-579: a merge gate in a podcode-core from before R14 still asks for the TypeScript target
-  // (merge_issue/check.rs). It runs on Rust; remove this once every gate is rebuilt.
-  if (kind === 'ts') {
-    if (!tsTargetNoted) console.warn('PODCODE_CONTRACT_TARGET=ts: the TypeScript target retired at R14 (ACH-579); running against the Rust core.');
-    tsTargetNoted = true;
-    kind = 'rust';
-  }
+  const kind = env.PODCODE_CONTRACT_TARGET || 'rust';
   if (!(KINDS as readonly string[]).includes(kind)) throw new Error(`PODCODE_CONTRACT_TARGET must be one of ${KINDS.join(', ')}; got ${kind}.`);
   return kind as TargetKind;
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE, strictFailure } from '../scripts/contract-core-report.mjs';
-import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
+import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, targetKind, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-340 (R11-2): the contract harness's core=rust mode and its coverage report, the progress view for
@@ -17,8 +17,9 @@ test('core kind: rust by default; explicit ts rollback; anything else refused', 
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust' }), 'rust');
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'inproc', PODCODE_CONTRACT_CORE: 'rust' }), /needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
-  // ACH-579: the TypeScript target retired at R14; until every merge gate is rebuilt, ts reads as rust.
-  assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
+  // ACH-579, ACH-589: the TypeScript target retired at R14, and every merge gate is rebuilt: ts is refused.
+  assert.throws(() => targetKind({ PODCODE_CONTRACT_TARGET: 'ts' }), /PODCODE_CONTRACT_TARGET must be one of inproc, rust, url; got ts\./);
+  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), /must be one of inproc, rust, url; got ts\./);
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'go' }), /ts or rust; got go/);
 });
 
