@@ -91,11 +91,6 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/server/
       - name: confirm the TypeScript backend is absent
         run: test ! -e server
       - name: node

@@ -12,9 +12,9 @@ launcher never selects a TS fallback. The historical `contract:record` command
 also remains an explicit TS reference operation until that retirement gate.
 
 Desktop and test typechecks share `tsconfig.node.json`; desktop compilation no
-longer includes the backend. `typecheck:rollback` checks the retained TS backend
-explicitly. `tsconfig.tests.json` preserves all test checking while R14-E ports
-or retires its remaining TS consumers. The test preload is the neutral preload
+longer includes the backend. `typecheck:rollback` checked the retained TS backend
+until ACH-587 deleted `server/` and `tsconfig.server.json` with it. `tsconfig.tests.json`
+covers all test checking. The test preload is the neutral preload
 from ACH-517. MCP generation no longer needs that preload at all (ACH-512).
 
 The desktop bundler rejects resolved modules under `server/`, even when imported
