@@ -41,18 +41,29 @@ impl Trace {
     }
 }
 
+/// One per call in this process: the clock here ticks in microseconds, so two folders made close
+/// together would otherwise get the same name (ACH-583).
+static FOLDERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn folder_number() -> usize {
+    FOLDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 async fn replay(name: &str, options: Scenario<'_>) -> Trace {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/antigravity");
     let dir = std::env::temp_dir().join(format!(
-        "ach560-{name}-{}-{}",
+        "ach560-{name}-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .as_nanos(),
+        folder_number()
     ));
     std::fs::create_dir(&dir).unwrap();
     let log = dir.join("requests.jsonl");
+    // The fake agy only appends to this file: under load the initialize timeout can end it before it
+    // has made the file, so it is there from the start (Rhea, ACH-583 review).
+    std::fs::write(&log, "").unwrap();
     let fake = fixtures.join("fake-agy.mjs");
     #[cfg(windows)]
     let fake = {

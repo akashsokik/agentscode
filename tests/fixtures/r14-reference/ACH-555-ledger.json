@@ -2960,423 +2960,423 @@
           "column": 22,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.rejects(h.manager[operation](agent.id), /still alive/)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 167,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(scope.accepting, false)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 168,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(m.runnerFor(agent), scope, 'runnerFor must not replace a failed scope')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 169,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.throws(() => h.manager.send(agent.id, 'unsafe replacement'), closingConflict)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 170,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.doesNotThrow(() => m.promptSentBack(sentBackIssue(agent.id), 'Reviewer', 'Try again.'))",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 171,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(m.switchWaiters.has(agent.id), false, 'no callbacks retained behind a permanently failed gate')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 172,
           "column": 41,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.rejects(h.manager.remove(agent.id), /still alive/)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 173,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(m.runners.get(agent.id), scope, 'failed removal must not release ownership')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 174,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(h.store.agents.has(agent.id), true)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 175,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(old.closed, false)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 176,
           "column": 7,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.equal(h.runners.get(agent.id)?.length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 177,
           "column": 23,
           "test": "'manager retains failed stop/session teardown ownership, rejects repeated removal and blocks replacement starts'",
           "source": "assert.rejects(h.manager.shutdown(), /still alive/)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the injected failed stop/newSession disposal, runnerFor identity, switchWaiter release, repeated remove and shutdown assertions. The native scoped gate port does not observe manager ownership or a deliberately rejected provider teardown; deleting these would drop those lifecycle guarantees."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 194,
           "column": 5,
           "test": "'a fire-and-forget redirect catches teardown rejection and fails closed'",
           "source": "assert.deepEqual(logged.mock.calls.map(call => call.arguments), [['[runner] redirected turn could not stop:', error]])",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the fire-and-forget redirect failure fixture: it injects a provider rejection and captures the precise console error, error status and retained provider count. The native scoped-only port does not exercise the manager redirect callback."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 195,
           "column": 5,
           "test": "'a fire-and-forget redirect catches teardown rejection and fails closed'",
           "source": "assert.equal(m.runners.get(agent.id)?.accepting, false)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the fire-and-forget redirect failure fixture: it injects a provider rejection and captures the precise console error, error status and retained provider count. The native scoped-only port does not exercise the manager redirect callback."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 196,
           "column": 5,
           "test": "'a fire-and-forget redirect catches teardown rejection and fails closed'",
           "source": "assert.equal(agent.status, 'error', 'the running task reports failure instead of remaining working')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the fire-and-forget redirect failure fixture: it injects a provider rejection and captures the precise console error, error status and retained provider count. The native scoped-only port does not exercise the manager redirect callback."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 197,
           "column": 5,
           "test": "'a fire-and-forget redirect catches teardown rejection and fails closed'",
           "source": "assert.throws(() => h.manager.send(agent.id, 'unsafe replacement'), closingConflict)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the fire-and-forget redirect failure fixture: it injects a provider rejection and captures the precise console error, error status and retained provider count. The native scoped-only port does not exercise the manager redirect callback."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 198,
           "column": 5,
           "test": "'a fire-and-forget redirect catches teardown rejection and fails closed'",
           "source": "assert.equal(h.runners.get(agent.id)?.length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the fire-and-forget redirect failure fixture: it injects a provider rejection and captures the precise console error, error status and retained provider count. The native scoped-only port does not exercise the manager redirect callback."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 199,
           "column": 21,
           "test": "'a fire-and-forget redirect catches teardown rejection and fails closed'",
           "source": "assert.rejects(h.manager.shutdown(), /still alive/)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the fire-and-forget redirect failure fixture: it injects a provider rejection and captures the precise console error, error status and retained provider count. The native scoped-only port does not exercise the manager redirect callback."
+          "disposition": "retired-by-design",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The TypeScript provider's dispose() could reject (\"still alive\") and the manager then kept the failed scope for good. The native provider has no rejecting disposal: core/turns.rs settles a disposal only when the engine host process has exited (Event::Disposed, always Ok), and until then the scope takes nothing. That state, a provider that has not exited, is what the cited test and a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it assert: sends, removals and new sessions are refused and PodCode's own prompts wait. The injected rejection, the console line and the error status it produced have no native caller."
         },
         {
           "line": 218,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(h.runners.get(agent.id)?.length, 1, 'internal starts wait for confirmed exit')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 219,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(m.runners.get(agent.id), scope, 'the disposing scope stays owned')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 220,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.throws(() => h.manager.send(agent.id, 'racing user task'), closingConflict)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 221,
           "column": 11,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.rejects(h.manager.remove(agent.id), closingConflict)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 222,
           "column": 11,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.rejects(h.manager.newSession(agent.id), closingConflict)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 227,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.notEqual(next, old)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 228,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(old.closed, true)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 229,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(h.runners.get(agent.id)?.length, 2)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 230,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(next.sent.length, 1, 'deferred prompt starts once')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 231,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.match(next.sent[0].text, /Reviewer reviewed RES-1/)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 232,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(agent.sessionId, null, 'state was reset before the new turn')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 233,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(agent.status, 'working', 'newSession did not reset the new turn underneath it')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 234,
           "column": 5,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.equal(m.runners.get(agent.id)?.busy, true, 'replacement is tracked, not orphaned')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 240,
           "column": 3,
           "test": "'newSession defers internal prompts until disposal and retains the replacement for shutdown; concurrent removal is refused'",
           "source": "assert.ok(h.runners.get(agent.id)?.every(r => r.closed), 'shutdown closes every provider that started')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the delayed-disposal manager fixture. It verifies internal prompts wait, concurrent reset/remove conflicts, new-session identity, replacement ownership and shutdown, none of which follows from a passing ScopedRunner unit alone."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once",
+          "reason": "The turn loop with a provider whose host process has not exited: the same refusals while it waits, then the fresh session and the deferred prompt started once on a provider the loop owns. Shutdown closing every provider is the loop's own (Loop::run ends its providers); the test asserts the old provider is gone and one replacement is held."
         },
         {
           "line": 257,
           "column": 5,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.equal(h.runners.get(agent.id)?.length, 1, 'no provider starts alongside disposal')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 258,
           "column": 5,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.equal(m.runners.get(agent.id), scope)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 259,
           "column": 11,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.rejects(h.manager.newSession(agent.id), closingConflict)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 263,
           "column": 5,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.equal(h.store.agents.has(agent.id), false)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 264,
           "column": 5,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.equal(m.runners.has(agent.id), false)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 265,
           "column": 5,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.equal(h.runners.get(agent.id)?.length, 1, 'nothing starts after removal either')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 271,
           "column": 3,
           "test": "'removal forbids internal SuperAgent updates while disposing and cannot leave an orphan provider'",
           "source": "assert.ok(h.runners.get(agent.id)?.every(r => r.closed))",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the removal-versus-wake race with disposal deliberately suspended. The manager ownership and orphan-provider assertions need a native turn-loop disposal seam before this reference can be removed."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it",
+          "reason": "The turn loop with a SuperAgent's provider that has not exited: an update starts nothing, a new session is refused, and after the exit the agent is gone with no provider left or started."
         },
         {
           "line": 284,
           "column": 5,
           "test": "'a healthy provider-closed callback releases the scope so the next turn can start normally'",
           "source": "assert.equal(managerState(h.manager).runners.has(agent.id), false)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the healthy provider-closed callback case: the provider invokes the manager callback and a subsequent send must acquire a new scope. The native scoped gate tests do not currently assert that manager callback wiring."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::a healthy provider-closed callback releases the scope so the next turn can start normally",
+          "reason": "The stand-in CLI is ended between turns; the next turn runs in a new process and the agent is not in error."
         },
         {
           "line": 286,
           "column": 5,
           "test": "'a healthy provider-closed callback releases the scope so the next turn can start normally'",
           "source": "assert.notEqual(h.runner(agent.id), old)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the healthy provider-closed callback case: the provider invokes the manager callback and a subsequent send must acquire a new scope. The native scoped gate tests do not currently assert that manager callback wiring."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::a healthy provider-closed callback releases the scope so the next turn can start normally",
+          "reason": "The stand-in CLI is ended between turns; the next turn runs in a new process and the agent is not in error."
         },
         {
           "line": 287,
           "column": 5,
           "test": "'a healthy provider-closed callback releases the scope so the next turn can start normally'",
           "source": "assert.equal(h.runner(agent.id).sent[0].text, 'two')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain the healthy provider-closed callback case: the provider invokes the manager callback and a subsequent send must acquire a new scope. The native scoped gate tests do not currently assert that manager callback wiring."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::a healthy provider-closed callback releases the scope so the next turn can start normally",
+          "reason": "The stand-in CLI is ended between turns; the next turn runs in a new process and the agent is not in error."
         },
         {
           "line": 292,
           "column": 3,
           "test": "'manager retires errors immediately, reuses saved sessions and reclaims successful idle providers'",
           "source": "assert.equal(IDLE_PROCESS_MS, 120_000, 'two minute warm-process window')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain manager error retirement, saved-session reuse and the idle-provider timer assertions. These measure the manager lifecycle across multiple turns, beyond the native scope-only replacement in this slice."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/turns_tests.rs::an_idle_provider_is_kept_warm_for_two_minutes",
+          "reason": "The constant is core/turns.rs IDLE_PROCESS_MS."
         },
         {
           "line": 302,
           "column": 5,
           "test": "'manager retires errors immediately, reuses saved sessions and reclaims successful idle providers'",
           "source": "assert.equal(first.closed, true, 'failed process is not kept warm')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain manager error retirement, saved-session reuse and the idle-provider timer assertions. These measure the manager lifecycle across multiple turns, beyond the native scope-only replacement in this slice."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::the core retires errors immediately, reuses saved sessions and reclaims successful idle providers",
+          "reason": "On the native core with the idle close shortened (PODCODE_CONTRACT_IDLE_MS): process ids and session ids of the stand-in CLI."
         },
         {
           "line": 303,
           "column": 5,
           "test": "'manager retires errors immediately, reuses saved sessions and reclaims successful idle providers'",
           "source": "assert.equal(h.store.agents.get(agent.id)?.sessionId, 'saved-session')",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain manager error retirement, saved-session reuse and the idle-provider timer assertions. These measure the manager lifecycle across multiple turns, beyond the native scope-only replacement in this slice."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::the core retires errors immediately, reuses saved sessions and reclaims successful idle providers",
+          "reason": "On the native core with the idle close shortened (PODCODE_CONTRACT_IDLE_MS): process ids and session ids of the stand-in CLI."
         },
         {
           "line": 306,
           "column": 5,
           "test": "'manager retires errors immediately, reuses saved sessions and reclaims successful idle providers'",
           "source": "assert.notEqual(second, first)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain manager error retirement, saved-session reuse and the idle-provider timer assertions. These measure the manager lifecycle across multiple turns, beyond the native scope-only replacement in this slice."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::the core retires errors immediately, reuses saved sessions and reclaims successful idle providers",
+          "reason": "On the native core with the idle close shortened (PODCODE_CONTRACT_IDLE_MS): process ids and session ids of the stand-in CLI."
         },
         {
           "line": 310,
           "column": 5,
           "test": "'manager retires errors immediately, reuses saved sessions and reclaims successful idle providers'",
           "source": "assert.notEqual(h.runner(agent.id), second)",
-          "disposition": "retained-reference",
-          "target": "tests/providerResources.test.ts",
-          "reason": "Retain manager error retirement, saved-session reuse and the idle-provider timer assertions. These measure the manager lifecycle across multiple turns, beyond the native scope-only replacement in this slice."
+          "disposition": "native-contract",
+          "target": "tests/providerResources.test.ts::the core retires errors immediately, reuses saved sessions and reclaims successful idle providers",
+          "reason": "On the native core with the idle close shortened (PODCODE_CONTRACT_IDLE_MS): process ids and session ids of the stand-in CLI."
         }
       ]
     },
@@ -6857,81 +6857,81 @@
           "column": 5,
           "test": "shared fixture/helper",
           "source": "assert.ok(result.ok)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "The pairing is asserted in pairDevice (201 from POST /api/remote/pair on the native listener)."
         },
         {
           "line": 91,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.equal(sent.status, 202, JSON.stringify(sent.body))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 93,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.match(prompt, new RegExp(`^- @Ada: the agent Ada \\\\(agent id ${h.ada.id},`, 'm'))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 95,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.match(context, /@Ada/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 96,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.doesNotMatch(context, /Zed|Studio|studio-site/, 'nothing about the third machine, even picked by id')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 98,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.deepEqual(entry.mentions?.map(m => m.id), [h.ada.id])",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 102,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.equal(created.status, 201, JSON.stringify(created.body))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 104,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.doesNotMatch(first, /agent id mach_/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 109,
           "column": 5,
           "test": "'a paired device\\'s message names this machine\\'s agents, never a third machine\\'s; this machine\\'s own windows still can'",
           "source": "assert.match(h.runners.get(h.ada.id)!.sent[0].text, new RegExp(`^- @Zed: the agent Zed \\\\(agent id ${zed.id}, Developer, project studio-site at /Users/studio/site\\\\)\\\\.$`, 'm'))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the paired-device mention fixture with an injected third machine. It distinguishes local-only agent/project prompt context from the host window context; the two-native-core mail tests do not provide a third-machine mention source."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a paired device's message names this machine's agents, never a third machine's; this machine's own windows still can",
+          "reason": "Two native cores: this machine with remote access on, paired with a third machine whose agent Mo and project app its own windows can mention. A raw device paired with this machine sends the message."
         },
         {
           "line": 120,
@@ -6965,126 +6965,126 @@
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.ok(NEW_CONVERSATIONS.max >= 10 && NEW_CONVERSATIONS.windowMs >= 60_000, 'the default leaves room for real work')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/families/remote_device_tests.rs::the_cap_counts_each_devices_new_conversations_inside_its_window",
+          "reason": "The injected clock and the two-a-minute window: the wait left in the window (50 s), the refusal's text, another device's own count and the window passing are asserted on DeviceApp's cap with given times. The shipped limits are asserted there too."
         },
         {
           "line": 138,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(first.status, 201, JSON.stringify(first.body))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 139,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal((await h.call('POST', '/api/remote/messages', one.token, body('m2'))).status, 201)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 142,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(third.status, 429)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 143,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(third.body.code, 'too-many-conversations')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 144,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(third.headers['retry-after'], '50')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/families/remote_device_tests.rs::the_cap_counts_each_devices_new_conversations_inside_its_window",
+          "reason": "The injected clock and the two-a-minute window: the wait left in the window (50 s), the refusal's text, another device's own count and the window passing are asserted on DeviceApp's cap with given times. The shipped limits are asserted there too."
         },
         {
           "line": 145,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.match(third.body.error, /at most 2 every minute\\. Answers still go through\\. Try again in 50 s\\./)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/families/remote_device_tests.rs::the_cap_counts_each_devices_new_conversations_inside_its_window",
+          "reason": "The injected clock and the two-a-minute window: the wait left in the window (50 s), the refusal's text, another device's own count and the window passing are asserted on DeviceApp's cap with given times. The shipped limits are asserted there too."
         },
         {
           "line": 146,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.doesNotMatch(third.body.error, /\\bMac\\b/, 'machine, not Mac (ACH-D146)')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 147,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(h.store.messages.filter(m => m.remote?.clientId === 'm3').length, 0, 'nothing kept')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 151,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(retry.status, 201)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 152,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(retry.body.id, first.body.id)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 157,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal(back.status, 201, JSON.stringify(back.body))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 159,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal((await h.call('POST', '/api/remote/messages', two.token, body('m1'))).status, 201)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "native-contract",
+          "target": "tests/remoteHardening.test.ts::a device starts at most so many conversations with this machine's agents; answers, retries and other devices go through",
+          "reason": "On the native core with the shipped cap (30 every 10 minutes): the 31st start is 429 with its code, Retry-After and text, nothing of it is kept, a retry is the same message, an answer and another device go through. The window's clock is the Rust test the_cap_counts_each_devices_new_conversations_inside_its_window."
         },
         {
           "line": 162,
           "column": 5,
           "test": "'a device starts at most so many conversations with this machine\\'s agents; answers, retries and other devices go through'",
           "source": "assert.equal((await h.call('POST', '/api/remote/messages', one.token, body('m5'))).status, 201)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteHardening.test.ts",
-          "reason": "Retain the rate-limit clock and configurable two-conversation window fixture, including per-device isolation, replies, retries and expiry. The native DeviceApp exposes fixed limits and a wall clock; no equivalent boundary-clock test was established in this slice."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/families/remote_device_tests.rs::the_cap_counts_each_devices_new_conversations_inside_its_window",
+          "reason": "The injected clock and the two-a-minute window: the wait left in the window (50 s), the refusal's text, another device's own count and the window passing are asserted on DeviceApp's cap with given times. The shipped limits are asserted there too."
         }
       ]
     },
@@ -7357,9 +7357,9 @@
           "column": 5,
           "test": "shared fixture/helper",
           "source": "assert.ok(result.ok)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain this fixture assertion while the case-specific reference tests below still use its TypeScript error, Git command, pairing or approval helper. It validates that setup/error path; it is not an unmatched deletion."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "The pairing is asserted in pairDevice (201 from POST /api/remote/pair on the native listener)."
         },
         {
           "line": 139,
@@ -7753,531 +7753,531 @@
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.equal(listed.find(a => a.id === ns(mini.ada.id))?.canMessage, false)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 251,
           "column": 11,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.rejects(tool('send_message', { to_agent_id: ns(mini.ada.id), text: 'hi' }), /older PodCode whose agents cannot take messages from another machine/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 258,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.equal(listed.find(a => a.id === ns(sup.id))?.canMessage, false)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 259,
           "column": 11,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.rejects(tool('send_message', { to_agent_id: ns(sup.id), text: 'hi' }), /SuperAgent; it takes messages only from agents on its own machine/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 261,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.equal((direct as { status?: number }).status, 403)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 262,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.match((direct as Error).message, /takes messages only from agents on its own machine/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 265,
           "column": 11,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.rejects(tool('send_message', { to_agent_id: ns('nobody'), text: 'hi' }), /No agent with that id/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 272,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.deepEqual(mini.manager.peerPending(device).map(m => m.id), [answer.id])",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 275,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.equal(waiting.status, 'queued')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 277,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.equal(mini.store.messages.find(m => m.id === answer.id)?.status, 'cancelled')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 278,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.deepEqual(mini.manager.peerPending(device), [])",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 279,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.equal(mini.store.messages.find(m => m.id === waiting.id)?.status, 'cancelled', 'its backlog never starts a turn')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 282,
           "column": 5,
           "test": "'a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here'",
           "source": "assert.ok(!ada.sent.some(x => x.text.includes('Ping again')))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain explicit capability downgrade, remote SuperAgent refusal and revocation of queued/outgoing mail while collection is stopped. These assertions need a controlled disconnected collector and an older-peer capability fixture, beyond the successful two-native-core conversation ports."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::a Mac that is gone, removed this Mac or runs an older PodCode gives a clear error; its SuperAgent takes no mail from here",
+          "reason": "Two native cores. The older peer is the harness proxy rewriting the hello's capabilities; the mini's own refusal of mail for its SuperAgent, and the mail cancelled by a revoke while nothing collects, are asked by a raw device paired with the mini, whose mail no connector collects."
         },
         {
           "line": 292,
           "column": 11,
           "test": "'revoked and unreachable: the agent is told why, nothing is kept as sent'",
           "source": "assert.rejects(tool('send_message', { to_agent_id: ns(mini.ada.id), text: 'still there?' }), /no longer accepts this machine|refused this device/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain revoked/unreachable send failure state and no-sent-message assertions. The native success-path peer fixture does not reproduce both revocation and transport-loss branches with the same local state checks."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::revoked and unreachable: the agent is told why, nothing is kept as sent",
+          "reason": "Two native cores. The mini drops the laptop's connections as it revokes it, so the test waits for the laptop to learn it was revoked before it sends; unreachable is the mini stopped."
         },
         {
           "line": 293,
           "column": 5,
           "test": "'revoked and unreachable: the agent is told why, nothing is kept as sent'",
           "source": "assert.equal(laptop.machines.list()[0].state, 'revoked')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain revoked/unreachable send failure state and no-sent-message assertions. The native success-path peer fixture does not reproduce both revocation and transport-loss branches with the same local state checks."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::revoked and unreachable: the agent is told why, nothing is kept as sent",
+          "reason": "Two native cores. The mini drops the laptop's connections as it revokes it, so the test waits for the laptop to learn it was revoked before it sends; unreachable is the mini stopped."
         },
         {
           "line": 294,
           "column": 5,
           "test": "'revoked and unreachable: the agent is told why, nothing is kept as sent'",
           "source": "assert.equal(laptop.store.messages.filter(m => m.toAgentId === ns(mini.ada.id)).length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain revoked/unreachable send failure state and no-sent-message assertions. The native success-path peer fixture does not reproduce both revocation and transport-loss branches with the same local state checks."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::revoked and unreachable: the agent is told why, nothing is kept as sent",
+          "reason": "Two native cores. The mini drops the laptop's connections as it revokes it, so the test waits for the laptop to learn it was revoked before it sends; unreachable is the mini stopped."
         },
         {
           "line": 296,
           "column": 5,
           "test": "'revoked and unreachable: the agent is told why, nothing is kept as sent'",
           "source": "assert.equal(listed.find(a => a.id === ns(mini.ada.id))?.canMessage, false)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain revoked/unreachable send failure state and no-sent-message assertions. The native success-path peer fixture does not reproduce both revocation and transport-loss branches with the same local state checks."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::revoked and unreachable: the agent is told why, nothing is kept as sent",
+          "reason": "Two native cores. The mini drops the laptop's connections as it revokes it, so the test waits for the laptop to learn it was revoked before it sends; unreachable is the mini stopped."
         },
         {
           "line": 304,
           "column": 11,
           "test": "'revoked and unreachable: the agent is told why, nothing is kept as sent'",
           "source": "assert.rejects(second.tool('send_message', { to_agent_id: second.ns(second.mini.ada.id), text: 'hello?' }), /cannot be reached|Nothing answers|did not answer|not connected yet/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain revoked/unreachable send failure state and no-sent-message assertions. The native success-path peer fixture does not reproduce both revocation and transport-loss branches with the same local state checks."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::revoked and unreachable: the agent is told why, nothing is kept as sent",
+          "reason": "Two native cores. The mini drops the laptop's connections as it revokes it, so the test waits for the laptop to learn it was revoked before it sends; unreachable is the mini stopped."
         },
         {
           "line": 305,
           "column": 5,
           "test": "'revoked and unreachable: the agent is told why, nothing is kept as sent'",
           "source": "assert.equal(second.laptop.store.messages.filter(m => m.toAgentId === second.ns(second.mini.ada.id)).length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain revoked/unreachable send failure state and no-sent-message assertions. The native success-path peer fixture does not reproduce both revocation and transport-loss branches with the same local state checks."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::revoked and unreachable: the agent is told why, nothing is kept as sent",
+          "reason": "Two native cores. The mini drops the laptop's connections as it revokes it, so the test waits for the laptop to learn it was revoked before it sends; unreachable is the mini stopped."
         },
         {
           "line": 318,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(first.status, 201, JSON.stringify(first.body))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 319,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(first.body.fromAgentId, peerId(one.id, 'lee'))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 321,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(again.body.id, first.body.id, 'a retry is the same message')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 322,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(mini.store.messages.filter(m => m.remote?.clientId === 'm-1').length, 1)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 325,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.notEqual(other.body.id, first.body.id)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 326,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(other.body.fromAgentId, peerId(two.id, 'lee'))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 329,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal((await remoteCall(mini.port, 'POST', '/api/remote/messages', one.token, { ...body, id: 'm-2', from: 'x' })).status, 400)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 331,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(spoof.status, 201)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 332,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(spoof.body.fromAgentId, peerId(one.id, `remote:${two.id}:lee`), 'always the token\\'s device')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 337,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.deepEqual((await remoteCall(mini.port, 'GET', '/api/remote/messages/pending', two.token)).body, [])",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 338,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal((await remoteCall(mini.port, 'POST', `/api/remote/messages/${answer.id}/collected`, two.token, {})).status, 404)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 340,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(hijack.status, 403)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 342,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.ok(!state.messages.some(m => m.text === 'Only for laptop one.' || m.text === 'From laptop one.'))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 343,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.ok(state.messages.some(m => m.text === 'From laptop two.'))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 344,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.ok(!state.conversations.some(c => c.startedBy.startsWith(`remote:${one.id}:`)))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 345,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(remoteEvent({ type: 'message', message: answer }, two.id), null)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/remote_routes_tests.rs",
+          "reason": "remote_event and remote_snapshot replay the TypeScript functions' golden cases, per device and with none. Beside them, tests/remoteMessaging.test.ts asserts over HTTP that each device's /api/state holds only its own mail."
         },
         {
           "line": 346,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.ok(remoteEvent({ type: 'message', message: answer }, one.id))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/remote_routes_tests.rs",
+          "reason": "remote_event and remote_snapshot replay the TypeScript functions' golden cases, per device and with none. Beside them, tests/remoteMessaging.test.ts asserts over HTTP that each device's /api/state holds only its own mail."
         },
         {
           "line": 347,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(remoteSnapshot(mini.manager.snapshot()).messages.some(m => m.text === 'From laptop two.'), false, 'no device: no device mail')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "existing-native",
+          "target": "rust/podcode-core/src/remote_routes_tests.rs",
+          "reason": "remote_event and remote_snapshot replay the TypeScript functions' golden cases, per device and with none. Beside them, tests/remoteMessaging.test.ts asserts over HTTP that each device's /api/state holds only its own mail."
         },
         {
           "line": 350,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.deepEqual(((await remoteCall(mini.port, 'GET', '/api/remote/messages/pending', one.token)).body as PeerMessage[]).map(m => m.id), [answer.id])",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 351,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal((await remoteCall(mini.port, 'POST', `/api/remote/messages/${answer.id}/collected`, one.token, {})).body.status, 'delivered')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 352,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.deepEqual((await remoteCall(mini.port, 'GET', '/api/remote/messages/pending', one.token)).body, [])",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 355,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(back.status, 201, JSON.stringify(back.body))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 356,
           "column": 5,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.equal(back.body.conversationId, first.body.conversationId)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 358,
           "column": 11,
           "test": "'the mini: a retry is the same message, answers only to what was sent this device, and no device sees another\\'s mail'",
           "source": "assert.rejects(mini.manager.commsTool(ada.ctx.commsToken!, 'send_message', { to_agent_id: peerId(one.id, 'lee'), text: 'Hello first.' }), /answered from here, not messaged first/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the direct mini-side peer API authorization matrix: duplicate request ids, target/thread binding, device separation, receipt visibility and collected status. The native golden covers selected retries, not every original vector in this matrix."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the mini: a retry is the same message, answers only to what was sent this device, and no device sees another's mail",
+          "reason": "One native core and two raw paired devices, the same requests and the same order. What was read from the Store is read from /api/state."
         },
         {
           "line": 369,
           "column": 5,
           "test": "'the laptop takes only answers to what its agents sent there'",
           "source": "assert.equal(laptop.manager.receivePaired(machine, base), 'cancelled', 'not an answer')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain forged laptop-side reply rejection for unrelated machine, sender, target and missing conversation. The native golden covers several receive errors, but these exact cross-machine binding vectors were not all matched."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/comms_tests.rs::a_paired_machines_mail_that_answers_nothing_sent_there_is_cancelled_and_not_kept",
+          "reason": "The same forged messages given to Comms::paired_receive: not an answer, an answer to nothing sent, one for another agent (with and without a real original), and nothing of them kept."
         },
         {
           "line": 370,
           "column": 5,
           "test": "'the laptop takes only answers to what its agents sent there'",
           "source": "assert.equal(laptop.manager.receivePaired(machine, { ...base, id: 'x2', replyTo: 'nothing' }), 'cancelled', 'an answer to nothing sent')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain forged laptop-side reply rejection for unrelated machine, sender, target and missing conversation. The native golden covers several receive errors, but these exact cross-machine binding vectors were not all matched."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/comms_tests.rs::a_paired_machines_mail_that_answers_nothing_sent_there_is_cancelled_and_not_kept",
+          "reason": "The same forged messages given to Comms::paired_receive: not an answer, an answer to nothing sent, one for another agent (with and without a real original), and nothing of them kept."
         },
         {
           "line": 372,
           "column": 5,
           "test": "'the laptop takes only answers to what its agents sent there'",
           "source": "assert.equal(laptop.manager.receivePaired(machine, { ...base, id: 'x3', toAgentId: peerId(device, other.id) }), 'cancelled')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain forged laptop-side reply rejection for unrelated machine, sender, target and missing conversation. The native golden covers several receive errors, but these exact cross-machine binding vectors were not all matched."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/comms_tests.rs::a_paired_machines_mail_that_answers_nothing_sent_there_is_cancelled_and_not_kept",
+          "reason": "The same forged messages given to Comms::paired_receive: not an answer, an answer to nothing sent, one for another agent (with and without a real original), and nothing of them kept."
         },
         {
           "line": 373,
           "column": 5,
           "test": "'the laptop takes only answers to what its agents sent there'",
           "source": "assert.equal(laptop.store.messages.filter(m => m.id.startsWith(ns('x'))).length, 0)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain forged laptop-side reply rejection for unrelated machine, sender, target and missing conversation. The native golden covers several receive errors, but these exact cross-machine binding vectors were not all matched."
+          "disposition": "ported-native-unit",
+          "target": "rust/podcode-core/src/core/comms_tests.rs::a_paired_machines_mail_that_answers_nothing_sent_there_is_cancelled_and_not_kept",
+          "reason": "The same forged messages given to Comms::paired_receive: not an answer, an answer to nothing sent, one for another agent (with and without a real original), and nothing of them kept."
         },
         {
           "line": 387,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.equal(listed.find(a => a.id === ns(mini.ada.id))?.canMessage, true)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 394,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.equal(issue?.agentId, ns(mini.ada.id))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 395,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.equal(issue?.delegationId, delegation.id)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 397,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.equal(there.delegation?.issue, undefined)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 398,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.match(there.text, new RegExp(added.key), 'the handoff still names the issue')",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 402,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.equal(local?.userStarted, true)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 407,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.equal(copy.conversationId, delegation.conversationId)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 410,
           "column": 5,
           "test": "'the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent'",
           "source": "assert.match(runner.sent[1].text, /IMPLEMENTATION RESULT: DONE/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain user-started remote work passing a SuperAgent pause and namespaced issue assignee behavior. The new native report contract uses a normal lead and does not assert pause bypass or issue handout identity."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent",
+          "reason": "Two native cores: the laptop's SuperAgent hands the mini's agent an issue, and the report comes back as its turn with the SuperAgent paused."
         },
         {
           "line": 425,
           "column": 5,
           "test": "'awareness: a paired Mac\\'s agents share no project here, so only \"off\" hides them from a project\\'s agent'",
           "source": "assert.equal(await sees(), true)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the cross-machine awareness off/project/all matrix. Native happy-path communication alone does not prove that paired agents cannot accidentally share local project membership."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::awareness: a paired Mac's agents share no project here, so only \"off\" hides them from a project's agent",
+          "reason": "Two native cores, the same settings and tools."
         },
         {
           "line": 427,
           "column": 5,
           "test": "'awareness: a paired Mac\\'s agents share no project here, so only \"off\" hides them from a project\\'s agent'",
           "source": "assert.equal(await sees(), false)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the cross-machine awareness off/project/all matrix. Native happy-path communication alone does not prove that paired agents cannot accidentally share local project membership."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::awareness: a paired Mac's agents share no project here, so only \"off\" hides them from a project's agent",
+          "reason": "Two native cores, the same settings and tools."
         },
         {
           "line": 428,
           "column": 11,
           "test": "'awareness: a paired Mac\\'s agents share no project here, so only \"off\" hides them from a project\\'s agent'",
           "source": "assert.rejects(patTool('send_message', { to_agent_id: ns(mini.ada.id), text: 'hi' }), /not visible to you/)",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the cross-machine awareness off/project/all matrix. Native happy-path communication alone does not prove that paired agents cannot accidentally share local project membership."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::awareness: a paired Mac's agents share no project here, so only \"off\" hides them from a project's agent",
+          "reason": "Two native cores, the same settings and tools."
         },
         {
           "line": 432,
           "column": 5,
           "test": "'awareness: a paired Mac\\'s agents share no project here, so only \"off\" hides them from a project\\'s agent'",
           "source": "assert.ok(leeList.some(a => a.id === ns(mini.ada.id)))",
-          "disposition": "retained-reference",
-          "target": "tests/remoteMessaging.test.ts",
-          "reason": "Retain the cross-machine awareness off/project/all matrix. Native happy-path communication alone does not prove that paired agents cannot accidentally share local project membership."
+          "disposition": "native-contract",
+          "target": "tests/remoteMessaging.test.ts::awareness: a paired Mac's agents share no project here, so only \"off\" hides them from a project's agent",
+          "reason": "Two native cores, the same settings and tools."
         }
       ]
     },
@@ -8327,171 +8327,171 @@
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.ok(paired.ok)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 106,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(list.status, 200)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 107,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.deepEqual(list.body.pullRequests, [PR])",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 109,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(detail.status, 200)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 110,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.deepEqual(detail.body, DETAIL)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 111,
           "column": 114,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, 'GET', `/api/github/prs/detail?${bad}`, token)).status, 400, bad)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 115,
           "column": 7,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(refused.status, 400, dotted)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 120,
           "column": 7,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(refused.status, 403, other)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 121,
           "column": 7,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(refused.body.code, 'repo-not-allowed', other)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 123,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, 'GET', '/api/github/prs/detail?repo=OkikOrg/App&number=7', token)).status, 200, 'GitHub names ignore case')",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 124,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.deepEqual((await call(port, 'GET', '/api/usage/claude', token)).body, USAGE)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 125,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, 'POST', '/api/usage/claude/refresh', token)).status, 200)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 126,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, 'GET', '/api/usage/codex', token)).status, 404, 'an engine without usage here')",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 127,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.deepEqual(asked, ['prs refresh', 'detail okikorg/app#7', 'detail OkikOrg/App#7', 'usage claude', 'usage claude refresh'])",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 131,
           "column": 7,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, method, url)).status, 401, `${url} without a token`)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 132,
           "column": 7,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, method, url, flipped)).status, 401, `${url} with a wrong token`)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 134,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(access.revoke(paired.device.id), true)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 136,
           "column": 7,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal((await call(port, method, url, token)).status, 401, `${url} after revoke`)",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 138,
           "column": 5,
           "test": "'a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401'",
           "source": "assert.equal(asked.length, 5, 'nothing was read for a refused request')",
-          "disposition": "retained-reference",
-          "target": "tests/remotePrsUsage.test.ts",
-          "reason": "Retain the exact PR/detail/usage provider-result matrix and provider-call audit for invalid, missing and revoked credentials. Native route and repository ownership units do not supply the injected GitHub/usage responses, refresh-call count or all HTTP validation vectors."
+          "disposition": "native-contract",
+          "target": "tests/remotePrsUsage.test.ts::a paired device reads PRs and usage as results; bad detail params are 400 as locally; no, a wrong or a revoked token is 401",
+          "reason": "Runs on the native core: gh is the run's own stand-in with a call log, and usage is codex's, read from the stub app-server (an unknown engine stands for one without usage). The list and the detail are asserted field by field, since the stand-in answers in gh's JSON. A repository named in other letters passes the ownership check and gets the PR service's 404, as the TypeScript PullRequests.detail gave once the old stub was out of the way. What the readers were asked is counted from the gh log and the stub's app-server starts."
         },
         {
           "line": 147,

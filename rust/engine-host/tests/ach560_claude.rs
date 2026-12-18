@@ -41,14 +41,22 @@ fn recording(echo: bool, origin: bool) -> String {
     ].iter().map(Value::to_string).collect::<Vec<_>>().join("\n")
 }
 
+/// One per call in this process: the clock here ticks in microseconds, so two folders made close
+/// together would otherwise get the same name (ACH-583).
+static FOLDERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn folder_number() -> usize {
+    FOLDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 async fn replay(echo: bool, origin: bool) {
     let dir = std::env::temp_dir().join(format!(
-        "ach560-claude-{}-{}",
+        "ach560-claude-{}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .as_nanos(),
+        folder_number()
     ));
     fs::create_dir(&dir).unwrap();
     let script = dir.join("events.ndjson");

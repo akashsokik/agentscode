@@ -49,7 +49,7 @@ The full native contract run exposed a race in ACP cancellation: the stand-in wr
 
 `inventory.json` conservatively classifies every top-level test at the source commit, including direct imports, constructed/source reads and legacy-harness callers. It is an audit queue, not proof that a backend assertion has been ported or permission to delete it. Transitive and generated paths still need the per-assertion audit.
 
-The remaining TS-only/mixed backend tests, source readers, `remoteBrowserHelpers`, `tests/fixtures` generators and `tests/bench` are assigned to ACH-523 after this part merges. Explicit rollback adapters stay until J. Packaging tests belong to I; `contractCoreReport` belongs to D; `coreProtocol` is included through Rex's ACH-519 merge, with no local edits in this slice. No blanket deletion or skipping is introduced.
+The remaining TS-only/mixed backend tests, source readers, `remoteBrowserHelpers` (removed in ACH-577, once nothing imported it), `tests/fixtures` generators and `tests/bench` are assigned to ACH-523 after this part merges. Explicit rollback adapters stay until J. Packaging tests belong to I; `contractCoreReport` belongs to D; `coreProtocol` is included through Rex's ACH-519 merge, with no local edits in this slice. No blanket deletion or skipping is introduced.
 
 ## R14-E2 (ACH-523): mixed tests and the remaining recordings
 
@@ -82,6 +82,6 @@ The expanded absent-server gate copies only retained source/fixtures and native 
 
 ### Explicit rollback and separate ownership
 
-`e2-residual.json` records the remaining TS consumers and why they are outside these conversions. The TS contract adapter's clock/assets/usage isolation, core read/write/ownership bridges, migration family handback and legacy MCP/desktop bridges still test a live, explicitly selected rollback path until J. They are not claimed as proof of native parity and are not included in the absent-server run. `remoteBrowserHelpers.ts` stays because these legacy bridge tests still use it.
+`e2-residual.json` records the remaining TS consumers and why they are outside these conversions. The TS contract adapter's clock/assets/usage isolation, core read/write/ownership bridges, migration family handback and legacy MCP/desktop bridges still test a live, explicitly selected rollback path until J. They are not claimed as proof of native parity and are not included in the absent-server run. `remoteBrowserHelpers.ts` stayed for these legacy bridge tests; once none of them imported it, ACH-577 removed it.
 
 The historical `inventory.json` remains the original conservative queue. ACH-527 owns the agreed 113 backend/engine files and its `e3-ledger.json`; ACH-531 owns the nine backend-heavy mixed suites and its E4 ledger; ACH-532 owns the nine remaining mixed suites and its E5 ledger. Those files are unchanged here. Packaging remains slice I; `contractCoreReport` remains D; `coreProtocol` remains Rex's signal-startup work. Each later deletion still needs its own assertion mapping.

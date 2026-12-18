@@ -85,7 +85,6 @@ async fn direct_image_preserves_empty_transcript_and_is_removed_with_agent() {
 }
 
 #[tokio::test]
-#[ignore = "ACH-558: adopt channel images into each recipient attachment store"]
 async fn channel_images_are_scoped_copied_and_remembered_in_backlog() {
     let (_dir, mut actor) = fixture();
     let core = actor.core.clone();

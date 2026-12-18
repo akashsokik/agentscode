@@ -61,12 +61,12 @@
         {
           "line": 40,
           "source": "assert.match(cy.sent[0].text, /\\nAlso answering in this thread right now: Bo \\(working, on the same post\\)\\./);",
-          "disposition": "runtime-gap-kept-as-todo",
+          "disposition": "retained-against-native",
           "coverage": {
             "file": "tests/threadAnswers.test.ts",
             "test": "members mentioned together: the second to start is told the first is already working"
           },
-          "reason": "ACH-557: the Rust core builds every recipient's prompt before any of their turns starts, so Cy's prompt says Bo is queued where TypeScript said working. The exact assertion is a todo test that passes once ACH-557 is fixed; the main test accepts either word there and nothing else changes."
+          "reason": "The exact assertion runs against the native core, here and in the main test above it. It was a todo while the core said queued (ACH-557); ACH-557 is on main, so both assert working (ACH-582)."
         },
         {
           "line": 41,

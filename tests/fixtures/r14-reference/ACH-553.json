@@ -3,7 +3,7 @@
   "source": "d9c3aac44bc5ce0a6497f9738d7014c6d107f7af",
   "base": "rust/podcode-core/src",
   "inventory": "275139ec762c2215aba8eb1d6739a9c2d6844cfc",
-  "scope": "Original direct assert calls in pending a-f test files, in source order. Repeated line numbers count separate calls on that line. Native targets are relative to base. Retained groups identify original lines, including shared helpers. Their assertions still execute in the original file. ACH-560 maps ports to nativeCases executed by each Node file. Retired rows identify individual slice J calls specific to the old TS adapter. Pending channel image assertions are tracked under ACH-558. ACH-560 retires the a-f server dependency: each pending row names the issue that adds the missing Rust behaviour (ACH-574: hand edits announced to the app; ACH-566 and ACH-570 landed first and their rows are ported), and the test file keeps a todo for it. Retained rows run on the native core through startRust. ach560-engines.json and ach560-claude.json are TypeScript-side recordings used only as expected values, with the host input kept as replay input; each recording entry gives its source commit and hash.",
+  "scope": "Original direct assert calls in the a-f test files that depended on server/, in source order. Repeated line numbers count separate calls on that line. Native targets are relative to base. Retained groups identify original lines, including shared helpers. Their assertions still execute in the original file. ACH-560 maps ports to nativeCases executed by each Node file. Retired rows identify individual slice J calls specific to the old TS adapter. ACH-560 retires the a-f server dependency. No row is pending: the channel image assertions are covered since ACH-558 landed, and the hand-edit assertions since ACH-574 (ACH-580); ACH-566 and ACH-570 landed first and their rows are ported. Retained rows run on the native core through startRust. ach560-engines.json and ach560-claude.json are TypeScript-side recordings used only as expected values, with the host input kept as replay input; each recording entry gives its source commit and hash.",
   "files": {
     "tests/agentArchive.test.ts": {
       "sha256": "6c5f4ce88cf0f634d4e4415e93f96ad95065324a0039f638778c0db1d7121ab8",
@@ -171,7 +171,20 @@
     },
     "tests/agentHome.test.ts": {
       "sha256": "42da28340de214054a9e43f2a588ec71083e88ab047654b5e8b8c572db7c4bb0",
-      "coverage": [],
+      "coverage": [
+        {
+          "lines": [140, 141],
+          "target": "core/turns_tests.rs",
+          "rust": "a_hand_edit_of_soul_md_is_mirrored_into_the_agent_and_told_to_the_app_once",
+          "note": "ACH-574 mirrors a hand edit of soul.md into the agent and sends the agent event."
+        },
+        {
+          "lines": [375, 376],
+          "target": "core/turns_tests.rs",
+          "rust": "memory_md_changed_on_disk_is_told_to_the_app_once_with_every_entry",
+          "note": "ACH-574 announces memory.md changed on disk with one memory event of all 30 entries."
+        }
+      ],
       "retained": [
         {
           "lines": [22, 45, 46, 47, 48, 50, 51, 53, 58, 59, 60, 61, 62, 64, 68, 69, 70, 71, 75, 78, 79, 122, 123, 125, 130, 134, 135, 137, 138, 139, 142, 250, 251, 253, 254, 255, 257, 262, 263, 264, 265, 275, 277, 278, 289, 290, 291, 292, 297, 298, 299, 300, 304, 305, 315, 319, 324, 325, 326, 327, 333, 334, 339, 340, 341, 345, 348, 349, 366, 371, 372, 373, 377, 379, 411, 414, 416, 417, 418, 421, 423, 424, 425, 426, 428, 429, 430, 431, 432, 618, 619, 620, 627, 628, 629, 630, 631],
@@ -198,7 +211,9 @@
           "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::all_projects_visibility_and_messages_follow_awareness",
           "core_runtime::turns::tests::queue_recovery::ach560_channel_turns::channel_prompt_and_listing_identify_all_projects_peer",
           "core_runtime::lifecycle::tests::a_legacy_agent_gets_its_home_and_soul_at_boot_and_keeps_hand_edits",
-          "core_runtime::lifecycle::tests::a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace"
+          "core_runtime::lifecycle::tests::a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace",
+          "core_runtime::turns::tests::a_hand_edit_of_soul_md_is_mirrored_into_the_agent_and_told_to_the_app_once",
+          "core_runtime::turns::tests::memory_md_changed_on_disk_is_told_to_the_app_once_with_every_entry"
         ],
         "bin-podcode-engines": [
           "codex::tests::ach560_no_project_codex_writes_to_every_project"
@@ -302,28 +317,6 @@
           "cases": [
             "core_runtime::lifecycle::tests::a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace"
           ]
-        }
-      ],
-      "pending": [
-        {
-          "line": 140,
-          "assertion": "assert.equal(h.store.agents.get(h.ada.id)!.instructions, 'Always run the linter.', 'the hand edit is mirrored')",
-          "issue": "ACH-574"
-        },
-        {
-          "line": 141,
-          "assertion": "assert.ok(h.events.some(e => e.type === 'agent' && e.agent.id === h.ada.id && e.agent.instructions === 'Always run the linter.'))",
-          "issue": "ACH-574"
-        },
-        {
-          "line": 375,
-          "assertion": "assert.equal(memoryEvents.length, 1, 'the app hears that memory.md changed on disk')",
-          "issue": "ACH-574"
-        },
-        {
-          "line": 376,
-          "assertion": "assert.equal(memoryEvents[0].type === 'memory' && memoryEvents[0].entries.length, 30)",
-          "issue": "ACH-574"
         }
       ],
       "retired": [
@@ -602,111 +595,26 @@
           "lines": [25, 30, 31, 32, 33, 35, 36, 38, 40],
           "target": "core/ach553_attachments.rs",
           "rust": "direct_image_preserves_empty_transcript_and_is_removed_with_agent"
+        },
+        {
+          "lines": [13, 16, 49, 54, 55, 60, 61, 64, 65, 66, 67, 68, 71, 72, 74, 82, 89, 90],
+          "target": "core/ach553_attachments.rs",
+          "rust": "channel_images_are_scoped_copied_and_remembered_in_backlog",
+          "note": "ACH-558 (on main as c1782cbd) adopts a channel post's images into each recipient's attachments; the test ran ignored until then. Lines 13 and 16 are the status helper the 400 and 404 checks go through."
         }
       ],
       "retained": [],
       "nativeCases": {
         "bin-podcode-core": [
-          "core_runtime::turns::tests::queue_recovery::ach553_attachments::direct_image_preserves_empty_transcript_and_is_removed_with_agent"
+          "core_runtime::turns::tests::queue_recovery::ach553_attachments::direct_image_preserves_empty_transcript_and_is_removed_with_agent",
+          "core_runtime::turns::tests::queue_recovery::ach553_attachments::channel_images_are_scoped_copied_and_remembered_in_backlog"
         ],
         "test-r14_e3d_attachments": [
           "image_types_come_from_bytes",
           "ownership_generated_names_resolution_and_removal",
           "save_checks_bytes_size_and_generated_name"
         ]
-      },
-      "pending": [
-        {
-          "line": 13,
-          "assertion": "assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 16,
-          "assertion": "assert.fail('expected an error')",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 49,
-          "assertion": "assert.equal(status(() => h.manager.postToChannel(channel.id, '  ', [ada.id])), 400)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 54,
-          "assertion": "assert.equal(status(() => h.manager.postToChannel(other.id, 'look', [], undefined, [{ id: image.id }])), 400)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 55,
-          "assertion": "assert.equal(status(() => h.manager.attachmentFile(ada.id, image.id)), 404)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 60,
-          "assertion": "assert.deepEqual(post.images?.map(i => i.name), ['mock.png'])",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 61,
-          "assertion": "assert.deepEqual(h.manager.channelPosts(channel.id).find(p => p.id === post.id)?.images?.map(i => i.id), [image.id])",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 64,
-          "assertion": "assert.match(sent.text, /posted an image with no text/)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 65,
-          "assertion": "assert.match(sent.text, /image is attached to this message/)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 66,
-          "assertion": "assert.equal(sent.task?.summary, 'Posted an image')",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 67,
-          "assertion": "assert.equal(sent.images?.length, 1)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 68,
-          "assertion": "assert.equal(sent.images?.[0].mediaType, 'image/png')",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 71,
-          "assertion": "assert.equal(sent.images?.[0].path, own.path)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 72,
-          "assertion": "assert.deepEqual(fs.readFileSync(own.path), PNG)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 74,
-          "assertion": "assert.deepEqual(entry?.images?.map(i => i.id), [image.id])",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 82,
-          "assertion": "assert.match(h.runner(ada.id).sent[1].text, /You: \\[an image, no text\\]/)",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 89,
-          "assertion": "assert.ok(!fs.existsSync(stored))",
-          "issue": "ACH-558"
-        },
-        {
-          "line": 90,
-          "assertion": "assert.ok(fs.existsSync(h.manager.attachmentFile(ada.id, image.id).path))",
-          "issue": "ACH-558"
-        }
-      ]
+      }
     },
     "tests/batchedMail.test.ts": {
       "sha256": "1ddeae9b9e0b2340d31078730a6b5b4264335eb4a195017d03d5c2591e7058a0",
@@ -4067,8 +3975,8 @@
   "totals": {
     "ports": 1515,
     "retained": 268,
-    "coverage": 136,
-    "pending": 22,
+    "coverage": 158,
+    "pending": 0,
     "retired": 233
   }
 }

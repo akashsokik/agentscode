@@ -212,7 +212,7 @@ Owners are as Dee set them (ACH-256), so none gets lost.
 | `prPage.test.ts` | Needs a gh that answers (a fake service today) | R0d (ACH-261): the Level-2 stub and an agent token |
 | `issueClaimHardening.test.ts`: the Board | Claims are made through an agent's tool calls, which need its comms token | R0d (ACH-261) |
 | `userAuth.test.ts`: Chromium sign-in | Launches Chromium against the server | R0d (ACH-261), a later pass, headless only |
-| `machines.test.ts` (3), `remoteBrowserStream.test.ts`, `remoteBrowserTabs.test.ts` | A second machine through in-process stand-ins (`remoteBrowserHelpers.ts`) | R12 (ACH-277): two servers or a paired device |
+| `machines.test.ts` (3), `remoteBrowserStream.test.ts`, `remoteBrowserTabs.test.ts` | A second machine. The in-process stand-ins (`remoteBrowserHelpers.ts`) are gone: nothing imported them, and ACH-577 removed the file | R12 (ACH-277): two servers or a paired device |
 | `remoteServer.test.ts` (3), `remoteCreate.test.ts` | The remote listener and a paired device's stand-ins | R12 (ACH-277) |
 | `storage.test.ts` (2) | Their own Express app over a fixture source, and the real Reveal opens Finder (ALL-D20) | R5 (ACH-264): a stub opener on PATH instead of Finder |
 | `staleBuild.test.ts`; `websocket.test.ts`: the built app served for client routes; `userAuth.test.ts`: ACH-129 dot directories | They need a `dist/` the test controls. A child server serves the checkout's own (`config.ts` `DIST_DIR`). | R3 (ACH-262): the Rust static serving owns them; seed a `dist/` fixture in the home |

@@ -101,6 +101,34 @@ async fn paired_mail_replays_the_typescript_managers_trace_byte_for_byte() {
     }
 }
 
+/// tests/remoteMessaging.test.ts "the laptop takes only answers to what its agents sent there"
+/// (ACH-577): mail a paired machine offers that is not an answer, answers nothing this machine sent,
+/// or names another of this machine's agents is cancelled, and nothing of it is kept.
+#[tokio::test]
+async fn a_paired_machines_mail_that_answers_nothing_sent_there_is_cancelled_and_not_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({ "agents": [
+        { "id": "lee", "name": "Lee", "engine": "claude", "role": "lead", "status": "idle", "projectIds": null },
+        { "id": "kim", "name": "Kim", "engine": "claude", "role": "dev", "status": "idle", "projectIds": null },
+    ], "messages": [
+        // What Lee sent to Ada on the mini.
+        { "id": "sent1", "conversationId": "c9", "fromAgentId": "lee", "fromName": "Lee", "toAgentId": "mach_0a0a0a0a--ada", "toName": "Ada", "text": "Ping", "expectsReply": true, "ts": 1, "status": "delivered" },
+    ], "conversations": [{ "id": "c9", "startedBy": "lee", "messageLimit": 0, "stopped": false, "createdAt": 1 }] }).to_string()).unwrap();
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let comms = Comms::with_clock(Box::new(|| 1_800_000_000_000.0), Box::new(|| "u1".to_string()));
+    let machine = json!({ "id": "mach_0a0a0a0a", "name": "Mini", "deviceId": "dev_1" });
+    let base = json!({ "id": "x1", "conversationId": "c1", "fromAgentId": "ada", "fromName": "Ada", "toAgentId": "remote:dev_1:lee", "toName": "Lee", "text": "Unasked.", "expectsReply": true, "ts": 1, "status": "queued" });
+    let with = |pairs: Value| { let mut m = base.clone(); for (k, v) in pairs.as_object().unwrap() { m[k] = v.clone(); } m };
+    assert_eq!(comms.paired_receive(&core, None, &machine, &base).await.unwrap(), "cancelled", "not an answer");
+    assert_eq!(comms.paired_receive(&core, None, &machine, &with(json!({ "id": "x2", "replyTo": "nothing" }))).await.unwrap(), "cancelled", "an answer to nothing sent");
+    assert_eq!(comms.paired_receive(&core, None, &machine, &with(json!({ "id": "x3", "toAgentId": "remote:dev_1:kim" }))).await.unwrap(), "cancelled");
+    // An answer to what Lee sent there, addressed to Kim: still not Kim's to take.
+    assert_eq!(comms.paired_receive(&core, None, &machine, &with(json!({ "id": "x4", "replyTo": "sent1", "toAgentId": "remote:dev_1:kim" }))).await.unwrap(), "cancelled", "an answer for another agent than the sender");
+    let store = core.store.lock().await;
+    let kept: Vec<&str> = store.messages().iter().filter_map(|m| m["id"].as_str()).collect();
+    assert_eq!(kept, ["sent1"], "nothing of the refused mail is kept");
+}
+
 /// The user's channel routes (ACH-342), past what Channels' own golden covers: an @name in a post is
 /// found as TypeScript's findMentions finds it, a retried send gets its first post back before its
 /// images are looked at, an image that is gone is refused with nothing posted, and removing the

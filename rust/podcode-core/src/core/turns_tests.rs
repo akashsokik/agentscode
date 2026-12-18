@@ -1569,3 +1569,136 @@ fn codex_on_all_projects_reaches_every_project_and_stays_confined_on_a_list() {
     assert_eq!(dirs("ada"), vec![real("api")], "other engines reach their other projects");
     let _ = std::fs::remove_dir_all(&data);
 }
+
+// ---- a provider whose exit is slow (tests/providerResources.test.ts, ACH-577) --------------------
+
+/// Rex on Claude, with one finished turn and a provider whose host is process 7: alive until the
+/// test says it exited. The inputs the engine would have been sent are in `capture_inputs`.
+async fn idle_with_a_live_provider(core: &Arc<Runtime>, actor: &mut Loop) -> u64 {
+    let mut store = core.store.lock().await;
+    store.agent_mut("r").unwrap()["engine"] = json!("claude");
+    actor.st.capture_inputs = Some(Vec::new());
+    actor.runner_for("r");
+    actor.scoped_call(&mut store, "r", |r, host| {
+        r.send(host, Input { text: "work".into(), task: Some(json!({ "source": "user", "summary": "work" })), images: None }).unwrap();
+    });
+    drain(actor, &mut store);
+    let generation = actor.rt.scoped["r"].child().expect("a provider serves the turn");
+    actor.scoped_call(&mut store, "r", |r, host| {
+        r.turn_end(host, generation, json!({ "ok": true }).as_object().unwrap().clone());
+        r.ready(host, generation);
+    });
+    drain(actor, &mut store);
+    actor.rt.providers.get_mut(&("r".to_string(), generation)).expect("the provider is kept warm").attach_test_host(7);
+    generation
+}
+
+fn drain(actor: &mut Loop, store: &mut Store) {
+    while let Some(w) = actor.st.work.pop_front() { actor.work(store, w); }
+}
+
+/// tests/providerResources.test.ts "newSession defers internal prompts until disposal and retains the
+/// replacement for shutdown; concurrent removal is refused" (ACH-577). While the old provider has not
+/// exited, the scope takes nothing: a user's send, a removal and a second new session are refused,
+/// and a prompt of PodCode's own waits. Once it has, the session is fresh and the prompt starts once,
+/// on a new provider the loop owns.
+#[tokio::test]
+async fn a_new_session_waits_for_the_providers_exit_refuses_what_races_it_and_then_starts_the_deferred_prompt_once() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    actor.back = tx;
+    let old = idle_with_a_live_provider(&core, &mut actor).await;
+    let mut store = core.store.lock().await;
+    store.agent_mut("r").unwrap()["sessionId"] = json!("old-session");
+    let (reply, mut renewed) = oneshot::channel();
+    actor.command(&mut store, Cmd::NewSession { agent: "r".into(), reply });
+    drain(&mut actor, &mut store);
+    assert!(renewed.try_recv().is_err(), "the new session waits for the provider to exit");
+
+    actor.sent_back(&mut store, &json!({ "key": "RES-1", "title": "Teardown safety", "claim": { "agentId": "r" } }), "Reviewer", "Fix the teardown.");
+    drain(&mut actor, &mut store);
+    let inputs = |actor: &Loop| actor.st.capture_inputs.as_ref().unwrap().iter().map(|i| i.text.clone()).collect::<Vec<_>>();
+    assert_eq!(inputs(&actor), ["work"], "internal starts wait for confirmed exit");
+    assert!(actor.rt.providers.contains_key(&("r".to_string(), old)), "the disposing provider stays owned");
+    assert!(!actor.rt.scoped["r"].accepting());
+    assert_eq!(actor.send(&mut store, "r", &json!({ "text": "racing user task" }), "local").unwrap_err().status, 409);
+    let (reply, removal) = oneshot::channel();
+    actor.command(&mut store, Cmd::Remove { agent: "r".into(), cleanup: "keep".into(), idle_only: true, reply });
+    drain(&mut actor, &mut store);
+    assert_eq!(removal.await.unwrap().unwrap_err().0, 409, "a removal that races the new session is refused");
+    let (reply, mut again) = oneshot::channel();
+    actor.command(&mut store, Cmd::NewSession { agent: "r".into(), reply });
+    drain(&mut actor, &mut store);
+    assert_eq!(again.try_recv().unwrap().unwrap_err().status, 409, "and so is a second new session");
+    assert!(store.has_agent("r"));
+
+    // The provider exits: the session is fresh, and what waited starts once, as the switch ends.
+    actor.command(&mut store, Cmd::Exited { agent: "r".into(), generation: old, process: 7, code: Some(0), stderr: String::new() });
+    drain(&mut actor, &mut store);
+    assert!(renewed.try_recv().unwrap().is_ok());
+    assert_eq!(store.agent("r").unwrap()["sessionId"], Value::Null, "state was reset before the new turn");
+    let sent = inputs(&actor);
+    assert_eq!(sent.len(), 2, "deferred prompt starts once");
+    assert!(sent[1].contains("Reviewer reviewed RES-1"), "{}", sent[1]);
+    assert_eq!(store.agent("r").unwrap()["status"], "working", "the new session did not reset the new turn underneath it");
+    assert!(actor.rt.scoped["r"].busy(), "replacement is tracked, not orphaned");
+    // A new runner for the new session (its generations start again), with a provider of its own and
+    // no host yet: the old one, whose host was process 7, is gone.
+    let replacement = actor.rt.scoped["r"].child().expect("a new provider");
+    assert_eq!(actor.rt.providers.len(), 1);
+    assert_eq!(actor.rt.providers[&("r".to_string(), replacement)].host_pid(), None);
+    // Nothing else is on its way: the prompt is not started a second time.
+    while let Ok(late) = rx.try_recv() { actor.command(&mut store, late); drain(&mut actor, &mut store); }
+    assert_eq!(inputs(&actor).len(), 2);
+}
+
+/// tests/providerResources.test.ts "removal forbids internal SuperAgent updates while disposing and
+/// cannot leave an orphan provider" (ACH-577). While the removed agent's provider has not exited, an
+/// update turn of PodCode's own starts nothing and a new session is refused; once it has, the agent
+/// is gone and nothing starts after it.
+#[tokio::test]
+async fn a_removal_waits_for_the_providers_exit_and_no_update_starts_a_provider_beside_it_or_after_it() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    actor.back = tx;
+    core.store.lock().await.agent_mut("r").unwrap()["role"] = json!("super");
+    let old = idle_with_a_live_provider(&core, &mut actor).await;
+    let mut store = core.store.lock().await;
+    let (reply, mut removal) = oneshot::channel();
+    actor.command(&mut store, Cmd::Remove { agent: "r".into(), cleanup: "keep".into(), idle_only: true, reply });
+    drain(&mut actor, &mut store);
+    assert!(removal.try_recv().is_err(), "the removal waits for the provider to exit");
+    let inputs = |actor: &Loop| actor.st.capture_inputs.as_ref().unwrap().len();
+
+    actor.command(&mut store, Cmd::Update { agent: "r".into(), prompt: "Racing internal update.".into(), entry: "Update during removal".into() });
+    drain(&mut actor, &mut store);
+    assert_eq!(inputs(&actor), 1, "no provider starts alongside disposal");
+    assert_eq!(actor.rt.providers.len(), 1);
+    assert!(actor.rt.providers.contains_key(&("r".to_string(), old)));
+    let (reply, mut renewed) = oneshot::channel();
+    actor.command(&mut store, Cmd::NewSession { agent: "r".into(), reply });
+    drain(&mut actor, &mut store);
+    assert_eq!(renewed.try_recv().unwrap().unwrap_err().status, 409);
+
+    actor.command(&mut store, Cmd::Exited { agent: "r".into(), generation: old, process: 7, code: Some(0), stderr: String::new() });
+    drain(&mut actor, &mut store);
+    // The archive runs off the loop and comes back as a command.
+    let archived = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await.expect("the archive ends").unwrap();
+    actor.command(&mut store, archived);
+    drain(&mut actor, &mut store);
+    removal.await.unwrap().unwrap();
+    assert!(!store.has_agent("r"));
+    assert!(!actor.rt.scoped.contains_key("r"));
+    assert!(actor.rt.providers.is_empty(), "no orphan provider");
+    assert_eq!(inputs(&actor), 1, "nothing starts after removal either");
+    // Anything still on its way to the loop for the removed agent starts nothing.
+    while let Ok(late) = rx.try_recv() { actor.command(&mut store, late); drain(&mut actor, &mut store); }
+    assert_eq!(inputs(&actor), 1);
+    assert!(actor.rt.providers.is_empty());
+}
+
+/// config.ts IDLE_PROCESS_MS, which tests/providerResources.test.ts pinned: a two minute warm-process window.
+#[test]
+fn an_idle_provider_is_kept_warm_for_two_minutes() {
+    assert_eq!(IDLE_PROCESS_MS, 120_000);
+}

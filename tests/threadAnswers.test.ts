@@ -129,9 +129,8 @@ test('members mentioned together answer in parallel, each told who else is answe
   assert.deepEqual((await h.post(ask.post_id)).to.map(d => [d.name, d.status]), [['Bo', 'working'], ['Cy', 'working']]);
   // Bo started first, with Cy still queued; Cy started with Bo already working.
   assert.match(boSent[0].text, /\nAlso answering in this thread right now: Cy \(queued, on the same post\)\. Each reply is posted here as it finishes; do your own part without waiting for theirs or repeating it\.\n/);
-  // TypeScript said "working" here; the Rust core builds both prompts before either turn starts, so it
-  // says "queued" (a runtime gap, ACH-557). The exact line is the todo test below.
-  assert.match(cySent[0].text, /\nAlso answering in this thread right now: Bo \((working|queued), on the same post\)\./);
+  // Bo's turn started with its mention, so Cy reads it as working (ACH-557).
+  assert.match(cySent[0].text, /\nAlso answering in this thread right now: Bo \(working, on the same post\)\./);
   assert.doesNotMatch(cySent[0].text, /Ada \((working|queued)/, 'the asker, mid-turn on the kickoff, is not listed: she asked'); 
 
   // Cy finishes first; Bo after. Each reply goes to the post that started its turn, in the kickoff's thread.
@@ -170,7 +169,7 @@ test('members mentioned together answer in parallel, each told who else is answe
   } finally { await h.target.stop(); }
 });
 
-test('members mentioned together: the second to start is told the first is already working', { todo: 'ACH-557: the Rust core builds every recipient\'s prompt before any of their turns starts' }, async () => {
+test('members mentioned together: the second to start is told the first is already working', async () => {
   const h = await team();
   try {
   await h.say('@Ada plan the release with Bo and Cy', [h.ada.id]);
@@ -203,6 +202,8 @@ test('a follow-up to a busy member is answered on the follow-up, and its turn se
   assert.match(boSent[1].text, /Bo \(reply\): Bo: the UI\. .*\[posted after the message you are answering\]/);
   assert.doesNotMatch(boSent[1].text, /Ada: Bo, your part\?.*\[posted after/, 'what came before is not marked');
   await bo.complete('Bo: docs too.');
+  // idle() can return before the host's turn end reaches the core under load: wait for the reply itself.
+  await until(async () => Boolean(await h.replyTo(follow.post_id, 'Bo')), "Bo's reply on the follow-up");
   const second = (await h.replyTo(follow.post_id, 'Bo'))!;
   assert.equal(second.text, 'Bo: docs too.');
   assert.equal(second.threadId, kickoff.id);
