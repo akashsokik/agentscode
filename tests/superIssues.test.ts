@@ -1,45 +1,89 @@
 import { superTeam, refused } from './fixtures/r14-reference/ach555-native.ts';
-import { startRust } from './contract/target.ts';
+import { startRust, type Target } from './contract/target.ts';
+import { waitFor } from './helpers.ts';
 import { ensureRustTestBinaries } from './rustTestBinaries.ts';
 await ensureRustTestBinaries();
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import type { SuperIssue, SuperState } from '../shared/types.ts';
-import { createApp } from '../server/app.ts';
-import { HttpError } from '../server/errors.ts';
-import { SuperStore, updatePrompt, type SuperWatcher } from '../server/superAgent.ts';
 import { issueSections } from '../web/superText.ts';
-import { harness, projectDir, settle, superViews, tempDir } from './helpers.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
 
-function status(error: unknown): number {
-  assert.ok(error instanceof HttpError, `expected HttpError, got ${String(error)}`);
-  return error.status;
-}
 
 test('issueSections retains the open native-store order',()=>{
  const issues=[{id:'c',text:'Fix the flaky test',status:'todo',order:0},{id:'a',text:'Ship dark mode',status:'todo',order:1}] as SuperIssue[];
  assert.deepEqual(issueSections(issues).open.map(g=>g.order),[0,1]);
 });
 
-async function team() {
-  const h = harness();
-  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
-  const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
-  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
-  const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: api.id });
-  const sup = await h.manager.createSuper();
-  h.manager.send(sup.id, 'Run the team.');
-  await settle();
-  const runner = h.runner(sup.id);
-  const call = (tool: string, args: Record<string, unknown>) => h.manager.commsTool(runner.ctx.commsToken!, tool, args);
-  const watcher = (h.manager as unknown as { watcher: SuperWatcher }).watcher;
-  return { ...h, web, api, ada, bo, sup, runner, call, watcher };
+// ACH-576: the cases below that ran on the TypeScript harness run on the native core (startRust) with
+// engine stand-ins; the ledger's ACH-555 entry maps each assertion. Wake-ups stay off unless a case
+// turns them on around a contract tick, so the core's own minute tick delivers nothing unasked.
+
+/** An agent's tool call as its MCP server makes it; a refusal throws with its HTTP status. */
+async function comms(t: Target, token: string, tool: string, args: Record<string, unknown>) {
+  const r = await t.api.comms(token, tool, args);
+  if (r.status !== 200) throw Object.assign(new Error(r.json?.error ?? r.text), { status: r.status });
+  return r.json?.podcodeMidTurnMail ? r.json.result : r.json;
 }
+const status = (e: unknown) => (e as { status?: number }).status;
+
+/** Two projects (web, api), Ada on web and Bo on api, and the SuperAgent in a turn you gave it. */
+async function team() {
+  const t = await startRust();
+  try {
+    await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00', superWake: false });
+    const web = await t.api.addProject({ path: t.dir('web'), name: 'web' });
+    const api = await t.api.addProject({ path: t.dir('api'), name: 'api' });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'claude', projectId: web.id });
+    const bo = await t.api.createAgent({ name: 'Bo', engine: 'claude', projectId: api.id });
+    const sup = await t.api.createSuper();
+    await t.api.send(sup.id, 'Run the team.');
+    let runner = await t.engines.nextTurn({ text: 'Run the team.' });
+    const team = {
+      t, web, api, ada, bo, sup,
+      /** The SuperAgent's turn now (the harness's runner). */
+      get runner() { return runner; },
+      /** A comms call in the SuperAgent's turn now. */
+      call: (tool: string, args: Record<string, unknown>) => comms(t, runner.token!, tool, args),
+      /** The SuperAgent's next turn, matched on its prompt, becomes its turn now. */
+      next: async (text: string | RegExp) => (runner = await t.engines.nextTurn({ text })),
+      /** Ends the SuperAgent's turn now, as its engine would; cost (USD, cumulative for its process) from the stand-in. */
+      done: async (costUsd?: number) => { await runner.complete(undefined, costUsd === undefined ? {} : { costUsd }); await ended(t, sup.id); },
+    };
+    return team;
+  } catch (error) { await t.stop(); throw error; }
+}
+type Team = Awaited<ReturnType<typeof team>>;
+const ended = (t: Target, id: string) => waitFor(async () => (await t.api.state()).agents.find((a: { id: string }) => a.id === id)?.status !== 'working', `${id}'s turn ends`);
+async function disk(t: Target, name: string) { await t.idle(); return JSON.parse(fs.readFileSync(path.join(t.home, name), 'utf8')); }
+/** The watcher's queue on disk (state.json superPending), as watcher.waiting() counted it. */
+const waiting = async (t: Team) => ((await disk(t.t, 'state.json')).superPending ?? []).length;
+/** The minute tick (POST /__contract/tick), which flushes the watcher (watcher.flush()). */
+const tick = async (t: Team) => { assert.equal((await t.t.http('POST', '/__contract/tick')).status, 200); await t.t.idle(); };
+/** A turn for an agent on a message from you; its turn. */
+const start = async (t: Team, id: string, text: string) => { await t.t.api.send(id, text); return t.t.engines.nextTurn({ text }); };
+/** Wake-ups updates from the watcher counted since `since` (super.json wakes). */
+const wakesSince = async (t: Team, since: number) => ((await disk(t.t, 'super.json')).wakes ?? []).filter((at: number) => at >= since).length;
+/**
+ * A turn of its own: the day's morning brief, an update from PodCode (source system), as the harness's
+ * watcher.note and flush gave it. The SuperAgent's turn now must have ended; wake-ups go off again.
+ */
+async function ownTurn(t: Team) {
+  await t.t.api.settings({ superWake: true });
+  await tick(t);
+  await t.next(/Morning brief/);
+  await t.t.api.settings({ superWake: false });
+  assert.equal((await t.t.api.state()).agents.find((a: { id: string }) => a.id === t.sup.id).currentTask.source, 'system');
+}
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const quietNow = () => ({ superQuietFrom: hhmm(new Date(Date.now() - 3_600_000)), superQuietTo: hhmm(new Date(Date.now() + 3_600_000)) });
+
+/** The newest report to `to`, from `from` (state.json's mail). */
+const reportTo = async (t: Team, to: string, from: string) => ((await disk(t.t, 'state.json')).messages as { id: string; toAgentId: string; fromAgentId: string; status: string; conversationId: string; replyTo?: string; delegation?: unknown; report?: unknown }[]).reverse().find(m => m.toAgentId === to && m.fromAgentId === from && (m.report || m.replyTo));
+const conversation = async (t: Team, id: string) => ((await disk(t.t, 'state.json')).conversations as { id: string; userStarted?: boolean; stopped?: boolean }[]).find(c => c.id === id);
+const currentTask = async (t: Team) => (await t.t.api.state()).agents.find((a: { id: string }) => a.id === t.sup.id).currentTask;
 
 test('the issue tools: add, list, start with links, complete; each in the decision log, and undoable', async () => {
   const t = await superTeam();
@@ -79,84 +123,78 @@ test('the issue tools: add, list, start with links, complete; each in the decisi
 
 test('an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks', async () => {
   const t = await team();
+ try {
   // Developers, testers and reviewers claim ready issues themselves (ACH-131, ALL-D17): PodCode
   // prompts them. A lead does not, so its coming free is the SuperAgent's news.
-  await t.manager.update(t.ada.id, { role: 'lead' });
-  t.runner.complete();
-  t.manager.addIssue({ text: 'Write the release notes', projectId: t.web.id });
+  await t.t.api.updateAgent(t.ada.id, { role: 'lead' });
+  await t.done();
+  await t.t.api.addIssue({ text: 'Write the release notes', projectId: t.web.id });
   // A turn you start is yours: Ada coming free after it is no issue news.
-  t.manager.send(t.ada.id, 'Fix the header.');
-  await settle();
-  t.runners.get(t.ada.id)!.at(-1)!.complete(true, 'Fixed it.');
-  assert.equal(t.watcher.waiting(), 2, 'the issue you added, and Ada finishing, but no issue line');
+  await (await start(t, t.ada.id, 'Fix the header.')).complete('Fixed it.'); await ended(t.t, t.ada.id);
+  assert.equal(await waiting(t), 2, 'the issue you added, and Ada finishing, but no issue line');
   // Bo asks Ada something; when that turn ends with nothing more queued, Ada is free.
-  t.manager.send(t.bo.id, 'Ask Ada about the header.');
-  await settle();
-  await t.manager.commsTool(t.runners.get(t.bo.id)!.at(-1)!.ctx.commsToken!, 'send_message', { to_agent_id: t.ada.id, text: 'Is the header done?' });
-  await settle();
-  t.runners.get(t.ada.id)!.at(-1)!.complete(true, 'Yes.');
-  await settle();
-  assert.equal(t.watcher.waiting(), 3, 'now the issue line');
+  const bo = await start(t, t.bo.id, 'Ask Ada about the header.');
+  await comms(t.t, bo.token!, 'send_message', { to_agent_id: t.ada.id, text: 'Is the header done?' });
+  await (await t.t.engines.nextTurn({ text: /Is the header done\?/ })).complete('Yes.'); await ended(t.t, t.ada.id);
+  assert.equal(await waiting(t), 3, 'now the issue line');
 
   // Quiet hours around now: nothing goes.
-  const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  t.manager.updateSettings({ superQuietFrom: hhmm(new Date(Date.now() - 3_600_000)), superQuietTo: hhmm(new Date(Date.now() + 3_600_000)) });
-  assert.equal(t.watcher.flush(), false);
-  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  // 0 wake-ups an hour is no cap (ACH-153, ALL-D19): it holds nothing back.
-  t.manager.updateSettings({ superMaxWakesPerHour: 0 });
-  assert.notEqual(t.watcher.blocked(), 'the hourly wake budget is used');
+  await t.t.api.settings({ superWake: true, ...quietNow() });
+  await tick(t);
+  assert.equal(await waiting(t), 3, 'quiet hours: the tick flushes nothing');
+  // 0 wake-ups an hour is no cap (ACH-153, ALL-D19): the recorded watcher pins blocked() (see the ledger).
   // Wake-ups off: nothing goes.
-  t.manager.updateSettings({ superMaxWakesPerHour: 6, superWake: false });
-  assert.equal(t.watcher.flush(), false);
-  t.manager.updateSettings({ superWake: true });
+  await t.t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00', superMaxWakesPerHour: 0, superWake: false });
+  await tick(t);
+  assert.equal(await waiting(t), 3, 'wake-ups off: the tick flushes nothing');
+  await t.t.api.settings({ superMaxWakesPerHour: 6, superWake: true });
 
-  assert.equal(t.watcher.flush(), true);
-  await settle();
-  const sent = t.runner.sent.at(-1)!;
-  assert.equal(sent.task?.source, 'system');
-  assert.match(sent.text, /Ada is free and 1 issue waits in Todo/);
-  assert.match(sent.text, /Open issues, in order[^\n]*\n1\. \[\w+\] WEB-1 todo: Write the release notes/, 'keyed by its project\'s code');
-  assert.match(sent.text, /The user added an issue: "Write the release notes"/);
+  await tick(t);
+  const sent = await t.next(/Ada is free and 1 issue waits in Todo/);
+  await t.t.api.settings({ superWake: false });
+  assert.equal((await currentTask(t)).source, 'system');
+  assert.match(sent.prompt, /Ada is free and 1 issue waits in Todo/);
+  assert.match(sent.prompt, /Open issues, in order[^\n]*\n1\. \[\w+\] WEB-1 todo: Write the release notes/, 'keyed by its project\'s code');
+  assert.match(sent.prompt, /The user added an issue: "Write the release notes"/);
 
   // With nothing in Todo, a free agent is ordinary news, with no issue line.
-  t.runner.complete();
-  t.manager.updateIssue(t.manager.superView().issues[0].id, { status: 'done' });
-  const bo = t.runners.get(t.bo.id)!.at(-1)!;
-  if (bo.busy) bo.complete(true, 'Asked.');
-  await settle();
-  assert.ok(t.watcher.flush());
-  await settle();
-  assert.doesNotMatch(t.runner.sent.at(-1)!.text, /issue waits|Open issues/);
+  await t.done();
+  await t.t.api.updateIssue((await t.t.api.superView()).issues[0].id, { status: 'done' });
+  await bo.complete('Asked.'); await ended(t.t, t.bo.id);
+  await t.t.api.settings({ superWake: true });
+  await tick(t);
+  const news = await t.next(/Bo finished a turn/);
+  await t.t.api.settings({ superWake: false });
+  assert.doesNotMatch(news.prompt, /issue waits|Open issues/);
+ } finally { await t.t.stop(); }
 });
 
 test('the SuperAgent messages any agent whatever the team settings, but never one the user stopped; other agents keep their rules', async () => {
   const t = await team();
-  t.manager.updateSettings({ awareness: 'off' });
+ try {
+  await t.t.api.settings({ awareness: 'off' });
   const listed = await t.call('list_agents', {}) as { name: string; canMessage: boolean }[];
   assert.ok(listed.filter(a => a.name === 'Ada' || a.name === 'Bo').every(a => a.canMessage), 'read-only, yet it can message everyone');
   await t.call('send_message', { to_agent_id: t.ada.id, text: 'Can you take the release notes?' });
+  const adaTurn = await t.t.engines.nextTurn({ text: /Can you take the release notes\?/ });
   // An agent the user stopped is off limits without the user's yes (ask_user with stopped_agent, ACH-120).
-  await t.manager.stop(t.bo.id);
+  await t.t.api.stop(t.bo.id);
   assert.equal((await t.call('list_agents', {}) as { name: string; canMessage: boolean }[]).find(a => a.name === 'Bo')!.canMessage, false);
   await assert.rejects(t.call('send_message', { to_agent_id: t.bo.id, text: 'Pick this back up.' }), e => status(e) === 409);
   await assert.rejects(t.call('new_session', { agent_id: 'Bo', why: 'Unstick him.' }), e => status(e) === 409 && /The user stopped Bo, so restarting it needs their yes\. If the work needs it, ask once with ask_user and stopped_agent \{agent_id\}/.test((e as Error).message));
-  assert.equal(t.store.agents.get(t.bo.id)!.turns, 0, 'no turn started');
-  t.manager.send(t.bo.id, 'Carry on.');
-  await settle();
-  t.runners.get(t.bo.id)!.at(-1)!.complete();
+  assert.equal((await disk(t.t, 'state.json')).agents.find((a: { id: string }) => a.id === t.bo.id).turns, 0, 'no turn started');
+  await (await start(t, t.bo.id, 'Carry on.')).complete(); await ended(t.t, t.bo.id);
   await t.call('new_session', { agent_id: 'Bo', why: 'Context is full.' });
   // One turn's collaboration keeps the usual budget: 12 messages, then 409; the next turn starts afresh.
   for (let i = 1; i < 12; i++) await t.call('send_message', { to_agent_id: t.ada.id, text: `Nudge ${i}` });
   await assert.rejects(t.call('send_message', { to_agent_id: t.ada.id, text: 'One too many' }), e => status(e) === 409 && /budget/.test((e as Error).message));
-  t.runner.complete();
-  t.manager.send(t.sup.id, 'Next.');
-  await settle();
+  await t.done();
+  await t.t.api.send(t.sup.id, 'Next.');
+  await t.next('Next.');
   await t.call('send_message', { to_agent_id: t.ada.id, text: 'A new turn, a new budget.' });
   // Ada, in her project, still cannot reach Bo in another with awareness off.
-  t.manager.send(t.ada.id, 'Go.');
-  await settle();
-  await assert.rejects(t.manager.commsTool(t.runners.get(t.ada.id)!.at(-1)!.ctx.commsToken!, 'send_message', { to_agent_id: t.bo.id, text: 'Hi' }), e => status(e) === 403);
+  await assert.rejects(comms(t.t, adaTurn.token!, 'send_message', { to_agent_id: t.bo.id, text: 'Hi' }), e => status(e) === 403);
+ } finally { await t.t.stop(); }
 });
 
 test('the daily creation cap is a setting: 25 by default, checked',async()=>{
@@ -200,180 +238,180 @@ test('the user manages issues over HTTP: add, edit, reorder, remove', async () =
 }finally{await t.t.stop();}
 });
 
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-const quietNow = () => ({ superQuietFrom: hhmm(new Date(Date.now() - 3_600_000)), superQuietTo: hhmm(new Date(Date.now() + 3_600_000)) });
-
-/** The newest report to `to`, from `from`. */
-const reportTo = (t: Awaited<ReturnType<typeof team>>, to: string, from: string) => [...t.store.messages].reverse().find(m => m.toAgentId === to && m.fromAgentId === from && m.report);
 
 test('work you asked the SuperAgent for never waits: its reports come through wake-ups off, quiet hours and no budget, uncounted, hop after hop', async () => {
   const t = await team();
-  t.runner.complete();
-  t.manager.updateSettings({ superWake: false, superMaxWakesPerHour: 0, ...quietNow() });
+ try {
+  await t.done();
+  const since = Date.now();
+  await t.t.api.settings({ superWake: false, superMaxWakesPerHour: 0, ...quietNow() });
   // You ask; it delegates to Ada in your turn.
-  t.manager.send(t.sup.id, 'Get the release notes written, then reviewed.');
-  await settle();
+  await t.t.api.send(t.sup.id, 'Get the release notes written, then reviewed.');
+  await t.next('Get the release notes written, then reviewed.');
   const toAda = await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Write the notes.', acceptance_criteria: 'Notes exist.' }) as { id: string; conversationId: string };
-  assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, true);
-  t.runner.complete();
-  await settle();
-  const ada = t.runners.get(t.ada.id)!.at(-1)!;
-  await t.manager.commsTool(ada.ctx.commsToken!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Written.', evidence: 'notes.md' });
-  ada.complete(true, 'Reported.');
-  await settle();
-  const first = reportTo(t, t.sup.id, t.ada.id)!;
+  assert.equal((await conversation(t, toAda.conversationId))?.userStarted, true);
+  await t.done();
+  const ada = await t.t.engines.nextTurn({ text: /Write the notes\./ });
+  await comms(t.t, ada.token!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Written.', evidence: 'notes.md' });
+  await ada.complete('Reported.'); await ended(t.t, t.ada.id);
+  await t.next(/Written\./);
+  const first = (await reportTo(t, t.sup.id, t.ada.id))!;
   assert.notEqual(first.status, 'queued', 'delivered despite every wake-up limit');
-  assert.equal(t.runner.sent.at(-1)!.task?.messageId, first.id);
+  assert.equal((await currentTask(t)).messageId, first.id);
   // Second hop: from that report's turn it sends the review to Bo; Bo's report comes through too.
   const toBo = await t.call('delegate_task', { to_agent_id: t.bo.id, kind: 'review', task: 'Review the notes.', acceptance_criteria: 'Findings.' }) as { id: string };
-  t.runner.complete();
-  await settle();
-  const bo = t.runners.get(t.bo.id)!.at(-1)!;
-  await t.manager.commsTool(bo.ctx.commsToken!, 'report_result', { message_id: toBo.id, outcome: 'passed', summary: 'Fine.', evidence: 'read it' });
-  bo.complete(true, 'Reported.');
-  await settle();
-  const second = reportTo(t, t.sup.id, t.bo.id)!;
+  await t.done();
+  const bo = await t.t.engines.nextTurn({ text: /Review the notes\./ });
+  await comms(t.t, bo.token!, 'report_result', { message_id: toBo.id, outcome: 'passed', summary: 'Fine.', evidence: 'read it' });
+  await bo.complete('Reported.'); await ended(t.t, t.bo.id);
+  await t.next(/Fine\./);
+  const second = (await reportTo(t, t.sup.id, t.bo.id))!;
   assert.notEqual(second.status, 'queued');
-  assert.equal(t.runner.sent.at(-1)!.task?.messageId, second.id);
-  assert.equal(new SuperStore(t.store.dataDir).wakesSince(Date.now() - 60_000), 0, 'none of it counts as a wake-up');
-  assert.equal(t.manager.superView().held, null);
+  assert.equal((await currentTask(t)).messageId, second.id);
+  assert.equal(await wakesSince(t, since), 0, 'none of it counts as a wake-up');
+  assert.equal((await t.t.api.superView()).held, null);
+ } finally { await t.t.stop(); }
 });
 
 test('mail about work it began on its own waits on the wake-up limits, is shown as waiting, and is told in the next update', async () => {
   const t = await team();
-  t.runner.complete();
+ try {
+  await t.done();
+  const since = Date.now();
   // An update turn (not yours): in it, it delegates to Ada.
-  t.watcher.note({ agentId: t.ada.id, key: 'x', text: 'Ada is free' });
-  assert.equal(t.watcher.flush(), true);
-  await settle();
+  await ownTurn(t);
   const toAda = await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Tidy the docs.', acceptance_criteria: 'Tidy.' }) as { id: string; conversationId: string };
-  assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, undefined);
-  t.runner.complete();
-  await settle();
-  const sentBefore = t.runner.sent.length;
-  t.manager.updateSettings({ superWake: false });
-  const ada = t.runners.get(t.ada.id)!.at(-1)!;
-  await t.manager.commsTool(ada.ctx.commsToken!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Tidied.', evidence: 'docs/' });
-  ada.complete(true, 'Reported.');
-  await settle();
-  const report = reportTo(t, t.sup.id, t.ada.id)!;
+  assert.equal((await conversation(t, toAda.conversationId))?.userStarted, undefined);
+  await t.done();
+  // ownTurn left wake-ups off.
+  const ada = await t.t.engines.nextTurn({ text: /Tidy the docs\./ });
+  const turnsBefore = t.t.engines.turns.length;
+  await comms(t.t, ada.token!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Tidied.', evidence: 'docs/' });
+  await ada.complete('Reported.'); await ended(t.t, t.ada.id);
+  const report = (await reportTo(t, t.sup.id, t.ada.id))!;
   assert.equal(report.status, 'queued');
-  assert.equal(t.runner.sent.length, sentBefore, 'no turn starts');
-  assert.deepEqual(t.manager.superView().held, { count: 1, reason: 'wake-ups are off' });
+  assert.equal(t.t.engines.turns.length, turnsBefore, 'no turn starts');
+  assert.deepEqual((await t.t.api.superView()).held, { count: 1, reason: 'wake-ups are off' });
   // Your own message still goes, and the report still waits after it.
-  t.manager.send(t.sup.id, 'Status?');
-  await settle();
-  t.runner.complete();
-  await settle();
-  assert.equal(report.status, 'queued');
+  await t.t.api.send(t.sup.id, 'Status?');
+  await t.next('Status?');
+  await t.done();
+  assert.equal((await reportTo(t, t.sup.id, t.ada.id))!.status, 'queued');
   // Wake-ups on, as the minute tick sees it: the update goes first, and says the report waited.
-  t.watcher.note({ agentId: t.bo.id, key: 'y', text: 'Bo is free' });
-  t.manager.updateSettings({ superWake: true });
-  assert.equal(t.watcher.flush(), true);
-  assert.match(t.runner.sent.at(-1)!.text, /While you could not take a turn \(wake-ups are off\), 1 message to you waited/);
-  t.runner.complete();
-  await settle();
-  assert.equal(report.status, 'delivering');
-  assert.equal(t.runner.sent.filter(x => x.task?.messageId === report.id).length, 1);
-  assert.equal(new SuperStore(t.store.dataDir).wakesSince(Date.now() - 60_000), 3, 'two updates and the report');
-  t.runner.complete();
-  await settle();
-  // Held again and then delivered before the next update: that update does not count it.
-  t.manager.updateSettings({ superWake: false });
-  t.watcher.noteHeld(report.id, 'wake-ups are off');
-  t.manager.updateSettings({ superWake: true });
-  t.watcher.note({ agentId: t.bo.id, key: 'z', text: 'Bo again' });
-  assert.equal(t.watcher.flush(), true);
-  assert.doesNotMatch(t.runner.sent.at(-1)!.text, /waited/, 'delivered since, so no longer waiting');
+  await (await start(t, t.bo.id, 'Look around.')).complete('Looked.'); await ended(t.t, t.bo.id);
+  await t.t.api.settings({ superWake: true });
+  await tick(t);
+  const update = await t.next(/Bo finished a turn/);
+  assert.match(update.prompt, /While you could not take a turn \(wake-ups are off\), 1 message to you waited/);
+  // The held report is its next turn, at once.
+  await t.runner.complete();
+  await t.next(/Tidied\./);
+  await t.t.api.settings({ superWake: false });
+  assert.equal((await reportTo(t, t.sup.id, t.ada.id))!.status, 'delivering');
+  assert.equal(t.t.engines.turns.filter(x => x.prompt.includes(report.id)).length, 1);
+  assert.equal(await wakesSince(t, since), 3, 'two updates and the report');
+  await t.done();
+  // Delivered since: the next update does not count it as waiting.
+  await (await start(t, t.bo.id, 'Look again.')).complete('Again.'); await ended(t.t, t.bo.id);
+  await t.t.api.settings({ superWake: true });
+  await tick(t);
+  const later = await t.next(/Bo finished a turn/);
+  await t.t.api.settings({ superWake: false });
+  assert.doesNotMatch(later.prompt, /waited/, 'delivered since, so no longer waiting');
+ } finally { await t.t.stop(); }
 });
 
 test('the daily budget holds only what it starts on its own, and says so; work you asked for goes past it; held mail survives a restart', async () => {
   const t = await team();
-  t.runner.complete();
+ try {
+  await t.done();
   // Your turn delegates to Ada; an update turn delegates to Bo.
-  t.manager.send(t.sup.id, 'Write the notes.');
-  await settle();
+  await t.t.api.send(t.sup.id, 'Write the notes.');
+  await t.next('Write the notes.');
   const mine = await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Notes.', acceptance_criteria: 'Done.' }) as { id: string };
-  t.runner.complete();
-  t.watcher.note({ agentId: t.bo.id, key: 'z', text: 'Bo is free' });
-  assert.ok(t.watcher.flush());
-  await settle();
+  await t.done();
+  const ada = await t.t.engines.nextTurn({ text: /Notes\./ });
+  await ownTurn(t);
   const its = await t.call('delegate_task', { to_agent_id: t.bo.id, kind: 'review', task: 'Look around.', acceptance_criteria: 'Notes.' }) as { id: string };
-  t.runner.complete();
-  await settle();
-  // Its own spending today passes the budget.
-  t.manager.updateSettings({ superDailyBudgetUsd: 1 });
-  new SuperStore(t.store.dataDir).addAutonomousCost(5);
+  // Its own spending today passes the budget: its own turn costs $5 (the store's addAutonomousCost).
+  await t.done(5);
+  const bo = await t.t.engines.nextTurn({ text: /Look around\./ });
+  await t.t.api.settings({ superDailyBudgetUsd: 1, superWake: true });
   // Bo (its own work) reports first, then Ada (yours).
-  for (const [runner, id] of [[t.runners.get(t.bo.id)!.at(-1)!, its.id], [t.runners.get(t.ada.id)!.at(-1)!, mine.id]] as const) {
-    await t.manager.commsTool(runner.ctx.commsToken!, 'report_result', { message_id: id, outcome: 'done', summary: 'Done.', evidence: 'x' });
-    runner.complete(true, 'Reported.');
+  for (const [turn, id, agent] of [[bo, its.id, t.bo.id], [ada, mine.id, t.ada.id]] as const) {
+    await comms(t.t, turn.token!, 'report_result', { message_id: id, outcome: 'done', summary: 'Done.', evidence: 'x' });
+    await turn.complete('Reported.'); await ended(t.t, agent);
   }
-  await settle();
-  const fromBo = reportTo(t, t.sup.id, t.bo.id)!;
-  const fromAda = reportTo(t, t.sup.id, t.ada.id)!;
+  await t.next(/Done\./);
+  const fromBo = (await reportTo(t, t.sup.id, t.bo.id))!;
+  const fromAda = (await reportTo(t, t.sup.id, t.ada.id))!;
   assert.notEqual(fromAda.status, 'queued', 'your work goes past the daily budget, ahead of held mail');
   assert.equal(fromBo.status, 'queued');
-  assert.deepEqual(t.manager.superView().held, { count: 1, reason: 'the daily budget is used' });
-  t.runner.complete();
-  await settle();
+  assert.deepEqual((await t.t.api.superView()).held, { count: 1, reason: 'the daily budget is used' });
+  await t.done();
   // A restart keeps the held one queued, in an open conversation, instead of failing it.
-  const mailbox = (t.manager as unknown as { mailbox: { recover(): void } }).mailbox;
-  mailbox.recover();
-  assert.equal(fromBo.status, 'queued');
-  assert.equal(t.store.conversations.find(c => c.id === fromBo.conversationId)!.stopped, false);
+  await t.t.restart();
+  assert.equal((await reportTo(t, t.sup.id, t.bo.id))!.status, 'queued');
+  assert.equal((await conversation(t, fromBo.conversationId))!.stopped, false);
   // A bigger budget lets it through.
-  t.manager.updateSettings({ superDailyBudgetUsd: 100 });
-  await settle();
-  assert.equal(fromBo.status, 'delivering');
+  await t.t.api.settings({ superDailyBudgetUsd: 100 });
+  await tick(t);
+  await waitFor(async () => (await reportTo(t, t.sup.id, t.bo.id))!.status === 'delivering', 'the held report goes');
+  await t.t.api.settings({ superWake: false });
+ } finally { await t.t.stop(); }
 });
 
 test('issues are handed out only in update turns, never from mail about work you asked for', async () => {
   const t = await team();
+ try {
   const { added } = await t.call('add_issue', { text: 'Tidy the docs', why: 'x' }) as { added: { id: string } };
-  t.runner.complete();
+  await t.done();
   // Your turn delegates to Ada; her report comes back as a mail turn on your work.
-  t.manager.send(t.sup.id, 'Write the notes.');
-  await settle();
+  await t.t.api.send(t.sup.id, 'Write the notes.');
+  await t.next('Write the notes.');
   const mine = await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Notes.', acceptance_criteria: 'Done.' }) as { id: string };
-  t.runner.complete();
-  await settle();
-  const ada = t.runners.get(t.ada.id)!.at(-1)!;
-  await t.manager.commsTool(ada.ctx.commsToken!, 'report_result', { message_id: mine.id, outcome: 'done', summary: 'Done.', evidence: 'x' });
-  ada.complete(true, 'Reported.');
-  await settle();
-  assert.equal(t.runner.sent.at(-1)!.task?.source, 'agent');
+  await t.done();
+  const ada = await t.t.engines.nextTurn({ text: /Notes\./ });
+  await comms(t.t, ada.token!, 'report_result', { message_id: mine.id, outcome: 'done', summary: 'Done.', evidence: 'x' });
+  await ada.complete('Reported.'); await ended(t.t, t.ada.id);
+  await t.next(/Done\./);
+  assert.equal((await currentTask(t)).source, 'agent');
   await assert.rejects(t.call('update_issue', { issue_id: added.id, status: 'in_progress', agent_id: 'Bo', why: 'Bo is free.' }), e => status(e) === 409 && /update turns/.test((e as Error).message));
   await assert.rejects(t.call('update_issue', { issue_id: added.id, agent_id: 'Bo', why: 'x' }), e => status(e) === 409);
   // Notes and completing are fine there; starting an issue is fine in an update turn.
   await t.call('update_issue', { issue_id: added.id, notes: 'Waiting for a free agent.', why: 'x' });
-  t.runner.complete();
-  await settle();
-  t.watcher.note({ agentId: t.bo.id, key: 'free', text: 'Bo is free' });
-  assert.ok(t.watcher.flush());
+  await t.done();
+  await ownTurn(t);
   await t.call('update_issue', { issue_id: added.id, status: 'in_progress', agent_id: 'Bo', why: 'Bo is free.' });
-  assert.equal(t.manager.superView().issues[0].status, 'in_progress');
+  assert.equal((await t.t.api.superView()).issues[0].status, 'in_progress');
+ } finally { await t.t.stop(); }
 });
 
 test('the app hears about the SuperAgent only when something changed', async () => {
   const t = await team();
-  const tick = () => (t.manager as unknown as { superTick(): void }).superTick();
-  tick();
-  const sent = () => t.events.filter(e => e.type === 'super' || e.type === 'superPatch').length;
-  const before = sent();
-  tick();
-  tick();
-  assert.equal(sent(), before, 'an unchanged view is not sent again');
-  t.manager.addIssue({ text: 'Something new' });
-  assert.equal(sent(), before + 1);
-  // Only what changed goes: the new issue and the new order, not the rest of the view (ACH-257).
-  const patch = t.events.at(-1)!;
-  assert.equal(patch.type, 'superPatch');
-  if (patch.type === 'superPatch') {
+ try {
+  const socket = await t.t.ws();
+  try {
+    await tick(t);
+    await socket.superView(() => true);
+    const sent = () => socket.messages.filter((e: { type: string }) => e.type === 'super' || e.type === 'superPatch').length;
+    const before = sent();
+    await tick(t);
+    await tick(t);
+    assert.equal(sent(), before, 'an unchanged view is not sent again');
+    await t.t.api.addIssue({ text: 'Something new' });
+    await socket.next((e: { type: string }) => e.type === 'superPatch' || e.type === 'super', 'the new issue');
+    assert.equal(sent(), before + 1);
+    // Only what changed goes: the new issue and the new order, not the rest of the view (ACH-257).
+    const patch = socket.messages.filter((e: { type: string }) => e.type === 'super' || e.type === 'superPatch').at(-1);
+    assert.equal(patch.type, 'superPatch');
     assert.deepEqual(Object.keys(patch.patch), ['issues']);
-    assert.deepEqual(patch.patch.issues!.upsert.map(i => i.text), ['Something new']);
-  }
-  assert.deepEqual(superViews(t.events).at(-1)!.issues, t.manager.superView().issues, 'the app ends up with the view');
+    assert.deepEqual(patch.patch.issues.upsert.map((i: { text: string }) => i.text), ['Something new']);
+    // The app's own reducer over the snapshot and each patch (receiveSuperPatch), as a window builds it.
+    const view = await socket.superView(v => v.issues.some(i => i.text === 'Something new'));
+    assert.deepEqual(view.issues, (await t.t.api.superView()).issues, 'the app ends up with the view');
+  } finally { await socket.close(); }
+ } finally { await t.t.stop(); }
 });
 
 test('issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change', async () => {
@@ -408,70 +446,73 @@ test('the app must send issue text as text',async()=>{
 
 test('an answer to its question is your turn: what it delegates there comes back with wake-ups off, no budget and the day spent', async () => {
   const t = await team();
-  t.manager.updateSettings({ superWake: false, superMaxWakesPerHour: 0, superDailyBudgetUsd: 1, ...quietNow() });
-  new SuperStore(t.store.dataDir).addAutonomousCost(5);
+ try {
+  // The day spent: its own turn costs $5 (the store's addAutonomousCost).
+  await t.done();
+  await ownTurn(t);
+  await t.done(5);
+  await t.t.api.settings({ superWake: false, superMaxWakesPerHour: 0, superDailyBudgetUsd: 1, ...quietNow() });
   // It asks (an ask-first step, ALL-D15); you answer from the card. That answer is a turn you started.
+  await t.t.api.send(t.sup.id, 'Check the backups.');
+  await t.next('Check the backups.');
   const { asked } = await t.call('ask_user', { question: 'Delete the old backups?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: 'old backups' } }) as { asked: { id: string } };
-  t.runner.complete();
-  t.manager.answerSuper(asked.id, { answer: 'Yes' });
-  await settle();
-  assert.equal(t.runner.sent.at(-1)!.task?.source, 'user');
+  await t.done();
+  await t.t.api.answerSuper(asked.id, { answer: 'Yes' });
+  await t.next(/Answer to your question/);
+  assert.equal((await currentTask(t)).source, 'user');
   const toAda = await t.call('delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Do it.', acceptance_criteria: 'Done.' }) as { id: string; conversationId: string };
-  assert.equal(t.store.conversations.find(c => c.id === toAda.conversationId)?.userStarted, true);
-  t.runner.complete();
-  await settle();
-  const ada = t.runners.get(t.ada.id)!.at(-1)!;
-  await t.manager.commsTool(ada.ctx.commsToken!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Done.', evidence: 'x' });
-  ada.complete(true, 'Reported.');
-  await settle();
-  const report = reportTo(t, t.sup.id, t.ada.id)!;
+  assert.equal((await conversation(t, toAda.conversationId))?.userStarted, true);
+  await t.done();
+  const ada = await t.t.engines.nextTurn({ text: /Do it\./ });
+  await comms(t.t, ada.token!, 'report_result', { message_id: toAda.id, outcome: 'done', summary: 'Done.', evidence: 'x' });
+  await ada.complete('Reported.'); await ended(t.t, t.ada.id);
+  await t.next(/Done\./);
+  const report = (await reportTo(t, t.sup.id, t.ada.id))!;
   assert.notEqual(report.status, 'queued', 'delivered at once');
-  assert.equal(t.runner.sent.at(-1)!.task?.messageId, report.id);
-  assert.equal(t.manager.superView().held, null);
+  assert.equal((await currentTask(t)).messageId, report.id);
+  assert.equal((await t.t.api.superView()).held, null);
+ } finally { await t.t.stop(); }
 });
 
 test('the daily budget counts only its own turns: what you start, and mail on your work, never use it up', async () => {
   const t = await team();
-  t.manager.updateSettings({ superDailyBudgetUsd: 10 });
-  const store = new SuperStore(t.store.dataDir);
-  // End the running turn as the engine would, reporting its running cost.
-  const end = (cost: number) => {
-    t.runner.busy = false;
-    t.runner.ctx.hooks.turnEnd({ ok: true, summary: 'Done.', costUsd: t.store.agents.get(t.sup.id)!.costUsd + cost });
-    t.runner.ctx.hooks.ready?.();
-  };
+ try {
+  await t.t.api.settings({ superDailyBudgetUsd: 10 });
+  const spent = async () => { await t.t.idle(); const file = path.join(t.t.home, 'super.json'); return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).autoSpend?.usd ?? 0 : 0; };
   // A turn you started, however costly, is not counted.
-  end(40);
-  await settle();
-  assert.equal(store.spentToday(new Date()), 0);
-  assert.equal(t.watcher.dailyHeld(), null);
-  // An update turn is.
-  t.watcher.note({ agentId: t.ada.id, key: 'k', text: 'Ada is free' });
-  assert.ok(t.watcher.flush());
-  await settle();
-  end(12);
-  await settle();
-  assert.equal(Math.round(store.spentToday(new Date())), 12);
-  assert.equal(t.watcher.dailyHeld(), 'the daily budget is used');
+  await t.done(40);
+  assert.equal(await spent(), 0);
+  // The daily budget holds nothing yet: an update goes (the day's morning brief).
+  // An update turn is counted.
+  await ownTurn(t);
+  await t.done(52);
+  assert.equal(Math.round(await spent()), 12);
+  // Now the daily budget holds updates: Ada coming free waits.
+  await (await start(t, t.ada.id, 'Fix it.')).complete('Fixed.'); await ended(t.t, t.ada.id);
+  await t.t.api.settings({ superWake: true });
+  await tick(t);
+  assert.equal(await waiting(t), 1, 'the daily budget is used: the update waits');
+  await t.t.api.settings({ superWake: false });
+ } finally { await t.t.stop(); }
 });
 
 test('the creation cap stops only agents it makes on its own: never in your turn or on your work', async () => {
   const t = await team();
-  t.manager.updateSettings({ superMaxCreatesPerDay: 0, superAutonomy: 'standard' }); // the cap holds on Ask and Standard; Full creates what the work needs
+ try {
+  await t.t.api.settings({ superMaxCreatesPerDay: 0, superAutonomy: 'standard' }); // the cap holds on Ask and Standard; Full creates what the work needs
   // In your turn (team() leaves it running "Run the team."): created.
   const made = await t.call('create_agent', { name: 'Tess', role: 'tester', why: 'You asked for a tester.' }) as { created: { id: string } };
-  assert.ok(t.store.agents.has(made.created.id));
-  assert.equal(t.manager.superView().log[0].forUser, true);
-  t.runner.complete();
-  await settle();
+  assert.ok((await disk(t.t, 'state.json')).agents.some((a: { id: string }) => a.id === made.created.id));
+  assert.equal((await t.t.api.superView()).log[0].forUser, true);
+  await t.done();
   // In an update turn: refused.
-  t.watcher.note({ agentId: t.ada.id, key: 'k', text: 'Ada is free' });
-  assert.ok(t.watcher.flush());
+  await ownTurn(t);
   await assert.rejects(t.call('create_agent', { name: 'Auto', why: 'More hands.' }), e => status(e) === 429);
   // With a cap of 1, the agent made for you does not use it up.
-  t.manager.updateSettings({ superMaxCreatesPerDay: 1, superAutonomy: 'standard' });
+  await t.t.api.settings({ superMaxCreatesPerDay: 1, superAutonomy: 'standard' });
   await t.call('create_agent', { name: 'Auto', why: 'More hands.' });
   await assert.rejects(t.call('create_agent', { name: 'Auto2', why: 'More hands.' }), e => status(e) === 429);
+ } finally { await t.t.stop(); }
 });
 
 test('the issue view edits through the app: assignee (an agent, you or nobody), parent, relations and comments, each checked and logged as yours', async () => {

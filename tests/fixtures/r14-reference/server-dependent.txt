@@ -1,6 +1,2 @@
-tests/sideAnswers.test.ts
-tests/superAgent.test.ts
-tests/superAutonomy.test.ts
-tests/superIssues.test.ts
 tests/usageContract.test.ts
 tests/usageRust.test.ts

@@ -675,6 +675,9 @@ mod tests {
 mod r14_e5_tests;
 #[cfg(test)]
 mod r14_ach555;
+// ACH-576: retained-reference ports for super*, sideAnswers.
+#[cfg(test)]
+mod r14_ach576;
 
 // ACH-554: g-o top-level test assertion ports; test-only registration.
 #[cfg(test)]

@@ -53,6 +53,23 @@ fn tracing() -> bool {
 const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// manager.ts SIDE_ANSWER_MS: how long a side answer may take.
 const SIDE_ANSWER_MS: std::time::Duration = std::time::Duration::from_secs(3 * 60);
+/// SIDE_ANSWER_MS, or in a contract run PODCODE_CONTRACT_SIDE_ANSWER_MS (ACH-576), as idle_process_ms
+/// takes PODCODE_CONTRACT_IDLE_MS: a contract test sees the timeout without waiting three minutes.
+fn side_answer_wait() -> std::time::Duration {
+    side_answer_wait_of(std::env::var("PODCODE_CONTRACT").is_ok_and(|v| v == "1"), std::env::var("PODCODE_CONTRACT_SIDE_ANSWER_MS").ok().as_deref())
+}
+/// manager.ts sideAnswers: on unless PODCODE_SIDE_ANSWERS is 0; a contract run may say so as
+/// PODCODE_CONTRACT_SIDE_ANSWERS (ACH-576), the only settings its harness passes a core.
+fn side_answers_on() -> bool {
+    side_answers_on_of(std::env::var("PODCODE_SIDE_ANSWERS").ok().as_deref(), std::env::var("PODCODE_CONTRACT").is_ok_and(|v| v == "1"), std::env::var("PODCODE_CONTRACT_SIDE_ANSWERS").ok().as_deref())
+}
+fn side_answers_on_of(given: Option<&str>, contract: bool, contract_given: Option<&str>) -> bool {
+    given.or(if contract { contract_given } else { None }).is_none_or(|v| v != "0")
+}
+fn side_answer_wait_of(contract: bool, given: Option<&str>) -> std::time::Duration {
+    let given = given.and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0).map(std::time::Duration::from_millis);
+    if contract { given.unwrap_or(SIDE_ANSWER_MS) } else { SIDE_ANSWER_MS }
+}
 /// manager.idleProcessMs: IDLE_PROCESS_MS, or in a contract run PODCODE_CONTRACT_IDLE_MS (ACH-416),
 /// as server/index.ts takes it.
 fn idle_process_ms() -> i64 {
@@ -973,7 +990,7 @@ impl Loop {
             let busy = runner.is_some_and(ScopedRunner::busy);
             // manager.ts inUserTurn: the running turn is the user's task, or a wake-up the user asked for.
             let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
-            let side_on = std::env::var("PODCODE_SIDE_ANSWERS").map(|v| v != "0").unwrap_or(true);
+            let side_on = side_answers_on();
             (id.to_string(), AgentView {
                 only_asking: agent["status"] == "waiting" && self.glue.only_asking(id),
                 side: side_on && str_of(agent, "role") == "super" && str_of(agent, "engine") == "claude" && runner.and_then(ScopedRunner::side).is_some(),
@@ -1142,12 +1159,17 @@ impl Loop {
             if let Some(comms) = self.comms.clone() { comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.settle_side(cx, agent, &message_id, answer)); }
             return;
         }
+        // manager.ts sideAnswer: one on work the team started itself counts as a wake, as mail that
+        // starts its turn does (Cmd::Peer); work the user asked for does not (ACH-576).
+        if !user_work(store.messages(), store.conversations(), Some(&message_id)) {
+            if let Some(issues) = self.issues.issues() { let _ = issues.store.note_wake(now_ms() as f64); }
+        }
         self.st.side_tokens.push((token.clone(), agent.to_string()));
         self.st.sides.insert(id.clone(), (agent.to_string(), message_id, token));
         let (back, agent, generation) = (self.back.clone(), agent.to_string(), generation.unwrap_or_default());
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             rt.spawn(async move {
-                tokio::time::sleep(SIDE_ANSWER_MS).await;
+                tokio::time::sleep(side_answer_wait()).await;
                 let _ = back.send(Cmd::SideTimeout { agent, generation, id });
             });
         }
@@ -1836,6 +1858,14 @@ impl Loop {
                     js::set(a, "costUsd", json!(total));
                     store.save();
                     if let Some(a) = store.agent(&owner) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+                    // manager.ts sideAnswer: stopped or failed, what it spent on work the team started itself
+                    // counts against the daily budget (addAutonomousCost, ACH-576).
+                    if !user_work(store.messages(), store.conversations(), Some(&message_id)) {
+                        if let Some(issues) = self.issues.issues() {
+                            let now = chrono::Utc::now().with_timezone(&podcode_core::localtime::process_zone());
+                            if let Err(e) = issues.store.add_autonomous_cost(cost, &now) { eprintln!("[issues] the SuperAgent's spend was not recorded: {}", e.message); }
+                        }
+                    }
                 }
                 let ok = m.get("ok") == Some(&json!(true));
                 let error = (!ok).then(|| m.get("error").and_then(Value::as_str).unwrap_or("The copy of the session ended without an answer.").to_string());

@@ -575,10 +575,16 @@ impl TickHost for Host<'_> {
     }
 
     fn flush(&mut self) -> bool {
+        // The held mail noted since its last update (the mailbox's hold, ACH-576): the watcher is made
+        // again each step, so it hears of each here, and once the update went they are told.
+        let issues = self.issues.issues();
+        let held = issues.as_ref().map(|i| i.held()).unwrap_or_default();
         let mut watcher = self.watcher();
+        for (id, why) in &held { watcher.note_held(id, why); }
         let went = watcher.flush();
         let delivered = watcher.host.delivered.take();
         drop(watcher);
+        if went { if let Some(issues) = &issues { issues.clear_held(); } }
         if let (Some((prompt, entry)), Some(super_id)) = (delivered, self.super_id()) {
             self.update = Some((super_id, prompt, entry));
         }

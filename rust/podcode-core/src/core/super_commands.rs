@@ -144,6 +144,15 @@ pub(super) struct Answers {
 }
 
 impl super::issues::IssueHooks for Answers {
+    /// manager.ts addIssue: the SuperAgent's updates hear of an issue the user added (watcher.note), as
+    /// "The user added an issue" under its key (ACH-576).
+    fn issue_added(&self, issue: &Value) {
+        let Some(core) = self.core.upgrade() else { return };
+        let mut event = issue.clone();
+        if let Value::Object(map) = &mut event { map.insert("at".into(), podcode_core::js::js_num(wall_ms())); }
+        tokio::spawn(async move { core.store.lock().await.note_super(event); });
+    }
+
     fn answered(&self, ask: &Value, answer: &str) {
         let Some(core) = self.core.upgrade() else { return };
         let comms = self.comms.clone();

@@ -77,6 +77,9 @@ pub struct Issues {
     run: String,
     hooks: RwLock<Arc<dyn IssueHooks>>,
     listeners: RwLock<Vec<ChangeListener>>,
+    /// Mail to the SuperAgent its wake-up limits held, by message, with why (manager.ts's mailbox hold,
+    /// watcher.noteHeld): told once in its next update (ACH-576). In memory, as TypeScript's heldMail.
+    held: Mutex<Vec<(String, String)>>,
 }
 
 const ISSUE_ACTIONS: [&str; 3] = ["retry", "release", "cancel"];
@@ -84,6 +87,21 @@ const ISSUE_ACTIONS: [&str; 3] = ["retry", "release", "cancel"];
 fn now_ms() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0) }
 
 impl Issues {
+    /// Mail to the SuperAgent held, with why (watcher.noteHeld): a later hold of the same message keeps its newest reason.
+    pub fn note_held(&self, message_id: &str, reason: &str) {
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        match held.iter_mut().find(|(id, _)| id == message_id) {
+            Some(entry) => entry.1 = reason.to_string(),
+            None => held.push((message_id.to_string(), reason.to_string())),
+        }
+    }
+
+    /// The held mail noted since the SuperAgent's last update, oldest first.
+    pub fn held(&self) -> Vec<(String, String)> { self.held.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+
+    /// Its update went: what was held is told (the watcher's heldMail.clear()).
+    pub fn clear_held(&self) { self.held.lock().unwrap_or_else(|e| e.into_inner()).clear(); }
+
     pub fn new(core: &Runtime) -> Issues {
         Self::with_env(core, Arc::new(SystemEnv))
     }
@@ -100,6 +118,7 @@ impl Issues {
             run: bytes.iter().map(|b| format!("{b:02x}")).collect(),
             hooks: RwLock::new(Arc::new(NoHooks)),
             listeners: RwLock::new(Vec::new()),
+            held: Mutex::new(Vec::new()),
         }
     }
 

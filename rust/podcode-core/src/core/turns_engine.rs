@@ -1074,6 +1074,22 @@ mod tests {
         assert!(!p.side("q3", "x", &json!({ "sessionId": null }), &allowed, None));
     }
 
+    /// ACH-576, sideAnswers.test.ts "a side answer runs on the model, effort and tier the agent has
+    /// now": the fast tier as it is now is the fork's fast mode, whatever the session started with.
+    #[test]
+    fn a_side_answer_takes_the_fast_tier_the_agent_has_now() {
+        let mut p = claude_session(false, true);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        p.host = Some(HostProc { pid: None, id: 7, stdin: tx, stderr: Default::default() });
+        p.started = Some(json!({ "engine": "claude", "cwd": "/w", "model": "claude-opus-5-5", "mcpServers": [{ "name": "podcode" }], "claude": { "permissionMode": "default", "allowedTools": ["mcp__podcode__reply"] } }));
+        let agent = json!({ "sessionId": "s1", "model": "claude-sonnet-5-5", "effort": "low", "serviceTier": "fast" });
+        assert!(p.side("q1", "Question?", &agent, &["mcp__podcode__reply".to_string()], None));
+        let line: Value = serde_json::from_str(rx.try_recv().unwrap().trim()).unwrap();
+        let q = &line["query"];
+        assert_eq!((q["model"].as_str(), q["effort"].as_str()), (Some("claude-sonnet-5-5"), Some("low")));
+        assert_eq!(q["claude"]["settings"], json!({ "fastMode": true }));
+    }
+
     #[test]
     fn the_comms_server_carries_the_token_and_the_roles() {
         let launch = McpLaunch { command: "podcode-mcp".into(), args: vec![], env: vec![], tools_url: "http://127.0.0.1:9/api/comms".into(), unavailable: None };
