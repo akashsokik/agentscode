@@ -140,7 +140,7 @@ impl<E: Execute> Deps for Native<E> {
         }
         let guard = text_of(&source.join("scripts").join("bundle-guard.mjs"));
         self.successful(&self.options.runtime, &[&guard, "pre", &source_text], &source, 20_000).await?;
-        self.successful("npm", &["run", "dist:mac"], &source, 40 * 60_000).await?;
+        self.successful("npm", &["run", "dist:mac"], &source, 40 * 60_000).await.map_err(|e| no_cargo(&e).unwrap_or(e))?;
         let app = text_of(&source.join("release").join("mac-arm64").join("PodCode.app"));
         let stamp = Self::stamp(&app)?;
         if !stamp.get("commit").and_then(Value::as_str).is_some_and(|c| !c.is_empty() && matches(c, target)) {
@@ -311,6 +311,13 @@ pub fn command_env(base: &[(String, String)], extra: &[(String, String)]) -> Vec
         env.insert(k.clone(), Value::String(v.clone()));
     }
     env.into_iter().map(|(k, v)| (k, v.as_str().unwrap_or_default().to_string())).collect()
+}
+
+/// A build that failed because its shell found no cargo (ACH-588): what to do about it, with npm's own
+/// words after. None for any other failure.
+pub fn no_cargo(error: &str) -> Option<String> {
+    let missing = ["cargo: command not found", "cargo: not found", "spawn cargo ENOENT"].iter().any(|said| error.contains(said));
+    missing.then(|| format!("cargo is not installed where the restart slot looks ($CARGO_HOME/bin, ~/.cargo/bin, {}), so podcode-core could not be built. Install Rust with rustup, or set CARGO_HOME, then restart again. {error}", super::worker::WORKER_PATH.replace(':', ", ")))
 }
 
 impl Execute for Command {

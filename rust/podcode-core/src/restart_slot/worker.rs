@@ -13,16 +13,32 @@ use super::{before_restart_quit, Deps, Options, RestartSlot};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// The worker's environment (workerEnvironment): this one with LC_ALL=C and a fixed PATH, without any
-/// PODCODE_ or AGENTSCODE_ setting, GIT_DIR and its kin, ELECTRON_RUN_AS_NODE or NODE_OPTIONS, and with
-/// PODCODE_HOME set to the slot's data folder. It never hands the app's credentials on.
+/// The worker's fixed PATH (workerEnvironment), without the user's shell setup.
+pub const WORKER_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+/// The worker's PATH: WORKER_PATH after cargo's folder, $CARGO_HOME/bin or else ~/.cargo/bin, where
+/// rustup puts it. The build compiles podcode-core (npm run dist:mac, build:core), and the slot runs
+/// without the login shell's PATH (ACH-588).
+pub fn worker_path(base: &[(String, String)]) -> String {
+    let get = |name: &str| base.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty());
+    let cargo_home = get("CARGO_HOME").map(PathBuf::from).or_else(|| get("HOME").map(|home| Path::new(home).join(".cargo")));
+    match cargo_home {
+        Some(home) => format!("{}:{WORKER_PATH}", home.join("bin").display()),
+        None => WORKER_PATH.to_string(),
+    }
+}
+
+/// The worker's environment (workerEnvironment): this one with LC_ALL=C and a fixed PATH (worker_path),
+/// without any PODCODE_ or AGENTSCODE_ setting, GIT_DIR and its kin, ELECTRON_RUN_AS_NODE or
+/// NODE_OPTIONS, and with PODCODE_HOME set to the slot's data folder. It never hands the app's
+/// credentials on.
 pub fn worker_env(base: &[(String, String)], data_dir: &str) -> Vec<(String, String)> {
     let mut env = serde_json::Map::new();
     for (k, v) in base {
         env.insert(k.clone(), Value::String(v.clone()));
     }
     env.insert("LC_ALL".into(), "C".into());
-    env.insert("PATH".into(), "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into());
+    env.insert("PATH".into(), worker_path(base).into());
     env.retain(|k, _| !(k.starts_with("PODCODE_") || k.starts_with("AGENTSCODE_") || matches!(k.as_str(), "GIT_DIR" | "GIT_WORK_TREE" | "GIT_INDEX_FILE" | "GIT_COMMON_DIR" | "ELECTRON_RUN_AS_NODE" | "NODE_OPTIONS")));
     env.insert("PODCODE_HOME".into(), data_dir.into());
     env.into_iter().map(|(k, v)| (k, v.as_str().unwrap_or_default().to_string())).collect()
