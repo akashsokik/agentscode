@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { buildReport, fileStatus, ownerOf, parseTap, renderMarkdown, tapFailures, typescriptRoutes, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE, strictFailure } from '../scripts/contract-core-report.mjs';
-import { CORE_MARKER, NO_TS_ERROR, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, tsServerKind } from './contract/target.ts';
+import { CORE_MARKER, NO_TS_ERROR, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start, targetKind, tsServerKind } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-340 (R11-2): the contract harness's core=rust mode and its coverage report, the progress view for
@@ -17,8 +17,9 @@ test('core kind: rust by default; the retired ts rollback and anything else refu
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust' }), 'rust');
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'inproc', PODCODE_CONTRACT_CORE: 'rust' }), /needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
-  // ACH-579: the TypeScript target retired at R14; until every merge gate is rebuilt, ts reads as rust.
-  assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
+  // ACH-579, ACH-589: the TypeScript target retired at R14, and every merge gate is rebuilt: ts is refused.
+  assert.throws(() => targetKind({ PODCODE_CONTRACT_TARGET: 'ts' }), /PODCODE_CONTRACT_TARGET must be one of inproc, rust, url; got ts\./);
+  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), /must be one of inproc, rust, url; got ts\./);
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'go' }), /must be rust; got go/);
   // ACH-590: the rollback mode has no TypeScript core behind it; asking for it fails rather than running on Rust.
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts' }), /PODCODE_CONTRACT_CORE=ts retired at R14/);
@@ -263,7 +264,7 @@ test('no TypeScript server: only with the rust target and core; anything else re
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /PODCODE_CONTRACT_CORE=ts retired at R14/);
   // ACH-590: a TypeScript server behind the core cannot be asked for any more.
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'behind' }), /PODCODE_CONTRACT_TS_SERVER=behind retired at R14/);
-  assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none', 'the retired ts target reads as rust (ACH-579)');
+  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /must be one of inproc, rust, url; got ts\./, 'the retired ts target is refused (ACH-579, ACH-589)');
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be none; got off/);
 });
 
