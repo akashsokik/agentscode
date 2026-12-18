@@ -17,7 +17,8 @@ test('core kind: rust by default; explicit ts rollback; anything else refused', 
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust' }), 'rust');
   assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'inproc', PODCODE_CONTRACT_CORE: 'rust' }), /needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
-  assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), /got ts/);
+  // ACH-579: the TypeScript target retired at R14; until every merge gate is rebuilt, ts reads as rust.
+  assert.equal(coreKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_CORE: 'rust' }), 'rust');
   assert.throws(() => coreKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'go' }), /ts or rust; got go/);
 });
 
@@ -257,7 +258,7 @@ test('no TypeScript server: only with the rust target and core; anything else re
   assert.equal(tsServerKind({}), 'none');
   assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'rust', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none');
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=rust/);
-  assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), /needs PODCODE_CONTRACT_TARGET=rust/);
+  assert.equal(tsServerKind({ PODCODE_CONTRACT_TARGET: 'ts', PODCODE_CONTRACT_TS_SERVER: 'none' }), 'none', 'the retired ts target reads as rust (ACH-579)');
   assert.throws(() => tsServerKind({ PODCODE_CONTRACT_TS_SERVER: 'off' }), /must be behind or none/);
 });
 

@@ -234,7 +234,11 @@ async fn every_check_is_typescripts() {
         assert_eq!(result["exitCode"], scenario["exitCode"], "{name}: exit code; log: {log}");
         assert_eq!(result.get("failure").cloned().unwrap_or(Value::Null), scenario["failure"], "{name}: failure");
         assert_eq!(log_name, scenario["logName"].as_str().unwrap(), "{name}: log name");
-        assert_eq!(log, scenario["log"].as_str().unwrap(), "{name}: log");
+        // Recorded from mergeIssue.ts, whose contract run used the TypeScript target. That target retired
+        // at R14 (ACH-579): the gate's contract run is on the Rust core now, and the rest of the line holds.
+        let expected = scenario["log"].as_str().unwrap();
+        let expected = if check_name == "test:contract" { expected.replacen("target=ts ", "target=rust ", 1) } else { expected.to_string() };
+        assert_eq!(log, expected, "{name}: log");
     }
 }
 

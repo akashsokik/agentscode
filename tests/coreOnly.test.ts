@@ -46,35 +46,32 @@ test('rust.json "server": "none" counts only under the Rust core, as switches.rs
   assert.equal(typescriptServer({ core: 'rust' }), false);
 });
 
-test('wiring: main starts the core alone with "server": "none", and quitting and the updater stop the core', () => {
+test('wiring: main starts the core alone, always (R14), and quitting and the updater stop the core', () => {
   const main = read('electron/main.ts');
-  // The decision is read where the core starts, from the same rust.json, and its upstream is none.
-  assert.match(main, /withServer = typescriptServer\(switches\) && !coreOnly;\n[^\n]*\n  const upstream = withServer \? await freePort\(\) : NO_TYPESCRIPT;/);
-  assert.match(main, /const coreOnly = packagedCoreOnly\(\{ packaged: app\.isPackaged, appRoot: app\.getAppPath\(\), dataDir, switches, log:/);
-  assert.match(main, /upstreamPort: upstream, dataDir, coreOnly, desktopRuntime:/);
-  assert.match(main, /  if \(withServer\) startServer\(\);\n  else startCoreAlone\(\);\n\}/);
-  // Alone: no server child, no stdin line; the window opens once the core answers, and the browser
-  // bridge's socket is the core's, with the token main handed it (ACH-476).
+  // ACH-579: the TypeScript server retired, so podcode-core always runs alone (--core-only), with no
+  // upstream; a rust.json still asking for the TypeScript core or server is ignored with one line.
+  assert.match(main, /const ignored = ignoreRollbackSwitches\(\{ dataDir, switches, log:/);
+  assert.match(main, /upstreamPort: NO_TYPESCRIPT, dataDir, coreOnly: true, desktopRuntime:/);
+  assert.match(main, /  startCoreAlone\(\);\n\}/);
+  assert.doesNotMatch(main, /startServer|tellServer|withServer|spawn\(|out\/server|server\/index/, 'no TypeScript server to start, tell or wait for');
+  // Alone: the window opens once the core answers, and the browser bridge's socket is the core's,
+  // with the token main handed it (ACH-476).
   const alone = main.slice(main.indexOf('function startCoreAlone'), main.indexOf('\n}\n', main.indexOf('function startCoreAlone')));
-  assert.doesNotMatch(alone, /startServer|tellServer|spawn\(/);
   assert.match(alone, /\n  bridge\.useSocket\(bridgeToken\);$/);
-  // The bridge token goes to the core in the acknowledgement alone (and to a server over its stdin):
-  // never into a file, argv or env, and nowhere else in main.
+  // The bridge token goes to the core in the acknowledgement alone: never into a file, argv or env,
+  // and nowhere else in main.
   const uses = main.split('\n').filter(line => line.includes('bridgeToken') && !/^\s*(\/\/|\*)/.test(line)).map(line => line.trim());
   assert.deepEqual(uses, [
     "const bridgeToken = randomBytes(32).toString('hex');",
     'reply({ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken });',
-    'try { server.stdin?.write(`${JSON.stringify({ userKey, bridgeToken, relayKey })}\\n`); } catch { /* the server has exited */ }',
-    'bridge.useSocket(bridgeToken);',
     'bridge.useSocket(bridgeToken);',
   ]);
   assert.match(alone, /void serverAnswers\(\)\.then\(up => \{ if \(up\) markReady\(\); \}\);/);
   assert.match(alone, /fatal\('PodCode could not start', `podcode-core did not answer on port \$\{PORT\} within a minute\.`\);/);
-  // The updater's stopServer and the quit stop the core, which runs the agents then; nothing restarts it meanwhile.
-  assert.match(main, /if \(!server\) return withServer \? Promise\.resolve\(\) : stopCoreAlone\(\);/);
-  const stop = main.slice(main.indexOf('async function stopCoreAlone'), main.indexOf('\n}\n', main.indexOf('async function stopCoreAlone')));
+  // The updater's stopServer and the quit stop the core, which runs the agents; nothing restarts it meanwhile.
+  const stop = main.slice(main.indexOf('async function stopServer'), main.indexOf('\n}\n', main.indexOf('async function stopServer')));
   assert.match(stop, /quitting = true;\n  await running\.stop\(SHUTDOWN_GRACE_MS \/ 2\);\n  if \(core === running\) core = null;/);
-  assert.match(main, /if \(!server && \(withServer \|\| !core\)\) \{/);
+  assert.match(main, /    if \(!core\) \{/);
   assert.match(main, /void startUpdater\(\{ window: \(\) => window, stopServer \}\);/);
   assert.equal(NO_TYPESCRIPT, 0, 'nothing can listen on port 0');
 });

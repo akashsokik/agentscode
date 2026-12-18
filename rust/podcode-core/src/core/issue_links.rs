@@ -1,7 +1,7 @@
 //! server/issueLinks.ts, its read half (ACH-377, R11-15): which decisions an issue's work cites, and
 //! which issues cite a decision, as core routes under core=rust:
 //! - GET /api/issues/:issueId/decisions
-//! - GET /api/refs/:id/issues and GET /api/notes/:id/issues
+//! - GET /api/refs/:id/issues (its old /api/notes/:id/issues alias went at R14, ACH-579)
 //!
 //! The evidence is RefMentions' ([`super::ref_mentions`]): chats, posts and messages, plus each keyed
 //! branch's commit messages, read with git the way Work reads (`work::git::read`).
@@ -207,7 +207,7 @@ impl IssueLinks {
         Ok(json!({ "issueId": issue.get("id").cloned().unwrap_or(Value::Null), "key": issue.get("key").cloned().unwrap_or(Value::Null), "decisions": decisions }))
     }
 
-    /// GET /api/refs/:id/issues (and /api/notes/:id/issues): the issues whose work cites a decision.
+    /// GET /api/refs/:id/issues: the issues whose work cites a decision.
     pub async fn issues_for_decision(&mut self, src: &Sources, projects: &[LinkProject], issues: &[Value], kinds: &HashMap<String, char>, raw: &str) -> Answer {
         let Some((id, _, 'D')) = podcode_core::refs::id(raw) else { return Err((400, "Give a decision id such as ACH-D7.".into())) };
         if !kinds.contains_key(&id) { return Err((404, format!("There is no decision {id}."))); }
@@ -426,17 +426,15 @@ impl Service for IssueLinksService {
                 links.decisions(&src, &projects, &issues, &kinds, &id).await
             })
         })?;
-        for pattern in ["/api/refs/:id/issues", "/api/notes/:id/issues"] {
-            self.route(router, pattern, "id", |links, core, issues, raw| {
-                Box::pin(async move {
-                    let (src, projects, live) = gather(&core).await;
-                    let kinds = kinds(&core, &live);
-                    let mut guard = links.lock().await;
-                    let links = guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts")));
-                    links.issues_for_decision(&src, &projects, &issues, &kinds, &raw).await
-                })
-            })?;
-        }
+        self.route(router, "/api/refs/:id/issues", "id", |links, core, issues, raw| {
+            Box::pin(async move {
+                let (src, projects, live) = gather(&core).await;
+                let kinds = kinds(&core, &live);
+                let mut guard = links.lock().await;
+                let links = guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts")));
+                links.issues_for_decision(&src, &projects, &issues, &kinds, &raw).await
+            })
+        })?;
         Ok(())
     }
 

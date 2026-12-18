@@ -10060,27 +10060,27 @@
           "column": 3,
           "test": "'env settings: the PodCode name first, the AgentsCode name as a fallback'",
           "source": "assert.equal(envVar('TOKEN', { PODCODE_TOKEN: 'new', AGENTSCODE_TOKEN: 'old' }), 'new')",
-          "disposition": "retained-shared",
-          "target": "tests/rename.test.ts",
-          "reason": "The same shared UI/tool-name/storage predicates remain executable without server/. envVar now comes from the extracted Electron shell helper."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §6.2 / §7",
+          "reason": "ACH-579 (R14) removed the ~/.agentscode migration and with it the AgentsCode environment names: electron/dataDir.ts reads PODCODE_HOME only, and envVar's AGENTSCODE_ fallback had no other caller."
         },
         {
           "line": 184,
           "column": 3,
           "test": "'env settings: the PodCode name first, the AgentsCode name as a fallback'",
           "source": "assert.equal(envVar('TOKEN', { AGENTSCODE_TOKEN: 'old' }), 'old')",
-          "disposition": "retained-shared",
-          "target": "tests/rename.test.ts",
-          "reason": "The same shared UI/tool-name/storage predicates remain executable without server/. envVar now comes from the extracted Electron shell helper."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §6.2 / §7",
+          "reason": "ACH-579 (R14) removed the ~/.agentscode migration and with it the AgentsCode environment names: electron/dataDir.ts reads PODCODE_HOME only, and envVar's AGENTSCODE_ fallback had no other caller."
         },
         {
           "line": 185,
           "column": 3,
           "test": "'env settings: the PodCode name first, the AgentsCode name as a fallback'",
           "source": "assert.equal(envVar('TOKEN', {}), undefined)",
-          "disposition": "retained-shared",
-          "target": "tests/rename.test.ts",
-          "reason": "The same shared UI/tool-name/storage predicates remain executable without server/. envVar now comes from the extracted Electron shell helper."
+          "disposition": "retired-by-design",
+          "target": "docs/rust-migration/PLAN.md §6.2 / §7",
+          "reason": "ACH-579 (R14) removed the ~/.agentscode migration and with it the AgentsCode environment names: electron/dataDir.ts reads PODCODE_HOME only, and envVar's AGENTSCODE_ fallback had no other caller."
         },
         {
           "line": 191,

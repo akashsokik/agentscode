@@ -74,15 +74,14 @@ impl Switches {
     }
 }
 
-/// The data dir, as server/dataDir.ts resolves it: PODCODE_HOME, then AGENTSCODE_HOME, then ~/.podcode.
+/// The data dir, as electron/dataDir.ts resolves it: PODCODE_HOME, then ~/.podcode. The old
+/// AGENTSCODE_HOME name went with the ~/.agentscode migration at R14 (ACH-579).
 pub fn data_dir(explicit: Option<PathBuf>) -> PathBuf {
     if let Some(dir) = explicit {
         return dir;
     }
-    for key in ["PODCODE_HOME", "AGENTSCODE_HOME"] {
-        if let Some(dir) = std::env::var_os(key).filter(|v| !v.is_empty()) {
-            return PathBuf::from(dir);
-        }
+    if let Some(dir) = std::env::var_os("PODCODE_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
     }
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
     home.join(".podcode")

@@ -83,9 +83,10 @@ enum Stopped {
 pub async fn run_merge_check(name: &str, cwd: &Path, timing: Timing, base_env: &[(String, String)], log_dir: &Path) -> Value {
     let log = log_dir.join(format!("podcode-merge-{}-{}.log", name.replace(':', "-"), super::uuid()));
     let mut env = merge_check_env(base_env);
+    // The contract suite runs against the Rust core: the TypeScript target retired at R14 (ACH-579).
     if name == "test:contract" {
         env.retain(|(k, _)| k != "PODCODE_CONTRACT_TARGET");
-        env.push(("PODCODE_CONTRACT_TARGET".into(), "ts".into()));
+        env.push(("PODCODE_CONTRACT_TARGET".into(), "rust".into()));
     }
     let started = now_ms();
     // A process group of npm's own (Node's `detached`): npm's own exit is seen when it happens, and the

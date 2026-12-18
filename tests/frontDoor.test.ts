@@ -27,25 +27,22 @@ test('rust.json: missing means everything on TypeScript; the plan\'s example par
   assert.match(bad.warning ?? '', /is not valid/);
 });
 
-test('Electron: the front door always, over the desktop channel, before the server; without it the app does not start (ACH-397)', () => {
+test('Electron: the front door always, alone, over the desktop channel; without it the app does not start (ACH-397, ACH-579)', () => {
   const main = read('electron/main.ts');
   assert.doesNotMatch(main, /switches\.front !== 'rust'/, 'not only when rust.json says so');
   assert.match(main, /if \(!binary\) throw new Error\('podcode-core is not built here/);
-  assert.match(main, /binary, publicPort: PORT, upstreamPort: upstream, dataDir, coreOnly, desktopRuntime: process\.execPath,/);
+  // Alone (ACH-579): no upstream. Its own executable goes to the core, whose storage cleanup protects
+  // the running app from it (ACH-385).
+  assert.match(main, /binary, publicPort: PORT, upstreamPort: NO_TYPESCRIPT, dataDir, coreOnly: true, desktopRuntime: process\.execPath,/);
   assert.match(main, /channel: \(from, to\) => attachChannel\(new CoreChannel\(from, to, coreHandlers\)\)/);
-  // Its own executable, as the server's PODCODE_NODE: the core's storage cleanup protects the running app from it (ACH-385).
-  assert.match(main, /PODCODE_NODE: process\.execPath,/);
-  assert.match(main, /\.\.\.\(upstreamPort \? \{ PORT: String\(upstreamPort\), PODCODE_PUBLIC_PORT: String\(PORT\) \} : \{\}\),/);
   assert.match(main, /await startCore\(\);/);
   assert.match(main, /fatal\('PodCode could not start', `podcode-core, the front door, did not start/);
-  // The core makes the key and publishes it over the channel; main installs it, and gives it to the server over its stdin, again after a restart.
+  // The core makes the key and publishes it over the channel; main installs it, again after a restart.
   // Its acknowledgement carries the browser bridge token (ACH-476, tests/coreOnly.test.ts).
-  assert.match(main, /relayKey = payload\.relayKey;\n      useUserKey\(payload\.token\);\n(?:      \/\/ [^\n]*\n)*      reply\(\{ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken \}\);/);
-  assert.match(main, /function useUserKey\(token: string\): void \{\n  userKey = token;\n  \/\/ [^\n]*\n  tellServer\(\);/);
-  assert.match(main, /server\.stdin\?\.write\(`\$\{JSON\.stringify\(\{ userKey, bridgeToken, relayKey \}\)\}\\n`\)/);
-  // The relay key (ACH-421) goes to the server alone: never into a window's request headers.
+  assert.match(main, /      useUserKey\(payload\.token\);\n(?:      \/\/ [^\n]*\n)*      reply\(\{ type: USER_TOKEN_MESSAGE, ok: true, bridgeToken \}\);/);
+  // The relay key (ACH-421) was only ever for a TypeScript server: never into a window's request headers.
   assert.doesNotMatch(main.slice(main.indexOf('function useUserKey')), /relayKey\]|\[RELAY|x-podcode-relay/);
-  assert.match(main, /watchFrontDoor\(core, \{\n    start, publicPort: PORT, upstreamPort: upstream,/);
+  assert.match(main, /watchFrontDoor\(core, \{\n    start, publicPort: PORT, upstreamPort: NO_TYPESCRIPT,/);
   assert.doesNotMatch(main, /utilityProcess|\.postMessage\(|process\.parentPort/, 'no parentPort left');
   assert.doesNotMatch(read('electron/coreSidecar.ts'), /userKey.*args|PODCODE_USER_KEY/, 'never argv or env');
 });
