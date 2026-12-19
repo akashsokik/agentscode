@@ -36,6 +36,8 @@ fn fail<T>(status: u16, message: impl Into<String>) -> Result<T, MailError> {
 
 /// manager.ts RESTART_POLL_MS: how often an open restart entry is brought in step with its slot.
 pub const RESTART_POLL_MS: u64 = 3000;
+/// How long after a run's state last changed its worker is taken to be starting, not gone (ACH-598).
+const REVIVE_GRACE_MS: f64 = 60_000.0;
 
 /// manager.ts RESTART_CHECKS: the slot's checks, in its order, as the entry names them.
 const RESTART_CHECKS: [(&str, &str); 15] = [
@@ -176,6 +178,10 @@ pub trait Slot: Send + Sync {
     fn start(&self, options: &Value) -> Result<Value, String>;
     /// restartSlotRead: the state file, None when there is none.
     fn read(&self, options: &Value) -> Result<Option<Value>, String>;
+    /// Whether the slot's worker still runs (ACH-598). A stand-in with no worker says yes.
+    fn worker_alive(&self, _options: &Value) -> Result<bool, String> {
+        Ok(true)
+    }
 }
 
 /// The real slot: ACH-408's worker and state file, in the mode this process is in.
@@ -207,6 +213,10 @@ impl Slot for RealSlot {
         let options = crate::restart_slot::Options::from_value(options)?;
         crate::restart_slot::read_state(&options).map(|s| s.map(|s| s.value()))
     }
+    fn worker_alive(&self, options: &Value) -> Result<bool, String> {
+        let options = crate::restart_slot::Options::from_value(options)?;
+        Ok(crate::restart_slot::worker_alive(&options))
+    }
 }
 
 // ---- the desk ---------------------------------------------------------------------------------------
@@ -231,12 +241,16 @@ pub struct RestartDesk {
     /// Whether the poll timer runs (tests drive each pass themselves).
     poll: bool,
     following: Mutex<bool>,
+    /// When the poll last looked for the worker, and when a new one was last started (ACH-598): each
+    /// at most once per [`REVIVE_GRACE_MS`]. Arming looks at once, but never starts a second one sooner.
+    looked: Mutex<Option<std::time::Instant>>,
+    revived: Mutex<Option<std::time::Instant>>,
     core: OnceLock<Weak<Runtime>>,
 }
 
 impl RestartDesk {
     pub fn new(issues: Arc<IssuesService>, wakeups: Arc<WakeupsService>, slot: Arc<dyn Slot>, poll: bool) -> Arc<RestartDesk> {
-        Arc::new(RestartDesk { issues, wakeups, slot, poll, following: Mutex::new(false), core: OnceLock::new() })
+        Arc::new(RestartDesk { issues, wakeups, slot, poll, following: Mutex::new(false), looked: Mutex::new(None), revived: Mutex::new(None), core: OnceLock::new() })
     }
 
     pub fn set_core(&self, core: &Arc<Runtime>) {
@@ -287,7 +301,7 @@ impl RestartDesk {
         let options = self.options(core, &repo).map_err(|m| MailError { status: 409, message: m })?;
         // The open entry as the slot stands now: a run that finished since is final, and a new one starts.
         if self.open_entry().is_some() {
-            self.sync(core).await;
+            self.sync_as(core, true).await;
         }
         if let Some(open) = self.open_entry() {
             let link = &open["restartSlot"];
@@ -357,9 +371,52 @@ impl RestartDesk {
         });
     }
 
+    /// ACH-598: a run that is not final but has no worker any more (the machine rebooted, or the worker
+    /// was killed) would stay "armed" for ever, and every later restart be answered "armed already".
+    /// It gets a new worker, which takes the dead one's lock and goes on from the run's journal: it
+    /// builds and waits again, or ends the run with what stopped it, and never repeats a quit or swap
+    /// (restart_slot steps). Not within [`REVIVE_GRACE_MS`] of the state's last change: a worker just
+    /// started has not taken its lock yet.
+    fn revive(&self, core: &Runtime, repo: &str, state: &Value, asked: bool) {
+        let phase = js::string(state.get("phase"));
+        if phase == "complete" || phase == "needs_attention" {
+            return;
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0);
+        let updated = state.get("updatedAt").and_then(Value::as_f64).unwrap_or(0.0);
+        if now - updated < REVIVE_GRACE_MS {
+            return;
+        }
+        let recent = |at: &Mutex<Option<std::time::Instant>>| at.lock().unwrap_or_else(|p| p.into_inner()).is_some_and(|at| at.elapsed().as_millis() < REVIVE_GRACE_MS as u128);
+        // A new worker needs a moment to take the lock: never a second one on its heels.
+        if recent(&self.revived) {
+            return;
+        }
+        // Looking costs a `ps`: not on every poll. A restart that is asked for looks at once.
+        if !asked && recent(&self.looked) {
+            return;
+        }
+        *self.looked.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::time::Instant::now());
+        let Ok(options) = self.options(core, repo) else { return };
+        if self.slot.worker_alive(&options).unwrap_or(true) {
+            return;
+        }
+        *self.revived.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::time::Instant::now());
+        match self.slot.start(&options) {
+            Ok(_) => eprintln!("[restart] the restart slot's worker was gone with its run still {phase}: started a new one, which goes on from the run's journal (ACH-598)"),
+            Err(why) => eprintln!("[restart] the restart slot's worker is gone and a new one did not start: {why}"),
+        }
+    }
+
     /// manager.ts syncRestart: the open entries' lines and checks from their slot's state file, changed
     /// in place; once a slot is verified or failed its entry is final and the SuperAgent hears it once.
     pub async fn sync(&self, core: &Runtime) {
+        self.sync_as(core, false).await
+    }
+
+    /// [`RestartDesk::sync`]; `asked`: a restart was just asked for, so a worker that is gone is looked
+    /// for now, not at the poll's pace.
+    async fn sync_as(&self, core: &Runtime, asked: bool) {
         let Some(issues) = self.issues.issues() else { return };
         while let Some(entry) = self.open_entry() {
             let link = entry["restartSlot"].clone();
@@ -369,6 +426,9 @@ impl RestartDesk {
                 Ok(state) => (state, String::new()),
                 Err(message) => (None, message),
             };
+            if let Some(state) = state.as_ref().filter(|s| s.get("id") == link.get("id")) {
+                self.revive(core, &repo, state, asked);
+            }
             let (summary, next) = match state.filter(|s| s.get("id") == link.get("id")) {
                 Some(state) => (restart_line(&state), restart_link(&state, &repo)),
                 None => {

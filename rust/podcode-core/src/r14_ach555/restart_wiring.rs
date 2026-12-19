@@ -72,8 +72,13 @@ struct Stand {
     state: Mutex<Option<Value>>,
     starts: Mutex<Vec<Value>>,
     error: Mutex<Option<String>>,
+    /// Whether the slot's worker still runs (ACH-598).
+    alive: AtomicBool,
 }
 impl Slot for Arc<Stand> {
+    fn worker_alive(&self, _: &Value) -> Result<bool, String> {
+        Ok(self.alive.load(Ordering::SeqCst))
+    }
     fn on(&self) -> bool {
         self.on.load(Ordering::SeqCst)
     }
@@ -144,6 +149,7 @@ impl Team {
             state: Mutex::new(None),
             starts: Mutex::new(vec![]),
             error: Mutex::new(None),
+            alive: AtomicBool::new(true),
         });
         let restart = RestartDesk::new(
             issues.clone(),
@@ -460,4 +466,44 @@ async fn missing_project_runtime_start_failure_and_app_switch_refuse_without_a_l
         t.slot.starts.lock().unwrap().last().unwrap()["repo"],
         json!(repo)
     );
+}
+
+/// ACH-598: the machine rebooted while the slot waited. Its state stayed "waiting" and its worker was
+/// gone, so every later restart was answered "armed already" and nothing ran. A run that is not final
+/// and has no worker gets a new one (which takes the dead worker's lock and goes on from the journal).
+#[tokio::test(start_paused = true)]
+async fn a_waiting_run_whose_worker_died_gets_a_new_worker_when_armed_again() {
+    let t = Team::new().await;
+    let a = "a".repeat(40);
+    t.arm(true).await.unwrap();
+    assert_eq!(t.slot.starts.lock().unwrap().len(), 1);
+    t.set(state("waiting", Some(&a), &[("target", "passed", &a), ("idle", "waiting", "Ada is mid-turn.")]));
+    // Its worker still runs: armed already, and nothing is started.
+    let again = t.arm(true).await.unwrap();
+    assert!(again["note"].as_str().unwrap().contains("armed already"));
+    assert_eq!(t.slot.starts.lock().unwrap().len(), 1);
+    // The worker is gone: the same run gets a new worker, on the same entry.
+    t.slot.alive.store(false, Ordering::SeqCst);
+    let revived = t.arm(true).await.unwrap();
+    assert_eq!(revived["done"], "restart");
+    let starts = t.slot.starts.lock().unwrap().clone();
+    assert_eq!(starts.len(), 2, "a new worker for the run");
+    assert_eq!(starts[1], starts[0], "with the run's own options");
+    assert_eq!(t.entries().len(), 1, "no second Decisions entry");
+    // Not again on the next poll: the new worker gets its moment to take the lock.
+    t.restart.sync(&t.core).await;
+    t.restart.sync(&t.core).await;
+    assert_eq!(t.slot.starts.lock().unwrap().len(), 2);
+}
+
+/// ACH-598: a run that ended is never given a worker, whatever its lock says.
+#[tokio::test(start_paused = true)]
+async fn a_finished_run_is_never_given_a_new_worker() {
+    let t = Team::new().await;
+    let a = "a".repeat(40);
+    t.arm(true).await.unwrap();
+    t.slot.alive.store(false, Ordering::SeqCst);
+    t.set(complete("complete", &a));
+    t.restart.sync(&t.core).await;
+    assert_eq!(t.slot.starts.lock().unwrap().len(), 1);
 }
