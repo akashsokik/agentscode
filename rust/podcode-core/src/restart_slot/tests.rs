@@ -827,6 +827,7 @@ fn a_waiting_run_with_a_dead_workers_lock_is_resumed_not_blocked() {
     assert!(worker_alive(&options));
     write(&lock.join("owner.json"), &json!({ "pid": std::process::id(), "start": "Thu Jan  1 00:00:00 1970", "nonce": "reused" }));
     assert!(!worker_alive(&options), "the same pid, another process");
+}
 
 // ---- ACH-599: the restarted app is asked again while it does not answer yet ----------------------------
 
