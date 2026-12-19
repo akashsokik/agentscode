@@ -193,6 +193,13 @@ fn text(value: Option<&Value>) -> String {
     value.map(js::js_string).unwrap_or_else(|| "undefined".into())
 }
 
+/// Whether the slot's worker still runs (its worker.lock is held by a live process). A run whose
+/// state is not final and whose worker is gone (the machine rebooted, the worker was killed) goes
+/// nowhere by itself: a new worker takes the dead one's lock and goes on from the journal (ACH-598).
+pub fn worker_alive(options: &Options) -> bool {
+    lease::held(&options.slot_dir().join("worker.lock"))
+}
+
 /// `readRestartState`: None without one, Err for a file that is not one (never replaced).
 pub fn read_state(options: &Options) -> Result<Option<State>, String> {
     let file = options.state_path();

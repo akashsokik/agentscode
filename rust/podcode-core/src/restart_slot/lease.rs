@@ -52,6 +52,25 @@ pub fn uuid() -> String {
     new_nonce()
 }
 
+/// Whether the lock at `dir` is held by a process that still runs: its owner.json names a live pid
+/// whose start time, when both are known, is the one recorded. A lock with no readable owner counts
+/// as held (it may be being written); a missing lock, or one whose owner died or whose pid went to
+/// another process (a reboot, ACH-598), does not. `lease` takes such a lock over; this only looks.
+pub fn held(dir: &Path) -> bool {
+    if !dir.exists() {
+        return false;
+    }
+    let Ok(owner) = read_json(&dir.join("owner.json")) else { return true };
+    let Some(pid) = owner.get("pid").filter(|p| p.is_number()).and_then(Value::as_f64) else { return true };
+    if !alive(pid as i64) {
+        return false;
+    }
+    match (owner.get("start").and_then(Value::as_str), process_start(pid as i64)) {
+        (Some(recorded), Some(current)) => recorded == current,
+        _ => true,
+    }
+}
+
 /// A held lease: dropping it does not release it; `release` does, and only if it is still ours.
 pub struct Lease {
     dir: PathBuf,

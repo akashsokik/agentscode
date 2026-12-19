@@ -792,6 +792,42 @@ async fn the_native_check_reads_the_week_before_the_restart_as_its_baseline_and_
     assert!(detail(&closed).contains("Could not read tccd grants evidence"), "{closed}");
 }
 
+/// ACH-598: after a reboot the slot's state said "waiting" and worker.lock still named a pid that no
+/// longer ran. Such a lock is not held: the worker is reported gone, a request for a restart is the
+/// same run (never refused, never a second one), and a new worker takes the dead one's lock.
+#[cfg(unix)]
+#[test]
+fn a_waiting_run_with_a_dead_workers_lock_is_resumed_not_blocked() {
+    let (_dir, base) = scratch();
+    let options = Options::from_value(&json!({ "repo": base.join("repo"), "dataDir": base.join("data"), "appPath": base.join("Applications/PodCode.app"), "runtime": base.join("node/bin/node") })).unwrap();
+    let lock = base.join("data/restart-slot/worker.lock");
+    assert!(!worker_alive(&options), "no lock: no worker");
+    // A pid that ran and ended.
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let dead = child.id();
+    child.wait().unwrap();
+    let slot = RestartSlot::new(options.clone(), Scripted::new(&json!({}), 1_000.0, Rc::new(|_: &str, _: Value| {})));
+    let mut waiting = slot.request().unwrap().value();
+    waiting["phase"] = "waiting".into();
+    write(&base.join("data/restart-slot/state.json"), &waiting);
+    write(&lock.join("owner.json"), &json!({ "pid": dead, "start": "Fri Dec 18 17:40:00 2026", "nonce": "gone" }));
+    assert!(!worker_alive(&options), "the lock names a process that is gone");
+    // Armed again: the same waiting run, not an error and not a second run.
+    let again = slot.request().unwrap();
+    assert_eq!(again.id().to_string(), waiting["id"].as_str().unwrap());
+    assert_eq!(again.phase().to_string(), "waiting");
+    // The new worker takes the dead one's lock.
+    let taken = lease::lease(&lock).unwrap().expect("a dead owner's lock is taken over");
+    assert!(worker_alive(&options), "held by this process now");
+    taken.release();
+    assert!(!worker_alive(&options), "released");
+    // A live owner (this process, its start unknown) holds it; so does a live pid whose recorded start
+    // is another process's (the pid was reused after a reboot): that one is not the worker.
+    write(&lock.join("owner.json"), &json!({ "pid": std::process::id(), "start": null, "nonce": "held" }));
+    assert!(worker_alive(&options));
+    write(&lock.join("owner.json"), &json!({ "pid": std::process::id(), "start": "Thu Jan  1 00:00:00 1970", "nonce": "reused" }));
+    assert!(!worker_alive(&options), "the same pid, another process");
+
 // ---- ACH-599: the restarted app is asked again while it does not answer yet ----------------------------
 
 /// A run at its post-start checks (the quit and swap done, their receipts written), with `served`
