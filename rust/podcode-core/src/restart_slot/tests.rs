@@ -828,3 +828,78 @@ fn a_waiting_run_with_a_dead_workers_lock_is_resumed_not_blocked() {
     write(&lock.join("owner.json"), &json!({ "pid": std::process::id(), "start": "Thu Jan  1 00:00:00 1970", "nonce": "reused" }));
     assert!(!worker_alive(&options), "the same pid, another process");
 }
+
+// ---- ACH-599: the restarted app is asked again while it does not answer yet ----------------------------
+
+/// A run at its post-start checks (the quit and swap done, their receipts written), with `served`
+/// scripted: (the slot, its state file, the pauses it took).
+#[cfg(unix)]
+fn after_the_swap(base: &Path, served: Value, wait_ms: f64) -> (RestartSlot<Scripted>, Rc<RefCell<Vec<f64>>>) {
+    let target = "c".repeat(40);
+    let options = Options::from_value(&json!({
+        "repo": base.join("repo"), "dataDir": base.join("data"), "appPath": base.join("Applications/PodCode.app"), "runtime": base.join("node/bin/node"),
+        "pollMs": 1000, "stableMs": 0, "waitMs": wait_ms, "grantsWaitMs": 0,
+    }))
+    .unwrap();
+    let signature = json!({ "authority": "PodCode Dev", "requirement": "designated => identifier \"com.agentscode.app\"" });
+    let pauses = Rc::new(RefCell::new(Vec::new()));
+    let seen = pauses.clone();
+    let record: Record = Rc::new(move |name: &str, args: Value| {
+        if name == "pause" {
+            seen.borrow_mut().push(args[0].as_f64().unwrap());
+        }
+    });
+    let script = json!({
+        "served": served,
+        "signature": [{ "value": signature }],
+        "render": [{ "value": { "ok": true, "detail": "The page rendered." } }],
+        "grants": [{ "value": { "ok": true, "detail": "No refusals." } }],
+    });
+    let slot = RestartSlot::new(options, Scripted::new(&script, 1_000.0, record));
+    let mut state = slot.request().unwrap().value();
+    let dir = base.join("data/restart-slot").join(state["id"].as_str().unwrap());
+    let (before, after) = (dir.join("before.json"), dir.join("after.json"));
+    write(&before, &json!({ "ok": true, "target": target, "at": 1_000, "detail": "Mail saved." }));
+    write(&after, &json!({ "ok": true, "target": target, "at": 1_000, "detail": "Mail is as it was." }));
+    state["phase"] = "verifying".into();
+    state["target"] = json!(target);
+    state["plan"] = json!({ "target": target, "beforePath": before, "afterPath": after, "previous": signature, "artifact": { "signature": signature } });
+    for done in ["target", "build", "bundle", "idle", "window_before", "unlocked", "backup"] {
+        state["checks"][done] = json!({ "status": "passed", "detail": "ok", "at": 1_000 });
+    }
+    write(&base.join("data/restart-slot/state.json"), &state);
+    (slot, pauses)
+}
+
+/// Two good restarts were reported "failed: fetch failed": the new app was still starting when the
+/// slot first asked what it served, and that one refused connection ended the run. It is asked again
+/// until it answers, and the later checks run.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn the_restarted_app_is_asked_again_until_it_answers() {
+    let (_dir, base) = scratch();
+    let up = json!({ "value": { "commit": "c".repeat(40), "health": { "ok": true, "window": true, "askingUser": 0, "held": 0 } } });
+    let (slot, pauses) = after_the_swap(&base, json!([{ "throw": "fetch failed" }, { "throw": "fetch failed" }, { "throw": "fetch failed" }, up]), 60_000.0);
+    let state = slot.run().await.unwrap();
+    assert_eq!(state.phase(), "complete", "{}", js::stringify(&state.value()));
+    let checks = state.value()["checks"].clone();
+    for check in ["served_commit", "window_after", "signature", "render", "grants"] {
+        assert_eq!(checks[check]["status"], "passed", "{check}: the checks after the fetch ran");
+    }
+    assert_eq!(*pauses.borrow(), vec![1000.0, 1000.0, 1000.0], "asked again three times, a poll apart");
+}
+
+/// An app that never answers still fails the run, with the fetch's own error, once its time is up.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn an_app_that_never_answers_fails_the_run_only_once_its_time_is_up() {
+    let (_dir, base) = scratch();
+    let (slot, pauses) = after_the_swap(&base, json!([{ "throw": "fetch failed" }]), 5_000.0);
+    let state = slot.run().await.unwrap();
+    assert_eq!(state.phase(), "needs_attention");
+    assert_eq!(state.value()["error"], "fetch failed");
+    assert_eq!(state.value()["checks"]["window_after"]["status"], "waiting", "it said it was waiting for the app");
+    // The run's own bound (5 s) had passed: the start's allowance (3 min) is what it waited.
+    let waited: f64 = pauses.borrow().iter().sum();
+    assert!((170_000.0..=181_000.0).contains(&waited), "waited {waited} ms");
+}

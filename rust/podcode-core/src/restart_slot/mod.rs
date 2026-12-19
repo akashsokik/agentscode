@@ -171,6 +171,11 @@ fn set_or_unset(state: &mut State, key: &str, value: Option<&Value>) {
     }
 }
 
+/// How long the restarted app is given to answer at all, at the least (ACH-599), and how often it is
+/// asked meanwhile (sooner than the run's own poll: a start takes seconds).
+const START_GRACE_MS: f64 = 180_000.0;
+const START_POLL_MS: f64 = 2_000.0;
+
 fn terminal(phase: &str) -> bool {
     phase == "complete" || phase == "needs_attention"
 }
@@ -541,6 +546,29 @@ impl<D: Deps> RestartSlot<D> {
         }
     }
 
+    /// What the restarted app serves, asked again while it does not answer (ACH-599). Right after
+    /// the swap the new app is still starting, and a refused connection is not a failed restart: two
+    /// good restarts were reported "failed: fetch failed" for it, their later checks never run. The
+    /// error is final only once the run's own bound (`until`) has passed, and no sooner than
+    /// START_GRACE_MS after the first refusal, for a run that restarted near its end. An app that
+    /// answers at once costs nothing more than before: the clock is read only after a refusal.
+    async fn served_when_up(&self, state: &mut State, until: f64) -> Result<Value, Thrown> {
+        let mut deadline: Option<f64> = None;
+        loop {
+            let error = match self.deps.served().await {
+                Ok(served) => return Ok(served),
+                Err(error) => error,
+            };
+            let now = self.deps.now();
+            let deadline = *deadline.get_or_insert_with(|| (now + START_GRACE_MS).max(if until.is_nan() { f64::NEG_INFINITY } else { until }));
+            if now >= deadline {
+                return Err(error);
+            }
+            self.check(state, "window_after", "waiting", &format!("The new app is not answering yet ({}); asking again.", last_units(&error, 200)))?;
+            self.deps.pause(self.options.poll().min(START_POLL_MS)).await;
+        }
+    }
+
     async fn verify(&self, state: &mut State, plan: &Value) -> Result<(), Thrown> {
         let evidence = read_json(Path::new(&text(plan.get("afterPath")))).map_err(|e| e.message)?;
         let evidence_ok = truthy(evidence.get("ok"));
@@ -550,8 +578,8 @@ impl<D: Deps> RestartSlot<D> {
         }
         let target = text(plan.get("target"));
         let commit_of = |served: &Value| served.get("commit").and_then(Value::as_str).unwrap_or_default().to_string();
-        let mut served = self.deps.served().await?;
         let until = state.num("requestedAt").unwrap_or(f64::NAN) + self.options.wait();
+        let mut served = self.served_when_up(state, until).await?;
         loop {
             let health = served.get("health");
             let waiting = matches(&commit_of(&served), &target) && truthy(health.and_then(|h| h.get("ok"))) && !truthy(health.and_then(|h| h.get("window"))) && self.deps.now() < until;
@@ -560,7 +588,7 @@ impl<D: Deps> RestartSlot<D> {
             }
             self.check(state, "window_after", "waiting", "New server is up; waiting for its window to sign in.")?;
             self.deps.pause(self.options.poll()).await;
-            served = self.deps.served().await?;
+            served = self.served_when_up(state, until).await?;
         }
         let correct = matches(&commit_of(&served), &target);
         let commit = served.get("commit");
