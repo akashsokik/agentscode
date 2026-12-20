@@ -236,6 +236,8 @@ test('user posts: a follow-up while one member is busy and another still answers
   // Cy finishes last.
   await bo.complete('Bo: migration note added.');
   await cy.complete('Cy: the other half.');
+  // idle() can return before the host's turn end reaches the core under load (ACH-N399, ACH-601).
+  await until(async () => Boolean(await h.replyTo(follow.id, 'Bo')) && Boolean(await h.replyTo(first.id, 'Cy')), 'the last two replies');
   assert.equal((await h.replyTo(first.id, 'Bo'))?.text, 'Bo: half of the notes.');
   assert.equal((await h.replyTo(follow.id, 'Bo'))?.text, 'Bo: migration note added.');
   assert.equal((await h.replyTo(first.id, 'Cy'))?.text, 'Cy: the other half.');
