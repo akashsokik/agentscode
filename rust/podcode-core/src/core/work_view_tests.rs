@@ -39,7 +39,7 @@ fn the_live_context_is_core_contexts_from_the_store() {
     assert_eq!(m1.refs, vec!["ACH-D7".to_string()], "the task's own ids that are known; not the appended decisions");
     let m2 = &live.messages[1];
     assert_eq!((m2.text.as_str(), m2.report, m2.outcome.as_deref(), m2.reply_to.as_deref()), ("ok", true, Some("passed"), Some("m1")));
-    assert_eq!(live.agents_dir, "/data/agents");
+    assert_eq!(live.agents_dir, std::path::Path::new("/data").join("agents").to_string_lossy(), "joined as the product joins it (ACH-601)");
     assert_eq!(live.data_dir.as_deref(), Some("/data"));
 }
 

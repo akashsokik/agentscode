@@ -43,9 +43,19 @@ process.stdin.on('end', () => {
         std::fs::write(&bin, "@node agy.cjs %*\r\n").unwrap();
         bin
     };
+    // PATH, and on Windows the variables Windows itself sets: node.exe dies at startup without
+    // SystemRoot, and the probe runs with only this env (ACH-601).
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut env = HashMap::from([("PATH".into(), std::env::var("PATH").unwrap())]);
+    #[cfg(windows)]
+    for name in ["SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "PATHEXT", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+        if let Ok(value) = std::env::var(name) {
+            env.insert(name.into(), value);
+        }
+    }
     let io = ModelIo {
         home: dir.path().into(),
-        env: HashMap::from([("PATH".into(), std::env::var("PATH").unwrap())]),
+        env,
         host: None,
         inert: false,
     };

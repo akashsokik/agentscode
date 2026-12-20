@@ -319,7 +319,10 @@ fn retire(mut proc: Proc) -> tokio::task::JoinHandle<()> {
         if tokio::time::timeout(Duration::from_secs(5), proc.child.wait()).await.is_ok() { return; }
         #[cfg(unix)]
         if let Some(pid) = proc.child.id() { crate::codex::signal(pid, crate::codex::SIGTERM); }
-        if tokio::time::timeout(Duration::from_secs(4), proc.child.wait()).await.is_err() { let _ = proc.child.kill().await; }
+        if tokio::time::timeout(Duration::from_secs(4), proc.child.wait()).await.is_err() {
+            crate::codex::kill_tree(&mut proc.child);
+            let _ = proc.child.wait().await;
+        }
     })
 }
 

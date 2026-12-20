@@ -6,6 +6,7 @@
 //! sides, as the oracle labels them (an entry by its slot run, an ask by its place).
 
 use super::*;
+#[cfg(unix)] // the restart slot's replays run on Unix only (ACH-601)
 use crate::core_runtime::comms::CommsService;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -72,6 +73,8 @@ impl Slot for Arc<Stand> {
     }
 }
 
+// Unix only (ACH-601): the restart slot runs on macOS only; its golden is POSIX paths.
+#[cfg(unix)]
 #[test]
 fn take_action_restart_and_its_entry_are_typescripts() {
     let cases = cases();
@@ -196,6 +199,8 @@ fn take_action_restart_and_its_entry_are_typescripts() {
     });
 }
 
+// Unix only (ACH-601): a restart arms only where the slot runs, macOS; its POSIX paths are not absolute on Windows.
+#[cfg(unix)]
 #[test]
 fn only_the_app_or_a_contract_runs_own_paths_arm_a_restart() {
     let scratch = r#"{"appPath":"/tmp/run/Applications/PodCode.app","runtime":"/tmp/run/node/bin/node"}"#;

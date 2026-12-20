@@ -26,7 +26,8 @@ fn files(dir: &Path) -> BTreeMap<String, String> {
             if entry.file_type().unwrap().is_dir() {
                 walk(root, &rel, out);
             } else {
-                out.insert(rel.to_string_lossy().into_owned(), std::fs::read_to_string(root.join(&rel)).unwrap());
+                // Keyed with "/" on every platform, as the expected names are (ACH-601).
+                out.insert(rel.to_string_lossy().replace('\\', "/"), std::fs::read_to_string(root.join(&rel)).unwrap());
             }
         }
     }

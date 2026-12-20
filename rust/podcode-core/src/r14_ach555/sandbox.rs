@@ -70,6 +70,9 @@ impl Project {
         let repo = root.path().join("repo");
         fs::create_dir(&repo).unwrap();
         git(&repo, &["init", "-q", "-b", "main"]);
+        // LF in the checkouts the sandbox makes: Git for Windows sets core.autocrlf in its system config,
+        // and the mutations edit the text as written (ACH-601).
+        git(&repo, &["config", "core.autocrlf", "false"]);
         write(&repo, "lib.mjs", LIB);
         write(&repo, "tests/lib.test.mjs", LIB_TEST);
         git(&repo, &["add", "-A"]);

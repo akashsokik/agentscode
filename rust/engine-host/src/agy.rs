@@ -236,7 +236,7 @@ impl Acp<'_> {
             if let Some(pid) = self.child.id() { signal(pid, SIGTERM); }
             self.kill_at = Some(Instant::now() + Duration::from_secs(4));
         } else {
-            let _ = self.child.start_kill();
+            crate::codex::kill_tree(&mut self.child);
             self.kill_at = None;
         }
     }
