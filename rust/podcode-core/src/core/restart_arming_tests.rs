@@ -6,6 +6,7 @@
 //! sides, as the oracle labels them (an entry by its slot run, an ask by its place).
 
 use super::*;
+#[cfg(unix)] // the restart slot's replays run on Unix only (ACH-601)
 use crate::core_runtime::comms::CommsService;
 use std::sync::atomic::{AtomicBool, Ordering};
 

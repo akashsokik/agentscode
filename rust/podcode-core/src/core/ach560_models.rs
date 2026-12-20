@@ -45,6 +45,7 @@ process.stdin.on('end', () => {
     };
     // PATH, and on Windows the variables Windows itself sets: node.exe dies at startup without
     // SystemRoot, and the probe runs with only this env (ACH-601).
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut env = HashMap::from([("PATH".into(), std::env::var("PATH").unwrap())]);
     #[cfg(windows)]
     for name in ["SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "PATHEXT", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA"] {

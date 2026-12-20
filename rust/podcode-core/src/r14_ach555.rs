@@ -2,18 +2,25 @@
 //! Every app/repository path is temporary. Execute records argv; no desktop tool runs.
 mod refs;
 mod sandbox;
+use crate::restart_slot::{Deps, Options};
+// Used by the restart slot's tests, which run on Unix only (ACH-601).
+#[cfg(unix)]
 use crate::restart_slot::{
     self,
     native::{CommandOut, Execute, Native},
-    Deps, Options, RestartSlot,
+    RestartSlot,
 };
 use serde_json::{json, Value};
+#[cfg(unix)]
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
+    time::{Duration, SystemTime},
+};
+use std::{
+    cell::RefCell,
     fs,
     path::{Path, PathBuf},
     rc::Rc,
-    time::{Duration, SystemTime},
 };
 
 #[test]
@@ -57,9 +64,11 @@ fn update_prompt_monitors_claim_age_blockers_and_decides_without_extra_questions
     assert!(empty.contains("Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask"));
 }
 
+#[cfg(unix)] // used by the restart slot's tests, which run on Unix only (ACH-601)
 fn run_id(n: usize) -> String {
     format!("0000000{n}-1111-2222-3333-444444444444")
 }
+#[cfg(unix)] // used by the restart slot's tests, which run on Unix only (ACH-601)
 fn build(n: &str) -> String {
     format!("build-{}", n.repeat(40))
 }
@@ -78,6 +87,7 @@ impl Fixture {
             options,
         }
     }
+    #[cfg(unix)]
     fn make(&self, rel: &str, age: u64) -> PathBuf {
         let dir = self.options.slot_dir().join(rel);
         fs::create_dir_all(&dir).unwrap();
@@ -318,10 +328,12 @@ fn an_active_run_is_excluded_and_terminal_cleanup_precedes_lease_release() {
         .is_empty());
 }
 
+#[cfg(unix)] // used by the restart slot's tests, which run on Unix only (ACH-601)
 struct RecordingCommand {
     code: Cell<i64>,
     calls: RefCell<Vec<String>>,
 }
+#[cfg(unix)]
 impl Execute for RecordingCommand {
     async fn run(
         &self,
