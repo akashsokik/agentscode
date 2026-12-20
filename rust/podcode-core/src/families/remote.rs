@@ -277,35 +277,37 @@ impl Remote {
         // A change that closed the listener: the terminals devices opened end before the answer.
         self.end_closed_terminals().await;
         if let (AdminRoute::Revoke(id), 204) = (&route, answer.status) {
-            self.revoked(id);
+            self.revoked(id).await;
         }
         Ok(admin_response(&answer, head))
     }
 
     /// A device was revoked (remote.json written): end its connections and sockets here; the core ends
     /// its terminals, tabs and waiting mail, and that is all (ACH-484).
-    fn revoked(&self, id: &str) {
+    async fn revoked(&self, id: &str) {
         self.conns.lock().unwrap().close_device(id);
         let terminals = self.devices.revoked(id);
         let core = self.front.upgrade().and_then(|front| front.context.core().cloned());
         // Its tabs are handed back at once and its views close (BrowserStreams.deviceRevoked).
         if let Some(core) = &core { core.streams.device_revoked(core, id); }
-        let (key, id) = (self.key(), id.to_string());
+        let (Some(key), Some(core)) = (self.key(), core) else { return };
+        let id = id.to_string();
+        // The core holds what the device had here (ACH-420). What still waits for its agents is
+        // cancelled before the revoke is answered, as remoteServer.ts revokeDevice cancelled it before
+        // its 204 (ACH-600: answered first, a read right after the 204 could still see it queued).
+        use super::remote_device::call;
+        let body = Bytes::from(json!({ "deviceId": id }).to_string());
+        let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
+        if cancelled.status() != StatusCode::NO_CONTENT {
+            eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
+        }
+        // Its terminals end in the background, as closeDevice ended them. remoteServer.ts revokeDevice's
+        // other steps are the core's here: the device's sockets and HTTP connections closed above, its
+        // tabs (streams) and its conversation cap (devices).
         tokio::spawn(async move {
-            let (Some(key), Some(core)) = (key, core) else { return };
-            // The core holds what the device had here (ACH-420): its terminals end, and what still
-            // waits for its agents is cancelled.
-            use super::remote_device::call;
             for terminal in terminals {
                 end_terminal(&core, &key, &id, &terminal, "a revoked device's terminal").await;
             }
-            let body = Bytes::from(json!({ "deviceId": id }).to_string());
-            let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
-            if cancelled.status() != StatusCode::NO_CONTENT {
-                eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
-            }
-            // remoteServer.ts revokeDevice's other steps are the core's here: the device's sockets and
-            // HTTP connections closed above, its tabs (streams) and its conversation cap (devices).
         });
     }
 
