@@ -54,6 +54,9 @@ fn recording_claude(template: &str, dir: &Path) -> (PathBuf, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    // Windows runs no `#!/bin/sh` script: a claude.cmd runs node on the script there (ACH-601).
+    #[cfg(windows)]
+    let bin = windows_env::node_command(&script, dir, "claude");
     (bin, record)
 }
 

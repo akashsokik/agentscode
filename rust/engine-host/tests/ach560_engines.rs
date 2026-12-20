@@ -179,7 +179,7 @@ async fn agy_replays_the_recorded_typescript_runner() {
         let (dir, extra) = (scratch("agy"), scratch("agy-extra"));
         let log = dir.join("agy.log");
         let whole = [
-            ("FAKE_AGY", fixtures().join("fake-agy.mjs").to_string_lossy().into_owned()),
+            ("FAKE_AGY", windows_env::node_command(&fixtures().join("fake-agy.mjs"), &dir, "agy").to_string_lossy().into_owned()),
             ("FIXTURE", fixtures().join(case["fixture"].as_str().unwrap()).to_string_lossy().into_owned()),
             ("LOG", log.to_string_lossy().into_owned()),
         ];
@@ -216,6 +216,8 @@ async fn orcacode_replays_the_recorded_typescript_runner() {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
+        // Windows runs no shebang script: an orcacode.cmd beside it runs node on it there (ACH-601).
+        let bin = windows_env::node_command(&bin, bin.parent().unwrap(), "orcacode");
         let mut input: Vec<Value> = case["input"].as_array().unwrap().clone();
         let whole = [("FAKE_ORCACODE", bin.to_string_lossy().into_owned())];
         let folders = [("DIR", dir.to_string_lossy().into_owned())];

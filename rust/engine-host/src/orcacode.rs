@@ -331,7 +331,7 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut commands: mp
                 }
             },
             _ = tokio::time::sleep_until(deadline), if kill_at.is_some() => {
-                let _ = child.start_kill();
+                crate::codex::kill_tree(&mut child);
                 kill_at = None;
             }
         }

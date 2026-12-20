@@ -27,3 +27,21 @@ pub fn with_windows_env(mut env: serde_json::Value) -> serde_json::Value {
     }
     env
 }
+
+/// A command that runs the Node `script`: the script itself on Unix, where its node shebang runs it,
+/// and on Windows, which runs no shebang scripts, a `<name>.cmd` in `dir` that runs node on it
+/// (ACH-601).
+#[allow(dead_code)]
+pub fn node_command(script: &std::path::Path, dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        let cmd = dir.join(format!("{name}.cmd"));
+        std::fs::write(&cmd, format!("@node \"{}\" %*\r\n", script.display())).unwrap();
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (dir, name);
+        script.to_path_buf()
+    }
+}

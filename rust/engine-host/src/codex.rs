@@ -289,7 +289,7 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut interrupt: m
                 kill_at = Some(tokio::time::Instant::now() + Duration::from_secs(4));
             }
             _ = tokio::time::sleep_until(deadline), if kill_at.is_some() => {
-                let _ = child.start_kill();
+                kill_tree(&mut child);
                 kill_at = None;
             }
         }
@@ -337,6 +337,23 @@ pub(crate) fn signal(pid: u32, sig: i32) {
 
 #[cfg(not(unix))]
 pub(crate) fn signal(_pid: u32, _sig: i32) {}
+
+/// Ends an engine CLI that would not stop. On Windows, every process under it too: a CLI started
+/// through a `.cmd` shim is cmd.exe with node.exe under it, TerminateProcess ends cmd.exe alone, and
+/// node.exe kept the CLI's stdout open, so the turn never ended (ACH-601). The tree goes first, while
+/// cmd.exe is still there to name it. On Unix, the CLI alone, as before.
+pub(crate) fn kill_tree(child: &mut tokio::process::Child) {
+    #[cfg(windows)]
+    if let Some(pid) = child.id() {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.start_kill();
+}
 
 #[cfg(test)]
 mod tests {
