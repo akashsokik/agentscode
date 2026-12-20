@@ -388,7 +388,14 @@ async fn where_stdout_cannot_be_told_a_still_running_shell_is_a_background_task_
 #[tokio::test]
 async fn the_process_table_is_read_whatever_the_locale() {
     // ps runs in the C locale whatever the host's (ACH-242): en_GB prints lstart day first.
-    let rows = read_processes().await.unwrap();
+    // A cold PowerShell on a Windows runner can take longer than the 3 s each read gets (as in
+    // processTracker.ts); the tracker's next sample reads again, and so does this (ACH-600).
+    let mut rows = read_processes().await;
+    for _ in 0..2 {
+        if rows.is_ok() { break; }
+        rows = read_processes().await;
+    }
+    let rows = rows.unwrap();
     assert!(rows.len() > 1, "rows read: {}", rows.len());
     let me = rows.iter().find(|r| r.pid == std::process::id()).expect("this test process is in the table");
     #[cfg(unix)]
