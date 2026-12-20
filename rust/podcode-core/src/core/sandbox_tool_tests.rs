@@ -69,6 +69,8 @@ fn answer_of(answer: &Value) -> Result<Value, String> {
     }
 }
 
+// Unix only (ACH-601): its golden was recorded with POSIX paths; on Windows the product's paths are native.
+#[cfg(unix)]
 #[test]
 fn review_sandboxs_entry_and_end_are_typescripts() {
     let cases = cases();

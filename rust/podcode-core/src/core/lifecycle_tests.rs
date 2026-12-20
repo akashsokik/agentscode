@@ -235,7 +235,7 @@ async fn a_legacy_agent_gets_its_home_and_soul_at_boot_and_keeps_hand_edits() {
         "projects": [{ "id": "p1", "name": "web", "path": root.join("web") }],
     }).to_string()).unwrap();
     let core = Runtime::boot(root, vec![]).unwrap();
-    let home = root.join("agents/a1");
+    let home = root.join("agents").join("a1"); // as the product joins it, on Windows too (ACH-601)
     {
         let store = core.store.lock().await;
         let agent = store.agent("a1").unwrap();
@@ -286,7 +286,7 @@ async fn a_legacy_claude_session_ends_once_when_its_agent_moves_to_the_workspace
     fs::write(root.join("state.json"), json!({ "version": 1, "agents": [fen, rex, wes, ned], "projects": [] }).to_string()).unwrap();
 
     let core = Runtime::boot(root, vec![]).unwrap();
-    let home = root.join("agents/c1");
+    let home = root.join("agents").join("c1");
     {
         let store = core.store.lock().await;
         let fen = store.agent("c1").unwrap();

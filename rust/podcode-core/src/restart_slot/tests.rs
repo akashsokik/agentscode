@@ -560,6 +560,8 @@ fn the_start_refuses_as_typescript_refuses() {
 
 /// workerEnvironment: no PODCODE_ or AGENTSCODE_ setting but PODCODE_HOME (the slot's data folder), no
 /// GIT_DIR and its kin, no Electron or Node options; LC_ALL=C and a fixed PATH.
+// Unix only (ACH-601): the restart slot runs on macOS only (worker.rs).
+#[cfg(unix)]
 #[test]
 fn the_worker_gets_none_of_the_apps_settings() {
     let base = [("PATH", "/x"), ("HOME", "/h"), ("PODCODE_HOME", "/real/home"), ("PODCODE_NODE", "/E"), ("AGENTSCODE_PREV", "/p"), ("GIT_DIR", "/g"), ("ELECTRON_RUN_AS_NODE", "1"), ("NODE_OPTIONS", "--x"), ("LC_ALL", "en_US")].map(|(k, v)| (k.to_string(), v.to_string()));
@@ -571,6 +573,8 @@ fn the_worker_gets_none_of_the_apps_settings() {
 
 /// ACH-588: the build compiles podcode-core, so cargo's folder leads the worker's fixed PATH: CARGO_HOME's
 /// bin when set, else ~/.cargo/bin (rustup's), else only the fixed folders.
+// Unix only (ACH-601): the restart slot runs on macOS only (worker.rs).
+#[cfg(unix)]
 #[test]
 fn the_workers_path_finds_cargo() {
     let env = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();

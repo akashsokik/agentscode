@@ -223,6 +223,8 @@ impl Deps for CleanupOnly {
     }
 }
 
+// Unix only (ACH-601): the restart slot's cleanup, macOS only.
+#[cfg(unix)]
 #[tokio::test]
 async fn final_run_removes_old_worktrees_and_backups_once_and_keeps_installed_app() {
     let f = Fixture::new();
@@ -299,6 +301,8 @@ async fn final_run_removes_old_worktrees_and_backups_once_and_keeps_installed_ap
     );
 }
 
+// Unix only (ACH-601): the restart slot's cleanup, macOS only; it sets a folder's times through File::open, which Windows refuses.
+#[cfg(unix)]
 #[test]
 fn an_active_run_is_excluded_and_terminal_cleanup_precedes_lease_release() {
     let f = Fixture::new();
@@ -345,6 +349,8 @@ impl Execute for RecordingCommand {
     }
 }
 
+// Unix only (ACH-601): the restart slot's cleanup, macOS only.
+#[cfg(unix)]
 #[tokio::test]
 async fn native_cleanup_uses_git_then_removes_and_prunes_only_on_failure() {
     let f = Fixture::new();

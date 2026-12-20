@@ -168,6 +168,8 @@ impl Protection {
 mod tests {
     use super::*;
 
+    // Unix only (ACH-601): a development Electron laid out as macOS's Electron.app.
+    #[cfg(unix)]
     #[test]
     fn development_electron_protects_only_its_project() {
         let tmp = tempfile::tempdir().unwrap();
