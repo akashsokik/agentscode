@@ -283,7 +283,7 @@ impl Mailbox {
             let nullish = |v: Option<&Value>| v.filter(|v| !v.is_null()).cloned();
             let workspace = nullish(worktree.and_then(|w| get(w, "cwd")))
                 .or_else(|| nullish(project.and_then(|p| get(p, "path"))))
-                .unwrap_or_else(|| if all_projects(a) { json!(format!("{}/workspace", string(get(a, "home")).trim_end_matches('/'))) } else { Value::Null });
+                .unwrap_or_else(|| if all_projects(a) { json!(podcode_core::prompts::instructions::no_project_folder(&string(get(a, "home")))) } else { Value::Null });
             t.insert("workspace".into(), workspace);
             t.insert("branch".into(), nullish(worktree.and_then(|w| get(w, "branch"))).unwrap_or(Value::Null));
             let can = (is(&source, "role", "super") || !is(&source, "autonomy", "readonly")) && !self.stopped_agents.contains(&id_of(a)) && !self.stopped_agents.contains(id);

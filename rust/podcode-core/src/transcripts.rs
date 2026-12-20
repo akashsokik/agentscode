@@ -140,15 +140,56 @@ struct Ident {
 }
 
 #[cfg(unix)]
-fn ident(meta: &Metadata) -> Ident {
+fn ident(_file: &File, meta: &Metadata) -> Ident {
     use std::os::unix::fs::MetadataExt;
     Ident { dev: meta.dev(), ino: meta.ino() }
 }
 
-/// Windows has no inode in std; a replaced file is still noticed when it is shorter or its byte
-/// before the offset differs.
-#[cfg(not(unix))]
-fn ident(_meta: &Metadata) -> Ident {
+/// Windows (ACH-602): the volume's serial number and the file's index on it, from
+/// GetFileInformationByHandle, which is what Node's `stat.ino` is there. A file renamed over this
+/// one has another index, so it is read from its start. Its creation time would not do: NTFS gives a
+/// file made under a name just deleted the old file's (tunneling). When the call fails nothing
+/// identifies the file, and a replaced one is still noticed when it is shorter or its byte before
+/// the offset differs.
+#[cfg(windows)]
+fn ident(file: &File, _meta: &Metadata) -> Ident {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+    /// BY_HANDLE_FILE_INFORMATION.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Info {
+        attributes: u32,
+        creation: FileTime,
+        access: FileTime,
+        write: FileTime,
+        volume_serial: u32,
+        size_high: u32,
+        size_low: u32,
+        links: u32,
+        index_high: u32,
+        index_low: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandle(handle: *mut std::ffi::c_void, info: *mut Info) -> i32;
+    }
+    let mut info = Info::default();
+    // SAFETY: the handle is this open file's, and `info` is a BY_HANDLE_FILE_INFORMATION the call fills.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle().cast(), &mut info) } != 0;
+    if !ok {
+        return Ident::default();
+    }
+    Ident { dev: u64::from(info.volume_serial), ino: (u64::from(info.index_high) << 32) | u64::from(info.index_low) }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn ident(_file: &File, _meta: &Metadata) -> Ident {
     Ident::default()
 }
 
@@ -253,7 +294,7 @@ impl Transcript {
         };
         let meta = file.metadata()?;
         let size = meta.len();
-        let id = ident(&meta);
+        let id = ident(&file, &meta);
         if self.offset > 0 && (id != self.ident || size < self.offset || byte_at(&mut file, self.offset - 1) != self.last_byte) {
             self.reset();
         }

@@ -105,8 +105,12 @@ pub fn capped_profile(entries: &[Entry]) -> (Vec<Entry>, usize) {
     cap_profile(entries)
 }
 
-/// noProjectFolder: the workspace in the agent's home.
+/// noProjectFolder: the workspace in the agent's home, `path.join(home, 'workspace')`. On Windows
+/// it is joined with the platform's separator (ACH-602): `C:\\...\\a1/workspace` mixed the two.
 pub fn no_project_folder(home: &str) -> String {
+    if cfg!(windows) && engine_host::nodepath::is_absolute(home) {
+        return engine_host::nodepath::join(home, "workspace");
+    }
     format!("{}/workspace", home.trim_end_matches('/'))
 }
 
