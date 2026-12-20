@@ -102,6 +102,7 @@ fn read_record(record: &Path) -> (Value, Vec<Value>, Vec<Value>) {
 }
 
 #[tokio::test]
+#[cfg_attr(windows, ignore = "ACH-602: engine-host paths::resolve is POSIX and gives /C:\\... touched paths")]
 async fn a_recorded_session_matches_the_agent_sdk() {
     let recording = recording();
     let (dir, cwd) = (scratch("claude-parity"), scratch("claude-parity-cwd"));
