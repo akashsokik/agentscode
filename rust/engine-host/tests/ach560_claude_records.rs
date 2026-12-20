@@ -178,7 +178,8 @@ async fn a_recorded_session_matches_the_agent_sdk() {
     let sdk = expected["calls"].as_array().unwrap();
     assert_eq!(started(&calls), [json!(["processStarted", "number", true])]);
     assert_eq!(started(sdk), [json!(["processStarted", "number", true])]);
-    assert_eq!(json!(rest(&named(&json!(calls), &names).as_array().unwrap().clone())), json!(rest(sdk)), "the same hooks, in the same order, with the same entries, usage and cost");
+    let calls = windows_env::touched_as_recorded(named(&json!(calls), &names));
+    assert_eq!(json!(rest(&calls.as_array().unwrap().clone())), json!(rest(sdk)), "the same hooks, in the same order, with the same entries, usage and cost");
     windows_env::remove_scratch(&dir);
     windows_env::remove_scratch(&cwd);
 }
