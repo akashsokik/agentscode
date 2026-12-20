@@ -6,6 +6,8 @@
 //! The approval itself and its "Waiting for approval" activity come from the policy, which is the
 //! core's now; tests/antigravity.test.ts and tests/orcacode.test.ts run it end to end.
 use serde_json::{json, Value};
+#[path = "support/windows_env.rs"]
+mod windows_env;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
@@ -97,6 +99,9 @@ async fn replay(mut input: VecDeque<Value>, path: &str) -> Vec<Value> {
             assert_ne!(line["t"], "control.result", "an answer with no request: {line}");
             if line["t"] == "turn" {
                 line["turn"]["env"]["PATH"] = json!(path);
+                for (name, value) in windows_env::windows_env() {
+                    line["turn"]["env"][name] = json!(value);
+                }
                 session = line["turn"].get("sessionId").cloned().unwrap_or(Value::Null);
                 calls.push(json!(["turnStart"]));
             }

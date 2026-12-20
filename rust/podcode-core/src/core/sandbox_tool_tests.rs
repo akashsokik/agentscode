@@ -7,8 +7,9 @@
 //! must be TypeScript's.
 
 use super::*;
-use crate::core_runtime::comms::{CommsService, TurnHost};
-use crate::core_runtime::issues::IssuesService;
+use crate::core_runtime::comms::TurnHost;
+#[cfg(unix)] // the replay below runs on Unix only (ACH-601)
+use crate::core_runtime::{comms::CommsService, issues::IssuesService};
 use std::path::Path;
 
 fn cases() -> Value {
@@ -69,6 +70,8 @@ fn answer_of(answer: &Value) -> Result<Value, String> {
     }
 }
 
+// Unix only (ACH-601): its golden was recorded with POSIX paths; on Windows the product's paths are native.
+#[cfg(unix)]
 #[test]
 fn review_sandboxs_entry_and_end_are_typescripts() {
     let cases = cases();

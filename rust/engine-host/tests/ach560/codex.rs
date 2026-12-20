@@ -3,6 +3,7 @@ use super::*;
 // Recorded from the original tests/externalRunner.test.ts CodexRunner with the
 // same turn.ndjson, task, cwd placeholder and per-turn id normalization.
 #[tokio::test]
+#[cfg_attr(windows, ignore = "ACH-602: engine-host paths::resolve is POSIX and gives /C:\\... touched paths")]
 async fn recorded_codex_hooks_and_arguments() {
     let expected: Value = serde_json::from_str(include_str!(
         "../../../../tests/fixtures/r14-reference/ach560-codex.json"

@@ -10,6 +10,8 @@ on:
     branches:
       - main
   pull_request:
+  # A branch's full run on demand, without a pull request (ACH-601).
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -71,7 +73,9 @@ jobs:
       - name: clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: test
-        run: cargo test --locked --workspace
+        # Every target's failures in one run: without it, cargo stops at the first failing test binary
+        # and each fix only uncovers the next (ACH-601).
+        run: cargo test --locked --workspace --no-fail-fast
 
   # ACH-279: exercise the shipped Rust core on both platforms. Any handoff
   # to the missing TypeScript backend fails the strict report.

@@ -3,6 +3,9 @@
 //! what it read and the runner's hooks for one session, and the same for a dream. This replays the host
 //! input ExternalRunner and claudeHostDreamEngine wrote for the same cases and compares.
 use serde_json::{json, Value};
+#[path = "support/windows_env.rs"]
+mod windows_env;
+use windows_env::with_windows_env;
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
@@ -118,7 +121,7 @@ async fn a_recorded_session_matches_the_agent_sdk() {
             let mut line = line.clone();
             place(&mut line, &names);
             if line["t"] == "turn" {
-                line["turn"]["env"] = json!({ "PATH": std::env::var("PATH").unwrap() });
+                line["turn"]["env"] = with_windows_env(json!({ "PATH": std::env::var("PATH").unwrap() }));
                 calls.push(json!(["turnStart"]));
             }
             stdin.write_all(format!("{line}\n").as_bytes()).await.unwrap();
@@ -196,7 +199,7 @@ async fn a_dream_query_matches_the_agent_sdk() {
             let mut line = line.clone();
             place(&mut line, &names);
             if line["t"] == "query" {
-                line["query"]["env"] = json!({ "PATH": std::env::var("PATH").unwrap() });
+                line["query"]["env"] = with_windows_env(json!({ "PATH": std::env::var("PATH").unwrap() }));
             }
             stdin.write_all(format!("{line}\n").as_bytes()).await.unwrap();
         }

@@ -1,7 +1,7 @@
 //! ACH-560: exercise the native archive with real files and injectable move failures.
 use podcode_core::dreams::{archive::*, Result};
 use serde_json::{json, Value};
-use std::{fs, io, path::Path};
+use std::{fs, io, path::{Path, PathBuf}};
 
 struct NoGit;
 impl Git for NoGit {
@@ -230,6 +230,15 @@ impl Git for LocalGit {
         Ok(String::from_utf8(out.stdout).unwrap())
     }
 }
+/// The canonical path, without Windows' verbatim `\\?\` prefix: git cannot make folders under a
+/// `//?/C:/...` path (ACH-601).
+fn real(path: &Path) -> PathBuf {
+    let real = path.canonicalize().unwrap();
+    match real.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(plain) if !plain.starts_with("UNC\\") => PathBuf::from(plain),
+        _ => real,
+    }
+}
 fn git(dir: &Path, args: &[&str]) -> String {
     LocalGit
         .run(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), dir)
@@ -264,7 +273,7 @@ fn archive_checkout(root: &Path) -> Value {
 #[test]
 fn repair_dirty_and_unregister_clean_even_after_data_directory_move() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
+    let root = real(tmp.path());
     let data = root.join(".podcode");
     let work = data.join("agents/a/workspace");
     let repo = root.join("repo");
@@ -326,7 +335,7 @@ fn repair_dirty_and_unregister_clean_even_after_data_directory_move() {
 #[test]
 fn a_repository_inside_the_workspace_keeps_its_clean_checkout() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
+    let root = real(tmp.path());
     let work = root.join("agents/a/workspace");
     let repo = work.join("clone");
     init(&repo);
@@ -353,7 +362,7 @@ fn a_repository_inside_the_workspace_keeps_its_clean_checkout() {
 #[test]
 fn unmounted_and_live_sibling_indexes_are_untouched() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
+    let root = real(tmp.path());
     let repo = root.join("repo");
     init(&repo);
     let external = root.join("ext/other");

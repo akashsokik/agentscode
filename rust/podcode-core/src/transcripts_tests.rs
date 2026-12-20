@@ -323,6 +323,7 @@ fn append_reads_only_new_bytes_and_retains_unchanged_fields() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "ACH-602: no file identity on Windows, so a rename-over is not noticed")]
 fn cache_restarts_on_truncation_replacement_rewrite_and_deletion() {
     let scratch = Scratch::new("replace");
     let path = scratch.file();

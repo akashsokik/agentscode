@@ -1,6 +1,9 @@
 //! Replay the original Antigravity recordings over the real Rust host's stdio protocol.
 //! Only the bundled fake CLI is launched. Ready must follow turnEnd and child cleanup.
 use serde_json::{json, Value};
+#[path = "support/windows_env.rs"]
+mod windows_env;
+use windows_env::with_windows_env;
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -71,8 +74,8 @@ async fn replay(name: &str, options: Scenario<'_>) -> Trace {
         std::fs::write(&cmd, format!("@node \"{}\" %*\r\n", fake.display())).unwrap();
         cmd
     };
-    let mut env = json!({"PATH":std::env::var("PATH").unwrap(), "FAKE_AGY_LOG":log,
-        "FAKE_AGY_FIXTURE": fixtures.join(format!("synthetic-{name}.ndjson"))});
+    let mut env = with_windows_env(json!({"PATH":std::env::var("PATH").unwrap(), "FAKE_AGY_LOG":log,
+        "FAKE_AGY_FIXTURE": fixtures.join(format!("synthetic-{name}.ndjson"))}));
     if name == "turn" || name == "resume-permission-cancel" {
         env["FAKE_AGY_FIXTURE"] = json!(fixtures.join(format!("{name}.ndjson")));
         if options.interrupt {

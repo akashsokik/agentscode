@@ -193,11 +193,15 @@ pub fn git_status(root: &Path, base: Option<&str>) -> Value {
             .and_then(|o| text(o).trim().parse::<u64>().ok())
             .unwrap_or(0)
     });
-    let root_real = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let top_path = Path::new(&top);
-    let prefix = root_real
-        .strip_prefix(top_path)
-        .map(|p| p.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"))
+    // The root's folder inside the repository, as git itself says it. Comparing the canonical root
+    // with --show-toplevel never matched on Windows, where canonicalize gives `\\?\C:\...` and git
+    // `C:/...`, so a subfolder's paths stayed relative to the repository (ACH-601).
+    let prefix = output(root, &["rev-parse", "--show-prefix"])
+        .ok()
+        .filter(|o| o.status.success())
+        .map(text)
+        .map(|s| s.trim().trim_end_matches('/').to_owned())
         .unwrap_or_default();
     let rel = |p: &str| {
         if prefix.is_empty() {
