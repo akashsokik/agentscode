@@ -3,6 +3,9 @@
 use podcode_core::turns::whereabouts::{command_paths, locate, tool_paths, Place};
 use serde_json::json;
 
+// The literals are POSIX paths; on Windows the same calls follow Windows' rules (ACH-602), which
+// tests/ach602_whereabouts.rs and engine_host::nodepath's own tests cover.
+#[cfg_attr(windows, ignore = "POSIX-recorded answers; Windows rules are tested in tests/ach602_whereabouts.rs")]
 #[test]
 fn whereabouts_command_folders() {
     assert_eq!(command_paths("cd /w/proj && npm test", "/home", None), vec!["/w/proj"]);
@@ -12,6 +15,7 @@ fn whereabouts_command_folders() {
     assert!(command_paths("ls -la", "/home", None).is_empty());
 }
 
+#[cfg_attr(windows, ignore = "POSIX-recorded answers; Windows rules are tested in tests/ach602_whereabouts.rs")]
 #[test]
 fn whereabouts_relative_tool_paths() {
     for (name, input, cwd, expected) in [

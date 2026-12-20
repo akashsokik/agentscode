@@ -596,7 +596,7 @@ impl Channels {
         let worktree = get(a, "worktree");
         let workspace = nullish(worktree.and_then(|w| get(w, "cwd")))
             .or_else(|| nullish(project.and_then(|p| get(p, "path"))))
-            .unwrap_or_else(|| if all { json!(format!("{}/workspace", string(get(a, "home")).trim_end_matches('/'))) } else { Value::Null });
+            .unwrap_or_else(|| if all { json!(podcode_core::prompts::instructions::no_project_folder(&string(get(a, "home")))) } else { Value::Null });
         json!({
             "id": a.get("id").cloned().unwrap_or(undefined()), "name": a.get("name").cloned().unwrap_or(undefined()),
             "you": if id_of(a) == self_id { json!(true) } else { undefined() },

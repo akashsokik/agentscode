@@ -17,7 +17,7 @@
 //! request, then calls `finish` with the [`Decision`]. A cancelled request is
 //! [`Decision::cancelled`], what TypeScript's approval resolves to when its signal aborts.
 //!
-//! Paths follow Node's posix `path` and `fs.realpathSync.native` (std::fs::canonicalize); strings
+//! Paths follow Node's `path` for the platform and `fs.realpathSync.native` (std::fs::canonicalize); strings
 //! follow JavaScript's (`trim`, `String()`, truthiness). Checked against TypeScript by
 //! testdata/claude-policy (claude_policy_tests.rs).
 
@@ -25,7 +25,7 @@ use crate::describe::{approval_title, clip, tool_detail};
 use crate::dreams::homes::reserved_home_file;
 use crate::js::{js_string, trim};
 use crate::tool_names::{comms_tools, has_eyes, BROWSER_TOOLS, COMMS_SERVER, EYES_TOOLS, ISSUE_TOOL_ALIASES, SUPER_BROWSER_TOOLS, SUPER_SIDE_COMMS, SUPER_TOOLS};
-use crate::turns::whereabouts::resolve;
+use engine_host::nodepath::{self, basename, dirname, inside, join, relative, resolve};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -114,51 +114,16 @@ pub fn super_may_use(tool: &str) -> bool {
         && claude_tool_policy(&json!({ "role": "super", "autonomy": "readonly", "useMcp": false }), true).allowed_tools.is_some_and(|a| a.iter().any(|t| t == tool))
 }
 
-// ---- paths, as Node's posix path and fs.realpathSync.native ----------------------------------------
-
-/// `path.dirname` of an absolute path.
-fn dirname(p: &str) -> String {
-    let trimmed = p.trim_end_matches('/');
-    match trimmed.rfind('/') {
-        None => if p.starts_with('/') { "/".into() } else { ".".into() },
-        Some(0) => "/".into(),
-        Some(i) => trimmed[..i].to_string(),
-    }
-}
-
-/// `path.basename`.
-fn basename(p: &str) -> String { p.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string() }
-
-/// `path.join(a, b)` with `a` absolute; the result normalised (no trailing slash is ever asked for).
-fn join(a: &str, b: &str) -> String { resolve("/", &format!("{a}/{b}")) }
+// ---- paths, as Node's path for the platform and fs.realpathSync.native --------------------------------
+//
+// ACH-602: these were POSIX rules on every platform. On Windows a home is `C:\...\agents\a1`, so
+// nothing was ever "inside" it and the write guard let every write through. They are the platform's
+// own rules now (engine_host::nodepath), as TypeScript's `path` was.
 
 /// `path.resolve(p)`: against the process's folder when relative.
 fn resolve_one(p: &str) -> String {
-    if p.starts_with('/') {
-        resolve("/", p)
-    } else {
-        resolve(&std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|_| "/".into()), p)
-    }
-}
-
-/// `path.relative(from, to)` for absolute paths.
-fn relative(from: &str, to: &str) -> String {
-    let (from, to) = (resolve("/", from), resolve("/", to));
-    if from == to {
-        return String::new();
-    }
-    let f: Vec<&str> = from.split('/').filter(|s| !s.is_empty()).collect();
-    let t: Vec<&str> = to.split('/').filter(|s| !s.is_empty()).collect();
-    let common = f.iter().zip(&t).take_while(|(a, b)| a == b).count();
-    let mut parts: Vec<&str> = vec![".."; f.len() - common];
-    parts.extend(&t[common..]);
-    parts.join("/")
-}
-
-/// claude.ts `inside`: `file` is `dir` or under it. As TypeScript has it, a child named `..x` is not.
-fn inside(dir: &str, file: &str) -> bool {
-    let rel = relative(dir, file);
-    rel.is_empty() || (!rel.starts_with("..") && !rel.starts_with('/'))
+    let here = std::env::current_dir().map(|d| nodepath::real(&d.to_string_lossy())).unwrap_or_else(|_| nodepath::SEP.to_string());
+    resolve(&here, p)
 }
 
 /// claude.ts `realpath`: the file through its links; a dangling link's target (it is what a write
@@ -167,7 +132,8 @@ fn realpath(file: &str) -> String { realpath_at(file, 0) }
 
 fn realpath_at(file: &str, depth: u32) -> String {
     if let Ok(real) = std::fs::canonicalize(file) {
-        return real.to_string_lossy().into_owned();
+        // Without Windows' `\\?\` prefix, as fs.realpathSync.native spells it: the paths it is compared with have none.
+        return nodepath::real(&real.to_string_lossy());
     }
     if depth < 32 {
         if let Ok(meta) = std::fs::symlink_metadata(file) {
@@ -267,7 +233,7 @@ pub fn super_read_allowed(tool: &str, input: &Value, cwd: &str, roots: &[String]
     }
     if tool == "Glob" {
         let pattern = input.get("pattern").and_then(Value::as_str);
-        if pattern.is_none_or(|p| p.starts_with('/') || p.starts_with('~') || p.contains("..")) {
+        if pattern.is_none_or(|p| p.starts_with('/') || nodepath::is_absolute(p) || p.starts_with('~') || p.contains("..")) {
             return false;
         }
     }

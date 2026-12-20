@@ -47,7 +47,6 @@ fn pre(policy: &ClaudePolicy, start: &Value, matcher: &str, tool: &str, input: V
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "ACH-602: the Claude write guard reads paths as POSIX and does not deny home files on Windows")]
 fn guards_registered_in_every_mode() {
     let temp = tempfile::tempdir().unwrap();
     for (autonomy, mode) in [

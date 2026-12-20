@@ -340,7 +340,11 @@ impl Acp<'_> {
                         self.hook("activity", json!({ "text": clip(&tool_activity(&tool.0, &tool.1), 44) }));
                         let mut paths = tool_paths(&tool.0, &tool.1, &self.cwd, self.home.as_deref());
                         for l in update.get("locations").and_then(Value::as_array).into_iter().flatten() {
-                            if let Some(p) = l.get("path").and_then(Value::as_str).filter(|p| p.starts_with('/')) { paths.push(p.to_string()); }
+                            // An absolute location, by the platform's rules (ACH-602): on Windows `C:\\...` is one, and
+                            // it is resolved as the tool's own paths are, so the same file is listed once.
+                            if let Some(p) = l.get("path").and_then(Value::as_str).filter(|p| engine_host::nodepath::is_absolute(p)) {
+                                paths.push(if cfg!(windows) { engine_host::nodepath::resolve(&self.cwd, p) } else { p.to_string() });
+                            }
                         }
                         let mut seen = HashSet::new();
                         paths.retain(|p| seen.insert(p.clone()));

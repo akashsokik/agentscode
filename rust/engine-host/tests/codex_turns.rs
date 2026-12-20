@@ -73,7 +73,6 @@ fn turn(script: &str, record: &PathBuf, cwd: &PathBuf, session: Option<&str>) ->
 }
 
 #[tokio::test]
-#[cfg_attr(windows, ignore = "ACH-602: engine-host paths::resolve is POSIX and gives /C:\\... touched paths")]
 async fn a_codex_turn_becomes_runner_hooks_in_order_with_its_usage() {
     let dir = scratch("turn");
     let record = dir.join("record.json");
@@ -117,7 +116,9 @@ async fn a_codex_turn_becomes_runner_hooks_in_order_with_its_usage() {
     assert_eq!(entries.last().unwrap()["kind"], "agent");
     let touched: Vec<Value> = pick("touched").iter().map(|m| m["paths"].clone()).collect();
     let sub = dir.join("sub").to_string_lossy().into_owned();
-    assert!(touched.iter().any(|p| p == &json!([sub, "/repo"])), "{touched:?}");
+    // `git -C /repo`: rooted with no drive, so on Windows it is on the folder's drive (ACH-602).
+    let repo = engine_host::nodepath::resolve(&dir.to_string_lossy(), "/repo");
+    assert!(touched.iter().any(|p| p == &json!([sub, repo])), "{touched:?}");
     // The end: this turn's usage from the thread totals (a fresh thread: all of them).
     let end = &seen.last().unwrap()["result"];
     assert_eq!(end["ok"], true);

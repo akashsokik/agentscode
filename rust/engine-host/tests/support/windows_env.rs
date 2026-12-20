@@ -67,3 +67,25 @@ pub fn remove_scratch(dir: &std::path::Path) {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// Hook calls with each `touched` call's paths as a recording made on POSIX has them (ACH-602): on
+/// Windows without a drive and with `/` between names. The folders are already swapped for their
+/// names (`DIR\sub` reads `DIR/sub`). Elsewhere the calls come back as they are.
+#[allow(dead_code)]
+pub fn touched_as_recorded(mut calls: serde_json::Value) -> serde_json::Value {
+    if cfg!(windows) {
+        for call in calls.as_array_mut().into_iter().flatten() {
+            if call[0] != "touched" {
+                continue;
+            }
+            for path in call[1].as_array_mut().into_iter().flatten() {
+                if let Some(text) = path.as_str() {
+                    let text = text.replace('\\', "/");
+                    let drive = text.len() >= 2 && text.as_bytes()[0].is_ascii_alphabetic() && text.as_bytes()[1] == b':';
+                    *path = serde_json::Value::String(if drive { text[2..].to_string() } else { text });
+                }
+            }
+        }
+    }
+    calls
+}

@@ -3,7 +3,6 @@ use super::*;
 // Recorded from the original tests/externalRunner.test.ts CodexRunner with the
 // same turn.ndjson, task, cwd placeholder and per-turn id normalization.
 #[tokio::test]
-#[cfg_attr(windows, ignore = "ACH-602: engine-host paths::resolve is POSIX and gives /C:\\... touched paths")]
 async fn recorded_codex_hooks_and_arguments() {
     let expected: Value = serde_json::from_str(include_str!(
         "../../../../tests/fixtures/r14-reference/ach560-codex.json"
@@ -57,7 +56,11 @@ async fn recorded_codex_hooks_and_arguments() {
                             Ok(relative) => {
                                 format!("<CWD>/{}", relative.to_string_lossy().replace('\\', "/"))
                             }
-                            Err(_) => path.to_string_lossy().replace('\\', "/"),
+                            // Outside the folder: as the recording has it, without Windows' drive (ACH-602).
+                            Err(_) => {
+                                let text = path.to_string_lossy().replace('\\', "/");
+                                if text.as_bytes().get(1) == Some(&b':') { text[2..].to_string() } else { text }
+                            }
                         }
                     })
                     .collect();

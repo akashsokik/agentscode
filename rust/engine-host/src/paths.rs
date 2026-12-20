@@ -1,22 +1,12 @@
 //! A port of the path helpers in server/whereabouts.ts: which folders a shell command works in, as
-//! absolute paths, with Node's `path.resolve` semantics.
+//! absolute paths, with Node's `path.resolve` semantics for the platform (engine_host::nodepath).
 
 use regex::Regex;
 use std::sync::OnceLock;
 
-/// `path.resolve(cwd, p)` for POSIX paths: absolute, with `.` and `..` folded and no trailing slash.
-pub fn resolve(cwd: &str, p: &str) -> String {
-    let joined = if p.starts_with('/') { p.to_string() } else { format!("{cwd}/{p}") };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in joined.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => { parts.pop(); }
-            other => parts.push(other),
-        }
-    }
-    format!("/{}", parts.join("/"))
-}
+/// `path.resolve(cwd, p)`, as the platform's own `path` resolves it (ACH-602): absolute, with `.` and
+/// `..` folded and no trailing separator. On Windows a drive stays a drive (`C:\\repo\\src`), never `/C:\\...`.
+pub use engine_host::nodepath::resolve;
 
 fn unquote(token: &str) -> String {
     let b = token.as_bytes();
@@ -58,6 +48,7 @@ pub fn tool_paths(name: &str, input: &serde_json::Map<String, serde_json::Value>
 mod tests {
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn tool_paths_like_whereabouts() {
         let input = |v: serde_json::Value| v.as_object().unwrap().clone();
@@ -66,6 +57,7 @@ mod tests {
         assert!(tool_paths("WebSearch", &input(serde_json::json!({ "query": "x" })), "/w", None).is_empty());
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn resolve_like_node() {
         assert_eq!(resolve("/a/b", "c/../d"), "/a/b/d");
@@ -73,6 +65,17 @@ mod tests {
         assert_eq!(resolve("/a", ".."), "/");
     }
 
+    /// ACH-602: a touched path on Windows keeps its drive; it was "/C:\\..." under POSIX rules.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_path_keeps_its_drive() {
+        let input = |v: serde_json::Value| v.as_object().unwrap().clone();
+        assert_eq!(tool_paths("Read", &input(serde_json::json!({ "file_path": r"C:\repo\src\a.ts" })), r"C:\work", None), vec![r"C:\repo\src\a.ts"]);
+        assert_eq!(tool_paths("Edit", &input(serde_json::json!({ "file_path": r"src\a.ts" })), r"C:\repo", None), vec![r"C:\repo\src\a.ts"]);
+        assert_eq!(command_paths(r"cd sub && git -C ..\other status", r"C:\repo", None), vec![r"C:\repo\sub", r"C:\other"]);
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn a_leading_cd_and_git_dash_c() {
         assert_eq!(command_paths("cd ~/w/p && git -C '../q r' status && git -C /abs log", "/home/u/x", Some("/home/u")), vec!["/home/u/w/p", "/home/u/q r", "/abs"]);

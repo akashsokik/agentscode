@@ -218,8 +218,8 @@ async fn project_and_workspace_prompts_include_the_right_folders_and_guidance() 
         assert!(prompt.contains(&format!("- {name}: {}", path.display())));
     }
     assert!(prompt.contains(&format!(
-        "Your own folder is {}/workspace;",
-        nova["home"].as_str().unwrap()
+        "Your own folder is {};",
+        podcode_core::prompts::instructions::no_project_folder(nova["home"].as_str().unwrap())
     )));
     assert!(prompt.contains("Your standing instructions: Answer in plain words."));
     drop(store);

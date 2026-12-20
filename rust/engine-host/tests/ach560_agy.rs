@@ -412,11 +412,10 @@ async fn recorded_session_preserves_mcp_output_and_usage() {
     assert_eq!(tool["name"], "Read");
     assert_eq!(tool["status"], "ok");
     assert!(tool["output"].as_str().unwrap().contains("hello from fen"));
-    assert!(t.events.iter().any(|e| e["t"] == "touched"
-        && e["paths"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("/work/demo/note.txt"))));
+    // The recording's location is a POSIX path; on Windows it is listed on the folder's drive (ACH-602).
+    let touched: Vec<Value> = t.events.iter().filter(|e| e["t"] == "touched").map(|e| json!(["touched", e["paths"]])).collect();
+    let touched = windows_env::touched_as_recorded(json!(touched));
+    assert!(touched.as_array().unwrap().iter().any(|call| call[1].as_array().unwrap().contains(&json!("/work/demo/note.txt"))), "{touched}");
     assert_eq!(last("agent")["text"], "hello from fen");
     assert_eq!(t.result["ok"], true);
     assert_eq!(t.result["summary"], "hello from fen");

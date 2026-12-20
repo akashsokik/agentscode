@@ -66,7 +66,7 @@ fn normalized(calls: &[Value], dir: &Path) -> Value {
     let text = serde_json::to_string(calls).unwrap().replace(&windows_env::in_json(dir.to_str().unwrap()), "DIR");
     let text = regex::Regex::new(r#""id":"[0-9a-f]{8}-[0-9a-f]{8}""#).unwrap().replace_all(&text, r#""id":"KEY-RAND""#).into_owned();
     let text = regex::Regex::new(r#""id":"[0-9a-f]{8}-"#).unwrap().replace_all(&text, r#""id":"KEY-"#).into_owned();
-    serde_json::from_str(&text).unwrap()
+    windows_env::touched_as_recorded(serde_json::from_str(&text).unwrap())
 }
 
 /// The recorded TypeScript hooks less those the policy makes (see the module note).

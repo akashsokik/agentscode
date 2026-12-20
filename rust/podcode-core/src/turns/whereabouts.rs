@@ -1,5 +1,5 @@
 //! Where an agent is working (server/whereabouts.ts): which codebase its tool calls touch. Paths are
-//! resolved as Node's POSIX `path` resolves them, and commands read with the same patterns.
+//! resolved as Node's `path` resolves them on the platform (ACH-602), and commands read with the same patterns.
 
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -14,31 +14,10 @@ pub struct Place {
     pub agent_id: Option<String>,
 }
 
-/// `path.posix.normalize` of an absolute path, without a trailing slash (as `path.resolve` gives it).
-fn normalize_abs(p: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in p.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    format!("/{}", parts.join("/"))
-}
-
-/// `path.resolve(cwd, p)`: `p` when absolute, else `cwd` joined with it; normalised.
-pub fn resolve(cwd: &str, p: &str) -> String {
-    if p.starts_with('/') {
-        normalize_abs(p)
-    } else if p.is_empty() {
-        normalize_abs(cwd)
-    } else {
-        normalize_abs(&format!("{cwd}/{p}"))
-    }
-}
+/// `path.resolve(cwd, p)` as the platform's `path` resolves it (ACH-602): `p` when absolute, else `cwd`
+/// joined with it; normalised.
+pub use engine_host::nodepath::resolve;
+use engine_host::nodepath;
 
 /// `path.join(a, b)`, for joining a home folder.
 fn join(a: &str, b: &str) -> String {
@@ -72,22 +51,10 @@ fn join(a: &str, b: &str) -> String {
     out
 }
 
-/// `path.relative(from, to)` for absolute paths.
-fn relative(from: &str, to: &str) -> String {
-    let (f, t) = (normalize_abs(from), normalize_abs(to));
-    if f == t {
-        return String::new();
-    }
-    let fp: Vec<&str> = f.split('/').filter(|s| !s.is_empty()).collect();
-    let tp: Vec<&str> = t.split('/').filter(|s| !s.is_empty()).collect();
-    let common = fp.iter().zip(&tp).take_while(|(a, b)| a == b).count();
-    let mut out: Vec<&str> = vec![".."; fp.len() - common];
-    out.extend(&tp[common..]);
-    out.join("/")
-}
-
 fn expand_home(p: &str, home: Option<&str>) -> String {
     match home.filter(|h| !h.is_empty()) {
+        // An absolute home joins by the platform's rules (ACH-602); the POSIX join stays for any other.
+        Some(h) if (p == "~" || p.starts_with("~/")) && nodepath::is_absolute(h) => nodepath::join(h, &p[1..]),
         Some(h) if p == "~" || p.starts_with("~/") => join(h, &p[1..]),
         _ => p.to_string(),
     }
@@ -155,8 +122,8 @@ fn inside(child: &str, parent: &str) -> bool {
     if child == parent {
         return true;
     }
-    let rel = relative(parent, child);
-    !rel.is_empty() && !rel.starts_with("..") && !rel.starts_with('/')
+    let rel = nodepath::relative(parent, child);
+    !rel.is_empty() && !rel.starts_with("..") && !nodepath::is_absolute(&rel)
 }
 
 /// The place holding a path: the deepest one, so a worktree inside a project's folder wins.
