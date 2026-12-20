@@ -320,7 +320,7 @@ fn repair_dirty_and_unregister_clean_even_after_data_directory_move() {
         " M app.ts\n?? notes.txt\n"
     );
     let list = git(&repo, &["worktree", "list", "--porcelain"]);
-    assert!(list.contains(&format!("worktree {}", moved.display())));
+    assert!(list.contains(&format!("worktree {}", moved.to_string_lossy().replace('\\', "/"))));
     for stale in [
         dirty.to_str().unwrap(),
         clean.to_str().unwrap(),
@@ -403,7 +403,7 @@ fn unmounted_and_live_sibling_indexes_are_untouched() {
     assert!(admin.join("other/index").is_file());
     let list = git(&repo, &["worktree", "list", "--porcelain"]);
     for path in [&clean, &dirty] {
-        assert!(list.contains(&format!("worktree {}", path.display())));
+        assert!(list.contains(&format!("worktree {}", path.to_string_lossy().replace('\\', "/"))));
     }
     assert!(!list.contains("refs/heads/mine"));
     assert_eq!(git(&dirty, &["status", "--porcelain"]).trim(), "M app.ts");
