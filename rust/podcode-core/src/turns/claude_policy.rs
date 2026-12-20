@@ -133,7 +133,11 @@ fn realpath(file: &str) -> String { realpath_at(file, 0) }
 fn realpath_at(file: &str, depth: u32) -> String {
     if let Ok(real) = std::fs::canonicalize(file) {
         // Without Windows' `\\?\` prefix, as fs.realpathSync.native spells it: the paths it is compared with have none.
-        return nodepath::real(&real.to_string_lossy());
+        let real = nodepath::real(&real.to_string_lossy());
+        // A stream of a file that exists (`soul.md::$DATA`) is that file (ACH-603).
+        let name = basename(&real);
+        let opened = nodepath::opened_name(&name);
+        return if !name.is_empty() && opened != name { join(&dirname(&real), &opened) } else { real };
     }
     if depth < 32 {
         if let Ok(meta) = std::fs::symlink_metadata(file) {
@@ -145,7 +149,9 @@ fn realpath_at(file: &str, depth: u32) -> String {
         }
     }
     let dir = dirname(file);
-    if dir == file { file.to_string() } else { join(&realpath_at(&dir, depth + 1), &basename(file)) }
+    // A name that does not exist yet is the file Windows would create for it (ACH-603): `memory.md.`,
+    // `memory.md ` and `memory.md::$DATA` all create memory.md, and must be checked as memory.md.
+    if dir == file { file.to_string() } else { join(&realpath_at(&dir, depth + 1), &nodepath::opened_name(&basename(file))) }
 }
 
 // ---- JavaScript values -------------------------------------------------------------------------------

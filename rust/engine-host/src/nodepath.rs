@@ -18,6 +18,13 @@ pub fn real(canonical: &str) -> String {
     if cfg!(windows) { win32::without_verbatim(canonical) } else { canonical.to_string() }
 }
 
+/// The file a name opens (ACH-603). Windows drops trailing dots and spaces from a name and reads
+/// `name:stream` as a stream of `name` (`name::$DATA` is its contents), so `memory.md.`, `memory.md `
+/// and `memory.md::$DATA` all open `memory.md`. Elsewhere a name is the file it names.
+pub fn opened_name(name: &str) -> String {
+    if cfg!(windows) { win32::opened_name(name) } else { name.to_string() }
+}
+
 /// `file` is `dir` or under it (claude.ts `inside`): `path.relative(dir, file)` is empty, or neither
 /// starts with `..` nor is absolute (another drive). As TypeScript has it, a child named `..x` is not.
 pub fn inside(dir: &str, file: &str) -> bool {
@@ -215,6 +222,17 @@ pub mod win32 {
         parts.join("\\")
     }
 
+    /// The name Windows opens for `name` (one path segment): without a `:stream` suffix, then without
+    /// trailing dots and spaces. `.` and `..`, and a name that would be empty, are kept as they are.
+    pub fn opened_name(name: &str) -> String {
+        if name == "." || name == ".." {
+            return name.to_string();
+        }
+        let file = name.split(':').next().unwrap_or("");
+        let plain = file.trim_end_matches(['.', ' ']);
+        if plain.is_empty() { name.to_string() } else { plain.to_string() }
+    }
+
     /// A canonical path without its `\\?\` prefix, when it has a plain spelling.
     pub fn without_verbatim(p: &str) -> String {
         if let Some(rest) = p.strip_prefix(r"\\?\UNC\") {
@@ -288,6 +306,19 @@ mod tests {
         assert_eq!(win32::relative(r"C:\a\b", "C:/a/b/sub/f"), r"sub\f");
         assert_eq!(win32::relative(r"\\s\share\a", r"\\s\share\a\f"), "f");
         assert_eq!(win32::relative(r"\\s\share\a", r"\\s\other\a\f"), r"..\..\other\a\f", "the server is a name in common");
+    }
+
+    #[test]
+    fn a_windows_name_opens_the_file_without_trailing_dots_spaces_or_a_stream() {
+        for spelling in ["memory.md", "memory.md.", "memory.md...", "memory.md ", "memory.md. .", "memory.md::$DATA", "memory.md:other", "memory.md.::$DATA", "memory.md :x:$DATA"] {
+            assert_eq!(win32::opened_name(spelling), "memory.md", "{spelling:?}");
+        }
+        assert_eq!(win32::opened_name("soul.MD."), "soul.MD", "case is kept: the checks ignore it themselves");
+        assert_eq!(win32::opened_name("notes.txt"), "notes.txt");
+        assert_eq!(win32::opened_name(".dream"), ".dream", "a leading dot is part of the name");
+        assert_eq!((win32::opened_name("."), win32::opened_name("..")), (".".into(), "..".into()));
+        assert_eq!(win32::opened_name("..."), "...", "nothing left: kept as it is");
+        assert_eq!(win32::opened_name(":stream"), ":stream");
     }
 
     #[test]
