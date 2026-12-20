@@ -56,7 +56,11 @@ async fn recorded_codex_hooks_and_arguments() {
                             Ok(relative) => {
                                 format!("<CWD>/{}", relative.to_string_lossy().replace('\\', "/"))
                             }
-                            Err(_) => path.to_string_lossy().replace('\\', "/"),
+                            // Outside the folder: as the recording has it, without Windows' drive (ACH-602).
+                            Err(_) => {
+                                let text = path.to_string_lossy().replace('\\', "/");
+                                if text.as_bytes().get(1) == Some(&b':') { text[2..].to_string() } else { text }
+                            }
                         }
                     })
                     .collect();

@@ -35,6 +35,9 @@ fn handoffs_and_notes_match_typescript() {
     }
 }
 
+// TypeScript's answers were recorded on POSIX paths; Windows' rules are tested in
+// tests/ach602_whereabouts.rs and engine_host::nodepath (ACH-602).
+#[cfg_attr(windows, ignore = "POSIX-recorded answers; Windows rules are tested in tests/ach602_whereabouts.rs")]
 #[test]
 fn whereabouts_match_typescript() {
     let c = cases();

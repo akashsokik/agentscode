@@ -430,7 +430,7 @@ async fn default_thread_is_scoped_to_active_channel() {
 impl Team {
     fn set_all_projects_peer(&self) -> std::path::PathBuf {
         let mut store = self.actor.core.store.try_lock().unwrap();
-        let home = self._dir.path().join("agents/bo");
+        let home = self._dir.path().join("agents").join("bo");
         std::fs::create_dir_all(home.join("workspace")).unwrap();
         let bo = store.agent_mut("bo").unwrap();
         bo["name"] = json!("Nova");
