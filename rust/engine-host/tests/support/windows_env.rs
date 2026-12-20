@@ -27,3 +27,43 @@ pub fn with_windows_env(mut env: serde_json::Value) -> serde_json::Value {
     }
     env
 }
+
+/// A command that runs the Node `script`: the script itself on Unix, where its node shebang runs it,
+/// and on Windows, which runs no shebang scripts, a `<name>.cmd` in `dir` that runs node on it
+/// (ACH-601).
+#[allow(dead_code)]
+pub fn node_command(script: &std::path::Path, dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        let cmd = dir.join(format!("{name}.cmd"));
+        std::fs::write(&cmd, format!("@node \"{}\" %*\r\n", script.display())).unwrap();
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (dir, name);
+        script.to_path_buf()
+    }
+}
+
+/// `text` as it reads inside a JSON string. A Windows path's backslashes are doubled there, so a test
+/// that swaps a folder for its name in serialized JSON looks for this form (ACH-601).
+#[allow(dead_code)]
+pub fn in_json(text: &str) -> String {
+    let quoted = serde_json::to_string(text).unwrap();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+/// Removes a scratch folder. On Windows a CLI that has just ended can hold a file in it for a moment,
+/// so this tries again for a few seconds before it fails (ACH-601).
+#[allow(dead_code)]
+pub fn remove_scratch(dir: &std::path::Path) {
+    for _ in 0..50 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

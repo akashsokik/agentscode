@@ -305,7 +305,9 @@ fn repair_dirty_and_unregister_clean_even_after_data_directory_move() {
         ("wt-dirty", "feat/dirty", true, "repaired"),
         ("nested/wt-clean", "feat/clean", false, "unregistered"),
     ] {
-        assert!(reports.contains(&json!({"path":Path::new("workspace").join(path),"repo":repo,"branch":branch,"dirty":dirty,"action":action})),"{reports:?}");
+        // Rebuilt from its parts, so the separators are the platform's, as the product's (ACH-601).
+        let path: PathBuf = Path::new("workspace").join(path).components().collect();
+        assert!(reports.contains(&json!({"path":path,"repo":repo,"branch":branch,"dirty":dirty,"action":action})),"{reports:?}");
     }
     let meta: Value =
         serde_json::from_slice(&fs::read(folder(&row).join(ARCHIVE_META)).unwrap()).unwrap();
@@ -318,7 +320,7 @@ fn repair_dirty_and_unregister_clean_even_after_data_directory_move() {
         " M app.ts\n?? notes.txt\n"
     );
     let list = git(&repo, &["worktree", "list", "--porcelain"]);
-    assert!(list.contains(&format!("worktree {}", moved.display())));
+    assert!(list.contains(&format!("worktree {}", moved.to_string_lossy().replace('\\', "/"))));
     for stale in [
         dirty.to_str().unwrap(),
         clean.to_str().unwrap(),
@@ -350,9 +352,10 @@ fn a_repository_inside_the_workspace_keeps_its_clean_checkout() {
         row["worktrees"][0]["path"],
         json!(Path::new("workspace").join("side"))
     );
+    // git prints the worktree with "/" on every platform (ACH-601).
     assert!(
         git(&moved.join("clone"), &["worktree", "list", "--porcelain"])
-            .contains(&format!("worktree {}", side.display()))
+            .contains(&format!("worktree {}", side.to_string_lossy().replace('\\', "/")))
     );
     assert_eq!(
         git(&side, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
@@ -392,7 +395,7 @@ fn unmounted_and_live_sibling_indexes_are_untouched() {
     assert_eq!(row["worktrees"].as_array().unwrap().len(), 1);
     assert_eq!(
         row["worktrees"][0]["path"],
-        json!(mine.strip_prefix(&home).unwrap())
+        json!(mine.strip_prefix(&home).unwrap().components().collect::<PathBuf>())
     );
     assert_eq!(row["worktrees"][0]["action"], "unregistered");
     let admin = repo.join(".git/worktrees");
@@ -400,7 +403,7 @@ fn unmounted_and_live_sibling_indexes_are_untouched() {
     assert!(admin.join("other/index").is_file());
     let list = git(&repo, &["worktree", "list", "--porcelain"]);
     for path in [&clean, &dirty] {
-        assert!(list.contains(&format!("worktree {}", path.display())));
+        assert!(list.contains(&format!("worktree {}", path.to_string_lossy().replace('\\', "/"))));
     }
     assert!(!list.contains("refs/heads/mine"));
     assert_eq!(git(&dirty, &["status", "--porcelain"]).trim(), "M app.ts");

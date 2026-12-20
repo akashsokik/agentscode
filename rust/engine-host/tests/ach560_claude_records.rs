@@ -54,6 +54,9 @@ fn recording_claude(template: &str, dir: &Path) -> (PathBuf, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    // Windows runs no `#!/bin/sh` script: a claude.cmd runs node on the script there (ACH-601).
+    #[cfg(windows)]
+    let bin = windows_env::node_command(&script, dir, "claude");
     (bin, record)
 }
 
@@ -75,7 +78,7 @@ fn place(value: &mut Value, names: &[(&str, String)]) {
 fn named(value: &Value, names: &[(&str, String)]) -> Value {
     let mut text = serde_json::to_string(value).unwrap();
     for (name, path) in names {
-        text = text.replace(path.as_str(), name);
+        text = text.replace(&windows_env::in_json(path), name);
     }
     serde_json::from_str(&text).unwrap()
 }
@@ -176,8 +179,8 @@ async fn a_recorded_session_matches_the_agent_sdk() {
     assert_eq!(started(&calls), [json!(["processStarted", "number", true])]);
     assert_eq!(started(sdk), [json!(["processStarted", "number", true])]);
     assert_eq!(json!(rest(&named(&json!(calls), &names).as_array().unwrap().clone())), json!(rest(sdk)), "the same hooks, in the same order, with the same entries, usage and cost");
-    std::fs::remove_dir_all(dir).unwrap();
-    std::fs::remove_dir_all(cwd).unwrap();
+    windows_env::remove_scratch(&dir);
+    windows_env::remove_scratch(&cwd);
 }
 
 #[tokio::test]
@@ -223,6 +226,6 @@ async fn a_dream_query_matches_the_agent_sdk() {
     let tokens: u64 = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"].iter().map(|k| usage[k].as_u64().unwrap_or(0)).sum();
     assert_eq!(json!({ "text": answer["text"], "tokens": tokens, "costUsd": answer["costUsd"] }), expected["answer"]);
     assert_eq!(expected["answer"], json!({ "text": "Done.", "tokens": 113, "costUsd": 0.0123 }));
-    std::fs::remove_dir_all(dir).unwrap();
-    std::fs::remove_dir_all(cwd).unwrap();
+    windows_env::remove_scratch(&dir);
+    windows_env::remove_scratch(&cwd);
 }

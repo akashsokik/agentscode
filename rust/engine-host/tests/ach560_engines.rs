@@ -63,7 +63,7 @@ fn place(value: &mut Value, whole: &[(&str, String)], folders: &[(&str, String)]
 
 /// tests/externalEngines.test.ts normalized(): the folder and the per-turn random ids named.
 fn normalized(calls: &[Value], dir: &Path) -> Value {
-    let text = serde_json::to_string(calls).unwrap().replace(dir.to_str().unwrap(), "DIR");
+    let text = serde_json::to_string(calls).unwrap().replace(&windows_env::in_json(dir.to_str().unwrap()), "DIR");
     let text = regex::Regex::new(r#""id":"[0-9a-f]{8}-[0-9a-f]{8}""#).unwrap().replace_all(&text, r#""id":"KEY-RAND""#).into_owned();
     let text = regex::Regex::new(r#""id":"[0-9a-f]{8}-"#).unwrap().replace_all(&text, r#""id":"KEY-"#).into_owned();
     serde_json::from_str(&text).unwrap()
@@ -179,7 +179,7 @@ async fn agy_replays_the_recorded_typescript_runner() {
         let (dir, extra) = (scratch("agy"), scratch("agy-extra"));
         let log = dir.join("agy.log");
         let whole = [
-            ("FAKE_AGY", fixtures().join("fake-agy.mjs").to_string_lossy().into_owned()),
+            ("FAKE_AGY", windows_env::node_command(&fixtures().join("fake-agy.mjs"), &dir, "agy").to_string_lossy().into_owned()),
             ("FIXTURE", fixtures().join(case["fixture"].as_str().unwrap()).to_string_lossy().into_owned()),
             ("LOG", log.to_string_lossy().into_owned()),
         ];
@@ -192,11 +192,11 @@ async fn agy_replays_the_recorded_typescript_runner() {
             .map(|l| serde_json::from_str::<Value>(l).unwrap())
             .filter(|m| m.get("argv").is_none())
             .collect();
-        let logged = serde_json::to_string(&logged).unwrap().replace(dir.to_str().unwrap(), "DIR").replace(extra.to_str().unwrap(), "EXTRA");
+        let logged = serde_json::to_string(&logged).unwrap().replace(&windows_env::in_json(dir.to_str().unwrap()), "DIR").replace(&windows_env::in_json(extra.to_str().unwrap()), "EXTRA");
         assert_eq!(serde_json::from_str::<Value>(&logged).unwrap(), case["log"], "{name}: agy received the same requests and answers");
         assert_eq!(normalized(&calls, &dir), json!(host_made(&case["calls"])), "{name}: the same hooks, in the same order");
-        std::fs::remove_dir_all(dir).unwrap();
-        std::fs::remove_dir_all(extra).unwrap();
+        windows_env::remove_scratch(&dir);
+        windows_env::remove_scratch(&extra);
     }
 }
 
@@ -216,6 +216,8 @@ async fn orcacode_replays_the_recorded_typescript_runner() {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
+        // Windows runs no shebang script: an orcacode.cmd beside it runs node on it there (ACH-601).
+        let bin = windows_env::node_command(&bin, bin.parent().unwrap(), "orcacode");
         let mut input: Vec<Value> = case["input"].as_array().unwrap().clone();
         let whole = [("FAKE_ORCACODE", bin.to_string_lossy().into_owned())];
         let folders = [("DIR", dir.to_string_lossy().into_owned())];
@@ -226,12 +228,14 @@ async fn orcacode_replays_the_recorded_typescript_runner() {
         let prompt = PathBuf::from(&args[args.iter().position(|a| a == "--prompt-file").unwrap() + 1]);
         let tmp = prompt.parent().unwrap().to_str().unwrap().to_string();
         assert!(!Path::new(&tmp).exists(), "{name}: the prompt folder is removed");
-        let args: Vec<String> = args.iter().map(|a| if a.starts_with(&tmp) { a.replacen(&tmp, "TMP", 1) } else { a.clone() }).collect();
+        // The prompt folder's files with "/", as the recording has them; the product joins them with
+        // the platform's separator (ACH-601).
+        let args: Vec<String> = args.iter().map(|a| if a.starts_with(&tmp) { a.replacen(&tmp, "TMP", 1).replace('\\', "/") } else { a.clone() }).collect();
         let ran = json!({ "args": args, "prompt": ran["prompt"], "mcp": ran["mcp"] });
-        let ran: Value = serde_json::from_str(&serde_json::to_string(&ran).unwrap().replace(dir.to_str().unwrap(), "DIR")).unwrap();
+        let ran: Value = serde_json::from_str(&serde_json::to_string(&ran).unwrap().replace(&windows_env::in_json(dir.to_str().unwrap()), "DIR")).unwrap();
         assert_eq!(ran, case["run"], "{name}: the same arguments, prompt and MCP config");
         assert_eq!(std::fs::read_to_string(dir.join("decision.txt")).unwrap(), case["decision"].as_str().unwrap(), "{name}: the same answer over stdin");
         assert_eq!(normalized(&calls, &dir), json!(host_made(&case["calls"])), "{name}: the same hooks, in the same order");
-        std::fs::remove_dir_all(dir).unwrap();
+        windows_env::remove_scratch(&dir);
     }
 }
