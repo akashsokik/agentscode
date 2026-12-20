@@ -137,7 +137,6 @@ fn user_profile_the_store() {
 /// "agents' edit tools may not write user.md or its proposals; it changes only through remember and
 /// forget".
 #[test]
-#[cfg_attr(windows, ignore = "ACH-602: the user.md guard reads paths as POSIX and does not deny on Windows")]
 fn user_profile_edit_tools_may_not_write_user_md() {
     let data = tempfile::tempdir().unwrap();
     let home = data.path().join("agents").join("a1");
